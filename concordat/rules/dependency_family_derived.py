@@ -51,7 +51,9 @@ class ProtectedBound(typ.TypedDict):
     """One documented compatibility bound and how the declaration now reads."""
 
     relationship: str
-    package: str
+    # Spelled out because `bound.package` is a Rego parse error: `package` is a
+    # keyword the pinned policy engine rejects after a dot.
+    package_name: str
     manifest: str | None
     bound: str
     status: str
@@ -692,7 +694,7 @@ def protected_bounds(
         current, status = _bound_status(table, package, bound, declarations)
         found.append({
             "relationship": relationship,
-            "package": package,
+            "package_name": package,
             "manifest": _text(table.get("manifest")),
             "bound": bound,
             "status": status,
