@@ -20,7 +20,10 @@ from .dependency_family_coverage import (
     mapping,
     sequence,
 )
-from .dependency_family_versions import lowest_version
+from .dependency_family_versions import (
+    lowest_version,
+    without_outer_parentheses,
+)
 from .fs_probe import probe_file
 
 if typ.TYPE_CHECKING:
@@ -112,7 +115,7 @@ def classify(requirement: str) -> tuple[str, bool]:
         The requirement kind (`exact`, `bounded`, `caret` or `open`) and
         whether it carries an explicit upper bound.
     """
-    literal = requirement.strip()
+    literal = without_outer_parentheses(requirement)
     if not literal or literal == "*":
         return "open", False
     bounded = any(

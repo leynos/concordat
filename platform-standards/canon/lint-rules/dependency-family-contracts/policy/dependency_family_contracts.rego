@@ -78,9 +78,13 @@ checked_declarations(rel) := [d |
 	not exempted(rel, d)
 ]
 
+# Every declaration a relationship does see is exempt, but a member with no
+# declaration at all is still missing evidence: exempting the declarations that
+# exist must not silence the member the repository never declared.
 all_exempt(rel) if {
 	count(member_declarations(rel)) > 0
 	count(checked_declarations(rel)) == 0
+	count(missing_members(rel)) == 0
 }
 
 contracted(rel) if {
@@ -367,10 +371,15 @@ identity_edges(rel, name) := {identity |
 	some identity in d.resolved.member_edges[name]
 }
 
+# An exempted declaration is evidence the repository has reviewed out of this
+# relationship, so its identity must not be compared with the linked one: the
+# exception would otherwise fire the very finding it records.
 direct_identities(rel, name) := {identity |
 	some member in rel.members
 	member["package"] == name
-	some d in declarations_of(member["package"], member.ecosystem)
+	some d in checked_declarations(rel)
+	d["package"] == name
+	ecosystem_matches(d.ecosystem, member.ecosystem)
 	d.resolved.package_id != null
 	identity := d.resolved.package_id
 }
@@ -444,31 +453,32 @@ protecting_ignore(d) if {
 	rule.protects_breaking
 }
 
-member_protected(name, ecosystem) if {
-	decls := declarations_of(name, ecosystem)
-	count(decls) > 0
-	every d in decls {
-		d.upper_bounded
-	}
+# A member is protected when each of its declarations is protected, however it
+# is protected. One manifest may carry a documented ceiling beside another held
+# back by a breaking-class ignore rule; requiring every declaration to use the
+# same mechanism would report the pair as unprotected even though neither can
+# drift alone.
+declaration_protected(d) if {
+	d.upper_bounded
+}
+
+declaration_protected(d) if {
+	protecting_ignore(d)
+}
+
+# An ignore rule that holds a declaration back leaves it with no update at all,
+# so the tuple cannot drift apart. This is the fact the registry records across
+# entries: a plain entry may ignore a member the group entry does not take, and
+# the rule that did it need not belong to the handling entry.
+declaration_protected(d) if {
+	d.coverage.ignored
 }
 
 member_protected(name, ecosystem) if {
 	decls := declarations_of(name, ecosystem)
 	count(decls) > 0
 	every d in decls {
-		protecting_ignore(d)
-	}
-}
-
-# An ignore rule that holds every declaration back leaves the member with no
-# update at all, so the tuple cannot drift apart. This is the fact the registry
-# records across entries: a plain entry may ignore a member the group entry does
-# not take, and the rule that did it need not belong to the handling entry.
-member_protected(name, ecosystem) if {
-	decls := declarations_of(name, ecosystem)
-	count(decls) > 0
-	every d in decls {
-		d.coverage.ignored
+		declaration_protected(d)
 	}
 }
 
@@ -487,7 +497,7 @@ deny contains finding("DF-002", "noncompliant", first_path(rel), msg) if {
 	count(uncovered(rel)) == 0
 	not protected_tuple(rel)
 	msg := sprintf(
-		"%s: %s are independently versioned and no member has an upper bound, is held back by ignore rules, or carries a breaking-class ignore rule across all its declarations; add a documented bound, join the members to one multi-ecosystem group, or record a reviewed exception%s",
+		"%s: %s are independently versioned and no member is protected in every declaration by an upper bound, an ignore rule, or a breaking-class ignore rule; add a documented bound, join the members to one multi-ecosystem group, or record a reviewed exception%s",
 		[rel.id, member_list(rel), migration_note(rel)],
 	)
 }

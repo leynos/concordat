@@ -137,6 +137,25 @@ def _bound_from_clause(clause: str, ecosystem: str) -> UpperBound | None:
             return None
 
 
+def without_outer_parentheses(requirement: str) -> str:
+    """Return *requirement* without PEP 508's optional specifier parentheses.
+
+    A requirement may be written as ``maturin (<2)``. The parentheses group the
+    clauses and are not part of any operator, so splitting the text on commas
+    without removing them would leave a stray bracket on the first and last
+    clause.
+
+    Returns
+    -------
+    str
+        The stripped requirement, with one outer parenthesis pair removed.
+    """
+    literal = requirement.strip()
+    if literal.startswith("(") and literal.endswith(")"):
+        return literal[1:-1].strip()
+    return literal
+
+
 def upper_bound(requirement: str, ecosystem: str) -> UpperBound | None:
     """Return the tightest upper limit *requirement* states, or None.
 
@@ -156,7 +175,7 @@ def upper_bound(requirement: str, ecosystem: str) -> UpperBound | None:
     """
     bounds = [
         bound
-        for clause in requirement.split(",")
+        for clause in without_outer_parentheses(requirement).split(",")
         if (bound := _bound_from_clause(clause, ecosystem)) is not None
     ]
     if not bounds:
@@ -242,7 +261,7 @@ def satisfies(requirement: str, version: str, ecosystem: str) -> bool | None:
         return None
     outcomes = [
         _clause_satisfied(clause, wanted, ecosystem)
-        for clause in requirement.split(",")
+        for clause in without_outer_parentheses(requirement).split(",")
         if clause.strip()
     ]
     if not outcomes:
@@ -266,7 +285,7 @@ def lowest_version(requirement: str) -> str | None:
     str | None
         The dotted lower release, or None when the requirement admits none.
     """
-    for clause in requirement.split(","):
+    for clause in without_outer_parentheses(requirement).split(","):
         text = clause.strip()
         match = _CLAUSE.match(text)
         candidate = match.group("text") if match is not None else text

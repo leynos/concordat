@@ -15,6 +15,7 @@ and the exact locked identity, or the reason the identity is unknown.
 from __future__ import annotations
 
 import pathlib
+import posixpath
 import typing as typ
 
 from concordat.errors import OperationalRuleError
@@ -90,24 +91,34 @@ def _is_path_only(value: object, inherited: dict[str, object], key: str) -> bool
     return "path" in table and not isinstance(table.get("version"), str)
 
 
-def _cargo_lock(checkout: pathlib.Path, manifest: str) -> pathlib.Path:
+def _cargo_lock(
+    checkout: pathlib.Path,
+    manifest: str,
+    parsed: dict[str, object],
+    documents: dict[pathlib.PurePosixPath, dict[str, object]],
+) -> pathlib.Path:
     """Return the `Cargo.lock` that governs *manifest*.
 
-    A workspace member shares its workspace root's lock, so the search walks
-    from the manifest's directory up to the checkout and takes the first lock
-    it finds; with none, the root's path is returned and reported as absent.
+    Cargo uses the lock of the workspace the manifest belongs to: the root its
+    `package.workspace` names, else the nearest ancestor workspace whose
+    `members` lists it. A manifest in neither is a package in its own right,
+    governed only by the lock in its own directory. A stale lock between a
+    member and its workspace root is not the member's lock.
 
     Returns
     -------
     pathlib.Path
-        The nearest existing lock, else the checkout root's.
+        The governing lock's path, which may not exist.
     """
     parent = pathlib.PurePosixPath(manifest).parent
-    for directory in (parent, *parent.parents):
-        candidate = checkout / directory / "Cargo.lock"
-        if probe_file(candidate).present:
-            return candidate
-    return checkout / "Cargo.lock"
+    named = (mapping(parsed.get("package")) or {}).get("workspace")
+    if isinstance(named, str):
+        directory = pathlib.PurePosixPath(posixpath.normpath(str(parent / named)))
+        if not directory.is_absolute() and ".." not in directory.parts:
+            return checkout / directory / "Cargo.lock"
+    directories = _cargo_directories(manifest, documents)
+    owner = directories[1] if len(directories) > 1 else directories[0]
+    return checkout / (owner.strip("/") or ".") / "Cargo.lock"
 
 
 def _workspace_documents(
@@ -173,11 +184,18 @@ def _cargo_surfaces(
     documents = _workspace_documents(checkout, surfaces, problems)
     listed = workspace_member_manifests(checkout, surfaces)
     governed = {str(surface["path"]) for surface in surfaces}
+    candidates = nested_files(checkout, "Cargo.toml", problems)
+    root = checkout / "Cargo.toml"
+    # `nested_files` excludes the checkout root, so a declaration that governs
+    # only a subdirectory would otherwise leave a root manifest unread: it too
+    # must be named when it declares a package a relationship names.
+    if probe_file(root).present and "Cargo.toml" not in governed and root not in listed:
+        candidates.append(root)
     ungoverned = [
-        nested
-        for nested in nested_files(checkout, "Cargo.toml", problems)
-        if nested.relative_to(checkout).as_posix() not in governed
-        and nested not in listed
+        manifest
+        for manifest in candidates
+        if manifest.relative_to(checkout).as_posix() not in governed
+        and manifest not in listed
     ]
     governed_table = inherited_workspace(pathlib.PurePosixPath("Cargo.toml"), documents)
     problems.extend(
@@ -336,28 +354,56 @@ def cargo_declarations(
     return declarations, monitoring
 
 
-def _requirement_map(
+def _package_requirement(
+    key: str, value: object, inherited: dict[str, object]
+) -> tuple[str, str, bool]:
+    """Return one entry's published package, requirement and inheritance.
+
+    Returns
+    -------
+    tuple[str, str, bool]
+        The published name, the declared or inherited requirement, and whether
+        the entry inherits from `[workspace.dependencies]`.
+    """
+    requirement, workspace = _cargo_requirement(value)
+    package = published_name(key, value, inherited)
+    if workspace and inherited.get(key) is not None:
+        requirement, _ = _cargo_requirement(inherited[key])
+    return package, requirement, workspace
+
+
+def _requirements_by_package(
     manifest: str,
     table_rows: list[tuple[str, str | None, dict[str, object]]],
     inherited: dict[str, object],
     problems: list[str],
-) -> dict[str, str]:
-    """Return each published package's declared requirement in one manifest."""
-    requirements: dict[str, str] = {}
+) -> dict[str, set[str]]:
+    """Return every requirement each published package has in one manifest.
+
+    A package may appear in several tables, such as a normal dependency and a
+    target-specific or development one, with a different requirement each. The
+    set keeps them apart so each declaration resolves against its own range
+    rather than borrowing the last one read.
+
+    Returns
+    -------
+    dict[str, set[str]]
+        Each published package's distinct declared requirements.
+    """
+    requirements: dict[str, set[str]] = {}
     for _, _, table in table_rows:
         for key, value in table.items():
             if _is_path_only(value, inherited, key):
                 continue
-            requirement, workspace = _cargo_requirement(value)
-            source = inherited.get(key) if workspace else value
-            if workspace and source is None:
+            package, requirement, workspace = _package_requirement(
+                key, value, inherited
+            )
+            if workspace and inherited.get(key) is None:
                 problems.append(
                     f"{manifest} inherits {key} from its workspace, "
                     "but no ancestor defines it"
                 )
-            elif workspace:
-                requirement, _ = _cargo_requirement(source)
-            requirements[published_name(key, value, inherited)] = requirement
+            requirements.setdefault(package, set()).add(requirement)
     return requirements
 
 
@@ -365,23 +411,39 @@ def _cargo_resolutions(
     checkout: pathlib.Path,
     manifest: str,
     parsed: dict[str, object],
-    requirements: dict[str, str],
+    documents: dict[pathlib.PurePosixPath, dict[str, object]],
+    requirements: dict[str, set[str]],
     member_names: cabc.Collection[str],
-) -> dict[str, Resolution]:
-    """Return the locked identity behind each requirement of one manifest."""
-    lock = _cargo_lock(checkout, manifest)
+) -> dict[tuple[str, str], Resolution]:
+    """Return the locked identity behind each distinct requirement of a manifest.
+
+    Returns
+    -------
+    dict[tuple[str, str], Resolution]
+        The resolution keyed by published package name and declared requirement.
+    """
+    lock = _cargo_lock(checkout, manifest, parsed, documents)
+    keys = {
+        (package, requirement)
+        for package, declared in requirements.items()
+        for requirement in declared
+    }
     document, reason = read_lock(lock)
     if reason is not None:
-        return {name: no_resolution(reason, None) for name in requirements}
+        return {key: no_resolution(reason, None) for key in keys}
     package = mapping(parsed.get("package")) or {}
-    return resolve_cargo(
-        document,
-        lock.relative_to(checkout).as_posix(),
-        requirements,
-        manifest_name=text(package.get("name")),
-        manifest_version=parse_cargo_version(package.get("version")),
-        members=member_names,
-    )
+    lock_name = lock.relative_to(checkout).as_posix()
+    return {
+        key: resolve_cargo(
+            document,
+            lock_name,
+            {key[0]: key[1]},
+            manifest_name=text(package.get("name")),
+            manifest_version=parse_cargo_version(package.get("version")),
+            members=member_names,
+        )[key[0]]
+        for key in sorted(keys)
+    }
 
 
 def _surface_declarations(
@@ -396,9 +458,9 @@ def _surface_declarations(
     """Return every dependency edge of one parsed Cargo manifest."""
     manifest, parsed = surface
     table_rows = cargo_tables(parsed)
-    requirements = _requirement_map(manifest, table_rows, inherited, problems)
+    requirements = _requirements_by_package(manifest, table_rows, inherited, problems)
     resolutions = _cargo_resolutions(
-        checkout, manifest, parsed, requirements, member_names
+        checkout, manifest, parsed, documents, requirements, member_names
     )
     return [
         _cargo_declaration(
@@ -432,14 +494,11 @@ def _cargo_edge(
     key: str,
     value: object,
     inherited: dict[str, object],
-    resolutions: dict[str, Resolution],
+    resolutions: dict[tuple[str, str], Resolution],
 ) -> _CargoEdge:
     """Return the requirement, identity and features of one Cargo entry."""
-    requirement, workspace = _cargo_requirement(value)
-    package = published_name(key, value, inherited)
-    if workspace and inherited.get(key) is not None:
-        requirement, _ = _cargo_requirement(inherited[key])
-    resolved = resolutions.get(package) or no_resolution(
+    package, requirement, workspace = _package_requirement(key, value, inherited)
+    resolved = resolutions.get((package, requirement)) or no_resolution(
         f"{package} was not resolved", None
     )
     kind, bounded = classify(requirement)
@@ -465,7 +524,7 @@ def _cargo_declaration(
     entry: tuple[str, object, dict[str, object]],
     evidence: tuple[
         ConfigFile | None,
-        dict[str, Resolution],
+        dict[tuple[str, str], Resolution],
         dict[pathlib.PurePosixPath, dict[str, object]],
     ],
 ) -> Declaration:

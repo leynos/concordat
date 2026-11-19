@@ -385,6 +385,82 @@ updates:
       interval: daily
 """
 CONTRACT_UNKNOWN = "dependencies:\n  family_contracts:\n    - does-not-exist\n"
+# The only declaration the contract sees is exempted, but its other member was
+# never declared: the missing evidence must still be reported.
+CONTRACT_EXEMPT_MEMBER_MISSING = """\
+dependencies:
+  family_contracts:
+    - pyo3-build-config-family
+  family_exceptions:
+    - relationship: pyo3-build-config-family
+      manifest: Cargo.toml
+      rationale: the extension keeps the 0.28 generation
+      review_trigger: review when PyO3 0.30 ships
+"""
+PYO3_ONLY_CARGO = """\
+[package]
+name = "demo"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+pyo3 = "0.28.3"
+"""
+PYO3_ONLY_LOCK = """\
+version = 4
+
+[[package]]
+name = "demo"
+version = "0.1.0"
+dependencies = ["pyo3"]
+
+[[package]]
+name = "pyo3"
+version = "0.28.3"
+"""
+FLUENT_NESTED_CARGO = """\
+[package]
+name = "native"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+fluent-bundle = "0.17.0"
+"""
+FLUENT_TWO_MANIFEST_SURFACES = """\
+language:
+  rust:
+    surfaces:
+      - path: Cargo.toml
+      - path: native/Cargo.toml
+"""
+FLUENT_EXEMPT_NESTED = (
+    FLUENT_TWO_MANIFEST_SURFACES
+    + """\
+dependencies:
+  family_exceptions:
+    - relationship: ortho-config-fluent-bundle
+      manifest: native/Cargo.toml
+      rationale: the nested crate stays on the previous Fluent line
+      review_trigger: review when netsuke#477 lands
+"""
+)
+BOUNDED_MATURIN_PYPROJECT = """\
+[project]
+name = "first"
+version = "0.1.0"
+dependencies = ["maturin>=1.13.3,<2"]
+"""
+OTHER_MATURIN_PYPROJECT = """\
+[project]
+name = "other"
+version = "0.1.0"
+dependencies = ["maturin==1.13.3"]
+"""
+OTHER_PIP_ENTRY = (
+    "  - package-ecosystem: pip\n    directory: /packages/other\n"
+    "    schedule:\n      interval: daily\n    groups:\n"
+)
 FLUENT_SKEW_CARGO = NETSUKE_CARGO.replace(
     'fluent-bundle = "0.16.0"', 'fluent-bundle = "0.17.0"'
 )
@@ -764,6 +840,37 @@ SCENARIOS: dict[str, dict[str, str]] = {
     "contract_unknown": {
         **base(),
         ".concordat": CONTRACT_UNKNOWN,
+    },
+    # Exempting the only declared member does not excuse the missing one.
+    "contract_exempt_member_missing": {
+        "Cargo.toml": PYO3_ONLY_CARGO,
+        "Cargo.lock": PYO3_ONLY_LOCK,
+        ".concordat": CONTRACT_EXEMPT_MEMBER_MISSING,
+        ".github/dependabot.yml": dependabot(NARROW_FAMILY + CATCH_ALL),
+    },
+    # The exempted declaration's older identity is not compared with the linked
+    # one, so the reviewed exception does not fire the finding it records.
+    "fluent_exempt_nested_skew": {
+        "Cargo.toml": NETSUKE_CARGO,
+        "native/Cargo.toml": FLUENT_NESTED_CARGO,
+        "Cargo.lock": FLUENT_SKEW_LOCK,
+        ".concordat": FLUENT_EXEMPT_NESTED,
+        ".github/dependabot.yml": dependabot(
+            FLUENT_GROUP + CATCH_ALL, directories="['/', '/native']"
+        ),
+    },
+    # One declaration carries a ceiling while another is held back by a
+    # breaking-class ignore rule: together they protect the member.
+    "maturin_mixed_protection": {
+        **base(),
+        "pyproject.toml": BOUNDED_MATURIN_PYPROJECT,
+        "packages/other/pyproject.toml": OTHER_MATURIN_PYPROJECT,
+        ".github/dependabot.yml": dependabot(NARROW_FAMILY + CATCH_ALL)
+        + PIP_ENTRY
+        + CATCH_ALL
+        + OTHER_PIP_ENTRY
+        + CATCH_ALL
+        + SERDE_IGNORE.format(name="maturin"),
     },
 }
 

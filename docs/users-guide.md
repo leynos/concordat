@@ -462,22 +462,32 @@ A relationship applies only where the repository declares every member:
   (DF-008);
 - a full-SHA action pin must appear in the reviewed pins recorded in
   `.concordat` (DF-009);
-- a missing configuration, an unreadable manifest or lock, a Python project
-  outside the root, or a Cargo manifest outside the governed Rust surfaces is
-  reported as indeterminate (DF-006). A repository that has not declared
-  `language.rust.surfaces` is read at its root only. The members of a governed
-  workspace root (its `members` globs, less `exclude`) are read too, for these
-  facts only: they are not Rust surfaces, which other rules judge as project
-  roots, so a workspace needs no member declared. Each other nested
-  `Cargo.toml` (hidden, `target`, `vendor`, `node_modules` and similar trees
-  excepted) is then read loosely: one that declares a package a recorded
-  relationship names, or that cannot be read or decoded, is named and makes the
-  result indeterminate until the repository declares its surfaces. A member
-  that cannot be read is reported the same way, and a `members` glob that is
-  absolute or leaves the checkout is ignored. A nested manifest that names no
-  related package draws nothing. A directory that cannot be listed during that
-  scan is reported the same way. An indeterminate result is never rendered as
-  compliant.
+- a missing configuration, an unreadable manifest or lock, or a Cargo manifest
+  outside the governed Rust surfaces is reported as indeterminate (DF-006).
+  Every `pyproject.toml` is read (hidden and vendored trees excepted), each
+  against the `uv.lock` that governs it: its own, or the root lock of a
+  `[tool.uv.workspace]` that lists it as a member, whose entry for the member
+  owns the edges its declarations carry and whose Dependabot directory covers
+  them. A lock left beside a member is stale and is not read: the workspace
+  root's lock governs, as Cargo's does. A project with no lock is monitored as
+  `pip`. `[build-system].requires` is read beside runtime, optional and group
+  requirements, and a package declared more than once with different specifiers
+  resolves each specifier separately, so an identity one declaration cannot
+  resolve stays indeterminate without making its siblings unknown. A repository
+  that has not declared `language.rust.surfaces` is read at its root only. The
+  members of a governed workspace root (its `members` globs, less `exclude`)
+  are read too, for these facts only: they are not Rust surfaces, which other
+  rules judge as project roots, so a workspace needs no member declared. Each
+  other nested `Cargo.toml` (hidden, `target`, `vendor`, `node_modules` and
+  similar trees excepted) is then read loosely, as is the checkout root when a
+  declared surface list does not govern it: one that declares a package a
+  recorded relationship names, or that cannot be read or decoded, is named and
+  makes the result indeterminate until the repository declares its surfaces. A
+  member that cannot be read is reported the same way, and a `members` glob
+  that is absolute or leaves the checkout is ignored. A nested manifest that
+  names no related package draws nothing. A directory that cannot be listed
+  during that scan is reported the same way. An indeterminate result is never
+  rendered as compliant.
 
 To keep an older generation deliberately, record an exception in `.concordat`:
 

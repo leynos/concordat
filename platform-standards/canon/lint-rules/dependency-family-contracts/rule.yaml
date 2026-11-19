@@ -16,7 +16,7 @@ description: >-
   rule on a member, and an exact pin is not one. A repository may record a
   reviewed exception in `.concordat`. Report-only: this rule declares no
   mutations and writes no configuration.
-version: 0.2.0
+version: 0.3.0
 sensor:
   type: conftest
   input: policy-input/dependency-family-contracts
