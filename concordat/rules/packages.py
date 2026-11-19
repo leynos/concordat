@@ -26,6 +26,7 @@ from .codescene_coverage_envelope import (
 )
 from .codescene_coverage_envelope import CoverageEnvelope
 from .dependabot_envelope import ENVELOPE_KIND as DEPENDABOT_ENVELOPE_KIND
+from .dependabot_envelope import DependabotEnvelope, build_dependabot_envelope
 from .dependabot_envelope import DependabotEnvelope
 from .dependency_family_envelope import ENVELOPE_KIND as FAMILY_ENVELOPE_KIND
 from .dependency_family_envelope import DependencyFamilyEnvelope
@@ -71,6 +72,7 @@ from .markdown_envelope import (
     with_action_pins,
 )
 from .markdown_envelope import ENVELOPE_KIND as MARKDOWN_ENVELOPE_KIND
+from .nested_cargo import origin_slug
 from .nested_cargo_registry import BY_KIND as NESTED_CARGO_BY_KIND
 from .nested_cargo_registry import BY_PACKAGE as NESTED_CARGO_BY_PACKAGE
 from .nested_cargo_registry import NestedCargoEnvelope
