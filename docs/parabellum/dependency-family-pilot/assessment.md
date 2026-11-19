@@ -5,7 +5,7 @@ Report-only audit of four pinned consumers against the
 written and no scheduled or estate-wide CI was dispatched.
 
 - Date: 2026-11-19.
-- Rule package: `dependency-family-contracts` v0.2.0.
+- Rule package: `dependency-family-contracts` v0.3.0.
 - Relationship data:
   `platform-standards/canon/data/dependency-families.yaml`, SHA-256
   `530fd6e2d52a6047fe85cd9a7405aff4d39d59ee1e39c5274e7684628abde1a4`.
@@ -25,12 +25,12 @@ head, so the result can be reproduced after the branches move.
 
 ## Results
 
-| Consumer       | Verdict       | Findings                                                                                               |
-| -------------- | ------------- | ------------------------------------------------------------------------------------------------------ |
-| cuprum         | indeterminate | DF-006: `rust/cuprum-rust/Cargo.toml` declares `pyo3` outside the governed Rust surfaces               |
-| femtologging   | noncompliant  | DF-008: no native `uv` entry; DF-006: `maturin-pyo3` and `pytest-pytest-bdd` are unjudgeable           |
-| tei-rapporteur | noncompliant  | DF-002: `maturin-pyo3` has no upper bound and no breaking-class `ignore` rule on any member            |
-| netsuke        | noncompliant  | DF-008: no native `pip` entry; DF-006: `build_slice_fixture/` and `test_support/` manifests are unread |
+| Consumer       | Verdict      | Findings                                                                                     |
+| -------------- | ------------ | -------------------------------------------------------------------------------------------- |
+| cuprum         | noncompliant | DF-002: `maturin-pyo3` has no upper bound and no breaking-class `ignore` rule on any member  |
+| femtologging   | noncompliant | DF-008: no native `uv` entry; DF-006: `maturin-pyo3` and `pytest-pytest-bdd` are unjudgeable |
+| tei-rapporteur | noncompliant | DF-002: `maturin-pyo3` has no upper bound and no breaking-class `ignore` rule on any member  |
+| netsuke        | noncompliant | DF-008: no native `pip` entry                                                                |
 
 ## Hypothesis assessment
 
@@ -38,16 +38,16 @@ head, so the result can be reproduced after the branches move.
 
 - State: **supported (not falsified)**.
 - Evidence kind: static rule run over the pinned revisions.
-- tei-rapporteur: `maturin-pyo3` is a `tuple` of independently versioned
-  packages, and neither member carries an upper bound or an `ignore` rule for
-  its breaking update class (DF-002). Its existing grouping does not protect
-  the relationship the issue names.
+- tei-rapporteur and cuprum: `maturin-pyo3` is a `tuple` of independently
+  versioned packages, and neither member carries an upper bound or an `ignore`
+  rule for its breaking update class (DF-002). Their existing grouping does not
+  protect the relationship the issue names. cuprum was inconclusive before its
+  crates were read through the declared workspace; the declaration is present
+  and the finding is now specific rather than missing evidence.
 - femtologging and netsuke: the root Python surface is covered only by groups
   for other ecosystems (`github-actions`, `rust-toolchain`, and for
   femtologging a `pip` entry). The native ecosystem is not monitored (DF-008),
   so no group protects it at all.
-- cuprum: inconclusive. The native crate's manifest sits outside the governed
-  surfaces, so coverage was not judged rather than reported compliant.
 - Confidence: high for the observed configurations, limited to these
   revisions. No repository among the four already protected the relationship,
   so no duplicate rule is proposed.
@@ -63,29 +63,32 @@ head, so the result can be reproduced after the branches move.
 
 ### H3: nested, inherited or aliased dependencies escape discovery
 
-- State: **supported (not falsified)**.
+- State: **partially refuted**.
 - Evidence kind: static rule run plus generator mutation fixtures.
 - cuprum's `rust/cuprum-rust/Cargo.toml` and netsuke's
-  `build_slice_fixture/Cargo.toml` and `test_support/Cargo.toml` are real
-  nested manifests that declare catalogue members (`pyo3`, `ortho_config`,
-  `sha2`) but lie outside the repository's declared Rust surfaces. Each
-  produced DF-006 instead of a pass, so the escape is safe: missing evidence is
-  indeterminate.
-- Renamed (`pyo3-serde` to `serde-pyobject`), workspace-inherited, optional
-  feature-lane and target-specific edges are exercised by the generator
-  fixtures, not by a consumer canary.
-- Confidence: high for the discovery boundary; medium for the unresolved
-  consumer edges, whose locks were not read because the surfaces were
-  undeclared.
+  `build_slice_fixture/Cargo.toml` and `test_support/Cargo.toml` are nested
+  manifests that declare catalogue members (`pyo3`, `ortho_config`, `sha2`).
+  Each is a member of a workspace the repository declares, so reading members
+  through the governing workspace reaches them: cuprum's edges now yield DF-002
+  rather than DF-006, and netsuke's fixtures no longer produce a
+  missing-evidence finding. Nested members of a governed workspace do not
+  escape.
+- A nested manifest outside every declared surface and outside every governed
+  workspace still escapes, and is reported as DF-006 rather than passing; the
+  generator fixtures exercise that boundary along with renamed (`pyo3-serde` to
+  `serde-pyobject`), workspace-inherited, optional feature-lane and
+  target-specific edges.
+- Confidence: high for the workspace-member boundary; medium for a manifest
+  reached by neither a surface nor a workspace, whose lock is not read.
 
 ## Per-consumer evidence
 
-| Consumer       | Contract kind           | Observed                       | Missing evidence                                  | Owning work                |
-| -------------- | ----------------------- | ------------------------------ | ------------------------------------------------- | -------------------------- |
-| cuprum         | type identity (PyO3)    | nested manifest, unread        | `language.rust.surfaces` declaration              | cuprum#589, concordat#116  |
-| femtologging   | tuple, release family   | no native `uv` monitoring      | native Dependabot entry; tuple bounds             | femtologging#430           |
-| tei-rapporteur | tuple (maturin/PyO3)    | no bound or ignore on a member | migration evidence                                | tei-rapporteur#185         |
-| netsuke        | type identity, features | two nested manifests, unread   | `language.rust.surfaces`; native `pip` monitoring | netsuke#477, concordat#116 |
+| Consumer       | Contract kind           | Observed                       | Missing evidence                      | Owning work                |
+| -------------- | ----------------------- | ------------------------------ | ------------------------------------- | -------------------------- |
+| cuprum         | type identity (PyO3)    | no bound or ignore on a member | migration evidence                    | cuprum#589, concordat#116  |
+| femtologging   | tuple, release family   | no native `uv` monitoring      | native Dependabot entry; tuple bounds | femtologging#430           |
+| tei-rapporteur | tuple (maturin/PyO3)    | no bound or ignore on a member | migration evidence                    | tei-rapporteur#185         |
+| netsuke        | type identity, features | no native `pip` monitoring     | native Dependabot entry               | netsuke#477, concordat#116 |
 
 All four findings are open, consumer-owned work. The pilot writes nothing to
 those repositories.
@@ -134,5 +137,6 @@ uv run python -m scripts.parabellum_sweep \
   --package dependency-family-contracts
 uv run python -m scripts.parabellum_sweep report \
   --ledger docs/parabellum/dependency-family-pilot/ledger.jsonl \
-  --output docs/parabellum/dependency-family-pilot/report.md
+  --output docs/parabellum/dependency-family-pilot/report.md \
+  --package dependency-family-contracts
 ```

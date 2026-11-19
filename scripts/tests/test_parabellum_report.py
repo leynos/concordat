@@ -98,6 +98,21 @@ class TestReport:
             f"{lines[heading : header + 1]}"
         )
 
+    def test_a_survey_report_names_the_ledger_it_read(
+        self,
+        ledger_path: pathlib.Path,
+    ) -> None:
+        """A survey ledger must not be reported as the campaign's ledger."""
+        ledger_path.write_text(
+            json.dumps(self._record("leynos/alpha", "compliant")) + "\n",
+            encoding="utf-8",
+        )
+        source = "docs/parabellum/dependency-family-pilot/ledger.jsonl"
+
+        rendered = report.render_report(ledger_path, source=source)
+
+        assert f"Generated from `{source}` by" in rendered
+
     @staticmethod
     def _row_cells(report: str, repository: str) -> list[str]:
         """Return the data cells of *repository*'s row in the rendered table."""
@@ -209,7 +224,7 @@ class TestReport:
         assert status == 0, f"the report command should succeed, got {status}"
         assert output_path.is_file(), f"{output_path} should have been written"
         assert output_path.read_text(encoding="utf-8") == sweep.render_report(
-            ledger_path
+            ledger_path, source=ledger_path.as_posix()
         ), "the written file should be exactly the rendered report"
 
     @staticmethod

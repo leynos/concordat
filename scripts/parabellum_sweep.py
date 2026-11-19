@@ -656,7 +656,10 @@ def report_command(
             return 2
         output = DEFAULT_REPORT_PATH
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(render_report(ledger, package=package), encoding="utf-8")
+    output.write_text(
+        render_report(ledger, package=package, source=ledger.as_posix()),
+        encoding="utf-8",
+    )
     print(f"wrote {output}")
     return 0
 
