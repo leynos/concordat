@@ -509,7 +509,7 @@ deny contains finding("DF-005", "noncompliant", bound_path(bound), msg) if {
 	bound.status in {"relaxed", "open"}
 	msg := sprintf(
 		"%s: the documented compatibility bound for %s (%s) is no longer held by the declaration (%s); restore the bound or record the migration evidence and update the bound",
-		[bound.relationship, bound.package, bound.bound, bound.current],
+		[bound.relationship, bound.package_name, bound.bound, bound.current],
 	)
 }
 
@@ -518,7 +518,7 @@ deny contains finding("DF-006", "indeterminate", bound_path(bound), msg) if {
 	bound.status == "unknown"
 	msg := sprintf(
 		"%s: the documented compatibility bound for %s (%s) cannot be compared with the declaration; record a parseable bound or an exception",
-		[bound.relationship, bound.package, bound.bound],
+		[bound.relationship, bound.package_name, bound.bound],
 	)
 }
 

@@ -66,6 +66,24 @@ def _bound(
     }
 
 
+def test_a_bound_fact_names_its_package_without_a_rego_keyword() -> None:
+    """The fact spells out the package name so the policy can dot-reference it.
+
+    `package` is a reserved Rego keyword: the policy engine CI pins rejects
+    `bound.package` while parsing the module, so the fact must not use it.
+    """
+    found = protected_bounds(
+        {"protected_bounds": [_bound("<0.29")]},
+        [_declaration("pyo3", ">=0.28,<0.29")],
+        _RELATIONSHIPS.keys(),
+        _RELATIONSHIPS,
+        [],
+    )
+
+    assert found[0]["package_name"] == "pyo3"
+    assert "package" not in found[0]
+
+
 def test_a_bound_still_stated_by_the_declaration_is_held() -> None:
     """A declaration at or below the ceiling keeps the recorded bound."""
     problems: list[str] = []
