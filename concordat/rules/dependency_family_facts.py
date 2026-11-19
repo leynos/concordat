@@ -181,9 +181,20 @@ def covered_ecosystems(
         for entry in updates
         if (table := mapping(entry)) is not None
         and isinstance(table.get("package-ecosystem"), str)
-        and any(
-            directory_matches(pattern, directory)
-            for pattern in entry_directories(table)
-            for directory in directories
-        )
+        and _entry_covers(table, directories)
     })
+
+
+def _entry_covers(entry: dict[str, object], directories: cabc.Sequence[str]) -> bool:
+    """Return whether one `updates` entry's directories reach any *directories*.
+
+    Returns
+    -------
+    bool
+        Whether an entry directory pattern matches one of the given paths.
+    """
+    return any(
+        directory_matches(pattern, directory)
+        for pattern in entry_directories(entry)
+        for directory in directories
+    )

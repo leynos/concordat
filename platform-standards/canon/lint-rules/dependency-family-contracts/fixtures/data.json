@@ -19337,7 +19337,7 @@
       "protected_bounds": [
         {
           "relationship": "pyo3-build-config-family",
-          "package": "pyo3",
+          "package_name": "pyo3",
           "manifest": null,
           "bound": "<0.29",
           "status": "held",
@@ -19839,7 +19839,7 @@
       "protected_bounds": [
         {
           "relationship": "pyo3-build-config-family",
-          "package": "pyo3",
+          "package_name": "pyo3",
           "manifest": null,
           "bound": "<0.29",
           "status": "relaxed",
@@ -20341,7 +20341,7 @@
       "protected_bounds": [
         {
           "relationship": "pyo3-build-config-family",
-          "package": "pyo3",
+          "package_name": "pyo3",
           "manifest": null,
           "bound": "latest",
           "status": "unknown",
