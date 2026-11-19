@@ -15,7 +15,12 @@ import tomllib
 import typing as typ
 
 from .dependency_family_coverage import coverage, mapping, normalise, sequence
-from .dependency_family_discovery import nested_files
+from .dependency_family_discovery import (
+    WorkspaceInfo,
+    loose_manifest,
+    nested_files,
+    workspace_includes,
+)
 from .dependency_family_facts import (
     Declaration,
     Monitoring,
@@ -85,6 +90,10 @@ def _python_requirements(
     """Return the `(section, extra, requirement)` strings of a pyproject."""
     project = mapping(parsed.get("project")) or {}
     found = _named_rows("dependencies", None, project.get("dependencies"))
+    # A build backend such as maturin is declared here, not as a runtime
+    # dependency, and it is just as capable of drifting from PyO3.
+    build = mapping(parsed.get("build-system")) or {}
+    found.extend(_named_rows("build-system", None, build.get("requires")))
     extras = mapping(project.get("optional-dependencies")) or {}
     groups = mapping(parsed.get("dependency-groups")) or {}
     for section, tables in (
@@ -139,23 +148,23 @@ def _project_declarations(
     checkout, config = context
     manifest, parsed = project
     parent = pathlib.PurePosixPath(manifest).parent
-    lock_name = (parent / "uv.lock").as_posix()
-    has_lock = probe_file(checkout / lock_name).present
-    ecosystem = "uv" if has_lock else "pip"
-    valid, requirements = _requirement_rows(manifest, parsed, problems)
-    resolutions = _resolutions(
-        checkout, lock_name, requirements, member_names, has_lock=has_lock
-    )
+    lock_name, owner, workspace_root = _uv_workspace(checkout, manifest)
+    ecosystem = "uv" if lock_name else "pip"
+    valid = _requirement_rows(manifest, parsed, problems)
+    resolutions = _resolutions(checkout, (lock_name, owner), valid, member_names)
     directory = "/" if str(parent) == "." else f"/{parent.as_posix()}"
+    # A workspace member is updated through its workspace root, so the root's
+    # Dependabot entry covers the member's declarations too.
+    directories = [directory] + ([workspace_root] if workspace_root is not None else [])
     declarations = [
         _python_declaration(
             (match, section, extra),
             (config, ecosystem, resolutions),
-            (manifest, directory),
+            (manifest, directories),
         )
         for match, section, extra in valid
     ]
-    covered = covered_ecosystems(config, [directory])
+    covered = covered_ecosystems(config, directories)
     fact: Monitoring = {
         "manifest": manifest,
         "directory": directory,
@@ -166,10 +175,72 @@ def _project_declarations(
     return declarations, fact
 
 
+def _uv_workspace(
+    checkout: pathlib.Path, manifest: str
+) -> tuple[str, str | None, str | None]:
+    """Return the `uv.lock` governing *manifest*, its owner path and root.
+
+    A project an ancestor `[tool.uv.workspace]` lists as a member shares the
+    root's lock, so the ancestors are consulted first: a lock left beside a
+    member is stale, exactly as a `Cargo.lock` beside a workspace member is,
+    and calling the project `pip` or reading that lock would resolve against a
+    graph uv does not use. A project no workspace lists is its own lock's
+    owner. The owner path is the member directory relative to the workspace
+    root, which names its `uv.lock` entry.
+
+    Returns
+    -------
+    tuple[str, str | None, str | None]
+        The lock path relative to the checkout (empty when there is none), the
+        member path relative to the lock, and the workspace root directory.
+    """
+    parent = pathlib.PurePosixPath(manifest).parent
+    for directory in parent.parents:
+        info = _uv_workspace_info(checkout, directory)
+        if info is None:
+            continue
+        relative = parent.relative_to(directory)
+        if workspace_includes(info, relative.as_posix()):
+            root = "/" if str(directory) == "." else f"/{directory.as_posix()}"
+            lock = (directory / "uv.lock").as_posix()
+            return lock, relative.as_posix(), root
+    own = parent / "uv.lock"
+    if probe_file(checkout / own).present:
+        return own.as_posix(), None, None
+    return "", None, None
+
+
+def _uv_workspace_info(
+    checkout: pathlib.Path, directory: pathlib.PurePosixPath
+) -> WorkspaceInfo | None:
+    """Return a project's uv workspace membership, or None when it defines none.
+
+    Returns
+    -------
+    WorkspaceInfo | None
+        The member and exclude globs of `[tool.uv.workspace]`, when present.
+    """
+    path = checkout / directory / "pyproject.toml"
+    if not probe_file(path).present:
+        return None
+    document, error = loose_manifest(path)
+    if error is not None:
+        return None
+    tool = mapping(document.get("tool")) or {}
+    uv = mapping(tool.get("uv")) or {}
+    workspace = mapping(uv.get("workspace"))
+    if workspace is None:
+        return None
+    return {
+        "members": [str(item) for item in sequence(workspace.get("members")) or []],
+        "exclude": [str(item) for item in sequence(workspace.get("exclude")) or []],
+    }
+
+
 def _requirement_rows(
     manifest: str, parsed: dict[str, object], problems: list[str]
-) -> tuple[list[tuple[re.Match[str], str, str | None]], dict[str, str]]:
-    """Return a project's matched requirements and each package's spec.
+) -> list[tuple[re.Match[str], str, str | None]]:
+    """Return a project's matched requirements.
 
     A requirement string outside the supported grammar is reported as a
     problem, never dropped: an unreadable requirement must not shrink the
@@ -177,8 +248,8 @@ def _requirement_rows(
 
     Returns
     -------
-    tuple[list[tuple[re.Match[str], str, str | None]], dict[str, str]]
-        The matched `(match, section, extra)` rows and each package's spec.
+    list[tuple[re.Match[str], str, str | None]]
+        The matched `(match, section, extra)` rows.
     """
     rows = _python_requirements(parsed)
     matches = [
@@ -190,43 +261,61 @@ def _requirement_rows(
         for (match, _, _), (_, _, requirement) in zip(matches, rows, strict=True)
         if match is None
     )
-    valid = [(match, section, extra) for match, section, extra in matches if match]
-    requirements = {
-        normalise(match.group("name")): match.group("spec") for match, _, _ in valid
-    }
-    return valid, requirements
+    return [(match, section, extra) for match, section, extra in matches if match]
 
 
 def _resolutions(
     checkout: pathlib.Path,
-    lock_name: str,
-    requirements: dict[str, str],
+    lock: tuple[str, str | None],
+    rows: list[tuple[re.Match[str], str, str | None]],
     member_names: cabc.Collection[str],
-    *,
-    has_lock: bool,
-) -> dict[str, Resolution]:
-    """Return the locked identity behind each requirement of one project."""
-    if not has_lock:
-        return {name: no_resolution("no supported lock", None) for name in requirements}
+) -> dict[tuple[str, str], Resolution]:
+    """Return the locked identity behind each distinct requirement of a project.
+
+    A package may be declared more than once with different specifiers, such as
+    a marker-specific requirement for each Python version. Each distinct
+    specifier is resolved in its own right, so one declaration's locked
+    identity is never borrowed by another.
+
+    Returns
+    -------
+    dict[tuple[str, str], Resolution]
+        The resolution keyed by normalised package name and declared specifier.
+    """
+    keys = sorted({
+        (normalise(match.group("name")), match.group("spec")) for match, _, _ in rows
+    })
+    lock_name, owner = lock
+    if not lock_name:
+        return {key: no_resolution("no supported lock", None) for key in keys}
     document, reason = read_lock(checkout / lock_name)
     if reason is not None:
-        return {name: no_resolution(reason, None) for name in requirements}
-    return resolve_python(document, lock_name, requirements, members=member_names)
+        return {key: no_resolution(reason, None) for key in keys}
+    return {
+        key: resolve_python(
+            document,
+            lock_name,
+            {key[0]: key[1]},
+            members=member_names,
+            owner=owner,
+        )[key[0]]
+        for key in keys
+    }
 
 
 def _python_declaration(
     requirement: tuple[re.Match[str], str, str | None],
-    evidence: tuple[ConfigFile | None, str, dict[str, Resolution]],
-    where: tuple[str, str],
+    evidence: tuple[ConfigFile | None, str, dict[tuple[str, str], Resolution]],
+    where: tuple[str, cabc.Sequence[str]],
 ) -> Declaration:
     """Return one `pyproject.toml` requirement as a declaration fact."""
     match, section, extra = requirement
     config, ecosystem, resolutions = evidence
-    manifest, directory = where
+    manifest, directories = where
     package = normalise(match.group("name"))
     spec = match.group("spec")
     kind, bounded = classify(spec)
-    resolved = resolutions.get(package) or no_resolution(
+    resolved = resolutions.get((package, spec)) or no_resolution(
         f"{package} was not resolved", None
     )
     extras = strings(match.group("extras").split(",") if match.group("extras") else [])
@@ -253,7 +342,7 @@ def _python_declaration(
         "coverage": coverage(
             config,
             ecosystem,
-            [directory],
+            directories,
             package,
             version=version,
         ),

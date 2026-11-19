@@ -14373,23 +14373,11 @@
           "requirement_kind": "caret",
           "upper_bounded": false,
           "resolved": {
-            "versions": [
-              "1.0.200"
-            ],
-            "lock": "Cargo.lock",
-            "reason": null,
-            "package_id": "serde 1.0.200",
-            "member_edges": {
-              "digest": [],
-              "fluent-bundle": [],
-              "md-5": [],
-              "ortho_config": [],
-              "pyo3": [],
-              "pyo3-build-config": [],
-              "serde-pyobject": [],
-              "sha1": [],
-              "sha2": []
-            }
+            "versions": [],
+            "lock": null,
+            "reason": "Cargo.lock is absent",
+            "package_id": null,
+            "member_edges": {}
           },
           "coverage": {
             "entry": 0,
@@ -23420,6 +23408,1693 @@
       "problems": [
         "dependencies.family_contracts in .concordat names the unknown relationship 'does-not-exist'"
       ]
+    },
+    "contract_exempt_member_missing": {
+      "schema_version": 2,
+      "kind": "policy-input/dependency-family-contracts",
+      "repository": {
+        "path": ".",
+        "name": null,
+        "revision": null,
+        "ref": null,
+        "revision_reason": "no .git directory or worktree pointer"
+      },
+      "relationships_version": 2,
+      "relationships": [
+        {
+          "id": "pyo3-build-config-family",
+          "kind": "family",
+          "members": [
+            {
+              "package": "pyo3",
+              "ecosystem": "cargo"
+            },
+            {
+              "package": "pyo3-build-config",
+              "ecosystem": "cargo"
+            }
+          ],
+          "owner": "tei-rapporteur",
+          "provenance": [
+            "tei-rapporteur tei-py/Cargo.toml declares pyo3 and pyo3-build-config at one version",
+            "leynos/tei-rapporteur#185 (the 0.29.2 update failed on a source deprecation, not on the family)"
+          ],
+          "relation": "same-group",
+          "migrations": [
+            "https://github.com/leynos/tei-rapporteur/issues/185"
+          ]
+        },
+        {
+          "id": "pyo3-serde-bridge",
+          "kind": "type-identity",
+          "members": [
+            {
+              "package": "pyo3",
+              "ecosystem": "cargo"
+            },
+            {
+              "package": "serde-pyobject",
+              "ecosystem": "cargo"
+            }
+          ],
+          "owner": "tei-rapporteur",
+          "provenance": [
+            "tei-rapporteur tei-py/Cargo.toml renames serde-pyobject to pyo3-serde; Dependabot matches the published name",
+            "serde-pyobject converts to and from pyo3 types, so an ignore rule would freeze the bridge and let a PyO3 bump arrive alone; the two move together"
+          ],
+          "relation": "same-group",
+          "boundary": {
+            "exchanged": [
+              "PyObject",
+              "Bound",
+              "PyAny"
+            ],
+            "providers": [
+              "pyo3",
+              "serde-pyobject"
+            ]
+          },
+          "migrations": [
+            "https://github.com/leynos/shared-actions/issues/588"
+          ]
+        },
+        {
+          "id": "maturin-pyo3",
+          "kind": "tuple",
+          "members": [
+            {
+              "package": "maturin",
+              "ecosystem": "pip"
+            },
+            {
+              "package": "pyo3",
+              "ecosystem": "cargo"
+            }
+          ],
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml pins maturin and rust/cuprum-rust builds PyO3 (leynos/cuprum#589)",
+            "femtologging pyproject.toml pins maturin[patchelf] and rust_extension/Cargo.toml declares PyO3 0.29.0",
+            "cuprum#593 and cuprum#562 record the maturin and PyO3 updates that motivated the bound"
+          ],
+          "relation": "upper-bound-or-ignore",
+          "migrations": [
+            "https://github.com/leynos/shared-actions/issues/588"
+          ]
+        },
+        {
+          "id": "ortho-config-fluent-bundle",
+          "kind": "type-identity",
+          "members": [
+            {
+              "package": "ortho_config",
+              "ecosystem": "cargo"
+            },
+            {
+              "package": "fluent-bundle",
+              "ecosystem": "cargo"
+            }
+          ],
+          "owner": "netsuke",
+          "provenance": [
+            "netsuke Cargo.toml constrains fluent-bundle to the version ortho_config resolves, or the FluentValue types would differ"
+          ],
+          "relation": "same-group",
+          "boundary": {
+            "exchanged": [
+              "FluentValue"
+            ],
+            "providers": [
+              "ortho_config",
+              "fluent-bundle"
+            ]
+          },
+          "migrations": [
+            "https://github.com/leynos/netsuke/issues/477"
+          ]
+        },
+        {
+          "id": "rustcrypto-digest-family",
+          "kind": "type-identity",
+          "members": [
+            {
+              "package": "digest",
+              "ecosystem": "cargo"
+            },
+            {
+              "package": "sha2",
+              "ecosystem": "cargo"
+            },
+            {
+              "package": "sha1",
+              "ecosystem": "cargo"
+            },
+            {
+              "package": "md-5",
+              "ecosystem": "cargo"
+            }
+          ],
+          "owner": "netsuke",
+          "provenance": [
+            "netsuke Cargo.toml declares digest, sha2, sha1 and md-5 at 0.11 (leynos/netsuke#477, closed)",
+            "the hashers implement the digest traits, so a split digest version yields two incompatible Digests"
+          ],
+          "relation": "same-group",
+          "boundary": {
+            "exchanged": [
+              "Digest",
+              "DigestMut"
+            ],
+            "providers": [
+              "sha2",
+              "sha1",
+              "md-5"
+            ]
+          },
+          "migrations": [
+            "https://github.com/leynos/netsuke/issues/477"
+          ]
+        },
+        {
+          "id": "pylint-astroid",
+          "kind": "family",
+          "members": [
+            {
+              "package": "pylint",
+              "ecosystem": "pip"
+            },
+            {
+              "package": "astroid",
+              "ecosystem": "pip"
+            }
+          ],
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml pins Pylint 4.0.9 and Astroid 4.0.4 as a mutually compatible pair, and Pylint declares the Astroid range it supports, so the pair moves together"
+          ],
+          "relation": "same-group"
+        },
+        {
+          "id": "pytest-pytest-bdd",
+          "kind": "tuple",
+          "members": [
+            {
+              "package": "pytest",
+              "ecosystem": "pip"
+            },
+            {
+              "package": "pytest-bdd",
+              "ecosystem": "pip"
+            }
+          ],
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "leynos/concordat#34 records the pytest update that broke the plugin without a companion bump"
+          ],
+          "relation": "upper-bound-or-ignore",
+          "migrations": [
+            "https://github.com/leynos/cuprum/issues/384"
+          ]
+        }
+      ],
+      "family_contracts": [
+        "pyo3-build-config-family"
+      ],
+      "declarations": [
+        {
+          "manifest": "Cargo.toml",
+          "ecosystem": "cargo",
+          "section": "dependencies",
+          "target": null,
+          "optional": false,
+          "in_default": true,
+          "default_features": true,
+          "requested_features": [],
+          "extras": [],
+          "markers": null,
+          "workspace_inherited": false,
+          "declared_name": "pyo3",
+          "package": "pyo3",
+          "requirement": "0.28.3",
+          "requirement_kind": "caret",
+          "upper_bounded": false,
+          "resolved": {
+            "versions": [
+              "0.28.3"
+            ],
+            "lock": "Cargo.lock",
+            "reason": null,
+            "package_id": "pyo3 0.28.3",
+            "member_edges": {
+              "digest": [],
+              "fluent-bundle": [],
+              "md-5": [],
+              "ortho_config": [],
+              "pyo3": [
+                "pyo3 0.28.3"
+              ],
+              "pyo3-build-config": [],
+              "serde-pyobject": [],
+              "sha1": [],
+              "sha2": []
+            }
+          },
+          "coverage": {
+            "entry": 0,
+            "group": "pyo3",
+            "catch_all": false,
+            "matching": [
+              "pyo3",
+              "minor-and-patch"
+            ],
+            "matching_narrow": [
+              "pyo3"
+            ],
+            "ignored": false,
+            "multi_group": null,
+            "reason": null,
+            "by_update_type": {
+              "major": {
+                "entry": 0,
+                "group": "pyo3",
+                "directory": "/",
+                "catch_all": false,
+                "selection": "single"
+              },
+              "minor": {
+                "entry": 0,
+                "group": "pyo3",
+                "directory": "/",
+                "catch_all": false,
+                "selection": "single"
+              },
+              "patch": {
+                "entry": 0,
+                "group": "pyo3",
+                "directory": "/",
+                "catch_all": false,
+                "selection": "single"
+              }
+            },
+            "matching_narrow_by_update_type": {
+              "major": [
+                {
+                  "entry": 0,
+                  "group": "pyo3",
+                  "directory": "/",
+                  "catch_all": false,
+                  "selection": "single"
+                }
+              ],
+              "minor": [
+                {
+                  "entry": 0,
+                  "group": "pyo3",
+                  "directory": "/",
+                  "catch_all": false,
+                  "selection": "single"
+                }
+              ],
+              "patch": [
+                {
+                  "entry": 0,
+                  "group": "pyo3",
+                  "directory": "/",
+                  "catch_all": false,
+                  "selection": "single"
+                }
+              ]
+            },
+            "breaking_update_type": "major",
+            "ignore_rules": [],
+            "multi_ecosystem_group": null
+          }
+        }
+      ],
+      "monitoring": [
+        {
+          "manifest": "Cargo.toml",
+          "directory": "/",
+          "native": "cargo",
+          "covered": [
+            "cargo"
+          ],
+          "duplicate": false
+        }
+      ],
+      "config": {
+        "path": ".github/dependabot.yml",
+        "parsed": {
+          "version": 2,
+          "updates": [
+            {
+              "package-ecosystem": "cargo",
+              "directory": "/",
+              "schedule": {
+                "interval": "daily"
+              },
+              "groups": {
+                "pyo3": {
+                  "patterns": [
+                    "pyo3",
+                    "pyo3-build-config"
+                  ]
+                },
+                "minor-and-patch": {
+                  "patterns": [
+                    "*"
+                  ],
+                  "update-types": [
+                    "minor",
+                    "patch"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "error": null,
+        "group_order": [
+          [
+            "pyo3",
+            "minor-and-patch"
+          ]
+        ]
+      },
+      "exceptions": [
+        {
+          "relationship": "pyo3-build-config-family",
+          "rationale": "the extension keeps the 0.28 generation",
+          "review_trigger": "review when PyO3 0.30 ships",
+          "manifest": "Cargo.toml",
+          "owner": null
+        }
+      ],
+      "protected_bounds": [],
+      "derived_inputs": [],
+      "unmonitored_manifests": [],
+      "problems": []
+    },
+    "fluent_exempt_nested_skew": {
+      "schema_version": 2,
+      "kind": "policy-input/dependency-family-contracts",
+      "repository": {
+        "path": ".",
+        "name": null,
+        "revision": null,
+        "ref": null,
+        "revision_reason": "no .git directory or worktree pointer"
+      },
+      "relationships_version": 2,
+      "relationships": [
+        {
+          "id": "pyo3-build-config-family",
+          "kind": "family",
+          "members": [
+            {
+              "package": "pyo3",
+              "ecosystem": "cargo"
+            },
+            {
+              "package": "pyo3-build-config",
+              "ecosystem": "cargo"
+            }
+          ],
+          "owner": "tei-rapporteur",
+          "provenance": [
+            "tei-rapporteur tei-py/Cargo.toml declares pyo3 and pyo3-build-config at one version",
+            "leynos/tei-rapporteur#185 (the 0.29.2 update failed on a source deprecation, not on the family)"
+          ],
+          "relation": "same-group",
+          "migrations": [
+            "https://github.com/leynos/tei-rapporteur/issues/185"
+          ]
+        },
+        {
+          "id": "pyo3-serde-bridge",
+          "kind": "type-identity",
+          "members": [
+            {
+              "package": "pyo3",
+              "ecosystem": "cargo"
+            },
+            {
+              "package": "serde-pyobject",
+              "ecosystem": "cargo"
+            }
+          ],
+          "owner": "tei-rapporteur",
+          "provenance": [
+            "tei-rapporteur tei-py/Cargo.toml renames serde-pyobject to pyo3-serde; Dependabot matches the published name",
+            "serde-pyobject converts to and from pyo3 types, so an ignore rule would freeze the bridge and let a PyO3 bump arrive alone; the two move together"
+          ],
+          "relation": "same-group",
+          "boundary": {
+            "exchanged": [
+              "PyObject",
+              "Bound",
+              "PyAny"
+            ],
+            "providers": [
+              "pyo3",
+              "serde-pyobject"
+            ]
+          },
+          "migrations": [
+            "https://github.com/leynos/shared-actions/issues/588"
+          ]
+        },
+        {
+          "id": "maturin-pyo3",
+          "kind": "tuple",
+          "members": [
+            {
+              "package": "maturin",
+              "ecosystem": "pip"
+            },
+            {
+              "package": "pyo3",
+              "ecosystem": "cargo"
+            }
+          ],
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml pins maturin and rust/cuprum-rust builds PyO3 (leynos/cuprum#589)",
+            "femtologging pyproject.toml pins maturin[patchelf] and rust_extension/Cargo.toml declares PyO3 0.29.0",
+            "cuprum#593 and cuprum#562 record the maturin and PyO3 updates that motivated the bound"
+          ],
+          "relation": "upper-bound-or-ignore",
+          "migrations": [
+            "https://github.com/leynos/shared-actions/issues/588"
+          ]
+        },
+        {
+          "id": "ortho-config-fluent-bundle",
+          "kind": "type-identity",
+          "members": [
+            {
+              "package": "ortho_config",
+              "ecosystem": "cargo"
+            },
+            {
+              "package": "fluent-bundle",
+              "ecosystem": "cargo"
+            }
+          ],
+          "owner": "netsuke",
+          "provenance": [
+            "netsuke Cargo.toml constrains fluent-bundle to the version ortho_config resolves, or the FluentValue types would differ"
+          ],
+          "relation": "same-group",
+          "boundary": {
+            "exchanged": [
+              "FluentValue"
+            ],
+            "providers": [
+              "ortho_config",
+              "fluent-bundle"
+            ]
+          },
+          "migrations": [
+            "https://github.com/leynos/netsuke/issues/477"
+          ]
+        },
+        {
+          "id": "rustcrypto-digest-family",
+          "kind": "type-identity",
+          "members": [
+            {
+              "package": "digest",
+              "ecosystem": "cargo"
+            },
+            {
+              "package": "sha2",
+              "ecosystem": "cargo"
+            },
+            {
+              "package": "sha1",
+              "ecosystem": "cargo"
+            },
+            {
+              "package": "md-5",
+              "ecosystem": "cargo"
+            }
+          ],
+          "owner": "netsuke",
+          "provenance": [
+            "netsuke Cargo.toml declares digest, sha2, sha1 and md-5 at 0.11 (leynos/netsuke#477, closed)",
+            "the hashers implement the digest traits, so a split digest version yields two incompatible Digests"
+          ],
+          "relation": "same-group",
+          "boundary": {
+            "exchanged": [
+              "Digest",
+              "DigestMut"
+            ],
+            "providers": [
+              "sha2",
+              "sha1",
+              "md-5"
+            ]
+          },
+          "migrations": [
+            "https://github.com/leynos/netsuke/issues/477"
+          ]
+        },
+        {
+          "id": "pylint-astroid",
+          "kind": "family",
+          "members": [
+            {
+              "package": "pylint",
+              "ecosystem": "pip"
+            },
+            {
+              "package": "astroid",
+              "ecosystem": "pip"
+            }
+          ],
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml pins Pylint 4.0.9 and Astroid 4.0.4 as a mutually compatible pair, and Pylint declares the Astroid range it supports, so the pair moves together"
+          ],
+          "relation": "same-group"
+        },
+        {
+          "id": "pytest-pytest-bdd",
+          "kind": "tuple",
+          "members": [
+            {
+              "package": "pytest",
+              "ecosystem": "pip"
+            },
+            {
+              "package": "pytest-bdd",
+              "ecosystem": "pip"
+            }
+          ],
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "leynos/concordat#34 records the pytest update that broke the plugin without a companion bump"
+          ],
+          "relation": "upper-bound-or-ignore",
+          "migrations": [
+            "https://github.com/leynos/cuprum/issues/384"
+          ]
+        }
+      ],
+      "family_contracts": [],
+      "declarations": [
+        {
+          "manifest": "Cargo.toml",
+          "ecosystem": "cargo",
+          "section": "dependencies",
+          "target": null,
+          "optional": false,
+          "in_default": true,
+          "default_features": true,
+          "requested_features": [],
+          "extras": [],
+          "markers": null,
+          "workspace_inherited": false,
+          "declared_name": "ortho_config",
+          "package": "ortho_config",
+          "requirement": "0.9.0",
+          "requirement_kind": "caret",
+          "upper_bounded": false,
+          "resolved": {
+            "versions": [
+              "0.9.0"
+            ],
+            "lock": "Cargo.lock",
+            "reason": null,
+            "package_id": "ortho_config 0.9.0",
+            "member_edges": {
+              "digest": [],
+              "fluent-bundle": [
+                "fluent-bundle 0.16.0"
+              ],
+              "md-5": [],
+              "ortho_config": [
+                "ortho_config 0.9.0"
+              ],
+              "pyo3": [],
+              "pyo3-build-config": [],
+              "serde-pyobject": [],
+              "sha1": [],
+              "sha2": []
+            }
+          },
+          "coverage": {
+            "entry": 0,
+            "group": "fluent",
+            "catch_all": false,
+            "matching": [
+              "fluent",
+              "minor-and-patch"
+            ],
+            "matching_narrow": [
+              "fluent"
+            ],
+            "ignored": false,
+            "multi_group": null,
+            "reason": null,
+            "by_update_type": {
+              "major": {
+                "entry": 0,
+                "group": "fluent",
+                "directory": "/",
+                "catch_all": false,
+                "selection": "single"
+              },
+              "minor": {
+                "entry": 0,
+                "group": "fluent",
+                "directory": "/",
+                "catch_all": false,
+                "selection": "single"
+              },
+              "patch": {
+                "entry": 0,
+                "group": "fluent",
+                "directory": "/",
+                "catch_all": false,
+                "selection": "single"
+              }
+            },
+            "matching_narrow_by_update_type": {
+              "major": [
+                {
+                  "entry": 0,
+                  "group": "fluent",
+                  "directory": "/",
+                  "catch_all": false,
+                  "selection": "single"
+                }
+              ],
+              "minor": [
+                {
+                  "entry": 0,
+                  "group": "fluent",
+                  "directory": "/",
+                  "catch_all": false,
+                  "selection": "single"
+                }
+              ],
+              "patch": [
+                {
+                  "entry": 0,
+                  "group": "fluent",
+                  "directory": "/",
+                  "catch_all": false,
+                  "selection": "single"
+                }
+              ]
+            },
+            "breaking_update_type": "major",
+            "ignore_rules": [],
+            "multi_ecosystem_group": null
+          }
+        },
+        {
+          "manifest": "Cargo.toml",
+          "ecosystem": "cargo",
+          "section": "dev-dependencies",
+          "target": null,
+          "optional": false,
+          "in_default": false,
+          "default_features": true,
+          "requested_features": [],
+          "extras": [],
+          "markers": null,
+          "workspace_inherited": false,
+          "declared_name": "fluent-bundle",
+          "package": "fluent-bundle",
+          "requirement": "0.16.0",
+          "requirement_kind": "caret",
+          "upper_bounded": false,
+          "resolved": {
+            "versions": [
+              "0.16.0"
+            ],
+            "lock": "Cargo.lock",
+            "reason": null,
+            "package_id": "fluent-bundle 0.16.0",
+            "member_edges": {
+              "digest": [],
+              "fluent-bundle": [
+                "fluent-bundle 0.16.0"
+              ],
+              "md-5": [],
+              "ortho_config": [
+                "ortho_config 0.9.0"
+              ],
+              "pyo3": [],
+              "pyo3-build-config": [],
+              "serde-pyobject": [],
+              "sha1": [],
+              "sha2": []
+            }
+          },
+          "coverage": {
+            "entry": 0,
+            "group": "fluent",
+            "catch_all": false,
+            "matching": [
+              "fluent",
+              "minor-and-patch"
+            ],
+            "matching_narrow": [
+              "fluent"
+            ],
+            "ignored": false,
+            "multi_group": null,
+            "reason": null,
+            "by_update_type": {
+              "major": {
+                "entry": 0,
+                "group": "fluent",
+                "directory": "/",
+                "catch_all": false,
+                "selection": "single"
+              },
+              "minor": {
+                "entry": 0,
+                "group": "fluent",
+                "directory": "/",
+                "catch_all": false,
+                "selection": "single"
+              },
+              "patch": {
+                "entry": 0,
+                "group": "fluent",
+                "directory": "/",
+                "catch_all": false,
+                "selection": "single"
+              }
+            },
+            "matching_narrow_by_update_type": {
+              "major": [
+                {
+                  "entry": 0,
+                  "group": "fluent",
+                  "directory": "/",
+                  "catch_all": false,
+                  "selection": "single"
+                }
+              ],
+              "minor": [
+                {
+                  "entry": 0,
+                  "group": "fluent",
+                  "directory": "/",
+                  "catch_all": false,
+                  "selection": "single"
+                }
+              ],
+              "patch": [
+                {
+                  "entry": 0,
+                  "group": "fluent",
+                  "directory": "/",
+                  "catch_all": false,
+                  "selection": "single"
+                }
+              ]
+            },
+            "breaking_update_type": "major",
+            "ignore_rules": [],
+            "multi_ecosystem_group": null
+          }
+        },
+        {
+          "manifest": "native/Cargo.toml",
+          "ecosystem": "cargo",
+          "section": "dependencies",
+          "target": null,
+          "optional": false,
+          "in_default": true,
+          "default_features": true,
+          "requested_features": [],
+          "extras": [],
+          "markers": null,
+          "workspace_inherited": false,
+          "declared_name": "fluent-bundle",
+          "package": "fluent-bundle",
+          "requirement": "0.17.0",
+          "requirement_kind": "caret",
+          "upper_bounded": false,
+          "resolved": {
+            "versions": [],
+            "lock": null,
+            "reason": "Cargo.lock is absent",
+            "package_id": null,
+            "member_edges": {}
+          },
+          "coverage": {
+            "entry": 0,
+            "group": "fluent",
+            "catch_all": false,
+            "matching": [
+              "fluent",
+              "minor-and-patch"
+            ],
+            "matching_narrow": [
+              "fluent"
+            ],
+            "ignored": false,
+            "multi_group": null,
+            "reason": null,
+            "by_update_type": {
+              "major": {
+                "entry": 0,
+                "group": "fluent",
+                "directory": "/native",
+                "catch_all": false,
+                "selection": "single"
+              },
+              "minor": {
+                "entry": 0,
+                "group": "fluent",
+                "directory": "/native",
+                "catch_all": false,
+                "selection": "single"
+              },
+              "patch": {
+                "entry": 0,
+                "group": "fluent",
+                "directory": "/native",
+                "catch_all": false,
+                "selection": "single"
+              }
+            },
+            "matching_narrow_by_update_type": {
+              "major": [
+                {
+                  "entry": 0,
+                  "group": "fluent",
+                  "directory": "/native",
+                  "catch_all": false,
+                  "selection": "single"
+                }
+              ],
+              "minor": [
+                {
+                  "entry": 0,
+                  "group": "fluent",
+                  "directory": "/native",
+                  "catch_all": false,
+                  "selection": "single"
+                }
+              ],
+              "patch": [
+                {
+                  "entry": 0,
+                  "group": "fluent",
+                  "directory": "/native",
+                  "catch_all": false,
+                  "selection": "single"
+                }
+              ]
+            },
+            "breaking_update_type": "major",
+            "ignore_rules": [],
+            "multi_ecosystem_group": null
+          }
+        }
+      ],
+      "monitoring": [
+        {
+          "manifest": "Cargo.toml",
+          "directory": "/",
+          "native": "cargo",
+          "covered": [
+            "cargo"
+          ],
+          "duplicate": false
+        },
+        {
+          "manifest": "native/Cargo.toml",
+          "directory": "/native",
+          "native": "cargo",
+          "covered": [
+            "cargo"
+          ],
+          "duplicate": false
+        }
+      ],
+      "config": {
+        "path": ".github/dependabot.yml",
+        "parsed": {
+          "version": 2,
+          "updates": [
+            {
+              "package-ecosystem": "cargo",
+              "directories": [
+                "/",
+                "/native"
+              ],
+              "schedule": {
+                "interval": "daily"
+              },
+              "groups": {
+                "fluent": {
+                  "patterns": [
+                    "ortho_config",
+                    "fluent-bundle"
+                  ]
+                },
+                "minor-and-patch": {
+                  "patterns": [
+                    "*"
+                  ],
+                  "update-types": [
+                    "minor",
+                    "patch"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "error": null,
+        "group_order": [
+          [
+            "fluent",
+            "minor-and-patch"
+          ]
+        ]
+      },
+      "exceptions": [
+        {
+          "relationship": "ortho-config-fluent-bundle",
+          "rationale": "the nested crate stays on the previous Fluent line",
+          "review_trigger": "review when netsuke#477 lands",
+          "manifest": "native/Cargo.toml",
+          "owner": null
+        }
+      ],
+      "protected_bounds": [],
+      "derived_inputs": [],
+      "unmonitored_manifests": [],
+      "problems": []
+    },
+    "maturin_mixed_protection": {
+      "schema_version": 2,
+      "kind": "policy-input/dependency-family-contracts",
+      "repository": {
+        "path": ".",
+        "name": null,
+        "revision": null,
+        "ref": null,
+        "revision_reason": "no .git directory or worktree pointer"
+      },
+      "relationships_version": 2,
+      "relationships": [
+        {
+          "id": "pyo3-build-config-family",
+          "kind": "family",
+          "members": [
+            {
+              "package": "pyo3",
+              "ecosystem": "cargo"
+            },
+            {
+              "package": "pyo3-build-config",
+              "ecosystem": "cargo"
+            }
+          ],
+          "owner": "tei-rapporteur",
+          "provenance": [
+            "tei-rapporteur tei-py/Cargo.toml declares pyo3 and pyo3-build-config at one version",
+            "leynos/tei-rapporteur#185 (the 0.29.2 update failed on a source deprecation, not on the family)"
+          ],
+          "relation": "same-group",
+          "migrations": [
+            "https://github.com/leynos/tei-rapporteur/issues/185"
+          ]
+        },
+        {
+          "id": "pyo3-serde-bridge",
+          "kind": "type-identity",
+          "members": [
+            {
+              "package": "pyo3",
+              "ecosystem": "cargo"
+            },
+            {
+              "package": "serde-pyobject",
+              "ecosystem": "cargo"
+            }
+          ],
+          "owner": "tei-rapporteur",
+          "provenance": [
+            "tei-rapporteur tei-py/Cargo.toml renames serde-pyobject to pyo3-serde; Dependabot matches the published name",
+            "serde-pyobject converts to and from pyo3 types, so an ignore rule would freeze the bridge and let a PyO3 bump arrive alone; the two move together"
+          ],
+          "relation": "same-group",
+          "boundary": {
+            "exchanged": [
+              "PyObject",
+              "Bound",
+              "PyAny"
+            ],
+            "providers": [
+              "pyo3",
+              "serde-pyobject"
+            ]
+          },
+          "migrations": [
+            "https://github.com/leynos/shared-actions/issues/588"
+          ]
+        },
+        {
+          "id": "maturin-pyo3",
+          "kind": "tuple",
+          "members": [
+            {
+              "package": "maturin",
+              "ecosystem": "pip"
+            },
+            {
+              "package": "pyo3",
+              "ecosystem": "cargo"
+            }
+          ],
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml pins maturin and rust/cuprum-rust builds PyO3 (leynos/cuprum#589)",
+            "femtologging pyproject.toml pins maturin[patchelf] and rust_extension/Cargo.toml declares PyO3 0.29.0",
+            "cuprum#593 and cuprum#562 record the maturin and PyO3 updates that motivated the bound"
+          ],
+          "relation": "upper-bound-or-ignore",
+          "migrations": [
+            "https://github.com/leynos/shared-actions/issues/588"
+          ]
+        },
+        {
+          "id": "ortho-config-fluent-bundle",
+          "kind": "type-identity",
+          "members": [
+            {
+              "package": "ortho_config",
+              "ecosystem": "cargo"
+            },
+            {
+              "package": "fluent-bundle",
+              "ecosystem": "cargo"
+            }
+          ],
+          "owner": "netsuke",
+          "provenance": [
+            "netsuke Cargo.toml constrains fluent-bundle to the version ortho_config resolves, or the FluentValue types would differ"
+          ],
+          "relation": "same-group",
+          "boundary": {
+            "exchanged": [
+              "FluentValue"
+            ],
+            "providers": [
+              "ortho_config",
+              "fluent-bundle"
+            ]
+          },
+          "migrations": [
+            "https://github.com/leynos/netsuke/issues/477"
+          ]
+        },
+        {
+          "id": "rustcrypto-digest-family",
+          "kind": "type-identity",
+          "members": [
+            {
+              "package": "digest",
+              "ecosystem": "cargo"
+            },
+            {
+              "package": "sha2",
+              "ecosystem": "cargo"
+            },
+            {
+              "package": "sha1",
+              "ecosystem": "cargo"
+            },
+            {
+              "package": "md-5",
+              "ecosystem": "cargo"
+            }
+          ],
+          "owner": "netsuke",
+          "provenance": [
+            "netsuke Cargo.toml declares digest, sha2, sha1 and md-5 at 0.11 (leynos/netsuke#477, closed)",
+            "the hashers implement the digest traits, so a split digest version yields two incompatible Digests"
+          ],
+          "relation": "same-group",
+          "boundary": {
+            "exchanged": [
+              "Digest",
+              "DigestMut"
+            ],
+            "providers": [
+              "sha2",
+              "sha1",
+              "md-5"
+            ]
+          },
+          "migrations": [
+            "https://github.com/leynos/netsuke/issues/477"
+          ]
+        },
+        {
+          "id": "pylint-astroid",
+          "kind": "family",
+          "members": [
+            {
+              "package": "pylint",
+              "ecosystem": "pip"
+            },
+            {
+              "package": "astroid",
+              "ecosystem": "pip"
+            }
+          ],
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml pins Pylint 4.0.9 and Astroid 4.0.4 as a mutually compatible pair, and Pylint declares the Astroid range it supports, so the pair moves together"
+          ],
+          "relation": "same-group"
+        },
+        {
+          "id": "pytest-pytest-bdd",
+          "kind": "tuple",
+          "members": [
+            {
+              "package": "pytest",
+              "ecosystem": "pip"
+            },
+            {
+              "package": "pytest-bdd",
+              "ecosystem": "pip"
+            }
+          ],
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "leynos/concordat#34 records the pytest update that broke the plugin without a companion bump"
+          ],
+          "relation": "upper-bound-or-ignore",
+          "migrations": [
+            "https://github.com/leynos/cuprum/issues/384"
+          ]
+        }
+      ],
+      "family_contracts": [],
+      "declarations": [
+        {
+          "manifest": "Cargo.toml",
+          "ecosystem": "cargo",
+          "section": "dependencies",
+          "target": null,
+          "optional": false,
+          "in_default": true,
+          "default_features": true,
+          "requested_features": [],
+          "extras": [],
+          "markers": null,
+          "workspace_inherited": false,
+          "declared_name": "pyo3",
+          "package": "pyo3",
+          "requirement": "0.28.3",
+          "requirement_kind": "caret",
+          "upper_bounded": false,
+          "resolved": {
+            "versions": [
+              "0.28.3"
+            ],
+            "lock": "Cargo.lock",
+            "reason": null,
+            "package_id": "pyo3 0.28.3",
+            "member_edges": {
+              "digest": [],
+              "fluent-bundle": [],
+              "md-5": [],
+              "ortho_config": [],
+              "pyo3": [
+                "pyo3 0.28.3"
+              ],
+              "pyo3-build-config": [
+                "pyo3-build-config 0.28.3"
+              ],
+              "serde-pyobject": [],
+              "sha1": [],
+              "sha2": []
+            }
+          },
+          "coverage": {
+            "entry": 0,
+            "group": "pyo3",
+            "catch_all": false,
+            "matching": [
+              "pyo3",
+              "minor-and-patch"
+            ],
+            "matching_narrow": [
+              "pyo3"
+            ],
+            "ignored": false,
+            "multi_group": null,
+            "reason": null,
+            "by_update_type": {
+              "major": {
+                "entry": 0,
+                "group": "pyo3",
+                "directory": "/",
+                "catch_all": false,
+                "selection": "single"
+              },
+              "minor": {
+                "entry": 0,
+                "group": "pyo3",
+                "directory": "/",
+                "catch_all": false,
+                "selection": "single"
+              },
+              "patch": {
+                "entry": 0,
+                "group": "pyo3",
+                "directory": "/",
+                "catch_all": false,
+                "selection": "single"
+              }
+            },
+            "matching_narrow_by_update_type": {
+              "major": [
+                {
+                  "entry": 0,
+                  "group": "pyo3",
+                  "directory": "/",
+                  "catch_all": false,
+                  "selection": "single"
+                }
+              ],
+              "minor": [
+                {
+                  "entry": 0,
+                  "group": "pyo3",
+                  "directory": "/",
+                  "catch_all": false,
+                  "selection": "single"
+                }
+              ],
+              "patch": [
+                {
+                  "entry": 0,
+                  "group": "pyo3",
+                  "directory": "/",
+                  "catch_all": false,
+                  "selection": "single"
+                }
+              ]
+            },
+            "breaking_update_type": "major",
+            "ignore_rules": [],
+            "multi_ecosystem_group": null
+          }
+        },
+        {
+          "manifest": "Cargo.toml",
+          "ecosystem": "cargo",
+          "section": "dependencies",
+          "target": null,
+          "optional": false,
+          "in_default": true,
+          "default_features": true,
+          "requested_features": [],
+          "extras": [],
+          "markers": null,
+          "workspace_inherited": false,
+          "declared_name": "pyo3-build-config",
+          "package": "pyo3-build-config",
+          "requirement": "0.28.3",
+          "requirement_kind": "caret",
+          "upper_bounded": false,
+          "resolved": {
+            "versions": [
+              "0.28.3"
+            ],
+            "lock": "Cargo.lock",
+            "reason": null,
+            "package_id": "pyo3-build-config 0.28.3",
+            "member_edges": {
+              "digest": [],
+              "fluent-bundle": [],
+              "md-5": [],
+              "ortho_config": [],
+              "pyo3": [
+                "pyo3 0.28.3"
+              ],
+              "pyo3-build-config": [
+                "pyo3-build-config 0.28.3"
+              ],
+              "serde-pyobject": [],
+              "sha1": [],
+              "sha2": []
+            }
+          },
+          "coverage": {
+            "entry": 0,
+            "group": "pyo3",
+            "catch_all": false,
+            "matching": [
+              "pyo3",
+              "minor-and-patch"
+            ],
+            "matching_narrow": [
+              "pyo3"
+            ],
+            "ignored": false,
+            "multi_group": null,
+            "reason": null,
+            "by_update_type": {
+              "major": {
+                "entry": 0,
+                "group": "pyo3",
+                "directory": "/",
+                "catch_all": false,
+                "selection": "single"
+              },
+              "minor": {
+                "entry": 0,
+                "group": "pyo3",
+                "directory": "/",
+                "catch_all": false,
+                "selection": "single"
+              },
+              "patch": {
+                "entry": 0,
+                "group": "pyo3",
+                "directory": "/",
+                "catch_all": false,
+                "selection": "single"
+              }
+            },
+            "matching_narrow_by_update_type": {
+              "major": [
+                {
+                  "entry": 0,
+                  "group": "pyo3",
+                  "directory": "/",
+                  "catch_all": false,
+                  "selection": "single"
+                }
+              ],
+              "minor": [
+                {
+                  "entry": 0,
+                  "group": "pyo3",
+                  "directory": "/",
+                  "catch_all": false,
+                  "selection": "single"
+                }
+              ],
+              "patch": [
+                {
+                  "entry": 0,
+                  "group": "pyo3",
+                  "directory": "/",
+                  "catch_all": false,
+                  "selection": "single"
+                }
+              ]
+            },
+            "breaking_update_type": "major",
+            "ignore_rules": [],
+            "multi_ecosystem_group": null
+          }
+        },
+        {
+          "manifest": "pyproject.toml",
+          "ecosystem": "pip",
+          "section": "dependencies",
+          "target": null,
+          "optional": false,
+          "in_default": true,
+          "default_features": true,
+          "requested_features": [],
+          "extras": [],
+          "markers": null,
+          "workspace_inherited": false,
+          "declared_name": "maturin",
+          "package": "maturin",
+          "requirement": ">=1.13.3,<2",
+          "requirement_kind": "bounded",
+          "upper_bounded": true,
+          "resolved": {
+            "versions": [],
+            "lock": null,
+            "reason": "no supported lock",
+            "package_id": null,
+            "member_edges": {}
+          },
+          "coverage": {
+            "entry": 1,
+            "group": "minor-and-patch",
+            "catch_all": true,
+            "matching": [
+              "minor-and-patch"
+            ],
+            "matching_narrow": [],
+            "ignored": false,
+            "multi_group": null,
+            "reason": null,
+            "by_update_type": {
+              "major": null,
+              "minor": {
+                "entry": 1,
+                "group": "minor-and-patch",
+                "directory": "/",
+                "catch_all": true,
+                "selection": "single"
+              },
+              "patch": {
+                "entry": 1,
+                "group": "minor-and-patch",
+                "directory": "/",
+                "catch_all": true,
+                "selection": "single"
+              }
+            },
+            "matching_narrow_by_update_type": {
+              "major": [],
+              "minor": [],
+              "patch": []
+            },
+            "breaking_update_type": "major",
+            "ignore_rules": [],
+            "multi_ecosystem_group": null
+          }
+        },
+        {
+          "manifest": "packages/other/pyproject.toml",
+          "ecosystem": "pip",
+          "section": "dependencies",
+          "target": null,
+          "optional": false,
+          "in_default": true,
+          "default_features": true,
+          "requested_features": [],
+          "extras": [],
+          "markers": null,
+          "workspace_inherited": false,
+          "declared_name": "maturin",
+          "package": "maturin",
+          "requirement": "==1.13.3",
+          "requirement_kind": "exact",
+          "upper_bounded": false,
+          "resolved": {
+            "versions": [],
+            "lock": null,
+            "reason": "no supported lock",
+            "package_id": null,
+            "member_edges": {}
+          },
+          "coverage": {
+            "entry": 2,
+            "group": "minor-and-patch",
+            "catch_all": true,
+            "matching": [
+              "minor-and-patch"
+            ],
+            "matching_narrow": [],
+            "ignored": true,
+            "multi_group": null,
+            "reason": null,
+            "by_update_type": {
+              "major": null,
+              "minor": {
+                "entry": 2,
+                "group": "minor-and-patch",
+                "directory": "/packages/other",
+                "catch_all": true,
+                "selection": "single"
+              },
+              "patch": {
+                "entry": 2,
+                "group": "minor-and-patch",
+                "directory": "/packages/other",
+                "catch_all": true,
+                "selection": "single"
+              }
+            },
+            "matching_narrow_by_update_type": {
+              "major": [],
+              "minor": [],
+              "patch": []
+            },
+            "breaking_update_type": "major",
+            "ignore_rules": [
+              {
+                "rule": 0,
+                "dependency_name": "maturin",
+                "update_types": [
+                  "major"
+                ],
+                "versions": null,
+                "partial": false,
+                "protects_breaking": true
+              }
+            ],
+            "multi_ecosystem_group": null
+          }
+        }
+      ],
+      "monitoring": [
+        {
+          "manifest": "Cargo.toml",
+          "directory": "/",
+          "native": "cargo",
+          "covered": [
+            "cargo",
+            "pip"
+          ],
+          "duplicate": false
+        },
+        {
+          "manifest": "pyproject.toml",
+          "directory": "/",
+          "native": "pip",
+          "covered": [
+            "cargo",
+            "pip"
+          ],
+          "duplicate": false
+        },
+        {
+          "manifest": "packages/other/pyproject.toml",
+          "directory": "/packages/other",
+          "native": "pip",
+          "covered": [
+            "pip"
+          ],
+          "duplicate": false
+        }
+      ],
+      "config": {
+        "path": ".github/dependabot.yml",
+        "parsed": {
+          "version": 2,
+          "updates": [
+            {
+              "package-ecosystem": "cargo",
+              "directory": "/",
+              "schedule": {
+                "interval": "daily"
+              },
+              "groups": {
+                "pyo3": {
+                  "patterns": [
+                    "pyo3",
+                    "pyo3-build-config"
+                  ]
+                },
+                "minor-and-patch": {
+                  "patterns": [
+                    "*"
+                  ],
+                  "update-types": [
+                    "minor",
+                    "patch"
+                  ]
+                }
+              }
+            },
+            {
+              "package-ecosystem": "pip",
+              "directory": "/",
+              "schedule": {
+                "interval": "daily"
+              },
+              "groups": {
+                "minor-and-patch": {
+                  "patterns": [
+                    "*"
+                  ],
+                  "update-types": [
+                    "minor",
+                    "patch"
+                  ]
+                }
+              }
+            },
+            {
+              "package-ecosystem": "pip",
+              "directory": "/packages/other",
+              "schedule": {
+                "interval": "daily"
+              },
+              "groups": {
+                "minor-and-patch": {
+                  "patterns": [
+                    "*"
+                  ],
+                  "update-types": [
+                    "minor",
+                    "patch"
+                  ]
+                }
+              },
+              "ignore": [
+                {
+                  "dependency-name": "maturin",
+                  "update-types": [
+                    "version-update:semver-major"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "error": null,
+        "group_order": [
+          [
+            "pyo3",
+            "minor-and-patch"
+          ],
+          [
+            "minor-and-patch"
+          ],
+          [
+            "minor-and-patch"
+          ]
+        ]
+      },
+      "exceptions": [],
+      "protected_bounds": [],
+      "derived_inputs": [],
+      "unmonitored_manifests": [],
+      "problems": []
     },
     "wrong_kind": {
       "schema_version": 2,

@@ -609,14 +609,14 @@ artifacts:
       Report-only DF-001 to DF-009 policy checking recorded dependency relationships,
       Dependabot grouping and monitoring, resolved lock identities, and documented
       bounds, derived inputs and action pins.
-    sha256: 39ed58492ec1b256e50ec5c32e9389848780b6862e0fcb89a45c0ebd2242a6be
+    sha256: c7a1d5615228670f99545356e1037dffabcc306429fa61ae7737538906884d40
   - id: lint-rule-dependency-family-contracts-manifest
     type: lint-config
     path: >-
       platform-standards/canon/lint-rules/dependency-family-contracts/rule.yaml
     description: >
       Rule package manifest for the dependency-family contracts policy.
-    sha256: e47de5ed599ebc09b8a08fb5a7a45ecdb84c6ff0f0737678339e6f52a00fca7d
+    sha256: 6efdd362450e93dbe032f8a225e004a93e1a319dc3e75ac963100bcf213f47cd
   - id: dependency-families-data
     type: lint-config
     path: >-
