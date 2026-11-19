@@ -308,6 +308,8 @@ def _title(package: str) -> str:
 def render_report(
     ledger_path: pathlib.Path = DEFAULT_LEDGER_PATH,
     package: str = RULE_PACKAGE,
+    *,
+    source: str | None = None,
 ) -> str:
     """Render the campaign baseline report from the ledger.
 
@@ -320,6 +322,10 @@ def render_report(
         Rule package to report on. Records written by other packages are
         filtered out before the latest record per repository is chosen, so
         campaigns sharing the ledger do not overwrite each other's reports.
+    source:
+        The ledger path the report names as its origin. A survey writes its
+        own ledger, and naming the campaign's default would misdescribe the
+        provenance of every record in the table.
 
     Returns
     -------
@@ -340,7 +346,7 @@ def render_report(
     lines = [
         _title(package),
         "",
-        "Generated from `docs/parabellum/ledger.jsonl` by",
+        f"Generated from `{source or 'docs/parabellum/ledger.jsonl'}` by",
         *_command(package),
         "",
         (
