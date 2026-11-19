@@ -478,14 +478,14 @@ artifacts:
       Audit-only DB-005 policy holding Dependabot to daily updates, one
       minor-and-patch catch-all per entry, and covered local actions. A
       registered private repository may run weekly on Monday instead.
-    sha256: 071a5b151c470963242fa3b7d9cce9ba75e4b49b5fb75d4d767f2d9347c16039
+    sha256: 43bb227af12bedfbf92701ceff7641ee8fb2ccacaf9b307802ed8fa1b76f359d
   - id: lint-rule-dependabot-update-shape-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/dependabot-update-shape/rule.yaml
     description: >
       Rule package manifest for the Dependabot update-shape policy, including
       the private-cadence and private-repository registry parameters.
-    sha256: f790422b388cee4cb3f47e422134af0f0b582e8ff95baa6f0ccf16d8d09db2de
+    sha256: c8f59060bfff3ed1f21665ed963cab01961699161aa863cf8344cc5f1bab32ee
   - id: lint-rule-rust-toolchain-policy
     type: opa-policy
     path: >-
