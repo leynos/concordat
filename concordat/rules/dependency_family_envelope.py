@@ -324,11 +324,20 @@ def _exception_from(
             f"relationship {relationship}"
         )
         return None
+    manifest = table.get("manifest")
+    if manifest is not None and _text(manifest) is None:
+        # A present but unusable manifest is not the same as an omitted one:
+        # treating it as unscoped would widen the exception to every manifest
+        # in the relationship, which the repository did not record.
+        problems.append(
+            "a dependencies.family_exceptions entry has a manifest that is not text"
+        )
+        return None
     return {
         "relationship": relationship,
         "rationale": rationale,
         "review_trigger": review_trigger,
-        "manifest": _text(table.get("manifest")),
+        "manifest": _text(manifest),
         "owner": _text(table.get("owner")),
     }
 
@@ -348,15 +357,33 @@ def _read_concordat(path: pathlib.Path, problems: list[str]) -> object:
         return None
 
 
-def _dependencies_section(document: object) -> dict[str, object]:
-    """Return the `.concordat` `dependencies` mapping, or an empty one."""
+def _dependencies_section(document: object, problems: list[str]) -> dict[str, object]:
+    """Return the `.concordat` `dependencies` mapping, or an empty one.
+
+    A `dependencies` key of another shape leaves every entry it would carry
+    unreadable, so it is a problem fact rather than an empty section: treating
+    it as absent would silently drop the repository's contracts, exceptions
+    and bounds.
+
+    Returns
+    -------
+    dict[str, object]
+        The mapping under `dependencies`, or an empty mapping when absent or
+        unusable.
+    """
     section = (mapping(document) or {}).get("dependencies")
-    return mapping(section) or {}
+    if section is None:
+        return {}
+    table = mapping(section)
+    if table is None:
+        problems.append("dependencies in .concordat is not a mapping")
+        return {}
+    return table
 
 
-def _family_exceptions(document: object, problems: list[str]) -> list[object]:
+def _family_exceptions(section: dict[str, object], problems: list[str]) -> list[object]:
     """Return the raw `dependencies.family_exceptions` list of `.concordat`."""
-    raw = _dependencies_section(document).get("family_exceptions")
+    raw = section.get("family_exceptions")
     listed = sequence(raw)
     if raw is not None and listed is None:
         problems.append("dependencies.family_exceptions in .concordat is not a list")
@@ -364,7 +391,7 @@ def _family_exceptions(document: object, problems: list[str]) -> list[object]:
 
 
 def _family_contracts(
-    document: object,
+    section: dict[str, object],
     relationships: cabc.Collection[str],
     problems: list[str],
 ) -> list[str]:
@@ -379,7 +406,7 @@ def _family_contracts(
     list[str]
         The known relationship identifiers, in declaration order.
     """
-    raw = _dependencies_section(document).get("family_contracts")
+    raw = section.get("family_contracts")
     listed = sequence(raw)
     if raw is not None and listed is None:
         problems.append("dependencies.family_contracts in .concordat is not a list")
@@ -398,9 +425,11 @@ def _family_contracts(
     return found
 
 
-def _unmonitored(document: object, problems: list[str]) -> list[UnmonitoredManifest]:
+def _unmonitored(
+    section: dict[str, object], problems: list[str]
+) -> list[UnmonitoredManifest]:
     """Return manifests the repository has placed outside the audit."""
-    raw = _dependencies_section(document).get("unmonitored_manifests")
+    raw = section.get("unmonitored_manifests")
     listed = sequence(raw)
     if raw is not None and listed is None:
         problems.append(
@@ -560,7 +589,8 @@ def build_dependency_family_envelope(
         if member["ecosystem"] in {"pip", "uv"}
     }
     concordat = _read_concordat(checkout / ".concordat", problems)
-    unmonitored = _unmonitored(concordat, problems)
+    section = _dependencies_section(concordat, problems)
+    unmonitored = _unmonitored(section, problems)
     declarations, monitoring = cargo_declarations(
         checkout,
         config,
@@ -573,7 +603,6 @@ def build_dependency_family_envelope(
     )
     declarations += python_edges
     monitoring += python_monitoring
-    section = _dependencies_section(concordat)
     revision, ref, revision_reason = _revision(checkout)
     return {
         "schema_version": ENVELOPE_SCHEMA_VERSION,
@@ -587,13 +616,13 @@ def build_dependency_family_envelope(
         },
         "relationships_version": version,
         "relationships": relationships,
-        "family_contracts": _family_contracts(concordat, identifiers, problems),
+        "family_contracts": _family_contracts(section, identifiers, problems),
         "declarations": declarations,
         "monitoring": monitoring,
         "config": config,
         "exceptions": [
             exception
-            for item in _family_exceptions(concordat, problems)
+            for item in _family_exceptions(section, problems)
             if (exception := _exception_from(item, identifiers, problems)) is not None
         ],
         "protected_bounds": protected_bounds(

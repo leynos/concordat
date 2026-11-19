@@ -13,6 +13,7 @@ versions is `ambiguous`, never silently one of them.
 
 from __future__ import annotations
 
+import posixpath
 import re
 import typing as typ
 
@@ -241,15 +242,63 @@ def resolve_cargo(
     return results
 
 
+def _uv_project_path(value: str) -> str:
+    """Return a uv lock project path in the form its entries are compared in.
+
+    A source path is relative to the workspace root, and the root itself may be
+    written as `"."`, `""` or with a leading `./`. Normalising first, and
+    mapping the root markers to the empty string, keeps the root distinct from
+    a member path that merely starts or ends with a dot.
+
+    Returns
+    -------
+    str
+        The normalised relative path, with the root as the empty string.
+    """
+    normalised = posixpath.normpath(value)
+    if normalised in {".", "/"}:
+        return ""
+    return normalised.strip("/")
+
+
 def _uv_root(
     entries: list[dict[str, object]],
 ) -> tuple[dict[str, object] | None, str | None]:
     """Return the uv lock's root project entry, or why it is absent."""
     for entry in entries:
         source = mapping(entry.get("source")) or {}
-        if source.get("virtual") == "." or source.get("editable") == ".":
-            return entry, None
+        for kind in ("editable", "virtual"):
+            value = source.get(kind)
+            if isinstance(value, str) and not _uv_project_path(value):
+                return entry, None
     return None, "uv.lock has no root project entry"
+
+
+def _uv_owner(
+    entries: list[dict[str, object]], owner: str | None
+) -> tuple[dict[str, object] | None, str | None]:
+    """Return the lock entry for the project owning one declaration.
+
+    A workspace member's `uv.lock` entry names the member directory relative to
+    the workspace root, so that path identifies the entry whose outgoing edges
+    the member's declarations carry. Without an owner the manifest is the
+    lock's root project.
+
+    Returns
+    -------
+    tuple[dict[str, object] | None, str | None]
+        The owning entry, or None with the reason it is absent.
+    """
+    if owner is None:
+        return _uv_root(entries)
+    wanted = _uv_project_path(owner)
+    for entry in entries:
+        source = mapping(entry.get("source")) or {}
+        for kind in ("editable", "virtual"):
+            value = source.get(kind)
+            if isinstance(value, str) and _uv_project_path(value) == wanted:
+                return entry, None
+    return None, f"uv.lock has no entry for {owner}"
 
 
 def _uv_edge(
@@ -275,15 +324,15 @@ def _uv_edge(
 
 
 def _uv_member_edges(
-    root: dict[str, object] | None,
+    owner: dict[str, object] | None,
     entries: list[dict[str, object]],
     members: cabc.Collection[str],
 ) -> dict[str, list[str]]:
-    """Return the root project's resolved edges to each catalog member."""
+    """Return the owning project's resolved edges to each catalog member."""
     found: dict[str, list[str]] = {member: [] for member in sorted(set(members))}
-    if root is None:
+    if owner is None:
         return found
-    for value in sequence(root.get("dependencies")) or []:
+    for value in sequence(owner.get("dependencies")) or []:
         entry = _uv_edge(value, entries)
         if entry is None:
             continue
@@ -303,8 +352,15 @@ def resolve_python(
     requirements: cabc.Mapping[str, str],
     *,
     members: cabc.Collection[str],
+    owner: str | None = None,
 ) -> dict[str, Resolution]:
-    """Return each Python requirement's locked identity and the root's edges.
+    """Return each Python requirement's locked identity and its owner's edges.
+
+    Parameters
+    ----------
+    owner:
+        The workspace member directory relative to the lock's workspace root,
+        or None when the manifest is the lock's root project.
 
     Returns
     -------
@@ -313,8 +369,8 @@ def resolve_python(
         versions that its specifier cannot disambiguate is `ambiguous`.
     """
     entries = _entries(document)
-    root, root_reason = _uv_root(entries)
-    edges = _uv_member_edges(root, entries, set(members) | set(requirements))
+    owner_entry, root_reason = _uv_owner(entries, owner)
+    edges = _uv_member_edges(owner_entry, entries, set(members) | set(requirements))
     results: dict[str, Resolution] = {}
     for name, requirement in requirements.items():
         wanted = normalise(name)
@@ -336,7 +392,7 @@ def resolve_python(
             ]
             if len(matching) != 1:
                 reason = f"{name} has more than one locked version"
-                if root_reason is not None and root is None:
+                if root_reason is not None and owner_entry is None:
                     reason = root_reason
                 results[name] = _unresolved(reason, lock)
                 continue

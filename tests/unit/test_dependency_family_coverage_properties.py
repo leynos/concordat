@@ -204,11 +204,17 @@ def _is_eligible(parts: tuple[str, ...]) -> bool:
 def test_every_ungoverned_related_cargo_manifest_is_named_exactly_once(
     layout: list[tuple[tuple[str, ...], bool]], *, declared: bool
 ) -> None:
-    """An empty declared surface list cannot hide a related nested manifest."""
+    """An empty declared surface list cannot hide a related manifest.
+
+    Without a declaration the checkout root is the governed surface, so only a
+    nested manifest can be outside it. Once the repository declares its
+    surfaces, a root manifest no declaration governs is outside them like any
+    other, and a relationship it consumes must be named.
+    """
     expected = sorted(
         "/".join((*parts, "Cargo.toml"))
         for parts, related in layout
-        if related and _is_eligible(parts)
+        if related and (_is_eligible(parts) or (declared and not parts))
     )
     with tempfile.TemporaryDirectory() as raw:
         checkout = pathlib.Path(raw)

@@ -321,3 +321,24 @@ test_contract_unknown if {
   findings := policy.deny with input as data.fixtures.contract_unknown
   profile(findings) == {["DF-006", "indeterminate"]}
 }
+
+# Exempting the only declared member of a contract leaves the undeclared one
+# missing: the relationship is still indeterminate.
+test_contract_exempt_member_missing if {
+  findings := policy.deny with input as data.fixtures.contract_exempt_member_missing
+  profile(findings) == {["DF-006", "indeterminate"]}
+}
+
+# An exempted manifest's older resolved identity is not compared with the one
+# the rest of the workspace links.
+test_fluent_exempt_nested_skew if {
+  findings := policy.deny with input as data.fixtures.fluent_exempt_nested_skew
+  count(findings) == 0
+}
+
+# A ceiling on one declaration and a breaking-class ignore rule on another
+# protect the member together.
+test_maturin_mixed_protection if {
+  findings := policy.deny with input as data.fixtures.maturin_mixed_protection
+  count(findings) == 0
+}
