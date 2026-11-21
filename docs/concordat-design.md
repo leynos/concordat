@@ -2343,11 +2343,17 @@ reached through one variable from another is reported at its value.
 
 A literal is declared deliberately separate when it is bound to a name where it
 is written: a `Makefile` variable assigned the date itself and used as
-`$(NAME)`, or a workflow `env` entry. Such a literal draws no finding, which is
-how cuprum keeps a fast toolchain beside a `rust/` directory pinned to stable.
-Its severity is the `literal_severity` parameter, `warning` by default, so the
-estate can be surveyed before the clause blocks a merge, and promotable to
-`error` once it is clear.
+`$(NAME)`, or a workflow `env` entry a step reaches as `${{ env.NAME }}`. Such
+a reference draws no finding, which is how cuprum keeps a fast toolchain beside
+a `rust/` directory pinned to stable, and RT-027 leaves the same reference out
+of the nightlies it compares with the pin so the two clauses cannot disagree. A
+date written inline is reported even when an `env` entry carries the same date,
+because the second copy is the one that drifts. A recipe reference to a
+variable the Makefile never assigns, where no included file could, leaves the
+toolchain unknown rather than dated, so it is indeterminate. Its severity is the
+`literal_severity` parameter, `warning` by default, so the estate can be
+surveyed before the clause blocks a merge, and promotable to `error` once it is
+clear.
 
 The window and the accepted Dependabot intervals are manifest parameters. An
 exception is a section of the developers' guide whose heading contains
