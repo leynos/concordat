@@ -80,7 +80,10 @@ binary), or `test:<name>` (a function the checkout defines).
   `test` only calls through `make` in a recipe (whether it runs, and runs
   first, depends on the shell), an unordered sibling, or a Makefile with an
   include, `.ONESHELL`, a double-colon rule, a target with two recipes or a
-  variable prerequisite.
+  variable prerequisite. A `$(CARGO)` command word followed at once by a literal
+  `metadata`, `fetch` or `build` cannot start the tests, so a sibling that
+  only does that does not make the order unprovable; any other `$` on the line
+  still does.
 - **EN-001** (same severity, indeterminate): a spawn starts a program or
   subcommand the reader cannot see; a declaration names a subject outside both
   lists, or a warm-up the reader cannot check (an unknown form, or a Makefile
@@ -99,11 +102,14 @@ exclusion and `#[cfg(test)]` handling are theirs.
 - **Inventoried:** a test-scope `Command` that compiles (or may), whether it
   names `cargo`, `rustc`, `rustdoc` or `env!("CARGO")`; a shell (`sh -c`, `cmd`,
   `powershell`) whose arguments name `cargo` or `rustc` or cannot be read,
-  which is indeterminate; a `trybuild` or `macrotest` reference; and, in a
-  whole-file test source, a `cargo_metadata::MetadataCommand` use inside a
-  function, which resolves the dependency graph under the shared package-cache
-  lock. A command whose program is a variable (`Command::new(binary)`) is not
-  inventoried: most such commands run the product binary.
+  which is indeterminate (a POSIX `sh -c` whose script is a literal naming
+  neither, with no `$`, backtick, quote or backslash, is not a spawn even when
+  the command is then handed to a helper); a `trybuild` or `macrotest`
+  reference; and, in a whole-file test source, a
+  `cargo_metadata::MetadataCommand` use inside a function, which resolves the
+  dependency graph under the shared package-cache lock. A command whose program
+  is a variable (`Command::new(binary)`) is not inventoried: most such commands
+  run the product binary.
 - **Not inventoried:** a version or help probe, `cargo fetch`,
   `cargo package --list`, `--unit-graph`, `assert_cmd`'s `cargo_bin` (it runs a
   binary the outer build already made), and the build inside a nested-build

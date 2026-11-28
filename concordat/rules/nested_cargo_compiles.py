@@ -163,9 +163,46 @@ _SHELL_PROGRAMS: typ.Final = frozenset({
 })
 
 
+_POSIX_SHELLS: typ.Final = frozenset({"sh", "bash", "zsh", "dash"})
+# A script holding one of these may not mean what its text says.
+_OPAQUE_MARKS: typ.Final = "$`'\"\\"
+
+
 def _program_name(path: str) -> str:
     """Return a program's file name without its directories or `.exe` suffix."""
     return path.replace("\\", "/").rsplit("/", 1)[-1].removesuffix(".exe")
+
+
+def _runs_literal_script_without_compiler(words: list[str | None]) -> bool:
+    """Report whether a shell runs one literal `-c` script that names no compiler.
+
+    The words after the script are its positional parameters, so they cannot
+    start anything unless the script expands them; a `$` or a backtick in the
+    script leaves that open. Only POSIX shells read their arguments this way:
+    PowerShell takes the words after the script as more command text.
+    This is what lets a command handed to a helper
+    (whose unseen arguments are an unreadable word) still be read when the shell
+    and its whole script are literal.
+
+    Returns
+    -------
+    bool
+        True when every word before `-c` is a readable word that names no
+        compiler, and the script is a literal with no compiler name and no
+        expansion.
+    """
+    if "-c" not in words:
+        return False
+    flag = words.index("-c")
+    script = words[flag + 1] if flag + 1 < len(words) else None
+    # Quoting and escapes can spell a compiler's name without writing it
+    # (`c''argo`), so a script holding any is not read as a literal.
+    if script is None or any(mark in script for mark in _OPAQUE_MARKS):
+        return False
+    # Only options may precede `-c`: a word before it is the script file the
+    # shell runs, and the `-c` after that is an argument to the file.
+    only_options = all(w is not None and w.startswith("-") for w in words[:flag])
+    return only_options and not _COMPILER_WORD.search(script)
 
 
 def _may_run_compiler(words: list[str | None]) -> bool:
@@ -194,4 +231,7 @@ def program_compiles(program: str, calls: cabc.Iterable[tuple[str, str]]) -> str
         return COMPILES_YES
     if name not in _SHELL_PROGRAMS:
         return None
-    return COMPILES_UNKNOWN if _may_run_compiler(_argument_words(calls)) else None
+    words = _argument_words(calls)
+    if name in _POSIX_SHELLS and _runs_literal_script_without_compiler(words):
+        return None
+    return COMPILES_UNKNOWN if _may_run_compiler(words) else None
