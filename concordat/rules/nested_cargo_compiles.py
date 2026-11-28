@@ -163,6 +163,11 @@ _SHELL_PROGRAMS: typ.Final = frozenset({
 })
 
 
+_POSIX_SHELLS: typ.Final = frozenset({"sh", "bash", "zsh", "dash"})
+# A script holding one of these may not mean what its text says.
+_OPAQUE_MARKS: typ.Final = "$`'\"\\"
+
+
 def _program_name(path: str) -> str:
     """Return a program's file name without its directories or `.exe` suffix."""
     return path.replace("\\", "/").rsplit("/", 1)[-1].removesuffix(".exe")
@@ -173,7 +178,9 @@ def _runs_literal_script_without_compiler(words: list[str | None]) -> bool:
 
     The words after the script are its positional parameters, so they cannot
     start anything unless the script expands them; a `$` or a backtick in the
-    script leaves that open. This is what lets a command handed to a helper
+    script leaves that open. Only POSIX shells read their arguments this way:
+    PowerShell takes the words after the script as more command text.
+    This is what lets a command handed to a helper
     (whose unseen arguments are an unreadable word) still be read when the shell
     and its whole script are literal.
 
@@ -188,7 +195,9 @@ def _runs_literal_script_without_compiler(words: list[str | None]) -> bool:
         return False
     flag = words.index("-c")
     script = words[flag + 1] if flag + 1 < len(words) else None
-    if script is None or any(mark in script for mark in "$`"):
+    # Quoting and escapes can spell a compiler's name without writing it
+    # (`c''argo`), so a script holding any is not read as a literal.
+    if script is None or any(mark in script for mark in _OPAQUE_MARKS):
         return False
     before = words[:flag]
     return not _may_run_compiler(before) and not _COMPILER_WORD.search(script)
@@ -221,6 +230,6 @@ def program_compiles(program: str, calls: cabc.Iterable[tuple[str, str]]) -> str
     if name not in _SHELL_PROGRAMS:
         return None
     words = _argument_words(calls)
-    if _runs_literal_script_without_compiler(words):
+    if name in _POSIX_SHELLS and _runs_literal_script_without_compiler(words):
         return None
     return COMPILES_UNKNOWN if _may_run_compiler(words) else None

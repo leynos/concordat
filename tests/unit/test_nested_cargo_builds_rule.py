@@ -463,7 +463,7 @@ def test_a_shell_that_may_run_cargo_is_indeterminate(tmp_path: pathlib.Path) -> 
 HANDED_SHELL = """\
 #[test]
 fn runs_a_script() {{
-    let mut cmd = std::process::Command::new("sh");
+    let mut cmd = std::process::Command::new({program});
     cmd.args(["-c", {script}]);
     run_bounded(&mut cmd);
 }}
@@ -471,27 +471,54 @@ fn runs_a_script() {{
 
 
 @pytest.mark.parametrize(
-    ("script", "expected"),
+    ("program", "script", "expected"),
     [
         pytest.param(
-            '"echo hi; exit 3"', set(), id="a-literal-script-without-a-compiler"
+            '"sh"',
+            '"echo hi; exit 3"',
+            set(),
+            id="a-literal-script-without-a-compiler",
         ),
         pytest.param(
-            '"cargo build"', {("EN-001", "tests/script.rs")}, id="a-script-naming-cargo"
+            '"sh"',
+            '"cargo build"',
+            {("EN-001", "tests/script.rs")},
+            id="a-script-naming-cargo",
         ),
         pytest.param(
-            '"$1 build"', {("EN-001", "tests/script.rs")}, id="a-script-that-expands"
+            '"sh"',
+            '"$1 build"',
+            {("EN-001", "tests/script.rs")},
+            id="a-script-that-expands",
         ),
         pytest.param(
-            "script", {("EN-001", "tests/script.rs")}, id="a-script-from-a-variable"
+            '"sh"',
+            "\"c''argo build\"",
+            {("EN-001", "tests/script.rs")},
+            id="a-script-spelling-cargo-through-quotes",
+        ),
+        pytest.param(
+            '"pwsh"',
+            '"echo hi;"',
+            {("EN-001", "tests/script.rs")},
+            id="powershell-takes-later-words-as-command-text",
+        ),
+        pytest.param(
+            '"sh"',
+            "script",
+            {("EN-001", "tests/script.rs")},
+            id="a-script-from-a-variable",
         ),
     ],
 )
 def test_a_shell_handed_to_a_helper_is_read_by_its_literal_script(
-    tmp_path: pathlib.Path, script: str, expected: set[tuple[str, str]]
+    tmp_path: pathlib.Path,
+    program: str,
+    script: str,
+    expected: set[tuple[str, str]],
 ) -> None:
-    """`sh -c` with a literal script naming no compiler is not a spawn."""
-    source = HANDED_SHELL.format(script=script)
+    """A POSIX `sh -c` with a literal script naming no compiler is not a spawn."""
+    source = HANDED_SHELL.format(program=program, script=script)
     root = checkout(tmp_path, {"tests/script.rs": source})
     assert profile(root) == expected
 
