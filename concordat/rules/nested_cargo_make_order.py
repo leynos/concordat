@@ -40,6 +40,12 @@ _AMBIGUOUS_MARKS: typ.Final = "'\"$`<>#\\(){}"
 # variable (`env $(RUNNER)`, `$(CARGO) test`), an automatic variable (`$@ test`)
 # or a shell variable.
 _VARIABLE: typ.Final = re.compile(r"\$(?![({]MAKE[)}])")
+# `$(CARGO)` followed at once by a literal subcommand that only resolves or
+# builds: the variable names the program, and the subcommand is what decides
+# whether tests start, so this one cannot. Any other use of it stays a variable.
+_CARGO_NO_TESTS: typ.Final = re.compile(
+    r"[$][({]CARGO[)}]\s+(?:metadata|fetch|build)\b"
+)
 _MAKE_CALL: typ.Final = re.compile(
     r"(?:\$\(MAKE\)|\$\{MAKE\}|\bmake)(?P<args>[^;&|()]*)"
 )
@@ -119,7 +125,7 @@ def may_run_tests(text: str) -> bool:
     """
     return bool(
         _runs_test_command(text)
-        or _VARIABLE.search(text)
+        or _VARIABLE.search(_CARGO_NO_TESTS.sub("", text))
         or _is_unreadable(text)
         or _has_opaque_call(text)
     )

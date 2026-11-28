@@ -460,6 +460,42 @@ def test_a_shell_that_may_run_cargo_is_indeterminate(tmp_path: pathlib.Path) -> 
     assert profile(root) == {("EN-001", "tests/script.rs")}
 
 
+HANDED_SHELL = """\
+#[test]
+fn runs_a_script() {{
+    let mut cmd = std::process::Command::new("sh");
+    cmd.args(["-c", {script}]);
+    run_bounded(&mut cmd);
+}}
+"""
+
+
+@pytest.mark.parametrize(
+    ("script", "expected"),
+    [
+        pytest.param(
+            '"echo hi; exit 3"', set(), id="a-literal-script-without-a-compiler"
+        ),
+        pytest.param(
+            '"cargo build"', {("EN-001", "tests/script.rs")}, id="a-script-naming-cargo"
+        ),
+        pytest.param(
+            '"$1 build"', {("EN-001", "tests/script.rs")}, id="a-script-that-expands"
+        ),
+        pytest.param(
+            "script", {("EN-001", "tests/script.rs")}, id="a-script-from-a-variable"
+        ),
+    ],
+)
+def test_a_shell_handed_to_a_helper_is_read_by_its_literal_script(
+    tmp_path: pathlib.Path, script: str, expected: set[tuple[str, str]]
+) -> None:
+    """`sh -c` with a literal script naming no compiler is not a spawn."""
+    source = HANDED_SHELL.format(script=script)
+    root = checkout(tmp_path, {"tests/script.rs": source})
+    assert profile(root) == expected
+
+
 def test_a_declaration_does_not_make_an_unreadable_spawn_readable(
     tmp_path: pathlib.Path,
 ) -> None:
@@ -686,6 +722,24 @@ ORDERING_CASES = [
         "test: warmup run\n\ttrue\n\nrun:\n\t$(CARGO) nextest run\n\n" + WARM,
         UNREADABLE,
         id="a-sibling-with-a-variable-command",
+    ),
+    pytest.param(
+        "test: warmup prep\n\ttrue\n\nprep:\n\t$(CARGO) metadata --locked\n\t"
+        "$(CARGO) fetch --locked\n\t$(CARGO) build --locked\n\n" + WARM,
+        NONE,
+        id="a-sibling-whose-variable-command-only-resolves-or-builds",
+    ),
+    pytest.param(
+        "test: warmup prep\n\ttrue\n\nprep:\n\t$(CARGO) build && $(CARGO) test\n\n"
+        + WARM,
+        UNREADABLE,
+        id="a-sibling-that-builds-and-then-tests-through-the-variable",
+    ),
+    pytest.param(
+        "test: warmup prep\n\ttrue\n\nprep:\n\t$(CARGO) $(SUBCOMMAND) --locked\n\n"
+        + WARM,
+        UNREADABLE,
+        id="a-sibling-whose-subcommand-is-a-variable",
     ),
     pytest.param(
         "test: warmup run\n\ttrue\n\nrun:\n\tcar\\go nextest run\n\n" + WARM,

@@ -168,6 +168,32 @@ def _program_name(path: str) -> str:
     return path.replace("\\", "/").rsplit("/", 1)[-1].removesuffix(".exe")
 
 
+def _runs_literal_script_without_compiler(words: list[str | None]) -> bool:
+    """Report whether a shell runs one literal `-c` script that names no compiler.
+
+    The words after the script are its positional parameters, so they cannot
+    start anything unless the script expands them; a `$` or a backtick in the
+    script leaves that open. This is what lets a command handed to a helper
+    (whose unseen arguments are an unreadable word) still be read when the shell
+    and its whole script are literal.
+
+    Returns
+    -------
+    bool
+        True when every word before `-c` is a readable word that names no
+        compiler, and the script is a literal with no compiler name and no
+        expansion.
+    """
+    if "-c" not in words:
+        return False
+    flag = words.index("-c")
+    script = words[flag + 1] if flag + 1 < len(words) else None
+    if script is None or any(mark in script for mark in "$`"):
+        return False
+    before = words[:flag]
+    return not _may_run_compiler(before) and not _COMPILER_WORD.search(script)
+
+
 def _may_run_compiler(words: list[str | None]) -> bool:
     """Report whether shell arguments are unreadable or name a compiler."""
     return any(w is None or _COMPILER_WORD.search(w) for w in words)
@@ -194,4 +220,7 @@ def program_compiles(program: str, calls: cabc.Iterable[tuple[str, str]]) -> str
         return COMPILES_YES
     if name not in _SHELL_PROGRAMS:
         return None
-    return COMPILES_UNKNOWN if _may_run_compiler(_argument_words(calls)) else None
+    words = _argument_words(calls)
+    if _runs_literal_script_without_compiler(words):
+        return None
+    return COMPILES_UNKNOWN if _may_run_compiler(words) else None
