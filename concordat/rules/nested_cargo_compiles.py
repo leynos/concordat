@@ -199,8 +199,10 @@ def _runs_literal_script_without_compiler(words: list[str | None]) -> bool:
     # (`c''argo`), so a script holding any is not read as a literal.
     if script is None or any(mark in script for mark in _OPAQUE_MARKS):
         return False
-    before = words[:flag]
-    return not _may_run_compiler(before) and not _COMPILER_WORD.search(script)
+    # Only options may precede `-c`: a word before it is the script file the
+    # shell runs, and the `-c` after that is an argument to the file.
+    only_options = all(w is not None and w.startswith("-") for w in words[:flag])
+    return only_options and not _COMPILER_WORD.search(script)
 
 
 def _may_run_compiler(words: list[str | None]) -> bool:

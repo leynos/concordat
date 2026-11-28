@@ -523,6 +523,24 @@ def test_a_shell_handed_to_a_helper_is_read_by_its_literal_script(
     assert profile(root) == expected
 
 
+SCRIPT_FILE_SHELL = """\
+#[test]
+fn runs_a_script_file() {
+    let mut cmd = std::process::Command::new("sh");
+    cmd.args(["build.sh", "-c", "echo hi"]);
+    run_bounded(&mut cmd);
+}
+"""
+
+
+def test_a_script_file_before_the_c_flag_is_not_a_literal_script(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`sh build.sh -c ...` runs the file; the `-c` is the file's argument."""
+    root = checkout(tmp_path, {"tests/script.rs": SCRIPT_FILE_SHELL})
+    assert profile(root) == {("EN-001", "tests/script.rs")}
+
+
 def test_a_declaration_does_not_make_an_unreadable_spawn_readable(
     tmp_path: pathlib.Path,
 ) -> None:
@@ -761,6 +779,11 @@ ORDERING_CASES = [
         + WARM,
         UNREADABLE,
         id="a-sibling-that-builds-and-then-tests-through-the-variable",
+    ),
+    pytest.param(
+        "test: warmup prep\n\ttrue\n\nprep:\n\t$(CARGO) build-test --locked\n\n" + WARM,
+        UNREADABLE,
+        id="a-sibling-running-an-external-subcommand-that-starts-with-build",
     ),
     pytest.param(
         "test: warmup prep\n\ttrue\n\nprep:\n\t$(CARGO) $(SUBCOMMAND) --locked\n\n"

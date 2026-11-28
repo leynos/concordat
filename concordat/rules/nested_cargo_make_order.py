@@ -44,7 +44,7 @@ _VARIABLE: typ.Final = re.compile(r"\$(?![({]MAKE[)}])")
 # builds: the variable names the program, and the subcommand is what decides
 # whether tests start, so this one cannot. Any other use of it stays a variable.
 _CARGO_NO_TESTS: typ.Final = re.compile(
-    r"[$][({]CARGO[)}]\s+(?:metadata|fetch|build)\b"
+    r"[$][({]CARGO[)}]\s+(?:metadata|fetch|build)(?![\w-])"
 )
 _MAKE_CALL: typ.Final = re.compile(
     r"(?:\$\(MAKE\)|\$\{MAKE\}|\bmake)(?P<args>[^;&|()]*)"
