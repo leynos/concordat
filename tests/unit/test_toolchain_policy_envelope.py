@@ -778,6 +778,8 @@ def test_a_formatter_nightly_may_pass_through_one_alias(
         "x:\n\tcargo +$(FMT_TOOLCHAIN) --version\n",
         "x:\n\tcargo +$(FMT_TOOLCHAIN) fmt-check\n",
         "x:\n\techo +$(FMT_TOOLCHAIN) fmt\n",
+        "x:\n\techo cargo +$(FMT_TOOLCHAIN) fmt\n",
+        "x:\n\techo $(FMT_CARGO) fmt\n",
     ],
 )
 def test_only_an_exact_cargo_fmt_use_makes_a_formatter_nightly(
@@ -824,3 +826,31 @@ def test_a_legacy_pin_beside_a_surface_is_not_a_canonical_pin(
     _write(tmp_path, "rust/rust-toolchain", "1.87.0\n")
 
     assert _build(tmp_path)["toolchain"] is None
+
+
+@pytest.mark.parametrize(
+    ("command", "formatter_kept"),
+    [
+        ("cargo +nightly-2026-08-07 fmt", True),
+        ("cargo +nightly-2026-08-07  fmt", True),
+        ("rustup toolchain install nightly-2026-08-07 --profile minimal", True),
+        ("rustup default nightly-2026-08-07", False),
+        ("cargo +nightly-2026-08-07 test", False),
+    ],
+)
+def test_only_building_or_selecting_ends_the_formatter_exemption(
+    tmp_path: pathlib.Path, command: str, *, formatter_kept: bool
+) -> None:
+    """Installing the nightly or formatting with it keeps the exemption."""
+    _write(tmp_path, "Cargo.toml", _MANIFEST)
+    _write(tmp_path, "Makefile", _FMT_MAKEFILE)
+    _write(
+        tmp_path,
+        ".github/workflows/ci.yml",
+        f"jobs:\n  b:\n    steps:\n      - run: {command}\n",
+    )
+
+    ci = _build(tmp_path)["ci"]
+
+    expected = ["nightly-2026-08-07"] if formatter_kept else []
+    assert ci["formatter_nightlies"] == expected, ci

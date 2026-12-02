@@ -42,7 +42,7 @@ _CARGO_OVERRIDE: typ.Final = re.compile(r"\bcargo\s+\+(?P<value>[^\s;&|]+)")
 # with it: `cargo +x <subcommand>` other than `fmt`, and the rustup verbs that
 # make a toolchain the default or run a command under it.
 _CARGO_NON_FMT: typ.Final = re.compile(
-    r"\bcargo\s+\+(?P<value>[^\s;&|]+)\s+(?!fmt(?![\w-]))"
+    r"\bcargo\s+\+(?P<value>[^\s;&|]+)\s+(?!\s)(?!fmt(?![\w-]))"
 )
 _RUSTUP_USING: typ.Final = re.compile(
     r"rustup\s+(?P<verb>default|override\s+set|run)"

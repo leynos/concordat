@@ -34,6 +34,13 @@ def _ref(name: str) -> str:
 # The command that carries a `+toolchain` override: `cargo` itself, or a Make
 # variable standing for it such as `$(CARGO)`.
 _CARGO: typ.Final = r"(?:\bcargo|[$][({][A-Za-z_]*CARGO[A-Za-z_]*[)}])"
+# Where a command may start: a recipe or line start (with Make's `@`, `-` and
+# `+` prefixes), after a shell separator or a command substitution, or as the
+# value of a variable assignment. `echo cargo +x fmt` starts nothing.
+_START: typ.Final = (
+    r"(?:^[ \t]*[@+-]*[ \t]*|[;&|(][ \t]*|[$][(]shell[ \t]+"
+    r"|^[A-Za-z_][A-Za-z0-9_]*[ \t]*(?:\?=|:=|::=|=)[ \t]*)"
+)
 # The exact `fmt` subcommand, so `fmt-check` and `fmt_all` do not qualify.
 _FMT: typ.Final = r"[ \t]+fmt(?![\w-])"
 
@@ -52,7 +59,9 @@ def _used_only_to_format(text: str, name: str) -> bool:
         True when *name* is referenced and every reference is such an override.
     """
     total = len(re.findall(_ref(name), text))
-    direct = len(re.findall(rf"{_CARGO}[ \t]+\+{_ref(name)}{_FMT}", text))
+    direct = len(
+        re.findall(rf"{_START}{_CARGO}[ \t]+\+{_ref(name)}{_FMT}", text, re.MULTILINE)
+    )
     aliased = 0
     for alias in re.finditer(
         rf"^(?P<alias>[A-Za-z_][A-Za-z0-9_]*)\s*(?:\?=|:=|::=|=)[ \t]*"
@@ -61,7 +70,9 @@ def _used_only_to_format(text: str, name: str) -> bool:
         re.MULTILINE,
     ):
         uses = len(re.findall(_ref(alias["alias"]), text))
-        formatting = len(re.findall(_ref(alias["alias"]) + _FMT, text))
+        formatting = len(
+            re.findall(_START + _ref(alias["alias"]) + _FMT, text, re.MULTILINE)
+        )
         aliased += int(uses > 0 and uses == formatting)
     return total > 0 and total == direct + aliased
 
