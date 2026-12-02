@@ -108,10 +108,35 @@ interval(entry) := null if {
   not is_object(schedule)
 }
 
+# An entry that joins a defined multi-ecosystem group takes its cadence from the
+# group when it sets none of its own.
+effective_interval(index) := interval(updates[index]) if {
+  not inherits_schedule(index)
+}
+
+effective_interval(index) := group_interval(index) if {
+  inherits_schedule(index)
+}
+
+inherits_schedule(index) if {
+  group_entry(index)
+  not is_object(object.get(updates[index], "schedule", null))
+}
+
+group_interval(index) := value if {
+  schedule := object.get(multi_groups[updates[index]["multi-ecosystem-group"]], "schedule", null)
+  is_object(schedule)
+  value := object.get(schedule, "interval", null)
+}
+
+group_interval(index) := null if {
+  not is_object(object.get(multi_groups[updates[index]["multi-ecosystem-group"]], "schedule", null))
+}
+
 deny contains finding("noncompliant", config_path, msg) if {
   envelope_ok
   some index in entries
-  value := interval(updates[index])
+  value := effective_interval(index)
   value != "daily"
   msg := sprintf("%s schedule.interval is %s, not daily", [entry_label(index), interval_text(value)])
 }
@@ -177,10 +202,29 @@ ordered_groups(index) := names if {
   count(names) > 0
 }
 
+# A multi-ecosystem group entry: it joins a group the file defines and takes only
+# the dependencies its own narrow `patterns` name. Dependabot runs that entry as
+# part of the group alone and ignores the entry's `groups`, so a catch-all there
+# would never apply; the plain entry for the same ecosystem carries it. A group
+# that is not defined, or patterns that take every dependency, do not qualify.
+multi_groups := value if {
+  value := object.get(parsed, "multi-ecosystem-groups", null)
+  is_object(value)
+}
+
+group_entry(index) if {
+  entry := updates[index]
+  name := object.get(entry, "multi-ecosystem-group", null)
+  is_string(name)
+  is_object(multi_groups[name])
+  narrow(entry)
+}
+
 deny contains finding("noncompliant", config_path, msg) if {
   envelope_ok
   some index in entries
   not ordered_groups(index)
+  not group_entry(index)
   msg := sprintf("%s has no groups; it needs a catch-all group with patterns [\"*\"] and update-types [minor, patch]", [entry_label(index)])
 }
 

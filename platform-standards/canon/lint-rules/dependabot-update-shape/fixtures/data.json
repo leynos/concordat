@@ -3362,6 +3362,452 @@
       "action_directories": [
         "/.github/actions/setup"
       ]
+    },
+    "multi_group_entry": {
+      "schema_version": 1,
+      "kind": "policy-input/dependabot-update-shape",
+      "repository": {
+        "path": ".",
+        "name": null
+      },
+      "config": {
+        "path": ".github/dependabot.yml",
+        "parsed": {
+          "version": 2,
+          "updates": [
+            {
+              "package-ecosystem": "uv",
+              "directory": "/",
+              "multi-ecosystem-group": "maturin-pyo3",
+              "patterns": [
+                "maturin"
+              ],
+              "schedule": {
+                "interval": "daily"
+              }
+            },
+            {
+              "package-ecosystem": "uv",
+              "directory": "/",
+              "schedule": {
+                "interval": "daily"
+              },
+              "ignore": [
+                {
+                  "dependency-name": "maturin"
+                }
+              ],
+              "groups": {
+                "minor-and-patch": {
+                  "patterns": [
+                    "*"
+                  ],
+                  "update-types": [
+                    "minor",
+                    "patch"
+                  ]
+                }
+              }
+            },
+            {
+              "package-ecosystem": "github-actions",
+              "schedule": {
+                "interval": "daily"
+              },
+              "groups": {
+                "minor-and-patch": {
+                  "patterns": [
+                    "*"
+                  ],
+                  "update-types": [
+                    "minor",
+                    "patch"
+                  ]
+                }
+              },
+              "directories": [
+                "/",
+                "/.github/actions/*"
+              ]
+            }
+          ],
+          "multi-ecosystem-groups": {
+            "maturin-pyo3": {
+              "open-pull-requests-limit": 5,
+              "schedule": {
+                "interval": "daily"
+              }
+            }
+          }
+        },
+        "error": null,
+        "group_order": [
+          null,
+          [
+            "minor-and-patch"
+          ],
+          [
+            "minor-and-patch"
+          ]
+        ]
+      },
+      "action_directories": [
+        "/.github/actions/setup"
+      ]
+    },
+    "multi_group_entry_inherits_schedule": {
+      "schema_version": 1,
+      "kind": "policy-input/dependabot-update-shape",
+      "repository": {
+        "path": ".",
+        "name": null
+      },
+      "config": {
+        "path": ".github/dependabot.yml",
+        "parsed": {
+          "version": 2,
+          "updates": [
+            {
+              "package-ecosystem": "uv",
+              "directory": "/",
+              "multi-ecosystem-group": "maturin-pyo3",
+              "patterns": [
+                "maturin"
+              ]
+            },
+            {
+              "package-ecosystem": "uv",
+              "directory": "/",
+              "schedule": {
+                "interval": "daily"
+              },
+              "ignore": [
+                {
+                  "dependency-name": "maturin"
+                }
+              ],
+              "groups": {
+                "minor-and-patch": {
+                  "patterns": [
+                    "*"
+                  ],
+                  "update-types": [
+                    "minor",
+                    "patch"
+                  ]
+                }
+              }
+            },
+            {
+              "package-ecosystem": "github-actions",
+              "schedule": {
+                "interval": "daily"
+              },
+              "groups": {
+                "minor-and-patch": {
+                  "patterns": [
+                    "*"
+                  ],
+                  "update-types": [
+                    "minor",
+                    "patch"
+                  ]
+                }
+              },
+              "directories": [
+                "/",
+                "/.github/actions/*"
+              ]
+            }
+          ],
+          "multi-ecosystem-groups": {
+            "maturin-pyo3": {
+              "open-pull-requests-limit": 5,
+              "schedule": {
+                "interval": "daily"
+              }
+            }
+          }
+        },
+        "error": null,
+        "group_order": [
+          null,
+          [
+            "minor-and-patch"
+          ],
+          [
+            "minor-and-patch"
+          ]
+        ]
+      },
+      "action_directories": [
+        "/.github/actions/setup"
+      ]
+    },
+    "multi_group_entry_undefined_group": {
+      "schema_version": 1,
+      "kind": "policy-input/dependabot-update-shape",
+      "repository": {
+        "path": ".",
+        "name": null
+      },
+      "config": {
+        "path": ".github/dependabot.yml",
+        "parsed": {
+          "version": 2,
+          "updates": [
+            {
+              "package-ecosystem": "uv",
+              "directory": "/",
+              "multi-ecosystem-group": "maturin-pyo3",
+              "patterns": [
+                "maturin"
+              ],
+              "schedule": {
+                "interval": "daily"
+              }
+            },
+            {
+              "package-ecosystem": "uv",
+              "directory": "/",
+              "schedule": {
+                "interval": "daily"
+              },
+              "ignore": [
+                {
+                  "dependency-name": "maturin"
+                }
+              ],
+              "groups": {
+                "minor-and-patch": {
+                  "patterns": [
+                    "*"
+                  ],
+                  "update-types": [
+                    "minor",
+                    "patch"
+                  ]
+                }
+              }
+            },
+            {
+              "package-ecosystem": "github-actions",
+              "schedule": {
+                "interval": "daily"
+              },
+              "groups": {
+                "minor-and-patch": {
+                  "patterns": [
+                    "*"
+                  ],
+                  "update-types": [
+                    "minor",
+                    "patch"
+                  ]
+                }
+              },
+              "directories": [
+                "/",
+                "/.github/actions/*"
+              ]
+            }
+          ],
+          "multi-ecosystem-groups": {}
+        },
+        "error": null,
+        "group_order": [
+          null,
+          [
+            "minor-and-patch"
+          ],
+          [
+            "minor-and-patch"
+          ]
+        ]
+      },
+      "action_directories": [
+        "/.github/actions/setup"
+      ]
+    },
+    "multi_group_entry_wildcard_patterns": {
+      "schema_version": 1,
+      "kind": "policy-input/dependabot-update-shape",
+      "repository": {
+        "path": ".",
+        "name": null
+      },
+      "config": {
+        "path": ".github/dependabot.yml",
+        "parsed": {
+          "version": 2,
+          "updates": [
+            {
+              "package-ecosystem": "uv",
+              "directory": "/",
+              "multi-ecosystem-group": "maturin-pyo3",
+              "patterns": [
+                "*"
+              ],
+              "schedule": {
+                "interval": "daily"
+              }
+            },
+            {
+              "package-ecosystem": "uv",
+              "directory": "/",
+              "schedule": {
+                "interval": "daily"
+              },
+              "ignore": [
+                {
+                  "dependency-name": "maturin"
+                }
+              ],
+              "groups": {
+                "minor-and-patch": {
+                  "patterns": [
+                    "*"
+                  ],
+                  "update-types": [
+                    "minor",
+                    "patch"
+                  ]
+                }
+              }
+            },
+            {
+              "package-ecosystem": "github-actions",
+              "schedule": {
+                "interval": "daily"
+              },
+              "groups": {
+                "minor-and-patch": {
+                  "patterns": [
+                    "*"
+                  ],
+                  "update-types": [
+                    "minor",
+                    "patch"
+                  ]
+                }
+              },
+              "directories": [
+                "/",
+                "/.github/actions/*"
+              ]
+            }
+          ],
+          "multi-ecosystem-groups": {
+            "maturin-pyo3": {
+              "open-pull-requests-limit": 5,
+              "schedule": {
+                "interval": "daily"
+              }
+            }
+          }
+        },
+        "error": null,
+        "group_order": [
+          null,
+          [
+            "minor-and-patch"
+          ],
+          [
+            "minor-and-patch"
+          ]
+        ]
+      },
+      "action_directories": [
+        "/.github/actions/setup"
+      ]
+    },
+    "multi_group_entry_weekly_group": {
+      "schema_version": 1,
+      "kind": "policy-input/dependabot-update-shape",
+      "repository": {
+        "path": ".",
+        "name": null
+      },
+      "config": {
+        "path": ".github/dependabot.yml",
+        "parsed": {
+          "version": 2,
+          "updates": [
+            {
+              "package-ecosystem": "uv",
+              "directory": "/",
+              "multi-ecosystem-group": "maturin-pyo3",
+              "patterns": [
+                "maturin"
+              ]
+            },
+            {
+              "package-ecosystem": "uv",
+              "directory": "/",
+              "schedule": {
+                "interval": "daily"
+              },
+              "ignore": [
+                {
+                  "dependency-name": "maturin"
+                }
+              ],
+              "groups": {
+                "minor-and-patch": {
+                  "patterns": [
+                    "*"
+                  ],
+                  "update-types": [
+                    "minor",
+                    "patch"
+                  ]
+                }
+              }
+            },
+            {
+              "package-ecosystem": "github-actions",
+              "schedule": {
+                "interval": "daily"
+              },
+              "groups": {
+                "minor-and-patch": {
+                  "patterns": [
+                    "*"
+                  ],
+                  "update-types": [
+                    "minor",
+                    "patch"
+                  ]
+                }
+              },
+              "directories": [
+                "/",
+                "/.github/actions/*"
+              ]
+            }
+          ],
+          "multi-ecosystem-groups": {
+            "maturin-pyo3": {
+              "schedule": {
+                "interval": "weekly"
+              }
+            }
+          }
+        },
+        "error": null,
+        "group_order": [
+          null,
+          [
+            "minor-and-patch"
+          ],
+          [
+            "minor-and-patch"
+          ]
+        ]
+      },
+      "action_directories": [
+        "/.github/actions/setup"
+      ]
     }
   }
 }
