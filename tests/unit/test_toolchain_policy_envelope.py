@@ -769,3 +769,58 @@ def test_a_formatter_nightly_may_pass_through_one_alias(
     ci = _build(tmp_path)["ci"]
 
     assert ci["formatter_nightlies"] == ["nightly-2026-05-28"], ci
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "check:\n\t$(FMT_CARGO) fmt --all && $(FMT_CARGO) test\n",
+        "x:\n\tcargo +$(FMT_TOOLCHAIN) --version\n",
+        "x:\n\tcargo +$(FMT_TOOLCHAIN) fmt-check\n",
+        "x:\n\techo +$(FMT_TOOLCHAIN) fmt\n",
+    ],
+)
+def test_only_an_exact_cargo_fmt_use_makes_a_formatter_nightly(
+    tmp_path: pathlib.Path, extra: str
+) -> None:
+    """Any use that is not `cargo fmt` itself disqualifies the nightly."""
+    _write(tmp_path, "Cargo.toml", _MANIFEST)
+    _write(
+        tmp_path,
+        "Makefile",
+        "FMT_TOOLCHAIN ?= nightly-2026-08-07\nFMT_CARGO ?= cargo +$(FMT_TOOLCHAIN)\n"
+        + extra,
+    )
+
+    ci = _build(tmp_path)["ci"]
+
+    assert ci["formatter_nightlies"] == [], ci
+
+
+def test_a_workflow_that_builds_with_the_formatter_nightly_competes(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The exemption ends when CI tests with the nightly the Makefile reserves."""
+    _write(tmp_path, "Cargo.toml", _MANIFEST)
+    _write(tmp_path, "Makefile", _FMT_MAKEFILE)
+    _write(
+        tmp_path,
+        ".github/workflows/ci.yml",
+        "jobs:\n  b:\n    steps:\n      - run: cargo +nightly-2026-08-07 test\n",
+    )
+
+    ci = _build(tmp_path)["ci"]
+
+    assert ci["dated_nightlies"] == ["nightly-2026-08-07"], ci
+    assert ci["formatter_nightlies"] == [], ci
+
+
+def test_a_legacy_pin_beside_a_surface_is_not_a_canonical_pin(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Only `rust-toolchain.toml` satisfies the policy, here as at the root."""
+    _write(tmp_path, ".concordat", _SURFACE_DECLARATION)
+    _write(tmp_path, "rust/Cargo.toml", _MANIFEST)
+    _write(tmp_path, "rust/rust-toolchain", "1.87.0\n")
+
+    assert _build(tmp_path)["toolchain"] is None

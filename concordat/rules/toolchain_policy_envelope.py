@@ -29,13 +29,13 @@ from __future__ import annotations
 import typing as typ
 
 from .dependabot_envelope import build_dependabot_envelope
-from .effective_toolchain import inspect_effective_toolchain
 from .envelope import DEFAULT_EXCEPTION_DOCUMENTS
 from .exception_docs import DocumentScan, find_exception_sections
 from .fs_probe import probe_file
 from .rust_surfaces import resolve_rust_surfaces
 from .toolchain import (
     CHANNEL_VERSION,
+    TOOLCHAIN_FILENAME,
     ToolchainFacts,
     inspect_toolchain,
 )
@@ -261,9 +261,10 @@ def _pin_facts(
         if (checkout / surface["path"]).parent != checkout
     })
     for directory in directories:
-        beside = inspect_effective_toolchain(checkout, directory)
+        beside = inspect_toolchain(directory)
         if beside is not None:
-            return beside
+            relative = (directory / TOOLCHAIN_FILENAME).relative_to(checkout)
+            return {**beside, "path": relative.as_posix()}
     return None
 
 

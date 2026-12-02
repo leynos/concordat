@@ -31,12 +31,20 @@ def _ref(name: str) -> str:
     return rf"[$][({{]{re.escape(name)}[)}}]"
 
 
+# The command that carries a `+toolchain` override: `cargo` itself, or a Make
+# variable standing for it such as `$(CARGO)`.
+_CARGO: typ.Final = r"(?:\bcargo|[$][({][A-Za-z_]*CARGO[A-Za-z_]*[)}])"
+# The exact `fmt` subcommand, so `fmt-check` and `fmt_all` do not qualify.
+_FMT: typ.Final = r"[ \t]+fmt(?![\w-])"
+
+
 def _used_only_to_format(text: str, name: str) -> bool:
     """Return whether every reference to *name* is a `+toolchain` override of fmt.
 
     The override may be written directly (`cargo +$(NAME) fmt`) or through one
-    alias variable (`FMT_CARGO = cargo +$(NAME)`) that is itself followed by
-    `fmt` wherever it is used.
+    alias variable (`FMT_CARGO = cargo +$(NAME)`) whose every use is followed by
+    the exact `fmt` argument. Each reference is judged on its own, so one
+    formatting use cannot excuse another command on the same line.
 
     Returns
     -------
@@ -44,17 +52,17 @@ def _used_only_to_format(text: str, name: str) -> bool:
         True when *name* is referenced and every reference is such an override.
     """
     total = len(re.findall(_ref(name), text))
-    direct = len(re.findall(rf"\+{_ref(name)}[ \t]+(?:fmt|--version)\b", text))
+    direct = len(re.findall(rf"{_CARGO}[ \t]+\+{_ref(name)}{_FMT}", text))
     aliased = 0
     for alias in re.finditer(
-        rf"^(?P<alias>[A-Za-z_][A-Za-z0-9_]*)\s*(?:\?=|:=|::=|=)\s*"
-        rf"[^\n#]*\+{_ref(name)}\s*(?:#.*)?$",
+        rf"^(?P<alias>[A-Za-z_][A-Za-z0-9_]*)\s*(?:\?=|:=|::=|=)[ \t]*"
+        rf"{_CARGO}[ \t]+\+{_ref(name)}[ \t]*(?:#.*)?$",
         text,
         re.MULTILINE,
     ):
-        uses = re.findall(_ref(alias["alias"]) + r"(?P<tail>[^\n]*)", text)
-        if uses and all(re.match(r"[ \t]+(?:fmt|--version)\b", tail) for tail in uses):
-            aliased += 1
+        uses = len(re.findall(_ref(alias["alias"]), text))
+        formatting = len(re.findall(_ref(alias["alias"]) + _FMT, text))
+        aliased += int(uses > 0 and uses == formatting)
     return total > 0 and total == direct + aliased
 
 
