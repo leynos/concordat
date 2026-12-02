@@ -15,11 +15,15 @@ The reading is deliberately narrow. The variable must be named for the tool
 
 * a path word (letters, digits, `_`, `.`, `/`, `-`, plain `$(NAME)` references
   in its directory part, no glob characters) whose last component is the name;
-* `$(shell command -v NAME)`, optionally with `2>/dev/null`, and no other shell
-  but `$(shell [ -x "PATH" ] && echo "PATH")`, which prints the one path word
-  it tests or nothing;
+* `$(shell command -v NAME)` or `$(shell which NAME)`, optionally with
+  `2>/dev/null` and optionally followed by `|| printf '%s/DIR/NAME' "$$HOME"`
+  (or `printf '%s' "$$HOME/DIR/NAME"`, or `echo "$(HOME)/DIR/NAME"`), a fallback
+  that prints one path ending in NAME; no other shell but
+  `$(shell [ -x "PATH" ] && echo "PATH")`, which prints the one path word it
+  tests or nothing;
 * `$(wildcard PATH)` with a path word as its argument;
 * `$(or ...)` over qualifying alternatives;
+* `$(firstword ...)` over qualifying words (`$(firstword $(wildcard P) NAME)`);
 * `$(if COND,THEN,ELSE)` over qualifying branches, whose condition is a
   `$(wildcard PATH)` or text free of side effects.
 
@@ -44,12 +48,22 @@ from .makefile_expansion import (
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
-_CALL: typ.Final = re.compile(r"\$\((or|if|shell|wildcard)\s+")
+_CALL: typ.Final = re.compile(r"\$\((or|if|shell|wildcard|firstword)\s+")
 _NAME: typ.Final = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
 _PATH_WORD: typ.Final = re.compile(r"[A-Za-z0-9_./$()-]+")
 _REFERENCE: typ.Final = re.compile(r"\$\(([A-Za-z_][A-Za-z0-9_]*)\)")
-_SHELL_BODY: typ.Final = re.compile(
-    r"command\s+-v\s+(?P<name>[A-Za-z][A-Za-z0-9_-]*)(?:\s+2>/dev/null)?"
+# The lookup `command -v NAME` or `which NAME`, then optionally a fallback that
+# prints one path under `$HOME`. The path is a literal (letters, digits, `_`,
+# `.`, `-` and `/`), so it names a file, not a command, and nothing else prints.
+_HOME: typ.Final = r"(?:\$\$HOME|\$\(HOME\))"
+_PATH: typ.Final = r"/[\w./-]+"
+_HOME_FALLBACK_BODY: typ.Final = re.compile(
+    r"(?P<finder>command\s+-v|which)\s+(?P<name>[A-Za-z][A-Za-z0-9_-]*)(?:\s+2>/dev/null)?"
+    r"(?:\s+\|\|\s+(?:"
+    rf"printf\s+'%s(?P<tail>{_PATH})'\s+\"{_HOME}\""
+    rf"|printf\s+'%s'\s+\"{_HOME}(?P<whole>{_PATH})\""
+    rf"|echo\s+\"{_HOME}(?P<echoed>{_PATH})\""
+    r"))?"
 )
 _EXECUTABLE_BODY: typ.Final = re.compile(
     r'\[\s+-x\s+"(?P<tested>[^"]+)"\s+\]\s+&&\s+echo\s+"(?P<printed>[^"]+)"'
@@ -103,18 +117,42 @@ def _condition_is_safe(condition: str, known: Assignments) -> bool:
     return is_pure(condition, known, known.assigned)
 
 
-def _shell_tool(body: str, known: Assignments) -> str | None:
+def _shell_tool(body: str, known: Assignments, *, is_name_only: bool) -> str | None:
     """Return the tool a `$(shell ...)` body looks up, or None for any other shell."""
-    lookup = _SHELL_BODY.fullmatch(body)
+    lookup = _HOME_FALLBACK_BODY.fullmatch(body)
     if lookup is not None:
-        return lookup.group("name")
+        # `which` may print nothing for a missing tool, which would leave a command
+        # word empty; as part of a target name that is only an absent word.
+        if lookup.group("finder") == "which" and not is_name_only:
+            return None
+        name = lookup.group("name")
+        path = lookup.group("tail") or lookup.group("whole") or lookup.group("echoed")
+        return name if path is None or path.rpartition("/")[2] == name else None
     probe = _EXECUTABLE_BODY.fullmatch(body)
     if probe is not None and probe.group("tested") == probe.group("printed"):
         return _path_name(probe.group("printed"), known)
     return None
 
 
-def _alternative(text: str, known: Assignments) -> str | None:
+def _words(text: str) -> list[str]:
+    """Split *text* on whitespace outside any parenthesis, as Make's words are."""
+    words: list[str] = []
+    depth = 0
+    current = ""
+    for char in text:
+        depth += char == "("
+        depth -= char == ")"
+        if char.isspace() and depth == 0:
+            words.extend([current] if current else [])
+            current = ""
+        else:
+            current += char
+    return [*words, current] if current else words
+
+
+def _alternative(
+    text: str, known: Assignments, *, is_name_only: bool = False
+) -> str | None:
     """Return the tool name every value *text* can take ends in, or None."""
     text = text.strip()
     call = _call_body(text)
@@ -130,11 +168,21 @@ def _alternative(text: str, known: Assignments) -> str | None:
     ]
     match function:
         case "or":
-            return _single([_alternative(part, known) for part in parts])
+            return _single([
+                _alternative(part, known, is_name_only=is_name_only) for part in parts
+            ])
         case "if" if len(parts) == 3 and _condition_is_safe(parts[0], known):
-            return _single([_alternative(part, known) for part in parts[1:]])
+            return _single([
+                _alternative(part, known, is_name_only=is_name_only)
+                for part in parts[1:]
+            ])
+        case "firstword":
+            return _single([
+                _alternative(word, known, is_name_only=is_name_only)
+                for word in _words(body)
+            ])
         case "shell":
-            return _shell_tool(body.strip(), known)
+            return _shell_tool(body.strip(), known, is_name_only=is_name_only)
         case "wildcard":
             return _path_name(body, known)
         case _:
@@ -171,3 +219,29 @@ def read_tool_paths(values: Assignments) -> Assignments:
     """
     resolved = {name: _read(name, value, values) for name, value in values.items()}
     return Assignments(resolved, values.assigned)
+
+
+def read_search_names(values: cabc.Mapping[str, str]) -> Assignments:
+    """Return *values* with every tool search read as its tool name, whatever its name.
+
+    `read_tool_paths` reads only a variable named for its tool, because a recipe
+    may use any other as a path. A target name is not a path: whichever file a
+    search finds, the word Make reads is that file's name, which cannot be a
+    special target such as `.ONESHELL` when it ends in the tool's own name.
+
+    Returns
+    -------
+    Assignments
+        The same assignments, where each value that searches for one tool now
+        holds the tool's name.
+    """
+    known = Assignments(values, getattr(values, "assigned", ()))
+    resolved = {}
+    for name, value in known.items():
+        tool = (
+            _alternative(value, known, is_name_only=True)
+            if _call_body(value.strip())
+            else None
+        )
+        resolved[name] = value if tool is None else tool
+    return Assignments(resolved, known.assigned)

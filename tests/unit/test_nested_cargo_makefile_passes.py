@@ -580,3 +580,101 @@ def test_a_preparation_skipped_by_a_short_circuit_in_a_branch_is_not_certain(
     )
     checkout(tmp_path, makefile)
     assert statuses(tmp_path) == [(7, "unprepared")]
+
+
+STANDARD_FLAGS = (
+    "BUILD_HOST_OS := $(shell uname -s)\n"
+    "STANDARD_RUSTFLAGS := -Zthreads=8$(if $(filter Linux,$(BUILD_HOST_OS)),"
+    " -Clink-arg=-fuse-ld=mold)\n"
+)
+
+
+def test_a_pass_with_host_flags_and_no_earlier_build_is_unprepared(
+    tmp_path: pathlib.Path,
+) -> None:
+    """With nothing built before it, flags the reader cannot read hide nothing.
+
+    The estate's dev-build flags carry a host probe the reader cannot evaluate;
+    no earlier command builds, so no preparation can match the pass.
+    """
+    checkout(
+        tmp_path,
+        STANDARD_FLAGS + "test:\n\tcargo fetch --locked\n"
+        '\tRUSTFLAGS="$(STANDARD_RUSTFLAGS)" cargo test --all-targets\n',
+        CARGO_TEST,
+    )
+    assert [status for _line, status in statuses(tmp_path)] == ["unprepared"]
+
+
+def test_a_host_flag_probe_after_an_unlike_build_stays_indeterminate(
+    tmp_path: pathlib.Path,
+) -> None:
+    """An earlier build may or may not match flags the reader cannot read."""
+    checkout(
+        tmp_path,
+        STANDARD_FLAGS + "test:\n\tcargo test --no-run --all-features\n"
+        '\tRUSTFLAGS="$(STANDARD_RUSTFLAGS)" cargo test --all-features\n',
+        CARGO_TEST,
+    )
+    assert [status for _line, status in statuses(tmp_path)] == ["indeterminate"]
+
+
+def test_a_home_fallback_cargo_lookup_is_the_cargo_the_makefile_runs(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`command -v cargo || printf $HOME/.cargo/bin/cargo` always runs `cargo`."""
+    checkout(
+        tmp_path,
+        "CARGO ?= $(shell command -v cargo 2>/dev/null"
+        " || printf '%s/.cargo/bin/cargo' \"$$HOME\")\n"
+        "test:\n\t$(CARGO) test --no-run\n\t$(CARGO) test\n",
+        CARGO_TEST,
+    )
+    assert [status for _line, status in statuses(tmp_path)] == ["compiled"]
+
+
+TOOL_CHECKS = (
+    "TOOLS = $(MDLINT) $(NIXIE) uv\n"
+    "MDLINT ?= $(shell command -v markdownlint-cli2 2>/dev/null"
+    ' || echo "$(HOME)/.bun/bin/markdownlint-cli2")\n'
+    "NIXIE ?= $(shell which nixie)\n"
+)
+
+
+def test_target_names_built_from_tool_searches_do_not_hide_test(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`$(TOOLS):` names tool files, which cannot be `test` or a special target."""
+    checkout(
+        tmp_path,
+        ".PHONY: test uv\n" + TOOL_CHECKS + "$(TOOLS):\n\t@true\n"
+        "test: uv\n\tcargo test --no-run\n\tcargo test\n",
+        CARGO_TEST,
+    )
+    assert [status for _line, status in statuses(tmp_path)] == ["compiled"]
+
+
+def test_a_rule_under_a_true_guard_is_a_plain_rule(tmp_path: pathlib.Path) -> None:
+    """`ifneq ($(strip $(V)),)` over a variable holding words always holds."""
+    checkout(
+        tmp_path,
+        ".PHONY: test pytest\nV = pytest\n"
+        "ifneq ($(strip $(V)),)\n$(V):\n\tcargo test --no-run\nendif\n"
+        "test: pytest\n\tcargo test\n",
+        CARGO_TEST,
+    )
+    assert [status for _line, status in statuses(tmp_path)] == ["compiled"]
+
+
+def test_a_rule_under_a_guard_on_an_unknown_variable_stays_conditional(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A guard the reader cannot judge keeps the rule from counting as a preparation."""
+    checkout(
+        tmp_path,
+        ".PHONY: test pytest\n"
+        "ifneq ($(strip $(FROM_ENVIRONMENT)),)\npytest:\n\tcargo test\nendif\n"
+        "test: pytest\n\tcargo test\n",
+        CARGO_TEST,
+    )
+    assert [status for _line, status in statuses(tmp_path)] == ["unprepared"]
