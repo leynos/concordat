@@ -40,7 +40,7 @@ if typ.TYPE_CHECKING:
     from .makefile_facts import MakeRule, MakeVariable
     from .nested_cargo_make_order import Index
 
-_PLAIN_WORD: typ.Final = re.compile(r"(?:[\w./+-]*/)?cargo")
+_PLAIN_WORD: typ.Final = re.compile(r"cargo")
 _TARGET_SELECTORS: typ.Final = frozenset({
     "--lib",
     "--bin",
@@ -55,6 +55,9 @@ _TARGET_SELECTORS: typ.Final = frozenset({
     "--workspace",
     "--all",
     "--exclude",
+    "--package",
+    "-p",
+    "--manifest-path",
     "--",
 })
 _HARMLESS: typ.Final = frozenset({
@@ -89,6 +92,8 @@ _FILTER_OUT: typ.Final = re.compile(r"filter-out\s+([^,)]*),")
 _FLAG: typ.Final = re.compile(r"--[\w-]*")
 _REDIRECTION: typ.Final = re.compile(r"\d*[<>]|&>")
 _BACKGROUND: typ.Final = re.compile(r"(?<![&>])&(?!&)")
+_SHELL_CALL: typ.Final = re.compile(r"\$\(shell\b[^)]*\)")
+_PIPELINE: typ.Final = re.compile(r"(?<![|])[|](?![|])")
 _SUBSTITUTION_OPEN: typ.Final = "\x00("
 _OPEN_REFERENCE: typ.Final = re.compile(r"\$[({]")
 _MAKE_WORD: typ.Final = re.compile(r"\bmake\b|\$\(MAKE\)|\$\{MAKE\}")
@@ -121,11 +126,35 @@ def cargo_values(variables: cabc.Sequence[MakeVariable]) -> Assignments:
     return Assignments(values, assignments.assigned)
 
 
+def _reachable_values(
+    names: cabc.Iterable[str], values: Assignments
+) -> list[str] | None:
+    """Return the values of the variables and of those they name, or None.
+
+    Returns
+    -------
+    list[str] | None
+        The values, or None when one of them has no value the expansion can read.
+    """
+    pending, seen, texts = list(names), set[str](), []
+    while pending:
+        name = pending.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        if name not in values:
+            return None
+        texts.append(values[name])
+        pending.extend(_REFERENCE.findall(values[name]))
+    return texts
+
+
 def _is_bounded(names: cabc.Iterable[str], values: Assignments) -> bool:
     """Report whether the variables' Makefile values add no target selector.
 
-    A variable the Makefile never assigns is environment data. One it assigns
-    in a way the expansion cannot read may hold anything. Otherwise the
+    A variable the Makefile never assigns is environment data, and one it
+    assigns in a way the expansion cannot read may hold anything: both are
+    unproven. Otherwise the
     literal flags in its value and in the variables it names are read, less
     those a `filter-out` removes.
 
@@ -134,16 +163,9 @@ def _is_bounded(names: cabc.Iterable[str], values: Assignments) -> bool:
     bool
         True when no reachable value can select a target or package.
     """
-    pending, seen, texts = list(names), set[str](), []
-    while pending:
-        name = pending.pop()
-        if name in seen or name not in values.assigned:
-            continue
-        seen.add(name)
-        if name not in values:
-            return False
-        texts.append(values[name])
-        pending.extend(_REFERENCE.findall(values[name]))
+    texts = _reachable_values(names, values)
+    if texts is None:
+        return False
     removed = {
         word
         for text in texts
@@ -222,18 +244,35 @@ def _cargo_is_safe(
     return (
         stem is not None
         and subcommand == "test"
-        and _is_exact_test_run(words, stem)
+        and _is_own_test_run(text, words, stem, values)
+    )
+
+
+def _is_own_test_run(
+    text: str, words: list[str], stem: str, values: Assignments
+) -> bool:
+    """Report whether `cargo test` selects only *stem*, with bounded arguments."""
+    arguments = _argument_text(text)
+    return (
+        _is_exact_test_run(words, stem)
         and _is_bounded(_argument_references(text), values)
-        and not _OPEN_REFERENCE.search(_REFERENCE.sub("", _argument_text(text)))
+        and not _OPEN_REFERENCE.search(_REFERENCE.sub("", arguments))
+    )
+
+
+def _substitutions_are_safe(text: str, stem: str | None, values: Assignments) -> bool:
+    """Report whether the command is plain and each `$(...)` inside it is safe."""
+    inner = _substitutions(text)
+    return (
+        inner is not None
+        and _is_plain_text(text)
+        and all(_commands_are_safe(part, stem, values) for part in inner)
     )
 
 
 def _command_is_safe(text: str, stem: str | None, values: Assignments) -> bool:
     """Report whether one expanded command certainly starts no tests."""
-    inner = _substitutions(text)
-    if inner is None or not _is_plain_text(text):
-        return False
-    if not all(_commands_are_safe(part, stem, values) for part in inner):
+    if not _substitutions_are_safe(text, stem, values):
         return False
     words = command_words(text)
     if words is None:
@@ -256,6 +295,31 @@ def _commands_are_safe(text: str, stem: str | None, values: Assignments) -> bool
     )
 
 
+def _reading_is_plain(text: str) -> bool:
+    """Report whether a whole expanded line has a sequential, readable shape.
+
+    A background `&`, or a pipeline around a test run, lets Make go on before a
+    warm-up finishes, and a `$(shell ...)` that names a test command runs it
+    while Make expands the line, whatever the command word is.
+
+    Returns
+    -------
+    bool
+        True when no `$(CARGO)` is left, nothing runs in the background or a
+        pipeline, and no Make function holds a test command.
+    """
+    flat = text.replace("\\\n", " ")
+    has_shell_test = any(
+        _TEST_COMMAND.search(call) for call in _SHELL_CALL.findall(flat)
+    )
+    return (
+        _CARGO_REFERENCE.search(flat) is None
+        and not _BACKGROUND.search(flat)
+        and not ("--test" in flat and _PIPELINE.search(flat))
+        and not has_shell_test
+    )
+
+
 def line_is_safe(text: str, values: Assignments, stem: str | None) -> bool:
     """Report whether a recipe line, expanded, certainly starts no tests.
 
@@ -267,7 +331,7 @@ def line_is_safe(text: str, values: Assignments, stem: str | None) -> bool:
     if _MAKE_WORD.search(text):
         return False
     return all(
-        _CARGO_REFERENCE.search(reading.text) is None
+        _reading_is_plain(reading.text)
         and _commands_are_safe(reading.text, stem, values)
         for reading in expand_readings(text, values)
     )

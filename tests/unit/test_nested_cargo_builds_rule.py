@@ -717,7 +717,7 @@ def _estate_warm_up(preamble: str, test_run: str) -> str:
     """Return the estate's warm-up shape, with *test_run* as its second build."""
     flags = 'RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }$(RUST_FLAGS)"'
     return (
-        f"{preamble}RUST_FLAGS ?= -D warnings\n.PHONY: warmup test\n"
+        f"{preamble}RUST_FLAGS ?= -D warnings\nWARM_FLAGS ?=\n.PHONY: warmup test\n"
         "warmup:\n\t$(CARGO) fetch --locked\n"
         f"\t{flags} $(CARGO) test --no-run --all-targets $(WARM_FLAGS)\n"
         f"\t{flags} $(CARGO) test {test_run} $(WARM_FLAGS)\n\n"
@@ -760,6 +760,31 @@ ORDERING_CASES = [
         _estate_warm_up("CARGO ?= cargo\n", "--test cli $(shell echo --lib)"),
         UNREADABLE,
         id="a-warm-up-whose-argument-is-a-make-function",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--test cli | tee run.log"),
+        UNREADABLE,
+        id="a-warm-up-run-in-a-pipeline",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--test cli $(FLAGS)"),
+        UNREADABLE,
+        id="a-warm-up-whose-argument-comes-from-the-environment",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--test cli -p other"),
+        UNREADABLE,
+        id="a-warm-up-that-selects-another-package",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--no-run $(shell cargo test --lib)"),
+        UNREADABLE,
+        id="a-compile-only-line-with-a-make-function-that-runs-tests",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO := ./tools/cargo\n", "--test cli"),
+        UNREADABLE,
+        id="a-warm-up-whose-cargo-is-a-wrapper-path",
     ),
     pytest.param(
         _estate_warm_up("CARGO := mycargo\n", "--test cli"),
