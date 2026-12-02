@@ -747,6 +747,34 @@ ORDERING_CASES = [
         id="a-warm-up-that-also-runs-the-library-tests",
     ),
     pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--test cli --workspace"),
+        UNREADABLE,
+        id="a-warm-up-that-widens-the-package-scope",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--test cli --bin=other"),
+        UNREADABLE,
+        id="a-warm-up-that-selects-a-binary-with-an-equals-sign",
+    ),
+    pytest.param(
+        _estate_warm_up(
+            "ifdef WIDE\nFLAGS = --lib\nelse\nFLAGS = --quiet\nendif\n",
+            "--test cli $(FLAGS)",
+        ),
+        UNREADABLE,
+        id="a-warm-up-whose-argument-variable-is-conditional",
+    ),
+    pytest.param(
+        _estate_warm_up("FLAGS = --lib\n", "--test cli $(FLAGS)"),
+        UNREADABLE,
+        id="a-warm-up-whose-argument-variable-holds-a-selector",
+    ),
+    pytest.param(
+        _estate_warm_up("FLAGS = --quiet\n", "--test cli $(FLAGS)"),
+        NONE,
+        id="a-warm-up-whose-argument-variable-holds-a-plain-flag",
+    ),
+    pytest.param(
         _estate_warm_up("CARGO ?= cargo\n", ""),
         UNREADABLE,
         id="a-warm-up-that-runs-the-whole-suite",

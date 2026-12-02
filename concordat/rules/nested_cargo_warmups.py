@@ -117,7 +117,7 @@ def _make_coverage(goal: str, make: MakeGoals, stem: str | None = None) -> str:
         reached some way the reader cannot prove (a recipe call, an unordered
         sibling) or the Makefile holds a construct it does not model.
     """
-    if not make.is_opaque and (goal in make.goals or make.finishes_first(goal, stem)):
+    if make.finishes_first(goal, stem):
         return COVERAGE_RESOLVED
     if make.is_absent:
         return COVERAGE_UNRESOLVED

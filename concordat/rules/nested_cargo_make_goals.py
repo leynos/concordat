@@ -18,6 +18,7 @@ from __future__ import annotations
 import dataclasses
 import typing as typ
 
+from .makefile_expansion import Assignments
 from .nested_cargo_make_models import is_modelled
 from .nested_cargo_make_order import (
     Index,
@@ -33,7 +34,6 @@ from .nested_cargo_makefile_preparation import includes_a_file, read_makefile
 from .nested_cargo_scripts import TEST_TARGET
 
 if typ.TYPE_CHECKING:
-    import collections.abc as cabc
     import pathlib
 
 
@@ -58,8 +58,8 @@ class MakeGoals:
     is_opaque: bool
     is_absent: bool
     index: Index = dataclasses.field(default_factory=dict, compare=False, repr=False)
-    values: cabc.Mapping[str, str] = dataclasses.field(
-        default_factory=dict, compare=False, repr=False
+    values: Assignments = dataclasses.field(
+        default_factory=lambda: Assignments({}, []), compare=False, repr=False
     )
 
     def finishes_first(self, goal: str, stem: str | None) -> bool:
@@ -73,7 +73,11 @@ class MakeGoals:
         bool
             True when Make orders the goal ahead of every test-starting recipe.
         """
-        if stem is None or self.is_opaque or goal not in self.index:
+        if self.is_opaque:
+            return False
+        if goal in self.goals:
+            return True
+        if stem is None or goal not in self.index:
             return False
         relaxed = relaxed_index(self.index, self.values, {goal: stem})
         return goal in _early(TEST_TARGET, relaxed)
