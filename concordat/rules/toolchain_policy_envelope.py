@@ -29,6 +29,7 @@ from __future__ import annotations
 import typing as typ
 
 from .dependabot_envelope import build_dependabot_envelope
+from .effective_toolchain import inspect_effective_toolchain
 from .envelope import DEFAULT_EXCEPTION_DOCUMENTS
 from .exception_docs import DocumentScan, find_exception_sections
 from .fs_probe import probe_file
@@ -237,6 +238,35 @@ def _workspace_rust_version(surfaces: cabc.Iterable[CargoSurface]) -> str | None
     return value if isinstance(value, str) else None
 
 
+def _pin_facts(
+    checkout: pathlib.Path, surfaces: cabc.Iterable[CargoSurface]
+) -> ToolchainFacts | None:
+    """Return the root pin, or else the pin beside a governed surface.
+
+    A repository whose Rust code lives in a subdirectory (a Python project with
+    a `rust/` workspace) pins the toolchain there, and rustup reads that file
+    for every build run from the surface. The root pin wins when it exists.
+
+    Returns
+    -------
+    ToolchainFacts | None
+        The pin facts, or ``None`` when neither the root nor a surface has one.
+    """
+    root = inspect_toolchain(checkout)
+    if root is not None:
+        return root
+    directories = sorted({
+        (checkout / surface["path"]).parent
+        for surface in surfaces
+        if (checkout / surface["path"]).parent != checkout
+    })
+    for directory in directories:
+        beside = inspect_effective_toolchain(checkout, directory)
+        if beside is not None:
+            return beside
+    return None
+
+
 def _normalise_directory(directory: str) -> str:
     """Return a Dependabot directory in `/`-rooted form without a trailing slash."""
     stripped = directory.strip("/")
@@ -315,7 +345,7 @@ def build_toolchain_policy_envelope(
     """
     resolved = parameters if parameters is not None else {}
     resolution = resolve_rust_surfaces(checkout)
-    toolchain = inspect_toolchain(checkout)
+    toolchain = _pin_facts(checkout, resolution.surfaces)
     workspace_publish = _workspace_package_value(
         resolution.surfaces, "publish", default=True
     )

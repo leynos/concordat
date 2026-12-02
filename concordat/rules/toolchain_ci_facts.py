@@ -17,6 +17,7 @@ import re
 import typing as typ
 
 from .markdown_envelope import load_workflows, resolved_root
+from .toolchain_formatter import formatter_nightlies
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -65,6 +66,9 @@ class CiFacts(typ.TypedDict):
         cannot judge CI from a workflow it could not read.
     dated_nightlies:
         Every distinct dated-nightly toolchain a workflow names.
+    formatter_nightlies:
+        Dated nightlies the Makefile reserves for `cargo fmt` alone. A workflow
+        may install one beside the pin without competing with it.
     numeric_minors:
         Every distinct `major.minor` of a numeric release a workflow names.
     msrv_job:
@@ -76,6 +80,7 @@ class CiFacts(typ.TypedDict):
 
     errors: list[str]
     dated_nightlies: list[str]
+    formatter_nightlies: list[str]
     numeric_minors: list[str]
     msrv_job: bool
     reads_manifest_msrv: bool
@@ -306,6 +311,7 @@ def ci_facts(checkout: pathlib.Path) -> CiFacts:
     return {
         "errors": errors,
         "dated_nightlies": sorted(n for n in evidence.names if _NIGHTLY.fullmatch(n)),
+        "formatter_nightlies": formatter_nightlies(checkout),
         "numeric_minors": sorted({
             m for n in evidence.names if (m := minor_of(n)) is not None
         }),

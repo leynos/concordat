@@ -681,3 +681,91 @@ def test_both_rust_version_spellings_credit_a_selecting_step(
     ci = _build(tmp_path)["ci"]
 
     assert ci["reads_manifest_msrv"] is True, ci
+
+
+_SURFACE_DECLARATION = """\
+language:
+  rust:
+    surfaces:
+      - path: rust/Cargo.toml
+"""
+
+
+def test_a_pin_beside_the_declared_surface_is_the_pin(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A Python project with a `rust/` workspace pins the toolchain there."""
+    _write(tmp_path, ".concordat", _SURFACE_DECLARATION)
+    _write(tmp_path, "rust/Cargo.toml", _MANIFEST)
+    _write(tmp_path, "rust/rust-toolchain.toml", '[toolchain]\nchannel = "1.87.0"\n')
+
+    toolchain = _build(tmp_path)["toolchain"]
+
+    assert toolchain is not None, "the surface-side pin was not found"
+    assert toolchain["path"] == "rust/rust-toolchain.toml", toolchain
+    assert toolchain["channel"] == "1.87.0", toolchain
+
+
+def test_the_root_pin_wins_over_one_beside_a_surface(tmp_path: pathlib.Path) -> None:
+    """A root pin is still the pin when a surface directory has its own."""
+    _write(tmp_path, ".concordat", _SURFACE_DECLARATION)
+    _write(tmp_path, "rust/Cargo.toml", _MANIFEST)
+    _write(tmp_path, "rust/rust-toolchain.toml", '[toolchain]\nchannel = "1.87.0"\n')
+    _write(tmp_path, "rust-toolchain.toml", _PIN)
+
+    toolchain = _build(tmp_path)["toolchain"]
+
+    assert toolchain is not None, "the root pin was not found"
+    assert toolchain["path"] == "rust-toolchain.toml", toolchain
+
+
+_FMT_MAKEFILE = """\
+FMT_TOOLCHAIN ?= nightly-2026-08-07
+CARGO_FMT ?= cargo +$(FMT_TOOLCHAIN) fmt
+fmt:
+\t$(CARGO_FMT) --all
+"""
+
+
+def test_a_formatter_only_nightly_is_reported_as_such(tmp_path: pathlib.Path) -> None:
+    """A nightly used only as the `cargo fmt` override is the formatter's."""
+    _write(tmp_path, "Cargo.toml", _MANIFEST)
+    _write(tmp_path, "Makefile", _FMT_MAKEFILE)
+
+    ci = _build(tmp_path)["ci"]
+
+    assert ci["formatter_nightlies"] == ["nightly-2026-08-07"], ci
+
+
+def test_a_nightly_also_used_to_build_is_not_a_formatter_nightly(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Any other use of the variable disqualifies it."""
+    _write(tmp_path, "Cargo.toml", _MANIFEST)
+    _write(
+        tmp_path,
+        "Makefile",
+        _FMT_MAKEFILE + "build:\n\tcargo +$(FMT_TOOLCHAIN) build\n",
+    )
+
+    ci = _build(tmp_path)["ci"]
+
+    assert ci["formatter_nightlies"] == [], ci
+
+
+def test_a_formatter_nightly_may_pass_through_one_alias(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`FMT_CARGO = cargo +$(NAME)` used as `$(FMT_CARGO) fmt` is formatting."""
+    _write(tmp_path, "Cargo.toml", _MANIFEST)
+    _write(
+        tmp_path,
+        "Makefile",
+        "FMT_TOOLCHAIN ?= nightly-2026-05-28\n"
+        "FMT_CARGO ?= $(CARGO) +$(FMT_TOOLCHAIN)\n"
+        "fmt:\n\t$(FMT_CARGO) fmt --all\n",
+    )
+
+    ci = _build(tmp_path)["ci"]
+
+    assert ci["formatter_nightlies"] == ["nightly-2026-05-28"], ci

@@ -344,9 +344,10 @@ concordat artefact rule run rust-toolchain-policy --repo /path/to/checkout
 
 It requires that:
 
-- `rust-toolchain.toml` pins the channel exactly, as a release such as `1.93.1`
-  or a dated nightly such as `nightly-2026-09-20`, never `stable` or `nightly`
-  (RT-022);
+- `rust-toolchain.toml` (at the root, or beside a governed Rust surface such as
+  `rust/` when the root has none) pins the channel exactly, as a release such as
+  `1.93.1` or a dated nightly such as `nightly-2026-09-20`, never `stable` or
+  `nightly` (RT-022);
 - a pinned nightly is at most `window_days` old, 56 by default (RT-023);
 - `.github/dependabot.yml` has a `rust-toolchain` entry on the pin's directory
   with a daily or weekly interval (RT-024);
@@ -354,7 +355,10 @@ It requires that:
 - every declared MSRV is exercised by CI: a workflow installs that toolchain,
   a job or step runs cargo-msrv or is named for the MSRV, a step selects its
   toolchain from `rust-version`, or the pin is that version (RT-026);
-- no workflow names a dated nightly other than the pinned one (RT-027).
+- no workflow names a dated nightly other than the pinned one (RT-027), except
+  one the root Makefile reserves for `cargo fmt` (a variable ending in
+  `TOOLCHAIN` assigned the exact nightly and used only as the `+toolchain`
+  override of `fmt`).
 
 A repository whose nightly cannot move records that in
 `docs/developers-guide.md` under a heading containing "Toolchain policy",
