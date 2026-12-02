@@ -782,6 +782,16 @@ ORDERING_CASES = [
         id="a-compile-only-line-with-a-make-function-that-runs-tests",
     ),
     pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--test cli -pother"),
+        UNREADABLE,
+        id="a-warm-up-with-an-attached-package-selector",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--no-run ${shell cargo test --lib}"),
+        UNREADABLE,
+        id="a-braced-make-function-that-runs-tests",
+    ),
+    pytest.param(
         _estate_warm_up("CARGO := ./tools/cargo\n", "--test cli"),
         UNREADABLE,
         id="a-warm-up-whose-cargo-is-a-wrapper-path",

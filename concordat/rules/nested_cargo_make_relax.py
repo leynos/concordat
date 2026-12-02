@@ -92,7 +92,7 @@ _FILTER_OUT: typ.Final = re.compile(r"filter-out\s+([^,)]*),")
 _FLAG: typ.Final = re.compile(r"--[\w-]*")
 _REDIRECTION: typ.Final = re.compile(r"\d*[<>]|&>")
 _BACKGROUND: typ.Final = re.compile(r"(?<![&>])&(?!&)")
-_SHELL_CALL: typ.Final = re.compile(r"\$\(shell\b[^)]*\)")
+_SHELL_CALL: typ.Final = re.compile(r"\$(?:\(shell\b[^)]*\)|\{shell\b[^}]*\})")
 _PIPELINE: typ.Final = re.compile(r"(?<![|])[|](?![|])")
 _SUBSTITUTION_OPEN: typ.Final = "\x00("
 _OPEN_REFERENCE: typ.Final = re.compile(r"\$[({]")
@@ -184,7 +184,12 @@ def _is_exact_test_run(words: list[str], stem: str) -> bool:
         if word == "--test" or word.startswith("--test=")
     ]
     named = {word.partition("=")[0] for word in words}
-    return selected == [stem] and not _TARGET_SELECTORS & named
+    has_attached_package = any(re.fullmatch(r"-p.+", word) for word in words)
+    return (
+        selected == [stem]
+        and not _TARGET_SELECTORS & named
+        and not has_attached_package
+    )
 
 
 def _argument_text(text: str) -> str:
