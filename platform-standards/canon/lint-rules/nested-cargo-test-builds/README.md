@@ -83,7 +83,12 @@ binary), or `test:<name>` (a function the checkout defines).
   variable prerequisite. A `$(CARGO)` command word followed at once by a literal
   `metadata`, `fetch` or `build` cannot start the tests, so a sibling that
   only does that does not make the order unprovable; any other `$` on the line
-  still does.
+  still does. A line is also read with the Makefile's variables expanded:
+  `RUSTFLAGS="..." $(CARGO) test --no-run ...` is a compile when `CARGO` is
+  unassigned or assigned once to a plain word, and a warm-up goal a declaration
+  names may run `cargo test --test <stem>` for that declaration's own test
+  binary (and for nothing wider). A computed `CARGO`, another binary, or
+  `--lib`, `--doc` or `--workspace`-style target selection stays unproven.
 - **EN-001** (same severity, indeterminate): a spawn starts a program or
   subcommand the reader cannot see; a declaration names a subject outside both
   lists, or a warm-up the reader cannot check (an unknown form, or a Makefile

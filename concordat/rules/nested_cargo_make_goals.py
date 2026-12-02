@@ -26,12 +26,14 @@ from .nested_cargo_make_order import (
     runs_tests_itself,
     starts_tests,
 )
+from .nested_cargo_make_relax import cargo_values, relaxed_index
 from .nested_cargo_makefile_lines import rules_by_target
 from .nested_cargo_makefile_names import UNSAFE_SPECIAL_TARGETS
 from .nested_cargo_makefile_preparation import includes_a_file, read_makefile
 from .nested_cargo_scripts import TEST_TARGET
 
 if typ.TYPE_CHECKING:
+    import collections.abc as cabc
     import pathlib
 
 
@@ -55,6 +57,26 @@ class MakeGoals:
     mentioned: frozenset[str]
     is_opaque: bool
     is_absent: bool
+    index: Index = dataclasses.field(default_factory=dict, compare=False, repr=False)
+    values: cabc.Mapping[str, str] = dataclasses.field(
+        default_factory=dict, compare=False, repr=False
+    )
+
+    def finishes_first(self, goal: str, stem: str | None) -> bool:
+        """Report whether *goal* finishes before the tests when it may run *stem*.
+
+        The goal's own recipe may run `cargo test --test <stem>`: it is the
+        declared warm-up for that binary, so it need not be test-free.
+
+        Returns
+        -------
+        bool
+            True when Make orders the goal ahead of every test-starting recipe.
+        """
+        if stem is None or self.is_opaque or goal not in self.index:
+            return False
+        relaxed = relaxed_index(self.index, self.values, {goal: stem})
+        return goal in _early(TEST_TARGET, relaxed)
 
 
 def _prerequisite_closure(goal: str, index: Index) -> set[str]:
@@ -127,10 +149,13 @@ def read_make_goals(checkout: pathlib.Path) -> MakeGoals:
         or bool(UNSAFE_SPECIAL_TARGETS & index.keys())
         or not all(is_modelled(goal, index) for goal in closure)
     )
-    goals = _early(TEST_TARGET, index)
+    values = cargo_values(report["variables"])
+    goals = _early(TEST_TARGET, relaxed_index(index, values, {}))
     return MakeGoals(
         frozenset(goals - {TEST_TARGET}),
         frozenset(closure - {TEST_TARGET}),
         is_opaque=is_opaque,
         is_absent=False,
+        index=index,
+        values=values,
     )

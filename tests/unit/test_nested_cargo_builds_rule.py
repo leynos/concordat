@@ -712,7 +712,50 @@ NC013 = {("NC-013", "tests/cli.rs")}
 UNREADABLE = {("EN-001", "tests/cli.rs")}
 TEST_RUN = "\ttrue\n\nrun:\n\tcargo nextest run\n\n"
 
+
+def _estate_warm_up(preamble: str, test_run: str) -> str:
+    """Return the estate's warm-up shape, with *test_run* as its second build."""
+    flags = 'RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }$(RUST_FLAGS)"'
+    return (
+        f"{preamble}RUST_FLAGS ?= -D warnings\n.PHONY: warmup test\n"
+        "warmup:\n\t$(CARGO) fetch --locked\n"
+        f"\t{flags} $(CARGO) test --no-run --all-targets $(WARM_FLAGS)\n"
+        f"\t{flags} $(CARGO) test {test_run} $(WARM_FLAGS)\n\n"
+        "test: warmup\n\t$(CARGO) nextest run\n"
+    )
+
+
 ORDERING_CASES = [
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--test cli"),
+        NONE,
+        id="an-estate-warm-up-that-runs-the-builders-own-test-binary",
+    ),
+    pytest.param(
+        _estate_warm_up("", "--test cli"),
+        NONE,
+        id="an-estate-warm-up-with-cargo-unassigned",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--test other"),
+        UNREADABLE,
+        id="a-warm-up-that-runs-another-test-binary",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--test cli --lib"),
+        UNREADABLE,
+        id="a-warm-up-that-also-runs-the-library-tests",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", ""),
+        UNREADABLE,
+        id="a-warm-up-that-runs-the-whole-suite",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= $(shell command -v cargo)\n", "--test cli"),
+        UNREADABLE,
+        id="a-warm-up-whose-cargo-is-computed",
+    ),
     pytest.param("test:\n\tcargo nextest run\n\n" + WARM, NC013, id="never-reached"),
     pytest.param(
         "test: warmup\n\tcargo nextest run\n\n" + WARM, NONE, id="prerequisite"
