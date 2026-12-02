@@ -40,7 +40,7 @@ if typ.TYPE_CHECKING:
     from .makefile_facts import MakeRule, MakeVariable
     from .nested_cargo_make_order import Index
 
-_PLAIN_WORD: typ.Final = re.compile(r"[\w./+-]*cargo")
+_PLAIN_WORD: typ.Final = re.compile(r"(?:[\w./+-]*/)?cargo")
 _TARGET_SELECTORS: typ.Final = frozenset({
     "--lib",
     "--bin",
@@ -87,6 +87,10 @@ _CARGO_REFERENCE: typ.Final = re.compile(r"\$[({]CARGO[)}]")
 _REFERENCE: typ.Final = re.compile(r"\$[({](\w+)[)}]")
 _FILTER_OUT: typ.Final = re.compile(r"filter-out\s+([^,)]*),")
 _FLAG: typ.Final = re.compile(r"--[\w-]*")
+_REDIRECTION: typ.Final = re.compile(r"\d*[<>]|&>")
+_BACKGROUND: typ.Final = re.compile(r"(?<![&>])&(?!&)")
+_SUBSTITUTION_OPEN: typ.Final = "\x00("
+_OPEN_REFERENCE: typ.Final = re.compile(r"\$[({]")
 _MAKE_WORD: typ.Final = re.compile(r"\bmake\b|\$\(MAKE\)|\$\{MAKE\}")
 _TEST_BINARY: typ.Final = re.compile(r"(?:^|/)tests/([^/]+?)(?:\.rs|/.*)?$")
 
@@ -161,15 +165,46 @@ def _is_exact_test_run(words: list[str], stem: str) -> bool:
     return selected == [stem] and not _TARGET_SELECTORS & named
 
 
-def _argument_references(text: str) -> list[str]:
-    """Return the variables named after the `cargo` word, not in an env prefix."""
+def _argument_text(text: str) -> str:
+    """Return the text after the `cargo` word, leaving out an env prefix."""
     found = re.search(r"(?:^|\s)cargo\s", text)
-    return _REFERENCE.findall(text[found.end() :] if found else text)
+    return text[found.end() :] if found else text
+
+
+def _argument_references(text: str) -> list[str]:
+    """Return the variables named after the `cargo` word."""
+    return _REFERENCE.findall(_argument_text(text))
 
 
 def _has_redirection(words: list[str]) -> bool:
     """Report whether a word is a redirection, so `--no-run` may be a file name."""
-    return any(word[:1] in "<>" or word[:2] in {"2>", "&>"} for word in words)
+    return any(_REDIRECTION.match(word) for word in words)
+
+
+def _substitutions(text: str) -> list[str] | None:
+    """Return the text inside each `$(...)` of a command, or None if unbalanced."""
+    found: list[str] = []
+    start = text.find(_SUBSTITUTION_OPEN)
+    while start != -1:
+        begin, depth, end = (
+            start + len(_SUBSTITUTION_OPEN),
+            1,
+            start + len(_SUBSTITUTION_OPEN),
+        )
+        while end < len(text) and depth:
+            depth += {"(": 1, ")": -1}.get(text[end], 0)
+            end += 1
+        if depth:
+            return None
+        found.append(text[begin : end - 1])
+        start = text.find(_SUBSTITUTION_OPEN, end)
+    return found
+
+
+def _is_plain_text(text: str) -> bool:
+    """Report whether the text has no escape, backtick or background marker."""
+    flat = text.replace("\\\n", "")
+    return not ("\\" in flat or "`" in flat or _BACKGROUND.search(flat))
 
 
 def _cargo_is_safe(
@@ -189,11 +224,17 @@ def _cargo_is_safe(
         and subcommand == "test"
         and _is_exact_test_run(words, stem)
         and _is_bounded(_argument_references(text), values)
+        and not _OPEN_REFERENCE.search(_REFERENCE.sub("", _argument_text(text)))
     )
 
 
 def _command_is_safe(text: str, stem: str | None, values: Assignments) -> bool:
     """Report whether one expanded command certainly starts no tests."""
+    inner = _substitutions(text)
+    if inner is None or not _is_plain_text(text):
+        return False
+    if not all(_commands_are_safe(part, stem, values) for part in inner):
+        return False
     words = command_words(text)
     if words is None:
         return False
@@ -204,6 +245,15 @@ def _command_is_safe(text: str, stem: str | None, values: Assignments) -> bool:
     if words[0] != "cargo":
         return words[0] in _HARMLESS and not _TEST_COMMAND.search(text)
     return _cargo_is_safe(text, words, stem, values)
+
+
+def _commands_are_safe(text: str, stem: str | None, values: Assignments) -> bool:
+    """Report whether every command of one expanded script is safe."""
+    return all(
+        _command_is_safe(command.text, stem, values)
+        and not command.meaning.is_unreadable
+        for command in script_commands(text.replace("\\\n", " "))
+    )
 
 
 def line_is_safe(text: str, values: Assignments, stem: str | None) -> bool:
@@ -218,11 +268,7 @@ def line_is_safe(text: str, values: Assignments, stem: str | None) -> bool:
         return False
     return all(
         _CARGO_REFERENCE.search(reading.text) is None
-        and all(
-            _command_is_safe(command.text, stem, values)
-            and not command.meaning.is_unreadable
-            for command in script_commands(reading.text)
-        )
+        and _commands_are_safe(reading.text, stem, values)
         for reading in expand_readings(text, values)
     )
 

@@ -747,6 +747,31 @@ ORDERING_CASES = [
         id="a-warm-up-that-also-runs-the-library-tests",
     ),
     pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "1> --no-run"),
+        UNREADABLE,
+        id="a-no-run-that-is-a-redirection-target",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--test cli; echo $$(car\\go test)"),
+        UNREADABLE,
+        id="a-substitution-that-hides-a-test-run",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--test cli $(shell echo --lib)"),
+        UNREADABLE,
+        id="a-warm-up-whose-argument-is-a-make-function",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO := mycargo\n", "--test cli"),
+        UNREADABLE,
+        id="a-warm-up-whose-cargo-is-another-program",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--test cli &"),
+        UNREADABLE,
+        id="a-warm-up-run-in-the-background",
+    ),
+    pytest.param(
         _estate_warm_up("CARGO ?= cargo\n", "--test cli --workspace"),
         UNREADABLE,
         id="a-warm-up-that-widens-the-package-scope",
