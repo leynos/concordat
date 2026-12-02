@@ -33,15 +33,19 @@ _EQUALITY: typ.Final = frozenset({"ifeq", "ifneq"})
 _DEFINEDNESS: typ.Final = frozenset({"ifdef", "ifndef"})
 
 
-def _operands(expression: str) -> tuple[str, str] | None:
-    """Return the two operands of an `ifeq`/`ifneq` expression, or None."""
-    text = expression.strip()
-    if text.startswith("(") and close_of(text, 0) == len(text) - 1:
-        body = text[1:-1]
-        commas = top_level_commas(body)
-        if len(commas) != 1:
-            return None
-        return body[: commas[0]].strip(), body[commas[0] + 1 :].strip()
+def _parenthesised_operands(text: str) -> tuple[str, str] | None:
+    """Return the operands of `(a,b)`, or None when it is not that form."""
+    if not (text.startswith("(") and close_of(text, 0) == len(text) - 1):
+        return None
+    body = text[1:-1]
+    commas = top_level_commas(body)
+    if len(commas) != 1:
+        return None
+    return body[: commas[0]].strip(), body[commas[0] + 1 :].strip()
+
+
+def _quoted_operands(text: str) -> tuple[str, str] | None:
+    """Return the operands of `"a" "b"` (either quote), or None."""
     match = _QUOTED_PAIR.fullmatch(text)
     if match is None:
         return None
@@ -50,30 +54,52 @@ def _operands(expression: str) -> tuple[str, str] | None:
     return left, right
 
 
+def _operands(expression: str) -> tuple[str, str] | None:
+    """Return the two operands of an `ifeq`/`ifneq` expression, or None."""
+    text = expression.strip()
+    if text.startswith("("):
+        return _parenthesised_operands(text)
+    return _quoted_operands(text)
+
+
 def _expanded(text: str, values: cabc.Mapping[str, str]) -> str | None:
     """Return *text* fully expanded, or None when a reference is left."""
     result = expand(text, values)
     return result.text if result.is_resolved else None
 
 
+def _equality_holds(
+    kind: str, expression: str, values: cabc.Mapping[str, str]
+) -> bool | None:
+    """Return whether an `ifeq`/`ifneq` holds, or None when a side is unreadable."""
+    operands = _operands(expression)
+    if operands is None:
+        return None
+    left, right = (_expanded(side, values) for side in operands)
+    if left is None or right is None:
+        return None
+    return (left == right) == (kind == "ifeq")
+
+
+def _definedness_holds(
+    kind: str, expression: str, values: cabc.Mapping[str, str]
+) -> bool | None:
+    """Return whether an `ifdef`/`ifndef` holds, or None for an unknown variable."""
+    name = expression.strip()
+    if name not in values:
+        return None
+    return bool(values[name].strip()) == (kind == "ifdef")
+
+
 def _holds(condition: object, values: cabc.Mapping[str, str]) -> bool | None:
     """Return whether the `if` of *condition* holds, or None when unreadable."""
     fields = typ.cast("dict[str, typ.Any]", condition)
-    kind = fields.get("kind")
+    kind = str(fields.get("kind"))
     expression = str(fields.get("expression", ""))
     if kind in _EQUALITY:
-        operands = _operands(expression)
-        if operands is None:
-            return None
-        left, right = (_expanded(side, values) for side in operands)
-        if left is None or right is None:
-            return None
-        return (left == right) == (kind == "ifeq")
+        return _equality_holds(kind, expression, values)
     if kind in _DEFINEDNESS:
-        name = expression.strip()
-        if name not in values:
-            return None
-        return bool(values[name].strip()) == (kind == "ifdef")
+        return _definedness_holds(kind, expression, values)
     return None
 
 
