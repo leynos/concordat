@@ -575,7 +575,7 @@ artifacts:
       platform-standards/canon/lint-rules/dependency-family-contracts/policy/dependency_family_contracts.rego
     description: >
       Report-only DF-001 to DF-003 and DF-006 policy checking recorded dependency relationships against Dependabot grouping.
-    sha256: 6143be98de41bd3749904d396537b57fa8c55ca2debcc2a763ab32478133a9e6
+    sha256: c104b3242b9f289be52ff8d300193b806a52f9c61fe2a45951aae3e16e2390db
   - id: lint-rule-dependency-family-contracts-manifest
     type: lint-config
     path: >-
@@ -589,4 +589,4 @@ artifacts:
       platform-standards/canon/data/dependency-families.yaml
     description: >
       Versioned relationships between dependencies, with owner and provenance, read by the dependency-family contracts rule.
-    sha256: 09efa4573629a18bb4be7e74ed36b8f47c145c983b8259d208accb223eba7cc0
+    sha256: 78eda80370f0a3ba41b1bd915769b11d9ae476abab459a9f67bc2349134e3a3a

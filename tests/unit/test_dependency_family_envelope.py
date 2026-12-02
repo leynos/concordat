@@ -19,6 +19,8 @@ from concordat.rules.dependency_family_envelope import (
     ENVELOPE_SCHEMA_VERSION,
     Declaration,
     DependencyFamilyEnvelope,
+    Resolved,
+    _lowest_known,
     build_dependency_family_envelope,
 )
 
@@ -205,6 +207,33 @@ def test_python_requirements_are_normalised_and_classified(
     assert declared["requirement_kind"] == kind
     assert declared["upper_bounded"] is bounded
     assert declared["ecosystem"] == "pip"
+
+
+@pytest.mark.parametrize(
+    ("requirement", "locked", "expected"),
+    [
+        (">=9.0.1", [], "9.0.1"),
+        ("==9.0.1", [], "9.0.1"),
+        ("~=9.0", [], "9.0"),
+        ("^1.2.3", [], "1.2.3"),
+        ("1.2.3", [], "1.2.3"),
+        (">=1.0,<2.0", [], "1.0"),
+        ("", ["9.0.1"], "9.0.1"),
+        (">=9.0.1", ["9.2.0"], "9.2.0"),
+        ("", ["9.2.0", "8.1.0"], "8.1.0"),
+        ("<9.1", [], None),
+        ("!=9.0.0", [], None),
+        ("", ["9.0.1rc1"], None),
+        ("", [], None),
+    ],
+)
+def test_the_lowest_known_version_comes_from_a_floor_or_the_lock(
+    requirement: str, locked: list[str], expected: str | None
+) -> None:
+    """A ceiling or an unreadable version never counts as a known floor."""
+    resolved = Resolved(versions=locked, lock="uv.lock", reason=None)
+
+    assert _lowest_known(requirement, resolved) == expected
 
 
 def test_a_uv_lock_makes_the_python_ecosystem_uv(layout: pathlib.Path) -> None:

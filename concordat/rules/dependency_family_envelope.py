@@ -70,6 +70,10 @@ _REQUIREMENT_NAME: typ.Final = re.compile(
     r"^\s*(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*"
     r"(?P<spec>[^;]*?)\s*(?:;.*)?$"
 )
+_VERSION: typ.Final = re.compile(r"\d+(?:\.\d+)*")
+_LOWER_BOUND_CLAUSE: typ.Final = re.compile(
+    r"^(?:>=|>|===|==|~=|=|\^|~)?\s*(\d+(?:\.\d+)*)"
+)
 _EXCEPTION_FIELDS: typ.Final = ("relationship", "rationale", "review_trigger")
 _yaml = YAML(typ="safe")
 
@@ -96,6 +100,7 @@ class Declaration(typ.TypedDict):
     requirement: str
     requirement_kind: str
     upper_bounded: bool
+    lowest_known: str | None
     resolved: Resolved
     coverage: Coverage
 
@@ -299,6 +304,43 @@ def _resolved(
     return {"versions": sorted(set(versions[key])), "lock": lock, "reason": None}
 
 
+def _version_tuple(text: str) -> tuple[int, ...]:
+    """Return the numeric release segments of a plain version string."""
+    return tuple(int(part) for part in text.split("."))
+
+
+def _lowest_known(requirement: str, resolved: Resolved) -> str | None:
+    """Return the lowest version the declaration is known to be at or above.
+
+    Two facts give a lower bound: a requirement clause that names a minimum
+    (`>=`, `==`, `~=`, a caret or a bare Cargo version), and the lowest locked
+    version, because a version update only moves a lock forward. A relationship
+    that records the release which fixed an incompatibility uses the higher of
+    the two. Versions that are not plain numeric releases are ignored, so an
+    unreadable one never counts as evidence.
+
+    Returns
+    -------
+    str | None
+        The bound as dotted numbers, or None when nothing is known.
+    """
+    known: list[tuple[int, ...]] = []
+    for clause in requirement.split(","):
+        match = _LOWER_BOUND_CLAUSE.match(clause.strip())
+        if match is not None:
+            known.append(_version_tuple(match.group(1)))
+    locked = [
+        _version_tuple(version)
+        for version in resolved["versions"]
+        if _VERSION.fullmatch(version)
+    ]
+    if locked:
+        known.append(min(locked))
+    if not known:
+        return None
+    return ".".join(str(part) for part in max(known))
+
+
 def _cargo_lock(checkout: pathlib.Path, manifest: str) -> pathlib.Path:
     """Return the `Cargo.lock` that governs *manifest*.
 
@@ -454,6 +496,7 @@ def _cargo_declaration(
     package = published_name(key, value, inherited)
     kind, bounded = _classify(requirement)
     optional = (mapping(value) or {}).get("optional") is True
+    resolved = _resolved(versions, package, lock_name, lock_reason)
     return {
         "manifest": manifest,
         "ecosystem": "cargo",
@@ -466,7 +509,8 @@ def _cargo_declaration(
         "requirement": requirement,
         "requirement_kind": kind,
         "upper_bounded": bounded,
-        "resolved": _resolved(versions, package, lock_name, lock_reason),
+        "lowest_known": _lowest_known(requirement, resolved),
+        "resolved": resolved,
         "coverage": coverage(config, "cargo", directories_of(manifest), package),
     }
 
@@ -596,6 +640,7 @@ def _python_declaration(
     package = normalise(match.group("name"))
     spec = match.group("spec")
     kind, bounded = _classify(spec)
+    resolved = _resolved(versions, package, lock_name, reason)
     return {
         "manifest": manifest,
         "ecosystem": ecosystem,
@@ -608,7 +653,8 @@ def _python_declaration(
         "requirement": spec,
         "requirement_kind": kind,
         "upper_bounded": bounded,
-        "resolved": _resolved(versions, package, lock_name, reason),
+        "lowest_known": _lowest_known(spec, resolved),
+        "resolved": resolved,
         "coverage": coverage(config, ecosystem, [directory], package),
     }
 

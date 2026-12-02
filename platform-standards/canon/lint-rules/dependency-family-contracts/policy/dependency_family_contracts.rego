@@ -124,6 +124,22 @@ protected_tuple(rel) if {
   d.coverage.ignored
 }
 
+# The relationship records the release after which its incompatibility is gone;
+# every declaration of that member is known to be at or above it, by floor or by
+# lock, so no ceiling is needed. An unknown bound is never enough.
+protected_tuple(rel) if {
+  rel.fixed_from
+  fixed := declarations_of(rel.fixed_from["package"])
+  count(fixed) > 0
+  every d in fixed {
+    d.lowest_known != null
+    semver.compare(pad_version(d.lowest_known), pad_version(rel.fixed_from.version)) >= 0
+  }
+}
+
+# `semver.compare` wants three release segments.
+pad_version(version) := concat(".", array.slice(array.concat(split(version, "."), ["0", "0"]), 0, 3))
+
 # One multi-ecosystem group takes every member: Dependabot opens a single pull
 # request for the group, so one CI run sees the whole relationship. This
 # coordinates the update; it does not choose compatible versions, which is why
