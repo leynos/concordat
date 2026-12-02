@@ -11,7 +11,7 @@ description: >-
   exception that names the pinned channel exempts RT-023, RT-024 and RT-025, for a
   repository whose nightly is coupled to something it cannot move. Audit-only:
   this rule declares no mutations.
-version: 0.1.0
+version: 0.1.1
 sensor:
   type: conftest
   input: policy-input/rust-toolchain-policy

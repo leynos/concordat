@@ -223,3 +223,20 @@ test_a_competing_nightly if {
     "a workflow names nightly-2026-03-26 but rust-toolchain.toml pins nightly-2026-09-20: CI and the file must not disagree about the toolchain",
   ]}
 }
+
+test_a_formatter_nightly_beside_the_pin_is_accepted if {
+  count(audit(data.fixtures.ci_formatter_nightly)) == 0
+}
+
+# -- A pin beside a governed surface ---------------------------------------------
+
+test_a_pin_beside_the_surface_with_its_dependabot_entry_is_compliant if {
+  count(audit(data.fixtures.pin_beside_surface)) == 0
+}
+
+test_dependabot_must_move_the_pin_where_it_lives if {
+  audit(data.fixtures.pin_beside_surface_root_dependabot) == {[
+    "RT-024", "error", "noncompliant", ".github/dependabot.yml",
+    "no rust-toolchain update entry on /rust with an interval of daily or weekly: nothing moves the 1.87.0 pin",
+  ]}
+}

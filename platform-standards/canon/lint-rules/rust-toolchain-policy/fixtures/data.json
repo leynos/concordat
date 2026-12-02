@@ -103,6 +103,62 @@
       },
       "workspace_rust_version": null
     },
+    "ci_formatter_nightly": {
+      "applicable": true,
+      "ci": {
+        "dated_nightlies": [
+          "nightly-2026-03-26",
+          "nightly-2026-09-20"
+        ],
+        "errors": [],
+        "formatter_nightlies": [
+          "nightly-2026-03-26"
+        ],
+        "msrv_job": false,
+        "numeric_minors": [
+          "1.85"
+        ],
+        "reads_manifest_msrv": false
+      },
+      "crates": [
+        {
+          "has_lib": true,
+          "inherits_workspace": false,
+          "is_publishable": true,
+          "name": "demo",
+          "path": "Cargo.toml",
+          "rust_version": "1.85"
+        }
+      ],
+      "dependabot": {
+        "entries": [
+          {
+            "directories": [
+              "/"
+            ],
+            "interval": "daily"
+          }
+        ],
+        "error": null,
+        "present": true
+      },
+      "evaluated_on": "2026-10-11",
+      "exceptions": [],
+      "kind": "policy-input/rust-toolchain-policy",
+      "pin_minor": null,
+      "repository": {
+        "name": null,
+        "path": "."
+      },
+      "schema_version": 1,
+      "toolchain": {
+        "channel": "nightly-2026-09-20",
+        "channel_kind": "nightly-dated",
+        "parse_error": null,
+        "path": "rust-toolchain.toml"
+      },
+      "workspace_rust_version": null
+    },
     "compliant": {
       "applicable": true,
       "ci": {
@@ -1414,6 +1470,106 @@
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
+      },
+      "workspace_rust_version": null
+    },
+    "pin_beside_surface": {
+      "applicable": true,
+      "ci": {
+        "dated_nightlies": [],
+        "errors": [],
+        "msrv_job": false,
+        "numeric_minors": [
+          "1.85"
+        ],
+        "reads_manifest_msrv": false
+      },
+      "crates": [
+        {
+          "has_lib": true,
+          "inherits_workspace": false,
+          "is_publishable": true,
+          "name": "demo",
+          "path": "Cargo.toml",
+          "rust_version": "1.85"
+        }
+      ],
+      "dependabot": {
+        "entries": [
+          {
+            "directories": [
+              "/rust"
+            ],
+            "interval": "daily"
+          }
+        ],
+        "error": null,
+        "present": true
+      },
+      "evaluated_on": "2026-10-11",
+      "exceptions": [],
+      "kind": "policy-input/rust-toolchain-policy",
+      "pin_minor": "1.87",
+      "repository": {
+        "name": null,
+        "path": "."
+      },
+      "schema_version": 1,
+      "toolchain": {
+        "channel": "1.87.0",
+        "channel_kind": "version",
+        "parse_error": null,
+        "path": "rust/rust-toolchain.toml"
+      },
+      "workspace_rust_version": null
+    },
+    "pin_beside_surface_root_dependabot": {
+      "applicable": true,
+      "ci": {
+        "dated_nightlies": [],
+        "errors": [],
+        "msrv_job": false,
+        "numeric_minors": [
+          "1.85"
+        ],
+        "reads_manifest_msrv": false
+      },
+      "crates": [
+        {
+          "has_lib": true,
+          "inherits_workspace": false,
+          "is_publishable": true,
+          "name": "demo",
+          "path": "Cargo.toml",
+          "rust_version": "1.85"
+        }
+      ],
+      "dependabot": {
+        "entries": [
+          {
+            "directories": [
+              "/"
+            ],
+            "interval": "daily"
+          }
+        ],
+        "error": null,
+        "present": true
+      },
+      "evaluated_on": "2026-10-11",
+      "exceptions": [],
+      "kind": "policy-input/rust-toolchain-policy",
+      "pin_minor": "1.87",
+      "repository": {
+        "name": null,
+        "path": "."
+      },
+      "schema_version": 1,
+      "toolchain": {
+        "channel": "1.87.0",
+        "channel_kind": "version",
+        "parse_error": null,
+        "path": "rust/rust-toolchain.toml"
       },
       "workspace_rust_version": null
     },
