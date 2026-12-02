@@ -38,6 +38,7 @@ from __future__ import annotations
 import re
 import typing as typ
 
+from .makefile_conditions import Scope, judged_index
 from .makefile_expansion import expand_readings, single_assignments
 from .makefile_facts import MakefileRefusedError, inspect_makefile
 from .makefile_tool_paths import read_tool_paths
@@ -54,6 +55,7 @@ if typ.TYPE_CHECKING:
     import collections.abc as cabc
     import pathlib
 
+    from .makefile_expansion import Assignments
     from .makefile_facts import MakeRecipe, MakeRule, MakeutilReport
 
 MAKEFILE: typ.Final = "Makefile"
@@ -377,6 +379,27 @@ class MakefileReader:
         )
 
 
+def read_values_and_index(
+    report: MakeutilReport,
+) -> tuple[Assignments, dict[str, list[MakeRule]]]:
+    """Return the substitutable variables and the rules by settled target name.
+
+    Guards on the rules are judged against the variables as assigned (a tool
+    search stays a search), then tool searches are read as their tool names.
+
+    Returns
+    -------
+    tuple[Assignments, dict[str, list[MakeRule]]]
+        The variables, and the rule index with judged guards and settled names.
+    """
+    assigned = single_assignments(report["variables"])
+    guarded = judged_index(
+        rules_by_target(report), Scope(assigned, report["variables"])
+    )
+    values = read_tool_paths(assigned)
+    return values, settled_index(guarded, values)
+
+
 def makefile_prepares(checkout: pathlib.Path) -> bool:
     """Return whether the Makefile's `test` target prepares the nested builds first.
 
@@ -394,8 +417,7 @@ def makefile_prepares(checkout: pathlib.Path) -> bool:
     if read is None:
         return False
     report, text = read
-    values = read_tool_paths(single_assignments(report["variables"]))
-    index = settled_index(rules_by_target(report), values)
+    values, index = read_values_and_index(report)
     if TEST_TARGET not in index or not is_fully_readable(report, index, text, values):
         return False
     return MakefileReader(index, values).test_prepares()

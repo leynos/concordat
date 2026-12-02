@@ -678,3 +678,26 @@ def test_a_rule_under_a_guard_on_an_unknown_variable_stays_conditional(
         CARGO_TEST,
     )
     assert [status for _line, status in statuses(tmp_path)] == ["unprepared"]
+
+
+def test_a_guard_above_its_variable_keeps_the_rule_conditional(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Make reads the guard before `V` exists, so the rule is not read as plain."""
+    checkout(
+        tmp_path,
+        ".PHONY: test pytest\n"
+        "ifneq ($(strip $(V)),)\npytest:\n\tcargo test --no-run\nendif\n"
+        "V = pytest\n"
+        "test: pytest\n\tcargo test\n",
+        CARGO_TEST,
+    )
+    assert [status for _line, status in statuses(tmp_path)] == ["unprepared"]
+
+
+def test_a_bare_unresolved_word_with_no_earlier_build_stays_indeterminate(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`cargo test $(OPT)` may be `cargo test --no-run`, a preparation."""
+    checkout(tmp_path, "test:\n\tcargo test $(OPT)\n", CARGO_TEST)
+    assert [status for _line, status in statuses(tmp_path)] == ["indeterminate"]

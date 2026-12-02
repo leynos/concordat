@@ -21,7 +21,6 @@ import itertools
 import re
 import typing as typ
 
-from .makefile_conditions import settle_conditions
 from .makefile_expansion import expand_readings
 from .makefile_tool_paths import read_search_names
 
@@ -52,26 +51,6 @@ def _settled_words(name: str, values: cabc.Mapping[str, str]) -> list[str]:
     return readings[0].text.split()
 
 
-def _judged(
-    index: dict[str, list[MakeRule]], values: cabc.Mapping[str, str]
-) -> dict[str, list[MakeRule]]:
-    """Return *index* with the conditions the reader can judge settled.
-
-    A rule whose guard is false is left out; one whose guards all hold loses
-    them, so it reads as the plain rule Make runs.
-
-    Returns
-    -------
-    dict[str, list[MakeRule]]
-        The index without the rules that never run.
-    """
-    judged = {
-        name: [kept for rule in rules if (kept := settle_conditions(rule, values))]
-        for name, rules in index.items()
-    }
-    return {name: rules for name, rules in judged.items() if rules}
-
-
 def settled_index(
     index: dict[str, list[MakeRule]], values: cabc.Mapping[str, str]
 ) -> dict[str, list[MakeRule]]:
@@ -82,7 +61,6 @@ def settled_index(
     dict[str, list[MakeRule]]
         The index with the settled names added.
     """
-    index = _judged(index, values)
     settled = {name: list(rules) for name, rules in index.items()}
     for name, rules in index.items():
         for word in _settled_words(name, values):

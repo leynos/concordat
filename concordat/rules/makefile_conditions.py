@@ -12,10 +12,17 @@ with one plain assignment. A condition it cannot judge stays on the rule, so the
 rule stays conditional. The `else` branch is judged only from the `if` it
 belongs to: the parser reports `else ifdef X` as a bare `else`, so an `else`
 whose `if` was false may still be guarded by a condition the report dropped.
+
+Make reads a conditional where it stands in the file, so a guard is judged only
+against variables assigned above it, with `=`, `:=` or `::=` (never `?=`, which
+the environment can override, and never `+=` or `!=`), and the variable values
+are the raw ones: a tool search is not replaced by its tool name, because the
+guard compares what the search prints.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import re
 import typing as typ
 
@@ -24,11 +31,14 @@ from .makefile_expansion import close_of, expand, top_level_commas
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
-    from .makefile_facts import MakeRule
+    from .makefile_facts import MakeRule, MakeVariable
 
 _QUOTED_PAIR: typ.Final = re.compile(
     r"""\s*(?:"(?P<d1>[^"]*)"|'(?P<s1>[^']*)')\s+(?:"(?P<d2>[^"]*)"|'(?P<s2>[^']*)')\s*"""
 )
+_REFERENCE: typ.Final = re.compile(r"\$\(([^()$]+)\)|\$\{([^{}$]+)\}")
+_JUDGEABLE_OPERATORS: typ.Final = frozenset({"=", ":=", "::="})
+_SIMPLE_OPERATORS: typ.Final = frozenset({":=", "::="})
 _EQUALITY: typ.Final = frozenset({"ifeq", "ifneq"})
 _DEFINEDNESS: typ.Final = frozenset({"ifdef", "ifndef"})
 
@@ -62,6 +72,57 @@ def _operands(expression: str) -> tuple[str, str] | None:
     return _quoted_operands(text)
 
 
+@dataclasses.dataclass(frozen=True, slots=True)
+class _Assignment:
+    """Hold where and how a variable is first assigned."""
+
+    line: int
+    operator: str
+
+
+class Scope:
+    """Hold the variables a guard may be judged against, and where they stand.
+
+    A guard is judged only when every variable it reads, directly or through
+    other values, was assigned above it with an operator the environment cannot
+    override. A recursive (`=`) value is read where the guard stands; a simple
+    one (`:=`) where it was assigned.
+    """
+
+    def __init__(
+        self, values: cabc.Mapping[str, str], variables: cabc.Sequence[MakeVariable]
+    ) -> None:
+        """Index the first assignment of each variable."""
+        self.values = values
+        self.first: dict[str, _Assignment] = {}
+        for variable in variables:
+            name = str(variable.get("name", ""))
+            line = variable.get("location", {}).get("start_line", 0)
+            known = self.first.get(name)
+            if known is None or line < known.line:
+                self.first[name] = _Assignment(line, str(variable.get("operator")))
+
+    def is_settled(
+        self, text: str, line: int, trail: frozenset[str] = frozenset()
+    ) -> bool:
+        """Return whether every variable *text* reads is settled before *line*."""
+        names = {n for m in _REFERENCE.finditer(text) for n in m.groups() if n}
+        return all(self._is_name_settled(name, line, trail) for name in names)
+
+    def _is_name_settled(self, name: str, line: int, trail: frozenset[str]) -> bool:
+        """Return whether one variable, and what it reads, is settled before *line*."""
+        assigned = self.first.get(name)
+        if assigned is None:
+            # Not assigned here: the expansion leaves it unresolved, so no verdict.
+            return True
+        if name in trail or assigned.operator not in _JUDGEABLE_OPERATORS:
+            return False
+        if assigned.line >= line:
+            return False
+        at = assigned.line if assigned.operator in _SIMPLE_OPERATORS else line
+        return self.is_settled(self.values.get(name, ""), at, trail | {name})
+
+
 def _expanded(text: str, values: cabc.Mapping[str, str]) -> str | None:
     """Return *text* fully expanded, or None when a reference is left."""
     result = expand(text, values)
@@ -84,28 +145,45 @@ def _equality_holds(
 def _definedness_holds(
     kind: str, expression: str, values: cabc.Mapping[str, str]
 ) -> bool | None:
-    """Return whether an `ifdef`/`ifndef` holds, or None for an unknown variable."""
+    """Return whether an `ifdef`/`ifndef` holds, or None for an unknown variable.
+
+    `ifdef` does not expand a recursive value, and a simple one is expanded where
+    it was assigned, so only a value free of references can be judged by its text.
+
+    Returns
+    -------
+    bool | None
+        Whether the guard holds, or None when the text cannot decide it.
+    """
     name = expression.strip()
-    if name not in values:
+    value = values.get(name)
+    if value is None or "$" in value:
         return None
-    return bool(values[name].strip()) == (kind == "ifdef")
+    return bool(value.strip()) == (kind == "ifdef")
 
 
-def _holds(condition: object, values: cabc.Mapping[str, str]) -> bool | None:
+def _holds(condition: object, scope: Scope) -> bool | None:
     """Return whether the `if` of *condition* holds, or None when unreadable."""
     fields = typ.cast("dict[str, typ.Any]", condition)
     kind = str(fields.get("kind"))
     expression = str(fields.get("expression", ""))
+    line = int(fields.get("location", {}).get("start_line", 0))
+    is_known = kind in _EQUALITY | _DEFINEDNESS
+    if not is_known or not scope.is_settled(_reads(kind, expression), line):
+        return None
     if kind in _EQUALITY:
-        return _equality_holds(kind, expression, values)
-    if kind in _DEFINEDNESS:
-        return _definedness_holds(kind, expression, values)
-    return None
+        return _equality_holds(kind, expression, scope.values)
+    return _definedness_holds(kind, expression, scope.values)
 
 
-def _verdict(condition: object, values: cabc.Mapping[str, str]) -> bool | None:
+def _reads(kind: str, expression: str) -> str:
+    """Return the text of a guard as references, so the scope can order them."""
+    return f"$({expression.strip()})" if kind in _DEFINEDNESS else expression
+
+
+def _verdict(condition: object, scope: Scope) -> bool | None:
     """Return whether the rule's block is taken: True, False, or None if unknown."""
-    holds = _holds(condition, values)
+    holds = _holds(condition, scope)
     if holds is None:
         return None
     if typ.cast("dict[str, typ.Any]", condition).get("branch") == "if":
@@ -115,9 +193,7 @@ def _verdict(condition: object, values: cabc.Mapping[str, str]) -> bool | None:
     return False if holds else None
 
 
-def settle_conditions(
-    rule: MakeRule, values: cabc.Mapping[str, str]
-) -> MakeRule | None:
+def settle_conditions(rule: MakeRule, scope: Scope) -> MakeRule | None:
     """Return *rule* with the conditions the reader can judge removed.
 
     Returns
@@ -127,7 +203,7 @@ def settle_conditions(
         with only its unjudged conditions left, which is *rule* itself when no
         condition could be judged.
     """
-    verdicts = [_verdict(c, values) for c in rule["conditions"]]
+    verdicts = [_verdict(c, scope) for c in rule["conditions"]]
     if False in verdicts:
         return None
     unjudged = [
@@ -136,3 +212,23 @@ def settle_conditions(
     if len(unjudged) == len(rule["conditions"]):
         return rule
     return typ.cast("MakeRule", {**rule, "conditions": unjudged})
+
+
+def judged_index(
+    index: dict[str, list[MakeRule]], scope: Scope
+) -> dict[str, list[MakeRule]]:
+    """Return *index* with the conditions the reader can judge settled.
+
+    A rule whose guard is false is left out; one whose guards all hold loses
+    them, so it reads as the plain rule Make runs.
+
+    Returns
+    -------
+    dict[str, list[MakeRule]]
+        The index without the rules that never run.
+    """
+    judged = {
+        name: [kept for rule in rules if (kept := settle_conditions(rule, scope))]
+        for name, rules in index.items()
+    }
+    return {name: rules for name, rules in judged.items() if rules}

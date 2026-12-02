@@ -40,15 +40,12 @@ from __future__ import annotations
 import re
 import typing as typ
 
-from .makefile_expansion import shown, single_assignments
-from .makefile_tool_paths import read_tool_paths
+from .makefile_expansion import shown
 from .nested_cargo_make_calls import MakeCall, make_call, overlaid
-from .nested_cargo_makefile_lines import rules_by_target
 from .nested_cargo_makefile_names import (
     fallback_lines,
     named_variables,
     pattern_lines,
-    settled_index,
     unsafe_names,
 )
 from .nested_cargo_makefile_preparation import (
@@ -58,6 +55,7 @@ from .nested_cargo_makefile_preparation import (
     is_plain_rule,
     line_commands,
     read_makefile,
+    read_values_and_index,
 )
 from .nested_cargo_pass_signature import (
     Action,
@@ -202,8 +200,10 @@ def _warmed_tests(signature: Signature, seen: tuple[Prepared, ...]) -> tuple[str
 def _is_unsure(signature: Signature, seen: tuple[Prepared, ...]) -> bool:
     """Return whether an unreadable word could make a preparation match the pass.
 
-    With no preparation before the pass there is nothing for an unreadable word
-    in the pass itself to match, so its flags cannot hide a warming run.
+    With no preparation before the pass there is nothing for an unreadable flag
+    in the pass itself to match, so it cannot hide a warming run. A bare word the
+    reader could not resolve may be `--no-run`, which would make the command a
+    preparation rather than a pass, so that case stays unsure.
 
     Returns
     -------
@@ -211,7 +211,7 @@ def _is_unsure(signature: Signature, seen: tuple[Prepared, ...]) -> bool:
         True when something before the pass, or the pass, carries an unreadable
         word.
     """
-    if not seen:
+    if not seen and not signature.has_unknown_word:
         return False
     return not signature.is_resolved or any(
         not item.signature.is_resolved for item in seen
@@ -596,8 +596,7 @@ def makefile_passes(checkout: pathlib.Path) -> list[PassFact]:
     if read is None:
         return []
     report, text = read
-    values = read_tool_paths(single_assignments(report["variables"]))
-    index = settled_index(rules_by_target(report), values)
+    values, index = read_values_and_index(report)
     if TEST_TARGET not in index:
         return _hidden_test_facts(index, values, report, text)
     if not is_fully_readable(report, index, text, values):

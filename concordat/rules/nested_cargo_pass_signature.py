@@ -200,6 +200,10 @@ class Signature:
     options:
         The options that change where or how cargo builds (`--target-dir`,
         `--config`, `-Z`, `-C`, a `+toolchain`), each with its value, in order.
+    has_unknown_word:
+        Whether a bare argument is a Make reference the reader could not
+        resolve: it may expand to any option, `--no-run` among them, so the
+        command may not be a test run at all.
     """
 
     packages: tuple[str, ...] = ()
@@ -210,6 +214,7 @@ class Signature:
     environment: tuple[tuple[str, str], ...] = ()
     opaque: tuple[str, ...] = ()
     options: tuple[str, ...] = ()
+    has_unknown_word: bool = False
 
     @property
     def is_resolved(self) -> bool:
@@ -298,6 +303,7 @@ class _Reading:
         self.profile: str | None = None
         self.manifest: str | None = None
         self.opaque: list[str] = []
+        self.has_unknown_word = False
         self.options = list(options)
         self.selectors: list[str] = []
         self.tests: list[str] = []
@@ -321,6 +327,7 @@ class _Reading:
             environment=environment,
             opaque=tuple(opaque),
             options=tuple(self.options),
+            has_unknown_word=self.has_unknown_word,
         )
 
     @property
@@ -349,6 +356,7 @@ class _Reading:
         word = arguments[index]
         if is_opaque(word):
             self.opaque.append(word)
+            self.has_unknown_word = True
             return 1
         if not word.startswith("-"):
             # A bare word is a test-name filter.

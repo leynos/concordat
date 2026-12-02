@@ -15,12 +15,13 @@ The reading is deliberately narrow. The variable must be named for the tool
 
 * a path word (letters, digits, `_`, `.`, `/`, `-`, plain `$(NAME)` references
   in its directory part, no glob characters) whose last component is the name;
-* `$(shell command -v NAME)` or `$(shell which NAME)`, optionally with
-  `2>/dev/null` and optionally followed by `|| printf '%s/DIR/NAME' "$$HOME"`
-  (or `printf '%s' "$$HOME/DIR/NAME"`, or `echo "$(HOME)/DIR/NAME"`), a fallback
+* `$(shell command -v NAME)`, optionally with `2>/dev/null` and optionally
+  followed by `|| printf '%s/DIR/NAME' "$$HOME"` (or
+  `printf '%s' "$$HOME/DIR/NAME"`, or `echo "$(HOME)/DIR/NAME"`), a fallback
   that prints one path ending in NAME; no other shell but
   `$(shell [ -x "PATH" ] && echo "PATH")`, which prints the one path word it
-  tests or nothing;
+  tests or nothing. `$(shell which NAME)` is read only inside a target name
+  (see `read_search_names`), where an empty result is just an absent word;
 * `$(wildcard PATH)` with a path word as its argument;
 * `$(or ...)` over qualifying alternatives;
 * `$(firstword ...)` over qualifying words (`$(firstword $(wildcard P) NAME)`);
