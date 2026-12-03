@@ -61,6 +61,33 @@ from concordat.rules.makefile_expansion import UNRESOLVED_MARK
             id="tool-needs-exact-pin",
         ),
         pytest.param(
+            [
+                "scripts/uv_gate.py",
+                "tool",
+                "--from",
+                "git+https://example.invalid/o/r.git?x=@0123456789abcdef0123456789abcdef01234567",
+                "--",
+            ],
+            None,
+            id="revision-in-a-query-string-is-no-pin",
+        ),
+        pytest.param(
+            [
+                "scripts/uv_gate.py",
+                "tool",
+                "--from",
+                "git+https://example.invalid/o/r.git@0123456789abcdef0123456789abcdef01234567?x=1#subdirectory=a",
+                "--",
+            ],
+            [
+                "tool",
+                "--from",
+                "git+https://example.invalid/o/r.git@0123456789abcdef0123456789abcdef01234567?x=1#subdirectory=a",
+                "--",
+            ],
+            id="revision-before-a-query-string-pins",
+        ),
+        pytest.param(
             ["scripts/uv_gate.py", "tool", "--from", UNRESOLVED_MARK],
             ["tool", "--from", UNRESOLVED_MARK],
             id="unknown-tool-spec-remains-visible",
