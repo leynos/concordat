@@ -35,6 +35,9 @@ _UNION_GLUE: typ.Final = re.compile(r"(?:[\s|+()]|(?<![\w-])or(?![\w-]))*")
 # Nextest reads globs with `globset`, which also takes `{a,b}` alternation and
 # backslash escapes; `fnmatch` does not, so a matcher using either is not
 # evaluated rather than evaluated wrongly.
+# A `timeout` command word, however the command is wrapped (`env timeout 30 ..`,
+# `sh -c "timeout 30 .."`).
+_TIMEOUT_WORD: typ.Final = re.compile(r"(?:^|[\s'\";&|(])timeout\s+\S")
 _UNSUPPORTED_GLOB: typ.Final = re.compile(r"[{}\\]")
 DEFAULT_PROFILE: typ.Final = "default"
 
@@ -77,10 +80,25 @@ def _is_capped(script: object) -> bool:
     """Report whether a setup script definition kills its own command on a timer."""
     table = mapping(script) or {}
     slow = mapping(table.get("slow-timeout")) or {}
-    command = table.get("command")
-    words = [command] if isinstance(command, str) else configured_strings(command)
-    first = " ".join(words).split()[:1]
-    return "terminate-after" in slow or first == ["timeout"]
+    return (
+        "terminate-after" in slow
+        or _TIMEOUT_WORD.search(_command_text(table.get("command"))) is not None
+    )
+
+
+def _command_text(command: object) -> str:
+    """Return a setup command as one string, whatever form nextest accepts.
+
+    The form is a string, a list of arguments, or a table whose `command-line`
+    is a string or a list. A wrapper (`env`, `sh -c`) keeps its inner words, so
+    a `timeout` word anywhere in the command is seen.
+    """
+    table = mapping(command)
+    if table is not None:
+        return _command_text(table.get("command-line"))
+    if isinstance(command, str):
+        return command
+    return " ".join(configured_strings(command))
 
 
 def _setup_names(rule: dict[str, object]) -> list[str]:

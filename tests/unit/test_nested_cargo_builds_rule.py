@@ -349,6 +349,24 @@ setup = "warm"
         ),
         pytest.param(
             CAPPED_SETUP.replace(
+                'command = "cargo test --test cli"\n'
+                'slow-timeout = { period = "1800s", terminate-after = 1 }',
+                'command = ["sh", "-c", "timeout 1800 cargo test --test cli"]',
+            ),
+            {("NC-014", "tests/cli.rs")},
+            id="a-timeout-inside-a-shell-wrapper",
+        ),
+        pytest.param(
+            CAPPED_SETUP.replace(
+                'command = "cargo test --test cli"\n'
+                'slow-timeout = { period = "1800s", terminate-after = 1 }',
+                'command = { command-line = "env timeout 1800 cargo test" }',
+            ),
+            {("NC-014", "tests/cli.rs")},
+            id="a-timeout-in-the-command-line-table",
+        ),
+        pytest.param(
+            CAPPED_SETUP.replace(
                 'slow-timeout = { period = "1800s", terminate-after = 1 }\n', ""
             ).replace("cargo test --test cli", "make prepare-nested-builds"),
             set(),
