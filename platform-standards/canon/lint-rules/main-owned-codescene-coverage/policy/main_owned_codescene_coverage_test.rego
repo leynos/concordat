@@ -414,6 +414,15 @@ test_a_matrix_runner_is_unresolved if {
   }
 }
 
+# A bare `||` fallback names a variable the repository does not control: the
+# variable may select any runner, so the literal default concludes nothing.
+test_a_variable_with_a_linux_default_is_indeterminate if {
+  findings := policy.deny with input as data.fixtures.clause4_variable_with_linux_default_is_indeterminate
+  profile(findings) == {
+    ["indeterminate", ".github/workflows/ci.yml", "coverage job coverage has no recognized runner platform"],
+  }
+}
+
 test_an_expression_whose_arms_disagree_is_indeterminate if {
   findings := policy.deny with input as data.fixtures.clause4_expression_arms_disagree
   profile(findings) == {
