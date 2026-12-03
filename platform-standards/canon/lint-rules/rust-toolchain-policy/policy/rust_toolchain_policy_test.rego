@@ -109,6 +109,45 @@ test_no_dependabot_entry if {
   rules(data.fixtures.no_dependabot_entry) == {"RT-024"}
 }
 
+exemptions := [{
+  "repository": "leynos/demo-exempt",
+  "code": "RT-024",
+  "reason": "build pin is the declared MSRV by design",
+}]
+
+test_a_named_exemption_exempts_rt024_for_its_repository if {
+  count({f | some f in policy.deny with input as data.fixtures.named_exemption_matches
+    with data.parameters as object.union(params, {"exemptions": exemptions})}) == 0
+}
+
+test_a_named_exemption_does_not_reach_another_repository if {
+  findings := {f.rule_id | some f in policy.deny with input as data.fixtures.named_exemption_other_repository
+    with data.parameters as object.union(params, {"exemptions": exemptions})}
+  findings == {"RT-024"}
+}
+
+test_a_named_exemption_without_a_reason_is_ignored if {
+  blank := [{"repository": "leynos/demo-exempt", "code": "RT-024", "reason": "  "}]
+  findings := {f.rule_id | some f in policy.deny with input as data.fixtures.named_exemption_matches
+    with data.parameters as object.union(params, {"exemptions": blank})}
+  findings == {"RT-024"}
+}
+
+test_a_named_exemption_exempts_a_second_nightly_for_its_repository if {
+  rt027 := [{
+    "repository": "leynos/demo-exempt",
+    "code": "RT-027",
+    "reason": "Miri needs a dated nightly beside the MSRV build pin",
+  }]
+  findings := {f.rule_id | some f in policy.deny with input as data.fixtures.named_exemption_competing_nightly
+    with data.parameters as object.union(params, {"exemptions": rt027})}
+  findings == set()
+}
+
+test_a_second_nightly_is_noncompliant_without_the_exemption if {
+  rules(data.fixtures.named_exemption_competing_nightly) == {"RT-027"}
+}
+
 test_no_dependabot_file if {
   rules(data.fixtures.no_dependabot_file) == {"RT-024"}
 }

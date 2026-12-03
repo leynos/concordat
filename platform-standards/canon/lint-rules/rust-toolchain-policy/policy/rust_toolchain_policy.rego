@@ -102,6 +102,19 @@ exempt if {
   channel in section.channels_named
 }
 
+# A named exemption is a reviewed record: the repository (`owner/name`), the code
+# it exempts and the reason. Only RT-024 and RT-027 can be exempted this way: RT-024 for a
+# repository whose pin is deliberately not moved by Dependabot, RT-027 for one
+# whose CI needs a second dated nightly that is neither the pin nor the
+# formatter (cuprum: the build pin is its MSRV, and Miri needs a nightly). An entry with a blank reason is ignored, because an exemption nobody
+# must justify is not a record.
+named_exempt(code) if {
+  some entry in object.get(data.parameters, "exemptions", [])
+  entry.repository == input.repository.name
+  entry.code == code
+  trim_space(entry.reason) != ""
+}
+
 # -- RT-023: a nightly is fresh -------------------------------------------------
 
 window_days := data.parameters.window_days
@@ -128,6 +141,7 @@ deny contains finding("RT-024", "error", "indeterminate", dependabot_path, msg) 
   applies
   has_pin
   not exempt
+  not named_exempt("RT-024")
   reason := object.get(dependabot, "error", null)
   reason != null
   msg := sprintf("Dependabot configuration could not be read: %s", [reason])
@@ -150,6 +164,7 @@ deny contains finding("RT-024", "error", "noncompliant", dependabot_path, msg) i
   applies
   has_pin
   not exempt
+  not named_exempt("RT-024")
   object.get(dependabot, "error", null) == null
   not moves_pin
   msg := sprintf("no rust-toolchain update entry on %s with an interval of %s: nothing moves the %s pin", [pin_directory, concat(" or ", data.parameters.dependabot_intervals), channel])
@@ -233,5 +248,6 @@ deny contains finding("RT-027", "error", "noncompliant", workflows_path, msg) if
   some nightly in input.ci.dated_nightlies
   nightly != channel
   not nightly in object.get(input.ci, "formatter_nightlies", [])
+  not named_exempt("RT-027")
   msg := sprintf("a workflow names %s but rust-toolchain.toml pins %s: CI and the file must not disagree about the toolchain", [nightly, channel])
 }

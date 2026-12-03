@@ -11,7 +11,7 @@ description: >-
   exception that names the pinned channel exempts RT-023, RT-024 and RT-025, for a
   repository whose nightly is coupled to something it cannot move. Audit-only:
   this rule declares no mutations.
-version: 0.1.1
+version: 0.1.2
 sensor:
   type: conftest
   input: policy-input/rust-toolchain-policy
@@ -46,6 +46,28 @@ parameters:
       exception_keyword:
         type: string
         description: The phrase an exception section's heading must contain.
+      exemptions:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [repository, code, reason]
+          properties:
+            repository:
+              type: string
+              description: The repository as `owner/name`, read from the `origin` remote.
+            code:
+              type: string
+              enum: [RT-024, RT-027]
+            reason:
+              type: string
+              minLength: 1
+        description: >-
+          Named exemptions from a clause that a repository cannot meet by
+          design. Only RT-024 and RT-027 can be exempted: a repository whose build
+          pin is its declared MSRV must not have Dependabot move it, and may
+          need a second dated nightly for Miri. A blank reason
+          voids the entry.
   defaults:
     window_days: 56
     dependabot_intervals:
@@ -54,3 +76,10 @@ parameters:
     exception_documents:
       - docs/developers-guide.md
     exception_keyword: Toolchain policy
+    exemptions:
+      - repository: leynos/cuprum
+        code: RT-024
+        reason: build pin is the declared MSRV by design
+      - repository: leynos/cuprum
+        code: RT-027
+        reason: Miri needs a dated nightly beside the MSRV build pin

@@ -69,6 +69,15 @@ current pin, so each move of the pin re-justifies it: a nightly coupled to
 compiler internals cannot build on a stable release, so there is no stable MSRV
 to declare. RT-022, RT-026 and RT-027 still apply.
 
+## Named exemptions
+
+The `exemptions` parameter lists repositories (`owner/name`, read from the
+`origin` remote) that are exempt from one clause, with the reason. Only RT-024
+and RT-027 can be named. cuprum is exempt from RT-024 because its build pin is
+its declared MSRV by design (ADR-0012): a Dependabot `rust-toolchain` entry
+would propose raising the MSRV. It is exempt from RT-027 because Miri needs a
+dated nightly beside that pin. An entry with a blank reason is ignored.
+
 ## What the rule declines to judge
 
 - Workspace members the `.concordat` file does not declare as Rust surfaces.
