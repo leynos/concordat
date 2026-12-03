@@ -72,8 +72,10 @@ to declare. RT-022, RT-026 and RT-027 still apply.
 ## Named exemptions
 
 The `exemptions` parameter lists repositories (`owner/name`, read from the
-`origin` remote) that are exempt from one clause, with the reason. Only RT-024
-and RT-027 can be named. cuprum is exempt from RT-024 because its build pin is
+`origin` remote) that are exempt from one clause, with the reason. Only RT-024,
+RT-025 and RT-027 can be named. netsuke is exempt from RT-025 because ADR-0006
+deliberately removed `rust-version` (the tree needs a pinned nightly for the
+Polonius borrow checker). cuprum is exempt from RT-024 because its build pin is
 its declared MSRV by design (ADR-0012): a Dependabot `rust-toolchain` entry
 would propose raising the MSRV. It is exempt from RT-027 because Miri needs a
 dated nightly beside that pin. An entry with a blank reason is ignored.

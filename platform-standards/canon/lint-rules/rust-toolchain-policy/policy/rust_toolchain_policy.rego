@@ -103,7 +103,8 @@ exempt if {
 }
 
 # A named exemption is a reviewed record: the repository (`owner/name`), the code
-# it exempts and the reason. Only RT-024 and RT-027 can be exempted this way: RT-024 for a
+# it exempts and the reason. Only RT-024, RT-025 and RT-027 can be exempted this way: RT-025 for a
+# repository whose ADR removed `rust-version` (netsuke, ADR-0006), RT-024 for a
 # repository whose pin is deliberately not moved by Dependabot, RT-027 for one
 # whose CI needs a second dated nightly that is neither the pin nor the
 # formatter (cuprum: the build pin is its MSRV, and Miri needs a nightly). An entry with a blank reason is ignored, because an exemption nobody
@@ -191,6 +192,7 @@ deny contains finding("RT-025", "warning", "indeterminate", crate.path, msg) if 
 deny contains finding("RT-025", "warning", "noncompliant", crate.path, msg) if {
   applies
   not exempt
+  not named_exempt("RT-025")
   some crate in input.crates
   crate.is_publishable
   crate.has_lib

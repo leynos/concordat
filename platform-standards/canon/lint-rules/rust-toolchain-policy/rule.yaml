@@ -58,16 +58,16 @@ parameters:
               description: The repository as `owner/name`, read from the `origin` remote.
             code:
               type: string
-              enum: [RT-024, RT-027]
+              enum: [RT-024, RT-025, RT-027]
             reason:
               type: string
               minLength: 1
         description: >-
           Named exemptions from a clause that a repository cannot meet by
-          design. Only RT-024 and RT-027 can be exempted: a repository whose build
-          pin is its declared MSRV must not have Dependabot move it, and may
-          need a second dated nightly for Miri. A blank reason
-          voids the entry.
+          design. Only RT-024, RT-025 and RT-027 can be exempted: a repository whose build
+          pin is its declared MSRV must not have Dependabot move it, may
+          need a second dated nightly for Miri, or may hold a recorded decision
+          not to declare an MSRV. A blank reason voids the entry.
   defaults:
     window_days: 56
     dependabot_intervals:
@@ -83,3 +83,6 @@ parameters:
       - repository: leynos/cuprum
         code: RT-027
         reason: Miri needs a dated nightly beside the MSRV build pin
+      - repository: leynos/netsuke
+        code: RT-025
+        reason: ADR-0006 removed rust-version; the tree builds on a pinned nightly for the Polonius borrow checker

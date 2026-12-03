@@ -144,6 +144,21 @@ test_a_named_exemption_exempts_a_second_nightly_for_its_repository if {
   findings == set()
 }
 
+test_a_named_exemption_exempts_a_missing_msrv_for_its_repository if {
+  rt025 := [{
+    "repository": "leynos/demo-exempt",
+    "code": "RT-025",
+    "reason": "an ADR removed rust-version",
+  }]
+  findings := {f.rule_id | some f in policy.deny with input as data.fixtures.named_exemption_no_msrv
+    with data.parameters as object.union(params, {"exemptions": rt025})}
+  findings == set()
+}
+
+test_a_missing_msrv_is_noncompliant_without_the_exemption if {
+  rules(data.fixtures.named_exemption_no_msrv) == {"RT-025"}
+}
+
 test_a_second_nightly_is_noncompliant_without_the_exemption if {
   rules(data.fixtures.named_exemption_competing_nightly) == {"RT-027"}
 }
