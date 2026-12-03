@@ -6,6 +6,7 @@ import datetime as dt
 import os
 import typing as typ
 
+import pygit2
 import pytest
 
 from concordat.rules import packages
@@ -854,3 +855,12 @@ def test_only_building_or_selecting_ends_the_formatter_exemption(
 
     expected = ["nightly-2026-08-07"] if formatter_kept else []
     assert ci["formatter_nightlies"] == expected, ci
+
+
+def test_the_origin_slug_names_the_repository(tmp_path: pathlib.Path) -> None:
+    """The named exemptions are matched on `owner/name`, so the slug must survive."""
+    pygit2.init_repository(str(tmp_path))
+    repository = pygit2.Repository(str(tmp_path / ".git"))
+    repository.remotes.create("origin", "git@github.com:leynos/cuprum.git")
+    _write(tmp_path, "Cargo.toml", _MANIFEST)
+    assert _build(tmp_path)["repository"]["name"] == "leynos/cuprum"
