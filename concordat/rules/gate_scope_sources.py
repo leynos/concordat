@@ -36,6 +36,7 @@ from .gate_scope_commands import (
     cargo_subcommand_word,
     invocations_in,
     read_commands,
+    runner_group,
     settle,
     without_keywords,
 )
@@ -339,7 +340,7 @@ def _read_rule(
     return lines, unreadable
 
 
-type _Readings = list[tuple[list[Tagged], frozenset[int]]]
+type _Readings = list[tuple[list[Tagged], frozenset[tuple[int, int]]]]
 
 
 def _read_recipe_line(
@@ -403,25 +404,10 @@ def _resolve_probes(
     ambiguous = _ambiguous_tools(lines, elsewhere)
     return [
         _unplaced([i], _ALTERNATIVE_REASON)[0]
-        if _runner_group(i["tool"]) in ambiguous
+        if runner_group(i["tool"]) in ambiguous
         else i
         for i in flat
     ]
-
-
-def _runner_group(tool: str) -> str:
-    """Return the tool a runner counts under when the policy judges coverage.
-
-    `cargo nextest run` and `cargo test` are two runners of the tests, and the
-    policy counts their commands together, so a probe that makes one of them
-    conditional makes the other's coverage conditional too.
-
-    Returns
-    -------
-    str
-        `tests` for nextest and `cargo test`, else the tool's own name.
-    """
-    return "tests" if tool in {"nextest", "test"} else tool
 
 
 def _selection_signature(invocation: Invocation) -> tuple[object, ...]:
@@ -453,7 +439,7 @@ def _ambiguous_tools(lines: list[_Line], elsewhere: cabc.Collection[str]) -> set
     the others run, those whose every invocation is a probe's and selects the
     whole workspace are safe: whichever reading runs, the tool covers everything.
     A tool the gate also runs *elsewhere* is never safe on that ground. The
-    tools here are the policy's groups (see :func:`_runner_group`): a probe that
+    tools here are the policy's groups (see :func:`runner_group`): a probe that
     picks `nextest run --workspace` is not safe beside a `cargo test -p app`
     that always runs, because on a run that skips the probe only `app` is tested.
 
@@ -464,12 +450,12 @@ def _ambiguous_tools(lines: list[_Line], elsewhere: cabc.Collection[str]) -> set
     """
     probes = [line for line in lines if _is_probe(line)]
     groups = {
-        _runner_group(i["tool"])
+        runner_group(i["tool"])
         for line in probes
         for reading in line.readings
         for i in reading
     }
-    elsewhere_groups = {_runner_group(tool) for tool in elsewhere}
+    elsewhere_groups = {runner_group(tool) for tool in elsewhere}
     return {
         group
         for group in groups
@@ -494,7 +480,7 @@ def _only_whole_workspace_probes(group: str, lines: list[_Line]) -> bool:
         for line in lines
         for reading in line.readings
         for invocation in reading
-        if _runner_group(invocation["tool"]) == group
+        if runner_group(invocation["tool"]) == group
     )
 
 
