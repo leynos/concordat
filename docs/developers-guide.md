@@ -2041,12 +2041,14 @@ stays silent and QG-001 is the only variable under test.
 
 QG-001's shell readings (rule version 0.3.3) are pinned in two places.
 `policy/rust_makefile_baseline_precision_test.rego` holds named Rego cases for
-each reading in both directions, including every hole a review found. The
-second is `tests/unit/test_rust_makefile_baseline_shell_properties.py`, which
-generates bounded recipes and uses bash as an independent oracle: it runs each
-recipe with stub tools and asserts that whatever the policy accepts, bash
-cannot skip. A change to any of the three readings should add a named Rego case
-and, where the shape can be generated, widen the property's fragments.
+the three 0.3.2 readings in both directions, including every hole a review
+found; the 0.3.3 `env -u` and quiet `$(MAKE)` cases, with their decoys, are in
+`policy/rust_makefile_baseline_test.rego`. The second is
+`tests/unit/test_rust_makefile_baseline_shell_properties.py`, which generates
+bounded recipes and uses bash as an independent oracle: it runs each recipe
+with stub tools and asserts that whatever the policy accepts, bash cannot skip.
+A change to any of the three readings should add a named Rego case and, where
+the shape can be generated, widen the property's fragments.
 
 This policy suite is not wired into the Makefile. It is run directly with
 Conftest:

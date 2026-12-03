@@ -587,6 +587,76 @@ test_make_with_another_option_is_indeterminate if {
 	profile(findings) == {["QG-001", "indeterminate"]}
 }
 
+# A shell operator inside an unquoted prefix value ends the command: `true` runs.
+test_prefix_value_with_a_separator_is_indeterminate if {
+	findings := policy.deny with input as gate_position_input("env -u A X=1;true $(WHITAKER) --all")
+	profile(findings) == {["QG-001", "indeterminate"]}
+}
+
+test_plain_prefix_value_with_a_separator_is_indeterminate if {
+	findings := policy.deny with input as gate_position_input("X=1;true $(WHITAKER) --all")
+	profile(findings) == {["QG-001", "indeterminate"]}
+}
+
+# A parameter expansion in an unquoted value splits on spaces inside `env`.
+test_prefix_value_with_a_parameter_expansion_is_indeterminate if {
+	findings := policy.deny with input as gate_position_input("env X=$$TOKEN $(WHITAKER) --all")
+	profile(findings) == {["QG-001", "indeterminate"]}
+}
+
+# `A\ -u true` is one escaped word, so the shell runs `true`, not the gate.
+test_a_variable_with_an_escaped_space_is_not_seen_through if {
+	findings := policy.deny with input as escaped_env_variable_input
+	profile(findings) == {["QG-001", "indeterminate"]}
+}
+
+escaped_env_variable_input := object.union(
+	data.fixtures.compliant,
+	{"makefile": object.union(data.fixtures.compliant.makefile, {
+		"variables": array.concat(
+			data.fixtures.compliant.makefile.variables,
+			[{"name": "CLEAN_ENV", "operator": "=", "raw_value": "env -u A\\ -u true", "define_block": false, "exported": false, "conditions": [], "location": loc}],
+		),
+		"rules": [
+			make_rule(["build"], [], [gate_recipe_text("cargo build")]),
+			make_rule(["test"], [], [gate_recipe_text("cargo test")]),
+			make_rule(["lint"], [], [gate_recipe_text("$(CLEAN_ENV) $(WHITAKER) --all")]),
+		],
+	})},
+)
+
+# `MAKEFLAGS=-n` reaches the child Make and skips its recipes.
+test_makeflags_before_a_recursive_call_is_unproven if {
+	findings := policy.deny with input as make_flags_recursive_input
+	profile(findings) == {["QG-001", "indeterminate"]}
+}
+
+make_flags_recursive_input := object.union(
+	data.fixtures.compliant,
+	{"makefile": object.union(data.fixtures.compliant.makefile, {"rules": [
+		make_rule(["build"], [], [gate_recipe_text("cargo build")]),
+		make_rule(["test"], [], [gate_recipe_text("cargo test")]),
+		make_rule(["lint"], [], [gate_recipe_text("env -u A MAKEFLAGS=-n $(MAKE) -s lint-rust")]),
+		make_rule(["lint-rust"], [], [gate_recipe]),
+	]})},
+)
+
+# `$(MAKE) --silent -s` names no target, so a rule called `-s` is not an edge.
+test_option_words_are_not_a_target if {
+	findings := policy.deny with input as option_target_input
+	profile(findings) == {["QG-001", "indeterminate"]}
+}
+
+option_target_input := object.union(
+	data.fixtures.compliant,
+	{"makefile": object.union(data.fixtures.compliant.makefile, {"rules": [
+		make_rule(["build"], [], [gate_recipe_text("cargo build")]),
+		make_rule(["test"], [], [gate_recipe_text("cargo test")]),
+		make_rule(["lint"], [], [gate_recipe_text("$(MAKE) --silent -s")]),
+		make_rule(["-s"], [], [gate_recipe]),
+	]})},
+)
+
 test_echoed_gate_is_indeterminate if {
 	findings := policy.deny with input as gate_position_input(`echo "$(WHITAKER)"`)
 	profile(findings) == {["QG-001", "indeterminate"]}
