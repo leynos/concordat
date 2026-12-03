@@ -108,8 +108,8 @@ interval(entry) := null if {
   not is_object(schedule)
 }
 
-# An entry that joins a defined multi-ecosystem group takes its cadence from the
-# group when it sets none of its own.
+# An entry that joins a defined multi-ecosystem group runs on the group's
+# schedule, so the group's cadence is the one judged, whatever the entry sets.
 effective_interval(index) := interval(updates[index]) if {
   not inherits_schedule(index)
 }
@@ -118,10 +118,7 @@ effective_interval(index) := group_interval(index) if {
   inherits_schedule(index)
 }
 
-inherits_schedule(index) if {
-  group_entry(index)
-  not is_object(object.get(updates[index], "schedule", null))
-}
+inherits_schedule(index) if group_entry(index)
 
 group_interval(index) := value if {
   schedule := object.get(multi_groups[updates[index]["multi-ecosystem-group"]], "schedule", null)

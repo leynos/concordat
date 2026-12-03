@@ -51,10 +51,12 @@ coverage to the Dependabot governance rules: a configuration with no
 - Multi-ecosystem groups are read for one purpose. An entry that joins a group
   the file defines (`multi-ecosystem-group`) and names narrow `patterns` is a
   group entry: Dependabot runs it as part of the group alone, so it needs no
-  catch-all of its own (the plain entry for the same ecosystem carries it). It
-  takes the group's `schedule` when it has none. A group the file does not
-  define, or `patterns` that take every dependency, leave the entry judged as
-  an ordinary one. The group's own settings are not audited beyond its cadence.
+  catch-all of its own (the plain entry for the same ecosystem carries it), and
+  its own `groups` are not read. The group's `schedule` runs its updates, so
+  that cadence is the one judged, whatever the entry sets. A group the file
+  does not define, or `patterns` that take every dependency, leave the entry
+  judged as an ordinary one. The group's own settings are not audited beyond
+  its cadence.
 - Group names, labels, cooldowns, `open-pull-requests-limit` and the other
   keys are not audited.
 - A symbolic link under `.github/actions` is not followed, so an action

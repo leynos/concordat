@@ -316,6 +316,15 @@ test_multi_group_entry_wildcard_patterns if {
   }
 }
 
+# The group's schedule runs a group entry's updates, so an entry's own daily
+# interval does not hide a weekly group.
+test_multi_group_entry_own_daily_in_weekly_group if {
+  findings := policy.deny with input as data.fixtures.multi_group_entry_own_daily_in_weekly_group
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (uv) schedule.interval is weekly, not daily"],
+  }
+}
+
 # The inherited cadence is judged: a weekly group is not daily.
 test_multi_group_entry_weekly_group if {
   findings := policy.deny with input as data.fixtures.multi_group_entry_weekly_group
