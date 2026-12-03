@@ -89,6 +89,32 @@ def test_a_workflow_that_builds_a_directory_gates_it(tmp_path: pathlib.Path) -> 
     assert has_gated_cargo_manifest(tmp_path), "the workflow builds native/"
 
 
+def test_a_dot_relative_working_directory_gates_the_manifest(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`working-directory: ./native` names the same directory as `native`."""
+    _python_repo(tmp_path)
+    _write(tmp_path, "native/Cargo.toml", MANIFEST)
+    _write(
+        tmp_path,
+        ".github/workflows/ci.yml",
+        "jobs:\n  b:\n    steps:\n      - run: cargo test\n"
+        "        working-directory: ./native\n",
+    )
+
+    assert has_gated_cargo_manifest(tmp_path), "./native is native"
+
+
+def test_an_included_make_fragment_gates_the_manifest(tmp_path: pathlib.Path) -> None:
+    """A `make/rust.mk` that `cd`s into the crate gates it, whatever the root says."""
+    _python_repo(tmp_path)
+    _write(tmp_path, "native/Cargo.toml", MANIFEST)
+    _write(tmp_path, "Makefile", "include make/rust.mk\n" + PYTHON_MAKEFILE)
+    _write(tmp_path, "make/rust.mk", "rust:\n\tcd native && cargo test\n")
+
+    assert has_gated_cargo_manifest(tmp_path), "the fragment builds native/"
+
+
 def test_an_ungated_manifest_below_the_root_is_not_governed(
     tmp_path: pathlib.Path,
 ) -> None:

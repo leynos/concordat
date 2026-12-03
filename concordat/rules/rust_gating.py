@@ -32,9 +32,11 @@ SAMPLE_DIRECTORIES = frozenset({
     "test-data",
     "test_data",
 })
-GATE_GLOBS = ("Makefile", "GNUmakefile", "makefile", "*.mk")
+GATE_NAMES = frozenset({"Makefile", "GNUmakefile", "makefile"})
 WORKFLOW_GLOBS = (".github/workflows/*.yml", ".github/workflows/*.yaml")
 BUILD_TOOL = re.compile(r"\b(?:cargo|maturin|rustc)\b")
+# `./native` names the directory `native`; the prefix is dropped before matching.
+DOT_PREFIX = re.compile(r"(?<![\w.-])\./")
 
 
 def _sample_free_manifests(checkout: pathlib.Path) -> list[pathlib.PurePosixPath]:
@@ -57,8 +59,31 @@ def _sample_free_manifests(checkout: pathlib.Path) -> list[pathlib.PurePosixPath
     return found
 
 
+def _gate_files(checkout: pathlib.Path) -> list[pathlib.Path]:
+    """List the Make files and workflows that could build a manifest.
+
+    Make fragments an included Makefile pulls in live anywhere, so every
+    `Makefile` and `*.mk` below the root counts, not only the root one.
+
+    Returns
+    -------
+    list[pathlib.Path]
+        The Make files, then the workflows.
+    """
+    problems: list[str] = []
+    make_files = [
+        path
+        for path in walk_files(checkout, problems)
+        if path.name in GATE_NAMES or path.suffix == ".mk"
+    ]
+    workflows = [
+        p for pattern in WORKFLOW_GLOBS for p in sorted(checkout.glob(pattern))
+    ]
+    return [*make_files, *workflows]
+
+
 def _gate_texts(checkout: pathlib.Path) -> list[str]:
-    """Read the Make files and workflows that could build a manifest.
+    """Read the gate files that mention a Rust build tool.
 
     An unreadable file is skipped: the caller treats absence of proof as
     "not gated", and the rules that read the same files report the problem.
@@ -66,17 +91,17 @@ def _gate_texts(checkout: pathlib.Path) -> list[str]:
     Returns
     -------
     list[str]
-        The text of each gate file that mentions a Rust build tool.
+        The text of each gate file that mentions a Rust build tool, with
+        `./` prefixes dropped.
     """
     texts: list[str] = []
-    for pattern in (*GATE_GLOBS, *WORKFLOW_GLOBS):
-        for path in sorted(checkout.glob(pattern)):
-            try:
-                text = path.read_text(encoding="utf-8")
-            except (OSError, UnicodeDecodeError):
-                continue
-            if BUILD_TOOL.search(text):
-                texts.append(text)
+    for path in _gate_files(checkout):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if BUILD_TOOL.search(text):
+            texts.append(DOT_PREFIX.sub("", text))
     return texts
 
 
