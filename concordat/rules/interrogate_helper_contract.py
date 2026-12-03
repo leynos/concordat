@@ -93,11 +93,17 @@ def _gate_spec_is_pinned(spec: str) -> bool:
     if direct is not None:
         spec = direct.group("url")
     if spec.startswith("git+"):
-        # The ref is read from the URL path alone, as the helper (0.2.4) does:
-        # an `@` inside the fragment or the query string is never the Git ref.
-        path = spec.partition("#")[0].partition("?")[0]
-        _, found, ref = path.rpartition("@")
-        return bool(found) and _GATE_FULL_SHA.fullmatch(ref) is not None
+        # The ref is read before the fragment, as the helper does: an `@` inside
+        # the fragment is never the Git ref. A query string is part of no pin,
+        # because the helper's 0.2.3 and 0.2.4 releases disagree about one after
+        # the revision, so a `?` before the fragment is refused (as UV-006 does).
+        location = spec.partition("#")[0]
+        _, found, ref = location.rpartition("@")
+        return (
+            "?" not in location
+            and bool(found)
+            and (_GATE_FULL_SHA.fullmatch(ref) is not None)
+        )
     return any(_gate_exact_pin(spec, separator) for separator in ("==", "@"))
 
 

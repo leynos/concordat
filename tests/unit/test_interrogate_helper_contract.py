@@ -79,13 +79,8 @@ from concordat.rules.makefile_expansion import UNRESOLVED_MARK
                 "git+https://example.invalid/o/r.git@0123456789abcdef0123456789abcdef01234567?x=1#subdirectory=a",
                 "--",
             ],
-            [
-                "tool",
-                "--from",
-                "git+https://example.invalid/o/r.git@0123456789abcdef0123456789abcdef01234567?x=1#subdirectory=a",
-                "--",
-            ],
-            id="revision-before-a-query-string-pins",
+            None,
+            id="revision-before-a-query-string-is-refused",
         ),
         pytest.param(
             ["scripts/uv_gate.py", "tool", "--from", UNRESOLVED_MARK],

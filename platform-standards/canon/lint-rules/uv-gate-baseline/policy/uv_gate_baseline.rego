@@ -481,7 +481,10 @@ tool_specs(text) := specs_in(text) | positional_in(text)
 
 exact_pin := `^[A-Za-z0-9][A-Za-z0-9._-]*(\[[^\]]+\])?(==|@)[A-Za-z0-9][A-Za-z0-9._+!-]*$`
 
-git_commit_pin := `^git\+[^@[:space:]]+@[0-9a-f]{40}(#[^[:space:]]*)?$`
+# A query string is part of no pin: the helper's 0.2.3 and 0.2.4 releases disagree
+# about `@<sha>?x=1`, and neither reads a revision from `?x=@<sha>`, so a `?`
+# before the fragment is refused.
+git_commit_pin := `^git\+[^@?[:space:]]+@[0-9a-f]{40}(#[^[:space:]]*)?$`
 
 pinned(spec) if {
 	regex.match(exact_pin, spec)
