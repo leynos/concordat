@@ -74,33 +74,57 @@ def _condition_is_safe(condition: str, known: Assignments) -> bool:
     return is_pure(condition, known, known.assigned)
 
 
-def _alternative(text: str, known: Assignments) -> str | None:
-    """Return the tool name every value *text* can take ends in, or None."""
-    text = text.strip()
-    call = _call_body(text)
-    if call is None:
-        return path_name(text, known)
-    function, body = call
+def _arguments(body: str) -> list[str]:
+    """Split a call's body on its top-level commas."""
     commas = top_level_commas(body)
-    parts = [
+    return [
         body[start:end]
         for start, end in zip(
             [0, *(i + 1 for i in commas)], [*commas, len(body)], strict=True
         )
     ]
+
+
+def _if_alternative(body: str, known: Assignments) -> str | None:
+    """Return the tool both branches of `$(if COND,THEN,ELSE)` name, or None."""
+    parts = _arguments(body)
+    if len(parts) != 3 or not _condition_is_safe(parts[0], known):
+        return None
+    return _single([_alternative(part, known) for part in parts[1:]])
+
+
+def _firstword_alternative(body: str, known: Assignments) -> str | None:
+    """Return the tool `$(firstword ...)` names when its last word is a literal."""
+    found = words(body)
+    if not found or not _is_never_empty(found[-1]):
+        return None
+    return _single([_alternative(word, known) for word in found])
+
+
+def _call_alternative(function: str, body: str, known: Assignments) -> str | None:
+    """Return the tool a search call names, or None for any call not read."""
     match function:
         case "or":
-            return _single([_alternative(part, known) for part in parts])
-        case "if" if len(parts) == 3 and _condition_is_safe(parts[0], known):
-            return _single([_alternative(part, known) for part in parts[1:]])
-        case "firstword" if words(body) and _is_never_empty(words(body)[-1]):
-            return _single([_alternative(word, known) for word in words(body)])
+            return _single([_alternative(part, known) for part in _arguments(body)])
+        case "if":
+            return _if_alternative(body, known)
+        case "firstword":
+            return _firstword_alternative(body, known)
         case "shell":
             return shell_tool(body.strip(), known)
         case "wildcard":
             return path_name(body, known)
         case _:
             return None
+
+
+def _alternative(text: str, known: Assignments) -> str | None:
+    """Return the tool name every value *text* can take ends in, or None."""
+    text = text.strip()
+    call = _call_body(text)
+    if call is None:
+        return path_name(text, known)
+    return _call_alternative(*call, known)
 
 
 def _read(name: str, value: str, known: Assignments) -> str:
@@ -137,18 +161,11 @@ def read_tool_paths(values: Assignments) -> Assignments:
 
 def _is_never_empty(text: str) -> bool:
     """Return whether a search value always yields at least one word."""
-    text = text.strip()
-    call = _call_body(text)
+    call = _call_body(text.strip())
     if call is None:
         return True
     function, body = call
-    commas = top_level_commas(body)
-    parts = [
-        body[start:end]
-        for start, end in zip(
-            [0, *(i + 1 for i in commas)], [*commas, len(body)], strict=True
-        )
-    ]
+    parts = _arguments(body)
     match function:
         case "or":
             return any(_is_never_empty(part) for part in parts)
