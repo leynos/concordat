@@ -712,7 +712,138 @@ NC013 = {("NC-013", "tests/cli.rs")}
 UNREADABLE = {("EN-001", "tests/cli.rs")}
 TEST_RUN = "\ttrue\n\nrun:\n\tcargo nextest run\n\n"
 
+
+def _estate_warm_up(preamble: str, test_run: str) -> str:
+    """Return the estate's warm-up shape, with *test_run* as its second build."""
+    flags = 'RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }$(RUST_FLAGS)"'
+    return (
+        f"{preamble}RUST_FLAGS ?= -D warnings\nWARM_FLAGS ?=\n.PHONY: warmup test\n"
+        "warmup:\n\t$(CARGO) fetch --locked\n"
+        f"\t{flags} $(CARGO) test --no-run --all-targets $(WARM_FLAGS)\n"
+        f"\t{flags} $(CARGO) test {test_run} $(WARM_FLAGS)\n\n"
+        "test: warmup\n\t$(CARGO) nextest run\n"
+    )
+
+
 ORDERING_CASES = [
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--test cli"),
+        NONE,
+        id="an-estate-warm-up-that-runs-the-builders-own-test-binary",
+    ),
+    pytest.param(
+        _estate_warm_up("", "--test cli"),
+        NONE,
+        id="an-estate-warm-up-with-cargo-unassigned",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--test other"),
+        UNREADABLE,
+        id="a-warm-up-that-runs-another-test-binary",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--test cli --lib"),
+        UNREADABLE,
+        id="a-warm-up-that-also-runs-the-library-tests",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "1> --no-run"),
+        UNREADABLE,
+        id="a-no-run-that-is-a-redirection-target",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--test cli; echo $$(car\\go test)"),
+        UNREADABLE,
+        id="a-substitution-that-hides-a-test-run",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--test cli $(shell echo --lib)"),
+        UNREADABLE,
+        id="a-warm-up-whose-argument-is-a-make-function",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--test cli | tee run.log"),
+        UNREADABLE,
+        id="a-warm-up-run-in-a-pipeline",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--test cli $(FLAGS)"),
+        UNREADABLE,
+        id="a-warm-up-whose-argument-comes-from-the-environment",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--test cli -p other"),
+        UNREADABLE,
+        id="a-warm-up-that-selects-another-package",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--no-run $(shell cargo test --lib)"),
+        UNREADABLE,
+        id="a-compile-only-line-with-a-make-function-that-runs-tests",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--test cli -pother"),
+        UNREADABLE,
+        id="a-warm-up-with-an-attached-package-selector",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--no-run ${shell cargo test --lib}"),
+        UNREADABLE,
+        id="a-braced-make-function-that-runs-tests",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO := ./tools/cargo\n", "--test cli"),
+        UNREADABLE,
+        id="a-warm-up-whose-cargo-is-a-wrapper-path",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO := mycargo\n", "--test cli"),
+        UNREADABLE,
+        id="a-warm-up-whose-cargo-is-another-program",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--test cli &"),
+        UNREADABLE,
+        id="a-warm-up-run-in-the-background",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--test cli --workspace"),
+        UNREADABLE,
+        id="a-warm-up-that-widens-the-package-scope",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", "--test cli --bin=other"),
+        UNREADABLE,
+        id="a-warm-up-that-selects-a-binary-with-an-equals-sign",
+    ),
+    pytest.param(
+        _estate_warm_up(
+            "ifdef WIDE\nFLAGS = --lib\nelse\nFLAGS = --quiet\nendif\n",
+            "--test cli $(FLAGS)",
+        ),
+        UNREADABLE,
+        id="a-warm-up-whose-argument-variable-is-conditional",
+    ),
+    pytest.param(
+        _estate_warm_up("FLAGS = --lib\n", "--test cli $(FLAGS)"),
+        UNREADABLE,
+        id="a-warm-up-whose-argument-variable-holds-a-selector",
+    ),
+    pytest.param(
+        _estate_warm_up("FLAGS = --quiet\n", "--test cli $(FLAGS)"),
+        NONE,
+        id="a-warm-up-whose-argument-variable-holds-a-plain-flag",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= cargo\n", ""),
+        UNREADABLE,
+        id="a-warm-up-that-runs-the-whole-suite",
+    ),
+    pytest.param(
+        _estate_warm_up("CARGO ?= $(shell command -v cargo)\n", "--test cli"),
+        UNREADABLE,
+        id="a-warm-up-whose-cargo-is-computed",
+    ),
     pytest.param("test:\n\tcargo nextest run\n\n" + WARM, NC013, id="never-reached"),
     pytest.param(
         "test: warmup\n\tcargo nextest run\n\n" + WARM, NONE, id="prerequisite"

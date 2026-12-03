@@ -24,6 +24,7 @@ import typing as typ
 
 from .nested_cargo_gates import read_gates
 from .nested_cargo_make_goals import MakeGoals, read_make_goals
+from .nested_cargo_make_relax import builder_stem
 from .nested_cargo_preparation import (
     Preparation,
     crate_directories,
@@ -105,7 +106,7 @@ def read_warmups(
     )
 
 
-def _make_coverage(goal: str, make: MakeGoals) -> str:
+def _make_coverage(goal: str, make: MakeGoals, stem: str | None = None) -> str:
     """Say whether *goal* certainly finishes before the tests start.
 
     Returns
@@ -116,7 +117,7 @@ def _make_coverage(goal: str, make: MakeGoals) -> str:
         reached some way the reader cannot prove (a recipe call, an unordered
         sibling) or the Makefile holds a construct it does not model.
     """
-    if goal in make.goals and not make.is_opaque:
+    if make.finishes_first(goal, stem):
         return COVERAGE_RESOLVED
     if make.is_absent:
         return COVERAGE_UNRESOLVED
@@ -191,7 +192,9 @@ def coverage(path: str, covered_by: str, warmups: Warmups) -> str:
     if covered_by == SETUP_FORM:
         return _setup_coverage(path, warmups)
     if covered_by.startswith(MAKE_PREFIX):
-        return _make_coverage(covered_by.removeprefix(MAKE_PREFIX), warmups.make)
+        return _make_coverage(
+            covered_by.removeprefix(MAKE_PREFIX), warmups.make, builder_stem(path)
+        )
     if covered_by.startswith(TEST_PREFIX):
         known = covered_by.removeprefix(TEST_PREFIX) in warmups.functions
         return COVERAGE_RESOLVED if known else COVERAGE_UNRESOLVED
