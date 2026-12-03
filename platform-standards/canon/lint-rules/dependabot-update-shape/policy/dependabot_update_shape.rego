@@ -231,6 +231,7 @@ deny contains finding("noncompliant", config_path, msg) if {
 deny contains finding("noncompliant", config_path, msg) if {
   envelope_ok
   some index in entries
+  not group_entry(index)
   names := ordered_groups(index)
   last := names[count(names) - 1]
   not catch_all(groups(index)[last])
@@ -240,6 +241,7 @@ deny contains finding("noncompliant", config_path, msg) if {
 deny contains finding("noncompliant", config_path, msg) if {
   envelope_ok
   some index in entries
+  not group_entry(index)
   names := ordered_groups(index)
   some position, name in names
   position < count(names) - 1

@@ -288,6 +288,13 @@ test_multi_group_entry if {
 }
 
 # With no schedule of its own, the entry takes the group's daily cadence.
+# Dependabot ignores a group entry's own `groups`, so neither ordered-group
+# check applies to it.
+test_multi_group_entry_own_groups_are_not_checked if {
+  findings := policy.deny with input as data.fixtures.multi_group_entry_with_its_own_groups
+  count(findings) == 0
+}
+
 test_multi_group_entry_inherits_schedule if {
   findings := policy.deny with input as data.fixtures.multi_group_entry_inherits_schedule
   count(findings) == 0
