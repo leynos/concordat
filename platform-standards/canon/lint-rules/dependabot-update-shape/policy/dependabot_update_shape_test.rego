@@ -321,7 +321,7 @@ test_multi_group_entry_wildcard_patterns if {
 test_multi_group_entry_own_daily_in_weekly_group if {
   findings := policy.deny with input as data.fixtures.multi_group_entry_own_daily_in_weekly_group
   profile(findings) == {
-    ["noncompliant", ".github/dependabot.yml", "updates[0] (uv) schedule.interval is weekly, not daily"],
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (uv) joins multi-ecosystem group \"maturin-pyo3\", whose schedule.interval is weekly, not daily"],
   }
 }
 
@@ -329,6 +329,6 @@ test_multi_group_entry_own_daily_in_weekly_group if {
 test_multi_group_entry_weekly_group if {
   findings := policy.deny with input as data.fixtures.multi_group_entry_weekly_group
   profile(findings) == {
-    ["noncompliant", ".github/dependabot.yml", "updates[0] (uv) schedule.interval is weekly, not daily"],
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (uv) joins multi-ecosystem group \"maturin-pyo3\", whose schedule.interval is weekly, not daily"],
   }
 }

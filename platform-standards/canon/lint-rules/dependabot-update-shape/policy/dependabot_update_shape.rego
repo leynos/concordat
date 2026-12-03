@@ -133,9 +133,24 @@ group_interval(index) := null if {
 deny contains finding("noncompliant", config_path, msg) if {
   envelope_ok
   some index in entries
+  not group_entry(index)
   value := effective_interval(index)
   value != "daily"
   msg := sprintf("%s schedule.interval is %s, not daily", [entry_label(index), interval_text(value)])
+}
+
+# A group entry is judged on the group's schedule, so the finding names the
+# group rather than a field of the entry that may read daily.
+deny contains finding("noncompliant", config_path, msg) if {
+  envelope_ok
+  some index in entries
+  group_entry(index)
+  value := effective_interval(index)
+  value != "daily"
+  msg := sprintf(
+    "%s joins multi-ecosystem group %q, whose schedule.interval is %s, not daily",
+    [entry_label(index), updates[index]["multi-ecosystem-group"], interval_text(value)],
+  )
 }
 
 interval_text(null) := "missing"
