@@ -18,13 +18,13 @@ if typ.TYPE_CHECKING:
 _NAME: typ.Final = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
 _PATH_WORD: typ.Final = re.compile(r"[A-Za-z0-9_./$()-]+")
 _REFERENCE: typ.Final = re.compile(r"\$\(([A-Za-z_][A-Za-z0-9_]*)\)")
-# The lookup `command -v NAME` or `which NAME`, then optionally a fallback that
+# The lookup `command -v NAME`, then optionally a fallback that
 # prints one path under `$HOME`. The path is a literal (letters, digits, `_`,
 # `.`, `-` and `/`), so it names a file, not a command, and nothing else prints.
 _HOME: typ.Final = r"(?:\$\$HOME|\$\(HOME\))"
 _PATH: typ.Final = r"/[\w./-]+"
 _HOME_FALLBACK_BODY: typ.Final = re.compile(
-    r"(?P<finder>command\s+-v|which)\s+(?P<name>[A-Za-z][A-Za-z0-9_-]*)(?:\s+2>/dev/null)?"
+    r"command\s+-v\s+(?P<name>[A-Za-z][A-Za-z0-9_-]*)(?:\s+2>/dev/null)?"
     r"(?:\s+\|\|\s+(?:"
     rf"printf\s+'%s(?P<tail>{_PATH})'\s+\"{_HOME}\""
     rf"|printf\s+'%s'\s+\"{_HOME}(?P<whole>{_PATH})\""
@@ -60,14 +60,10 @@ def path_name(text: str, known: cabc.Mapping[str, str]) -> str | None:
     return last if _NAME.fullmatch(last) else None
 
 
-def _lookup_tool(body: str, *, is_name_only: bool) -> str | None:
-    """Return the tool a `command -v`/`which` lookup (with fallback) finds, or None."""
+def _lookup_tool(body: str) -> str | None:
+    """Return the tool a `command -v` lookup (with its fallback) finds, or None."""
     lookup = _HOME_FALLBACK_BODY.fullmatch(body)
     if lookup is None:
-        return None
-    # `which` may print nothing for a missing tool, which would leave a command
-    # word empty; as part of a target name that is only an absent word.
-    if lookup.group("finder") == "which" and not is_name_only:
         return None
     name = lookup.group("name")
     path = lookup.group("tail") or lookup.group("whole") or lookup.group("echoed")
@@ -82,13 +78,9 @@ def _executable_tool(body: str, known: cabc.Mapping[str, str]) -> str | None:
     return path_name(probe.group("printed"), known)
 
 
-def shell_tool(
-    body: str, known: cabc.Mapping[str, str], *, is_name_only: bool
-) -> str | None:
+def shell_tool(body: str, known: cabc.Mapping[str, str]) -> str | None:
     """Return the tool a `$(shell ...)` body looks up, or None for any other shell."""
-    return _lookup_tool(body, is_name_only=is_name_only) or _executable_tool(
-        body, known
-    )
+    return _lookup_tool(body) or _executable_tool(body, known)
 
 
 def words(text: str) -> list[str]:

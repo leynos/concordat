@@ -20,8 +20,7 @@ The reading is deliberately narrow. The variable must be named for the tool
   `printf '%s' "$$HOME/DIR/NAME"`, or `echo "$(HOME)/DIR/NAME"`), a fallback
   that prints one path ending in NAME; no other shell but
   `$(shell [ -x "PATH" ] && echo "PATH")`, which prints the one path word it
-  tests or nothing. `$(shell which NAME)` is read only inside a target name
-  (see `read_search_names`), where an empty result is just an absent word;
+  tests or nothing;
 * `$(wildcard PATH)` with a path word as its argument;
 * `$(or ...)` over qualifying alternatives;
 * `$(firstword ...)` over qualifying words (`$(firstword $(wildcard P) NAME)`);
@@ -75,9 +74,7 @@ def _condition_is_safe(condition: str, known: Assignments) -> bool:
     return is_pure(condition, known, known.assigned)
 
 
-def _alternative(
-    text: str, known: Assignments, *, is_name_only: bool = False
-) -> str | None:
+def _alternative(text: str, known: Assignments) -> str | None:
     """Return the tool name every value *text* can take ends in, or None."""
     text = text.strip()
     call = _call_body(text)
@@ -93,21 +90,13 @@ def _alternative(
     ]
     match function:
         case "or":
-            return _single([
-                _alternative(part, known, is_name_only=is_name_only) for part in parts
-            ])
+            return _single([_alternative(part, known) for part in parts])
         case "if" if len(parts) == 3 and _condition_is_safe(parts[0], known):
-            return _single([
-                _alternative(part, known, is_name_only=is_name_only)
-                for part in parts[1:]
-            ])
-        case "firstword":
-            return _single([
-                _alternative(word, known, is_name_only=is_name_only)
-                for word in words(body)
-            ])
+            return _single([_alternative(part, known) for part in parts[1:]])
+        case "firstword" if words(body) and _is_never_empty(words(body)[-1]):
+            return _single([_alternative(word, known) for word in words(body)])
         case "shell":
-            return shell_tool(body.strip(), known, is_name_only=is_name_only)
+            return shell_tool(body.strip(), known)
         case "wildcard":
             return path_name(body, known)
         case _:
@@ -146,13 +135,43 @@ def read_tool_paths(values: Assignments) -> Assignments:
     return Assignments(resolved, values.assigned)
 
 
+def _is_never_empty(text: str) -> bool:
+    """Return whether a search value always yields at least one word."""
+    text = text.strip()
+    call = _call_body(text)
+    if call is None:
+        return True
+    function, body = call
+    commas = top_level_commas(body)
+    parts = [
+        body[start:end]
+        for start, end in zip(
+            [0, *(i + 1 for i in commas)], [*commas, len(body)], strict=True
+        )
+    ]
+    match function:
+        case "or":
+            return any(_is_never_empty(part) for part in parts)
+        case "if":
+            return len(parts) == 3 and all(_is_never_empty(p) for p in parts[1:])
+        case "firstword":
+            return bool(words(body)) and _is_never_empty(words(body)[-1])
+        case "shell":
+            return "||" in body
+        case _:
+            return False
+
+
 def read_search_names(values: cabc.Mapping[str, str]) -> Assignments:
     """Return *values* with every tool search read as its tool name, whatever its name.
 
     `read_tool_paths` reads only a variable named for its tool, because a recipe
     may use any other as a path. A target name is not a path: whichever file a
     search finds, the word Make reads is that file's name, which cannot be a
-    special target such as `.ONESHELL` when it ends in the tool's own name.
+    special target such as `.ONESHELL` when it ends in the tool's own name. A
+    caller must use this only for a word that is nothing but the reference,
+    since a search that finds nothing leaves an empty word, which would join
+    the text beside it.
 
     Returns
     -------
@@ -163,10 +182,6 @@ def read_search_names(values: cabc.Mapping[str, str]) -> Assignments:
     known = Assignments(values, getattr(values, "assigned", ()))
     resolved = {}
     for name, value in known.items():
-        tool = (
-            _alternative(value, known, is_name_only=True)
-            if _call_body(value.strip())
-            else None
-        )
+        tool = _alternative(value, known) if _call_body(value.strip()) else None
         resolved[name] = value if tool is None else tool
     return Assignments(resolved, known.assigned)

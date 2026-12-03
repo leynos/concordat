@@ -416,6 +416,7 @@ def test_a_home_fallback_or_firstword_search_reads_as_cargo(value: str) -> None:
         f"{LOOKUP} || printf '%s/.cargo/bin/rustc' \"$$HOME\")",
         f"{LOOKUP} || printf '%s/bin/cargo; rm x' \"$$HOME\")",
         "$(firstword $(wildcard $(HOME)/.cargo/bin/rustc) cargo)",
+        "$(firstword $(wildcard $(HOME)/.cargo/bin/cargo))",
     ],
 )
 def test_a_fallback_that_may_name_another_command_keeps_its_value(value: str) -> None:

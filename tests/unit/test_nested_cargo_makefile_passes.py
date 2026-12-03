@@ -637,7 +637,7 @@ TOOL_CHECKS = (
     "TOOLS = $(MDLINT) $(NIXIE) uv\n"
     "MDLINT ?= $(shell command -v markdownlint-cli2 2>/dev/null"
     ' || echo "$(HOME)/.bun/bin/markdownlint-cli2")\n'
-    "NIXIE ?= $(shell which nixie)\n"
+    'NIXIE ?= $(shell command -v nixie 2>/dev/null || echo "$(HOME)/.bun/bin/nixie")\n'
 )
 
 
@@ -716,3 +716,17 @@ def test_a_recursive_make_override_of_a_guard_variable_is_not_reused(
     )
     found = {status for _line, status in statuses(tmp_path)}
     assert found == {"indeterminate"}
+
+
+def test_a_target_name_with_text_beside_a_tool_search_may_be_special(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`.ONESHELL$(X):` is `.ONESHELL:` if a search finds nothing: it is not read."""
+    checkout(
+        tmp_path,
+        ".PHONY: test\nX ?= $(shell command -v nixie)\n"
+        ".ONESHELL$(X):\n\t@true\n"
+        "test:\n\tcargo test --no-run\n\tcargo test\n",
+        CARGO_TEST,
+    )
+    assert [status for _line, status in statuses(tmp_path)] == ["indeterminate"]

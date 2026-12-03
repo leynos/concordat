@@ -26,7 +26,7 @@ import dataclasses
 import re
 import typing as typ
 
-from .makefile_expansion import close_of, expand, top_level_commas
+from .makefile_expansion import BUILTIN_VARIABLES, close_of, expand, top_level_commas
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -147,7 +147,9 @@ class Scope:
         assigned = self.first.get(name)
         if assigned is None:
             # Not assigned here: the expansion leaves it unresolved, so no verdict.
-            return True
+            # A built-in is the exception: the expansion stands in a fixed value
+            # (`CURDIR` is `.`), while Make supplies the absolute path.
+            return name not in BUILTIN_VARIABLES
         key = (name, line)
         if key not in self._memo:
             self._memo[key] = self._compute(name, assigned, line, trail)

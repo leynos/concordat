@@ -157,3 +157,10 @@ def test_a_deep_chain_of_variables_is_judged_without_repeating_work() -> None:
     guarded = _rule("ifneq", "($(strip $(A59)),)", line=999)
 
     assert settle_conditions(guarded, scope) is not None
+
+
+def test_a_guard_on_a_make_builtin_is_not_judged() -> None:
+    """The expansion stands in `.` for `CURDIR`; Make supplies the absolute path."""
+    rule = _rule("ifeq", "($(CURDIR),.)")
+
+    assert settle_conditions(rule, _scope({})) is rule
