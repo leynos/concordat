@@ -454,6 +454,9 @@ SCENARIOS: typ.Final[dict[str, Scenario]] = {
     "tool_git_sha_then_query_string": Scenario({
         "Makefile": makefile(gated_tool(f"{OTHER_TOOL}@{SHA}?x=1", "x"))
     }),
+    "tool_git_sha_in_authority": Scenario({
+        "Makefile": makefile(gated_tool(f"git+https://user@{SHA}", "x"))
+    }),
     "tool_git_sha_with_suffix": Scenario({
         "Makefile": makefile(gated_tool(f"{OTHER_TOOL}@{SHA}zz", "x"))
     }),

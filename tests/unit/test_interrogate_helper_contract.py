@@ -65,6 +65,17 @@ from concordat.rules.makefile_expansion import UNRESOLVED_MARK
                 "scripts/uv_gate.py",
                 "tool",
                 "--from",
+                "git+https://user@0123456789abcdef0123456789abcdef01234567",
+                "--",
+            ],
+            None,
+            id="revision-looking-text-in-the-authority-is-no-pin",
+        ),
+        pytest.param(
+            [
+                "scripts/uv_gate.py",
+                "tool",
+                "--from",
                 "git+https://example.invalid/o/r.git?x=@0123456789abcdef0123456789abcdef01234567",
                 "--",
             ],

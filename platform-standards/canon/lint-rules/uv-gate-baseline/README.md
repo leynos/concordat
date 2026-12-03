@@ -68,19 +68,20 @@ below.
   Make turns `\#` there into `#`; in a recipe line the backslash reaches the
   shell, so `\#` there is not a pin. A query string (`?`) before the fragment
   is part of no pin, because helper releases disagree about one after the
-  revision. A release tag (`@vMAJOR.MINOR.PATCH`) is also accepted for the Git
-  repositories in `release_tag_tools`, but only when the tool is run directly
-  (`uvx`, `uv tool run`): a tag routed through the helper is refused, because
-  the helper itself rejects it. A Git requirement may carry an environment
-  marker after the commit (`; python_version < '3.13'`). A spec that names a
-  variable the policy cannot resolve to one value is indeterminate. In a
-  workflow or composite action, `${NAME}` and `$NAME` in a step's `run` text
-  resolve from the `env:` of the workflow, the job and the step, innermost
-  winning, as GitHub resolves them. Only a literal string value counts: an
-  expression (`${{ ... }}`), a value that is not a string, a name defined
-  nowhere (a variable set through `$GITHUB_ENV`, say) and a value that contains
-  a dollar sign at all (so any reference to another variable, however it is
-  spaced) all stay unresolved, hence indeterminate.
+  revision; an `@` in the URL's authority is no revision either. A release tag
+  (`@vMAJOR.MINOR.PATCH`) is also accepted for the Git repositories in
+  `release_tag_tools`, but only when the tool is run directly (`uvx`,
+  `uv tool run`): a tag routed through the helper is refused, because the
+  helper itself rejects it. A Git requirement may carry an environment marker
+  after the commit (`; python_version < '3.13'`). A spec that names a variable
+  the policy cannot resolve to one value is indeterminate. In a workflow or
+  composite action, `${NAME}` and `$NAME` in a step's `run` text resolve from
+  the `env:` of the workflow, the job and the step, innermost winning, as
+  GitHub resolves them. Only a literal string value counts: an expression
+  (`${{ ... }}`), a value that is not a string, a name defined nowhere (a
+  variable set through `$GITHUB_ENV`, say) and a value that contains a dollar
+  sign at all (so any reference to another variable, however it is spaced) all
+  stay unresolved, hence indeterminate.
 - **UV-007** (error): a Git dependency in `pyproject.toml` (a requirement with
   `git+`, or a `[tool.uv.sources]` Git entry) is pinned to a full commit. A tag
   or a branch can move. A published wheel (any non-Git requirement) needs no

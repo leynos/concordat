@@ -13,6 +13,7 @@ import itertools
 import pathlib
 import re
 import typing as typ
+import urllib.parse
 
 GATE_HELPER: typ.Final = "scripts/uv_gate.py"
 
@@ -93,15 +94,19 @@ def _gate_spec_is_pinned(spec: str) -> bool:
     if direct is not None:
         spec = direct.group("url")
     if spec.startswith("git+"):
-        # The ref is read before the fragment, as the helper does: an `@` inside
-        # the fragment is never the Git ref. A query string is part of no pin,
-        # because the helper's 0.2.3 and 0.2.4 releases disagree about one after
-        # the revision, so a `?` before the fragment is refused (as UV-006 does).
+        # The ref is the text after the last `@` of the URL's path, as the
+        # helper reads it, so an `@` in the authority or the fragment is no ref.
+        # A query string is part of no pin: the helper's 0.2.3 and 0.2.4
+        # releases disagree about one, so a `?` before the fragment is refused.
         location = spec.partition("#")[0]
-        _, found, ref = location.rpartition("@")
+        try:
+            path = urllib.parse.urlsplit(location).path
+        except ValueError:
+            return False
+        _, found, ref = path.rpartition("@")
         return (
             "?" not in location
-            and bool(found)
+            and found == "@"
             and (_GATE_FULL_SHA.fullmatch(ref) is not None)
         )
     return any(_gate_exact_pin(spec, separator) for separator in ("==", "@"))
