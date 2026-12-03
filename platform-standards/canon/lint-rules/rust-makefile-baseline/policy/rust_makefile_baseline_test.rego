@@ -657,6 +657,28 @@ option_target_input := object.union(
 	]})},
 )
 
+# An escaped quote does not end the value for the shell, so the gate sits inside it.
+test_prefix_value_with_an_escaped_quote_is_indeterminate if {
+	findings := policy.deny with input as gate_position_input(`env -u A X="a\" $(WHITAKER) --all"`)
+	profile(findings) == {["QG-001", "indeterminate"]}
+}
+
+# The child Make reads the gate variable from the environment it is given.
+test_gate_variable_assignment_before_a_recursive_call_is_unproven if {
+	findings := policy.deny with input as gate_variable_recursive_input
+	profile(findings) == {["QG-001", "indeterminate"]}
+}
+
+gate_variable_recursive_input := object.union(
+	data.fixtures.compliant,
+	{"makefile": object.union(data.fixtures.compliant.makefile, {"rules": [
+		make_rule(["build"], [], [gate_recipe_text("cargo build")]),
+		make_rule(["test"], [], [gate_recipe_text("cargo test")]),
+		make_rule(["lint"], [], [gate_recipe_text("WHITAKER=/bin/false $(MAKE) lint-rust")]),
+		make_rule(["lint-rust"], [], [gate_recipe]),
+	]})},
+)
+
 test_echoed_gate_is_indeterminate if {
 	findings := policy.deny with input as gate_position_input(`echo "$(WHITAKER)"`)
 	profile(findings) == {["QG-001", "indeterminate"]}

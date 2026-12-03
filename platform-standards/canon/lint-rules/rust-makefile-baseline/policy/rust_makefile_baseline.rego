@@ -185,8 +185,15 @@ static_make_recipe_pattern := sprintf(
 
 # An assignment of a variable GNU Make reads from its environment can change
 # what the child Make runs (`MAKEFLAGS=-n` skips every recipe), so a recursive
-# call with one in front is not an edge the policy can prove.
-make_behaviour_variable_pattern := `(^|[^A-Za-z0-9_])(MAKEFLAGS|MFLAGS|GNUMAKEFLAGS|MAKEOVERRIDES|MAKEFILES|MAKELEVEL|MAKE_TERMOUT|MAKE_TERMERR|SHELL)=`
+# call with one in front is not an edge the policy can prove. So can an
+# assignment of the gate variable itself (`WHITAKER=/bin/false $(MAKE) lint`).
+#
+# A double-quoted prefix value may not carry a backslash: `X="a\" $(GATE)"`
+# ends its quote at the escaped character for the policy and not for the shell.
+make_behaviour_variable_pattern := sprintf(
+	`(^|[^A-Za-z0-9_])(MAKEFLAGS|MFLAGS|GNUMAKEFLAGS|MAKEOVERRIDES|MAKEFILES|MAKELEVEL|MAKE_TERMOUT|MAKE_TERMERR|SHELL|%s)=`,
+	[gate_variable],
+)
 
 static_make_recipe_is_binding(recipe) if {
 	regex.match(static_make_recipe_pattern, recipe.text)
@@ -326,7 +333,7 @@ gate_variable_is_simple if regex.match(`^[A-Za-z_][A-Za-z0-9_]*$`, gate_variable
 # expansion or a backslash: `X=1;true` runs `true`, and `X=$T` splits on spaces
 # when `env` receives it. The prefix keeps one
 # capture group (the assignment value), as the target extraction counts groups.
-gate_assignment_prefix := `(?:env[[:space:]]+(?:-u[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]+)*|[A-Za-z_][A-Za-z0-9_]*=("[^"]*"|'[^']*'|[^[:space:];&|<>()\x60$\\]*)[[:space:]]+)`
+gate_assignment_prefix := `(?:env[[:space:]]+(?:-u[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]+)*|[A-Za-z_][A-Za-z0-9_]*=("[^"\\]*"|'[^']*'|[^[:space:];&|<>()\x60$\\]*)[[:space:]]+)`
 
 # Running the gate is not enough: its exit status has to reach make, or a
 # failing gate does not fail the build. Make checks the status of the whole
@@ -723,7 +730,7 @@ deny contains f if {
 # (`A\ -u true` is one word), which can change the command word.
 env_value_separator := `(?:[[:space:]]|\\\n)`
 
-env_value_assignment := `[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|[^[:space:];&|<>()\x60$\\]*)`
+env_value_assignment := `[A-Za-z_][A-Za-z0-9_]*=(?:"[^"\\]*"|'[^']*'|[^[:space:];&|<>()\x60$\\]*)`
 
 env_assignment_value_pattern := sprintf(`^%[1]s*(?:%[2]s%[1]s*)+$`, [env_value_separator, env_value_assignment])
 
