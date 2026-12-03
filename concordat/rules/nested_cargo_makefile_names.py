@@ -22,6 +22,7 @@ import re
 import typing as typ
 
 from .makefile_expansion import expand_readings
+from .makefile_tool_paths import read_search_names
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -33,8 +34,11 @@ if typ.TYPE_CHECKING:
 # for the targets it names), so a build before the tests no longer gates them.
 UNSAFE_SPECIAL_TARGETS: typ.Final = frozenset({".ONESHELL", ".IGNORE"})
 _REFERENCE: typ.Final = re.compile(r"\$\(([^()$]+)\)|\$\{([^{}$]+)\}|\$([A-Za-z_])")
-# A reference whose own name is built by expansion: `$($(K))`.
-_COMPUTED: typ.Final = re.compile(r"\$[({][^)}]*\$[({]")
+# A reference whose own name is built by expansion: `$($(K))`, `$(PREFIX_$(K))`.
+# A function call (`$(shell cmd $(HOME))`, `$(if $(X),a)`) has whitespace after
+# its name before any nested reference, so it is not one.
+_WHOLE_REFERENCE: typ.Final = re.compile(r"\$\([A-Za-z_]\w*\)|\$\{[A-Za-z_]\w*\}")
+_COMPUTED: typ.Final = re.compile(r"\$[({][^)}\s$]*\$[({]")
 # A line that starts with an expansion that can write Makefile text.
 _GENERATED: typ.Final = re.compile(r"[ \t]*\$[({](?:eval|call|foreach|if|shell)\b")
 _SIMPLE_OPERATORS: typ.Final = frozenset({":=", "::=", ":::=", "!="})
@@ -311,7 +315,27 @@ def may_be_special(name: str, values: cabc.Mapping[str, str]) -> bool:
         True when the name has several readings, or one that is unresolved or
         names a special target.
     """
-    readings = expand_readings(name, values)
+    searched = read_search_names(values)
+    return any(_word_may_be_special(word, values, searched) for word in name.split())
+
+
+def _word_may_be_special(
+    word: str, values: cabc.Mapping[str, str], searched: cabc.Mapping[str, str]
+) -> bool:
+    """Return whether one word of a target name may be a special target.
+
+    A word that is just one reference may read a tool search as the tool's name;
+    a word with text beside the reference may not, because a search that finds
+    nothing would leave an empty string joined to that text (`.ONESHELL$(X)`).
+
+    Returns
+    -------
+    bool
+        True when the word has several readings, or one that is unresolved or
+        names a special target.
+    """
+    table = searched if _WHOLE_REFERENCE.fullmatch(word) else values
+    readings = expand_readings(word, table)
     return len(readings) != 1 or any(
         not reading.is_resolved
         or bool(UNSAFE_SPECIAL_TARGETS & set(reading.text.split()))

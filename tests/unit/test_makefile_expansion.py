@@ -392,3 +392,33 @@ def test_alternatives_naming_different_tools_keep_their_value() -> None:
     value = "$(or $(shell command -v cargo),$(HOME)/bin/rustc)"
 
     assert _read(_variable("CARGO", value)) == {"CARGO": value}
+
+
+LOOKUP = "$(shell command -v cargo 2>/dev/null"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        f"{LOOKUP} || printf '%s/.cargo/bin/cargo' \"$$HOME\")",
+        f"{LOOKUP} || printf '%s' \"$$HOME/.cargo/bin/cargo\")",
+        "$(firstword $(wildcard $(HOME)/.cargo/bin/cargo) cargo)",
+    ],
+)
+def test_a_home_fallback_or_firstword_search_reads_as_cargo(value: str) -> None:
+    """A search whose every outcome is a path ending in `cargo` is `cargo`."""
+    assert _read(_variable("CARGO", value)) == {"CARGO": "cargo"}
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        f"{LOOKUP} || printf '%s/.cargo/bin/rustc' \"$$HOME\")",
+        f"{LOOKUP} || printf '%s/bin/cargo; rm x' \"$$HOME\")",
+        "$(firstword $(wildcard $(HOME)/.cargo/bin/rustc) cargo)",
+        "$(firstword $(wildcard $(HOME)/.cargo/bin/cargo))",
+    ],
+)
+def test_a_fallback_that_may_name_another_command_keeps_its_value(value: str) -> None:
+    """A fallback printing another name, or more than a path, is not read."""
+    assert _read(_variable("CARGO", value)) == {"CARGO": value}
