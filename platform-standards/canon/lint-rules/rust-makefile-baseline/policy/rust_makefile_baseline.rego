@@ -165,6 +165,9 @@ rules_defining(target) := [rule |
 lint_rules := rules_defining("lint")
 
 # Every target in the static closure from `lint` is a potential gate location.
+# Output options (`--no-print-directory`, `-s`, `--silent`) may precede the
+# target: they change what Make prints, not what it runs.
+#
 # Prerequisites and a complete, literal same-file `$(MAKE) target` command are
 # the only edges the fact model can prove. A reference inside `echo`, or a
 # recursive command followed by `|| true`, does not execute a child Make with
@@ -176,7 +179,7 @@ lint_rules := rules_defining("lint")
 # `&&` chain. Extract that set once, then intersect it with the parsed target
 # declarations when constructing the closure.
 static_make_recipe_pattern := sprintf(
-	`^[[:space:]]*[-@+]*[[:space:]]*(%s)*\$\(MAKE\)[[:space:]]+[A-Za-z0-9_.-]+([[:space:]]*&&[[:space:]]*(%s)*\$\(MAKE\)[[:space:]]+[A-Za-z0-9_.-]+)*[[:space:]]*$`,
+	`^[[:space:]]*[-@+]*[[:space:]]*(%s)*\$\(MAKE\)[[:space:]]+(?:(?:--no-print-directory|--silent|-s)[[:space:]]+)*[A-Za-z0-9_.-]+([[:space:]]*&&[[:space:]]*(%s)*\$\(MAKE\)[[:space:]]+(?:(?:--no-print-directory|--silent|-s)[[:space:]]+)*[A-Za-z0-9_.-]+)*[[:space:]]*$`,
 	[gate_assignment_prefix, gate_assignment_prefix],
 )
 
@@ -191,7 +194,7 @@ static_make_recipe_is_binding(recipe) if {
 static_make_segment_target(segment) := target if {
 	matches := regex.find_all_string_submatch_n(
 		sprintf(
-			`^[[:space:]]*[-@+]*[[:space:]]*(%s)*\$\(MAKE\)[[:space:]]+([A-Za-z0-9_.-]+)[[:space:]]*$`,
+			`^[[:space:]]*[-@+]*[[:space:]]*(%s)*\$\(MAKE\)[[:space:]]+(?:(?:--no-print-directory|--silent|-s)[[:space:]]+)*([A-Za-z0-9_.-]+)[[:space:]]*$`,
 			[gate_assignment_prefix],
 		),
 		segment,
@@ -308,7 +311,13 @@ gate_variable_is_simple if regex.match(`^[A-Za-z_][A-Za-z0-9_]*$`, gate_variable
 # `TOOL=$(GATE)` is not accepted by it — there the reference is the
 # assignment's *value*, with no command word after it, so the trailing
 # whitespace the group requires is absent.
-gate_assignment_prefix := `[A-Za-z_][A-Za-z0-9_]*=("[^"]*"|'[^']*'|[^[:space:]]*)[[:space:]]+`
+#
+# `env` with `-u NAME` options is the same kind of prefix: it unsets variables
+# and then runs the command, so in `env -u CARGO_ENCODED_RUSTFLAGS $(GATE) --all`
+# the gate is still the command word. Only `-u NAME` is read; any other `env`
+# option may change what runs, so it is not seen through. The prefix keeps one
+# capture group (the assignment value), as the target extraction counts groups.
+gate_assignment_prefix := `(?:env[[:space:]]+(?:-u[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]+)*|[A-Za-z_][A-Za-z0-9_]*=("[^"]*"|'[^']*'|[^[:space:]]*)[[:space:]]+)`
 
 # Running the gate is not enough: its exit status has to reach make, or a
 # failing gate does not fail the build. Make checks the status of the whole
@@ -700,7 +709,12 @@ deny contains f if {
 # unproven. An unquoted value may not carry a shell operator, a redirection,
 # a subshell or a substitution: `X=1||true` and `X=1;true` expand to a
 # command that runs `true`, not the gate.
-env_assignment_value_pattern := "^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=(\"[^\"]*\"|'[^']*'|[^[:space:][:cntrl:]\"';&|<>()`]*)[[:space:]]*)+$"
+env_assignment_value_pattern := "^[[:space:]\\\\]*([A-Za-z_][A-Za-z0-9_]*=(\"[^\"]*\"|'[^']*'|[^[:space:][:cntrl:]\"';&|<>()`\\\\]*)[[:space:]\\\\]*)+$"
+
+# A variable may also hold an `env` prefix: `-u NAME` options and assignments,
+# written over several lines with backslash continuations, as in
+# `WHITAKER_CLEAN_ENV = env -u A \\<newline> -u B RUSTFLAGS=x`.
+env_unset_value_pattern := "^[[:space:]\\\\]*env([[:space:]\\\\]+(-u[[:space:]\\\\]+[A-Za-z_][A-Za-z0-9_]*|[A-Za-z_][A-Za-z0-9_]*=(\"[^\"]*\"|'[^']*'|[^[:space:][:cntrl:]\"';&|<>()`\\\\]*)))+[[:space:]\\\\]*$"
 
 # An `export` or `unexport` directive naming the variable assigns nothing, so
 # only value-carrying facts count; a `define` block does carry a value.
@@ -723,9 +737,13 @@ env_prefix_variables := {name |
 	count(definitions) > 0
 	every definition in definitions {
 		definition.operator != ""
-		regex.match(env_assignment_value_pattern, definition.raw_value)
+		env_prefix_value(definition.raw_value)
 	}
 }
+
+env_prefix_value(value) if regex.match(env_assignment_value_pattern, value)
+
+env_prefix_value(value) if regex.match(env_unset_value_pattern, value)
 
 gate_command_prefix := concat("|", array.concat(
 	[gate_assignment_prefix],

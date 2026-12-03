@@ -3,7 +3,7 @@
 Generated from `docs/parabellum/ledger.jsonl` by
 `python -m scripts.parabellum_sweep report`. Do not edit by hand.
 
-Rule package: `rust-makefile-baseline` v0.3.2; makeutil `<makeutil-revision>`.
+Rule package: `rust-makefile-baseline` v0.3.3; makeutil `<makeutil-revision>`.
 
 ## Summary
 

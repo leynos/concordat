@@ -523,6 +523,70 @@ test_assignment_prefixed_command_is_compliant if {
 	profile(findings) == set()
 }
 
+# The estate's Whitaker recipes clear inherited flags with `env -u NAME`.
+test_env_unset_prefixed_command_is_compliant if {
+	findings := policy.deny with input as gate_position_input(`env -u CARGO_ENCODED_RUSTFLAGS RUSTFLAGS="-D warnings" $(WHITAKER) --all`)
+	profile(findings) == set()
+}
+
+test_env_unset_after_a_directory_change_is_compliant if {
+	findings := policy.deny with input as gate_position_input(`cd crates && env -u A -u B $(WHITAKER) --all`)
+	profile(findings) == set()
+}
+
+# `env` with any other option is not seen through.
+test_env_with_another_option_is_indeterminate if {
+	findings := policy.deny with input as gate_position_input(`env -i $(WHITAKER) --all`)
+	profile(findings) == {["QG-001", "indeterminate"]}
+}
+
+# `env -u NAME` hands the command to `echo`, not the gate.
+test_env_unset_echo_decoy_is_indeterminate if {
+	findings := policy.deny with input as gate_position_input(`env -u A echo $(WHITAKER)`)
+	profile(findings) == {["QG-001", "indeterminate"]}
+}
+
+test_a_variable_holding_env_unset_options_is_seen_through if {
+	findings := policy.deny with input as env_unset_variable_input
+	profile(findings) == set()
+}
+
+env_unset_variable_input := object.union(
+	data.fixtures.compliant,
+	{"makefile": object.union(data.fixtures.compliant.makefile, {
+		"variables": array.concat(
+			data.fixtures.compliant.makefile.variables,
+			[{"name": "CLEAN_ENV", "operator": "=", "raw_value": "env -u A \\\n\t-u B", "define_block": false, "exported": false, "conditions": [], "location": loc}],
+		),
+		"rules": [
+			make_rule(["build"], [], [gate_recipe_text("cargo build")]),
+			make_rule(["test"], [], [gate_recipe_text("cargo test")]),
+			make_rule(["lint"], [], [gate_recipe_text("$(CLEAN_ENV) RUSTFLAGS=\"-D warnings\" $(WHITAKER) --all")]),
+		],
+	})},
+)
+
+test_make_output_options_before_the_target_are_seen_through if {
+	findings := policy.deny with input as quiet_recursive_make_input
+	profile(findings) == set()
+}
+
+quiet_recursive_make_input := object.union(
+	data.fixtures.compliant,
+	{"makefile": object.union(data.fixtures.compliant.makefile, {"rules": [
+		make_rule(["build"], [], [gate_recipe_text("cargo build")]),
+		make_rule(["test"], [], [gate_recipe_text("cargo test")]),
+		make_rule(["lint"], [], [gate_recipe_text("$(MAKE) --no-print-directory lint-rust")]),
+		make_rule(["lint-rust"], [], [gate_recipe]),
+	]})},
+)
+
+# An option that changes what runs (`-C`, `-f`) is not seen through.
+test_make_with_another_option_is_indeterminate if {
+	findings := policy.deny with input as gate_position_input("$(MAKE) -f other.mk lint-rust")
+	profile(findings) == {["QG-001", "indeterminate"]}
+}
+
 test_echoed_gate_is_indeterminate if {
 	findings := policy.deny with input as gate_position_input(`echo "$(WHITAKER)"`)
 	profile(findings) == {["QG-001", "indeterminate"]}
