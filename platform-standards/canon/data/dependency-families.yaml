@@ -7,6 +7,9 @@
 # members together, and `upper-bound-or-ignore` asks that one member carries a
 # documented ceiling or an `ignore` rule, because a group cannot select
 # mutually compatible latest versions of independently versioned packages.
+# `fixed_from` names the release of one member after which the relationship's
+# incompatibility no longer exists: a repository whose requirement floor or
+# locked version of that member is at or above it is protected without a bound.
 # A repository may deliberately stay on an older generation: record an
 # exception in `.concordat` under `dependencies.family_exceptions`, with a
 # rationale and a review trigger.
@@ -64,3 +67,10 @@ relationships:
     owner: cuprum
     provenance:
       - cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)
+      - pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2
+    # The incompatibility ended in pytest-bdd 9.0.1, so a repository whose
+    # pytest-bdd is at or above it, by requirement floor or by lock, needs no
+    # ceiling on pytest.
+    fixed_from:
+      package: pytest-bdd
+      version: 9.0.1

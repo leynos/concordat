@@ -7,11 +7,12 @@ workflows name, a recorded exception, and the date the audit runs.
 
 ## RT-022
 
-`rust-toolchain.toml` must pin `channel` exactly: a release (`1.93.1`, `1.93`)
-or a dated nightly (`nightly-2026-09-20`). No file, no channel, `stable`,
-`nightly` and `beta` are noncompliant, because rustup resolves a floating
-channel at install time, so the build changes without a commit and Dependabot
-has no value to move. A file that cannot be read is indeterminate.
+`rust-toolchain.toml` at the root, or beside a governed Rust surface when the
+root has none, must pin `channel` exactly: a release (`1.93.1`, `1.93`) or a
+dated nightly (`nightly-2026-09-20`). No file, no channel, `stable`, `nightly`
+and `beta` are noncompliant, because rustup resolves a floating channel at
+install time, so the build changes without a commit and Dependabot has no value
+to move. A file that cannot be read is indeterminate.
 
 ## RT-023
 
@@ -51,7 +52,12 @@ clause indeterminate. The estate's cost rule for the MSRV job is
 ## RT-027
 
 No workflow names a dated nightly other than the pinned one. Numeric toolchains
-are not compared: they are usually a host tool's toolchain.
+are not compared: they are usually a host tool's toolchain. One dated nightly
+beside the pin is accepted as the formatter toolchain when the root Makefile
+assigns it exactly to a variable whose name ends in `TOOLCHAIN` and refers to
+that variable only as the `+toolchain` override of `cargo fmt`
+(`FMT_TOOLCHAIN ?= nightly-2026-08-07` with `cargo +$(FMT_TOOLCHAIN) fmt`). A
+stable build pin with nightly-only rustfmt options is an estate pattern.
 
 ## Exceptions
 
@@ -66,6 +72,9 @@ to declare. RT-022, RT-026 and RT-027 still apply.
 ## What the rule declines to judge
 
 - Workspace members the `.concordat` file does not declare as Rust surfaces.
-- Toolchain files below the root, and local actions under `.github/actions`.
+- Local actions under `.github/actions`. A toolchain file below the root counts
+  only as the pin when the root has none: it is then the file beside a governed
+  Rust surface (`rust/rust-toolchain.toml` for `rust/Cargo.toml`), and RT-024
+  looks for the Dependabot entry on that directory.
 - Whether a Dependabot bump pull request has merged: the audit reads the
   repository, not the pull request list.

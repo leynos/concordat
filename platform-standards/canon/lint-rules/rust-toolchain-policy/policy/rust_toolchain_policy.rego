@@ -133,9 +133,16 @@ deny contains finding("RT-024", "error", "indeterminate", dependabot_path, msg) 
   msg := sprintf("Dependabot configuration could not be read: %s", [reason])
 }
 
+# The directory the pin lives in, in Dependabot's `/`-rooted form: "/" for a
+# root pin, "/rust" for rust/rust-toolchain.toml.
+pin_directory := directory if {
+  parts := split(input.toolchain.path, "/")
+  directory := concat("", ["/", concat("/", array.slice(parts, 0, count(parts) - 1))])
+}
+
 moves_pin if {
   some entry in dependabot.entries
-  "/" in entry.directories
+  pin_directory in entry.directories
   entry.interval in data.parameters.dependabot_intervals
 }
 
@@ -145,7 +152,7 @@ deny contains finding("RT-024", "error", "noncompliant", dependabot_path, msg) i
   not exempt
   object.get(dependabot, "error", null) == null
   not moves_pin
-  msg := sprintf("no rust-toolchain update entry on / with an interval of %s: nothing moves the %s pin", [concat(" or ", data.parameters.dependabot_intervals), channel])
+  msg := sprintf("no rust-toolchain update entry on %s with an interval of %s: nothing moves the %s pin", [pin_directory, concat(" or ", data.parameters.dependabot_intervals), channel])
 }
 
 # -- RT-025: libraries declare an MSRV ------------------------------------------
@@ -225,5 +232,6 @@ deny contains finding("RT-027", "error", "noncompliant", workflows_path, msg) if
   has_pin
   some nightly in input.ci.dated_nightlies
   nightly != channel
+  not nightly in object.get(input.ci, "formatter_nightlies", [])
   msg := sprintf("a workflow names %s but rust-toolchain.toml pins %s: CI and the file must not disagree about the toolchain", [nightly, channel])
 }

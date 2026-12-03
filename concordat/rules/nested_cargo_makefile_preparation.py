@@ -38,6 +38,7 @@ from __future__ import annotations
 import re
 import typing as typ
 
+from .makefile_conditions import Scope, judged_index
 from .makefile_expansion import expand_readings, single_assignments
 from .makefile_facts import MakefileRefusedError, inspect_makefile
 from .makefile_tool_paths import read_tool_paths
@@ -54,6 +55,7 @@ if typ.TYPE_CHECKING:
     import collections.abc as cabc
     import pathlib
 
+    from .makefile_expansion import Assignments
     from .makefile_facts import MakeRecipe, MakeRule, MakeutilReport
 
 MAKEFILE: typ.Final = "Makefile"
@@ -377,6 +379,45 @@ class MakefileReader:
         )
 
 
+class MakeReading(typ.NamedTuple):
+    """Hold what the walks read from a Makefile before they follow its targets.
+
+    `guarded` names the variables a judged guard read: a `make goal VAR=value`
+    override of one would have flipped that guard in the called Make, so the
+    index judged against the base values cannot be reused for such a call.
+    """
+
+    values: Assignments
+    index: dict[str, list[MakeRule]]
+    guarded: frozenset[str]
+
+
+def read_values_and_index(report: MakeutilReport) -> MakeReading:
+    """Return the variables, the rules by settled name, and the guarded variables.
+
+    Guards on the rules are judged against the variables as assigned (a tool
+    search stays a search), then tool searches are read as their tool names.
+
+    Returns
+    -------
+    MakeReading
+        The variables, the rule index with judged guards and settled names, and
+        the guarded variables.
+    """
+    assigned = single_assignments(report["variables"])
+    scope = Scope(assigned, report["variables"])
+    guarded = judged_index(rules_by_target(report), scope)
+    values = read_tool_paths(assigned)
+    return MakeReading(values, settled_index(guarded, values), frozenset(scope.used))
+
+
+def is_overridden_by_make(text: str, names: frozenset[str]) -> bool:
+    """Return whether a `make` line in *text* assigns one of *names* itself."""
+    return any(
+        re.search(rf"MAKE[^\n]*(?<![\w$(]){re.escape(name)}=", text) for name in names
+    )
+
+
 def makefile_prepares(checkout: pathlib.Path) -> bool:
     """Return whether the Makefile's `test` target prepares the nested builds first.
 
@@ -394,9 +435,10 @@ def makefile_prepares(checkout: pathlib.Path) -> bool:
     if read is None:
         return False
     report, text = read
-    values = read_tool_paths(single_assignments(report["variables"]))
-    index = settled_index(rules_by_target(report), values)
+    values, index, guarded = read_values_and_index(report)
     if TEST_TARGET not in index or not is_fully_readable(report, index, text, values):
+        return False
+    if is_overridden_by_make(text, guarded):
         return False
     return MakefileReader(index, values).test_prepares()
 

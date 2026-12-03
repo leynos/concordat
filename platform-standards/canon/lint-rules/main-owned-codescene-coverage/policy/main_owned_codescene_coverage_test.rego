@@ -87,6 +87,31 @@ test_missing_pr_ratchet_is_noncompliant if {
   }
 }
 
+# A ratcheting step that never runs ratchets nothing, so a pull request whose
+# only ratchet is disabled by its `if` still lacks one.
+test_a_ratchet_step_disabled_by_if_does_not_count if {
+  findings := policy.deny with input as data.fixtures.pr_ratchet_step_disabled_by_if
+  profile(findings) == {
+    ["noncompliant", ".github/workflows/ci.yaml", "pull-request workflow lacks ratcheting coverage generation"],
+  }
+}
+
+test_a_ratchet_step_disabled_by_an_expression_does_not_count if {
+  findings := policy.deny with input as data.fixtures.pr_ratchet_step_disabled_by_expression
+  profile(findings) == {
+    ["noncompliant", ".github/workflows/ci.yaml", "pull-request workflow lacks ratcheting coverage generation"],
+  }
+}
+
+# The disabled-step rule holds on the matrix path too: a matrix-switched
+# ratchet behind `if: false` ratchets on no leg, whatever the legs set.
+test_a_matrix_ratchet_step_disabled_by_if_does_not_count if {
+  findings := policy.deny with input as data.fixtures.pr_matrix_ratchet_step_disabled_by_if
+  profile(findings) == {
+    ["noncompliant", ".github/workflows/ci.yml", "pull-request workflow lacks ratcheting coverage generation"],
+  }
+}
+
 test_main_dispatch_wrong_branch_is_noncompliant if {
   findings := policy.deny with input as data.fixtures.main_dispatch_wrong_branch
   profile(findings) == {
@@ -409,6 +434,15 @@ test_a_comparison_literal_alone_is_not_a_runner if {
 # A matrix reference names no literal at all.
 test_a_matrix_runner_is_unresolved if {
   findings := policy.deny with input as data.fixtures.clause4_matrix_runner_is_unresolved
+  profile(findings) == {
+    ["indeterminate", ".github/workflows/ci.yml", "coverage job coverage has no recognized runner platform"],
+  }
+}
+
+# A bare `||` fallback names a variable the repository does not control: the
+# variable may select any runner, so the literal default concludes nothing.
+test_a_variable_with_a_linux_default_is_indeterminate if {
+  findings := policy.deny with input as data.fixtures.clause4_variable_with_linux_default_is_indeterminate
   profile(findings) == {
     ["indeterminate", ".github/workflows/ci.yml", "coverage job coverage has no recognized runner platform"],
   }

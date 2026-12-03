@@ -93,14 +93,14 @@ artifacts:
     description: >
       Sensor policy for the rust-makefile-baseline rule package: FP-003
       canonical Make targets and QG-001 binding Whitaker lint gate.
-    sha256: 7ba8dcd1acaa0f80b5142c0a86a57c91a01c0e3ed1ff1b773935f36a97b06cb9
+    sha256: 8f0af2470051d3705f63cf1ccc64dbf68c161f51722aff93b09e8d2e6e536f02
   - id: lint-rule-rust-makefile-baseline-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/rust-makefile-baseline/rule.yaml
     description: >
       Rule package manifest (sensor wiring, parameters, defaults) for
       rust-makefile-baseline.
-    sha256: 4fc3e0e002f2cd1198b525a8d95f9e8ea44ddf1d7b40b7878e63107596b825cc
+    sha256: 61367772cb3386c4c4ffe450c21f4813d7a27633f2b96e164bba298a89a8a2e7
   - id: markdown-markdownlint-config
     type: lint-config
     path: platform-standards/canon/lint/markdown/.markdownlint-cli2.jsonc
@@ -241,7 +241,7 @@ artifacts:
       Sensor requiring a test's real compile to be declared with the subject it
       tests and a warm-up that resolves, and rejecting a build of the test
       infrastructure itself.
-    sha256: 05dda03bdf09cadb855937fb760372bf7909f9af8882061860e85cb47b7af583
+    sha256: 00bd33d2b4c2b0278b82d4b687698dcabeaa47c6146176bd192182bfbaef238e
   - id: lint-rule-nested-cargo-test-builds-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/nested-cargo-test-builds/rule.yaml
@@ -417,7 +417,7 @@ artifacts:
       platform-standards/canon/lint-rules/main-owned-codescene-coverage/policy/main_owned_codescene_coverage.rego
     description: >
       Audit-only CV-005 policy keeping CodeScene coverage publication on main.
-    sha256: c3e46461995c43603dceba97ef7ffe10f1187ae3a234e1bf087ce255f4a6cdbe
+    sha256: fda915694589bae1eb428617decd80181b6d5bb2e5148d34faca27543aa5f63d
   - id: lint-rule-main-owned-codescene-coverage-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/main-owned-codescene-coverage/rule.yaml
@@ -460,13 +460,13 @@ artifacts:
       Audit-only RT-022 to RT-027 policy holding the Rust toolchain to an exact
       pin, a fresh nightly, a Dependabot entry that moves it, and a declared
       MSRV that CI exercises.
-    sha256: daeb617edde3a10b7435fc926ce2817a26fcbe1eaaee97cc3e2541322af75ec6
+    sha256: 0f3daff04d861f3bdcb5beb7f315cebb2ae606e03513423a465cfe439e8441c3
   - id: lint-rule-rust-toolchain-policy-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/rust-toolchain-policy/rule.yaml
     description: >
       Rule package manifest for the Rust toolchain policy.
-    sha256: 79586b19ecafeb8e4db15e1e85765904f41e12e0298204978ae89795e6800421
+    sha256: 77545aef6911c6fefc09b872f4a50c8e479f02ab6fd3133a55bce914669a6e3a
   - id: lint-rule-spelling-config-baseline
     type: opa-policy
     path: >-
@@ -525,13 +525,13 @@ artifacts:
       Audit-only UV-001 to UV-007 policy holding a checkout to reaching uv
       through the vendored uv_gate helper, with no cache override, bypassing
       recipe, unpinned tool, or unpinned Git dependency.
-    sha256: b90759131d2024f54c46740a8d2b8a2bc92ef6fa667b754b8949a1cb5c2ca554
+    sha256: 999e7310cbc80603c5183211be6f3572bc420f071f3505bd9d137eba4df6bfbd
   - id: lint-rule-uv-gate-baseline-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/uv-gate-baseline/rule.yaml
     description: >
       Rule package manifest for the uv gate baseline policy.
-    sha256: a8604696db73cf3111136bd45a93bb96b3217b32f15e50f1bcdbfb0448204966
+    sha256: 34d438a82cf018c3b6ea994e3f55106f4bd172eba114000de47894a6464b323e
   - id: lint-rule-documentation-presence
     type: opa-policy
     path: >-
@@ -575,7 +575,7 @@ artifacts:
       platform-standards/canon/lint-rules/dependency-family-contracts/policy/dependency_family_contracts.rego
     description: >
       Report-only DF-001 to DF-003 and DF-006 policy checking recorded dependency relationships against Dependabot grouping.
-    sha256: 6143be98de41bd3749904d396537b57fa8c55ca2debcc2a763ab32478133a9e6
+    sha256: c104b3242b9f289be52ff8d300193b806a52f9c61fe2a45951aae3e16e2390db
   - id: lint-rule-dependency-family-contracts-manifest
     type: lint-config
     path: >-
@@ -589,4 +589,4 @@ artifacts:
       platform-standards/canon/data/dependency-families.yaml
     description: >
       Versioned relationships between dependencies, with owner and provenance, read by the dependency-family contracts rule.
-    sha256: 09efa4573629a18bb4be7e74ed36b8f47c145c983b8259d208accb223eba7cc0
+    sha256: 78eda80370f0a3ba41b1bd915769b11d9ae476abab459a9f67bc2349134e3a3a

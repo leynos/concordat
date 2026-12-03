@@ -28,7 +28,7 @@ concordat = "concordat.cli:main"
 dev = [
     "pytest",
     "pytest-xdist",
-    "pytest-bdd",
+    "pytest-bdd>=9.0.1",
     "pytest-asyncio",
     "pytest-mock",
     "ruff",

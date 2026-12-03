@@ -24,6 +24,7 @@ import typing as typ
 
 from .nested_cargo_gates import read_gates
 from .nested_cargo_make_goals import MakeGoals, read_make_goals
+from .nested_cargo_make_relax import builder_stem
 from .nested_cargo_preparation import (
     Preparation,
     crate_directories,
@@ -32,7 +33,7 @@ from .nested_cargo_preparation import (
     owning_crate,
 )
 from .nested_cargo_reach import UNSEEN
-from .nested_cargo_setup_scripts import covers, read_setup_rules
+from .nested_cargo_setup_scripts import covers, is_capped, read_setup_rules
 from .nested_cargo_source import RustSource, read_sources
 from .nested_cargo_spawns import fixture_directories
 
@@ -44,6 +45,7 @@ if typ.TYPE_CHECKING:
 COVERAGE_RESOLVED: typ.Final = "resolved"
 COVERAGE_UNRESOLVED: typ.Final = "unresolved"
 COVERAGE_UNREADABLE: typ.Final = "unreadable"
+COVERAGE_CAPPED: typ.Final = "capped"
 
 SETUP_FORM: typ.Final = "nextest-setup"
 MAKE_PREFIX: typ.Final = "make:"
@@ -105,7 +107,7 @@ def read_warmups(
     )
 
 
-def _make_coverage(goal: str, make: MakeGoals) -> str:
+def _make_coverage(goal: str, make: MakeGoals, stem: str | None = None) -> str:
     """Say whether *goal* certainly finishes before the tests start.
 
     Returns
@@ -116,7 +118,7 @@ def _make_coverage(goal: str, make: MakeGoals) -> str:
         reached some way the reader cannot prove (a recipe call, an unordered
         sibling) or the Makefile holds a construct it does not model.
     """
-    if goal in make.goals and not make.is_opaque:
+    if make.finishes_first(goal, stem):
         return COVERAGE_RESOLVED
     if make.is_absent:
         return COVERAGE_UNRESOLVED
@@ -173,11 +175,26 @@ def _setup_coverage(path: str, warmups: Warmups) -> str:
     Returns
     -------
     str
-        `resolved` or `unresolved`.
+        `resolved`, `unresolved`, or `capped` (resolved, but a selecting script
+        runs under a kill timer).
     """
     roots = warmups.reached_by.get(path) or [path]
     is_covered = all(_is_root_selected(root, warmups.preparation) for root in roots)
-    return COVERAGE_RESOLVED if is_covered else COVERAGE_UNRESOLVED
+    if not is_covered:
+        return COVERAGE_UNRESOLVED
+    is_killable = any(_is_root_capped(root, warmups.preparation) for root in roots)
+    return COVERAGE_CAPPED if is_killable else COVERAGE_RESOLVED
+
+
+def _is_root_capped(root: str, preparation: Preparation) -> bool:
+    """Report whether a rule that selects a binary of *root* runs a capped script."""
+    if root.startswith(UNSEEN):
+        return is_capped(preparation.rules, None, None)
+    package = preparation.crates.get(owning_crate(root, preparation.crates))
+    return any(
+        is_capped(preparation.rules, name, package)
+        for name in _binary_names(root, preparation)
+    )
 
 
 def coverage(path: str, covered_by: str, warmups: Warmups) -> str:
@@ -191,7 +208,9 @@ def coverage(path: str, covered_by: str, warmups: Warmups) -> str:
     if covered_by == SETUP_FORM:
         return _setup_coverage(path, warmups)
     if covered_by.startswith(MAKE_PREFIX):
-        return _make_coverage(covered_by.removeprefix(MAKE_PREFIX), warmups.make)
+        return _make_coverage(
+            covered_by.removeprefix(MAKE_PREFIX), warmups.make, builder_stem(path)
+        )
     if covered_by.startswith(TEST_PREFIX):
         known = covered_by.removeprefix(TEST_PREFIX) in warmups.functions
         return COVERAGE_RESOLVED if known else COVERAGE_UNRESOLVED
