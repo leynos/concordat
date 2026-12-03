@@ -16,10 +16,11 @@ Pull-request lanes keep coverage local:
   baseline paths match a ratcheting generator in the main publisher. The shared
   action keeps one baseline per job, so the job's other coverage steps need not
   ratchet. A step disabled by `if: false` (or `${{ false }}`) never runs, so
-  its ratchet does not count. A ratchet switched by the matrix
-  (`with-ratchet: ${{ matrix.key }}`) counts when at least one `include` leg
-  sets that key true; the platform that must also run on the trunk is then the
-  one those legs name, read from `matrix.<key>` references in `runs-on`.
+  neither its literal ratchet nor a matrix-switched one counts. A ratchet
+  switched by the matrix (`with-ratchet: ${{ matrix.key }}`) counts when at
+  least one `include` leg sets that key true; the platform that must also run
+  on the trunk is then the one those legs name, read from `matrix.<key>`
+  references in `runs-on`.
 - Every `generate-coverage` step in a pull-request workflow sets
   `publish-artefact: 'false'`. The action defaults that input to `"true"`, so a
   lane that omits it publishes the report; the rule reads the effective value.

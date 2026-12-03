@@ -1895,7 +1895,7 @@ the dependency-pin actionability checks.
 | CV-001       | Superseded by CV-005, which states this requirement and the publisher clauses it depends on as one rule. Retained for the identifier's history; audit CV-005 instead.                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Quality-Gate Integrity          | OPA/Conftest                                                        | error                | 4                        |
 | CV-002       | A workflow with a push trigger restricted to main (optionally alongside `workflow_dispatch`) uploads coverage to CodeScene (`mode: upload`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Quality-Gate Integrity          | OPA/Conftest + file presence                                        | error                | 4                        |
 | CV-003       | Every secret referenced by a guarded workflow step exists in BOTH the Actions and Dependabot secret stores (guards silently skip when the secret is absent).                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Quality-Gate Integrity          | Python/GitHub API                                                   | error                | 4                        |
-| CV-004       | The coverage ratchet is enabled: exactly one ratcheting `generate-coverage` invocation per job, with the authoritative baseline written by the main-branch workflow.                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Quality-Gate Integrity          | OPA/Conftest                                                        | warning              | 4                        |
+| CV-004       | The coverage ratchet is enabled: one ratcheting `generate-coverage` invocation per job (the audit-only package requires at least one and does not count them), with the authoritative baseline written by the main-branch workflow.                                                                                                                                                                                                                                                                                                                                                                                                 | Quality-Gate Integrity          | OPA/Conftest                                                        | warning              | 4                        |
 | CV-005       | Pull-request coverage uses the main-derived local ratchet, keeps its report local, and neither invokes CodeScene nor receives its token; one main-only push workflow writes that baseline and uploads (`mode: upload`) under a concurrency block; each platform ratcheting on pull requests also ratchets on the trunk.                                                                                                                                                                                                                                                                                                             | Quality-Gate Integrity          | OPA/Conftest (`main-owned-codescene-coverage`)                      | error                | 4                        |
 | AM-001       | No open Dependabot pull request is `BLOCKED` specifically because a stale or timed-out required status check is poisoning the rollup, with every other merge requirement (approvals, conversations, ruleset conditions) already satisfied.                                                                                                                                                                                                                                                                                                                                                                                          | Quality-Gate Integrity          | Python/GitHub API                                                   | warning              | 4                        |
 | AM-002       | No workflow's recent runs all conclude `startup_failure` (an unloadable workflow file failing silently on every trigger).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Quality-Gate Integrity          | Python/GitHub API                                                   | error                | 4                        |
@@ -2107,46 +2107,51 @@ coverage generated after a merge on `main`.
   caller's triggers (to three levels), any other delegating job is reported by
   name while the workflow's other jobs are still evaluated, and a runner label
   written as an expression is classified from the literals in value position
-  only when every one agrees. The envelope reads the trigger key under both
-  `on` and the boolean `True` a YAML 1.1 loader produces, because a reader that
-  knows only the string key would find no triggers and every trigger-derived
-  clause would range over an empty set. The rule does not judge the publisher's
-  guards or its environment declaration (rule 0.4.0; user rulings of 6 and 28
-  November), but it does judge where the token is named. A credential-check
-  step, if the publisher has one, is one of the two places that may name the
-  token: it has no `if:` and no `env`, and checks `secrets.CS_ACCESS_TOKEN` and
-  writes `available` to `$GITHUB_OUTPUT`. The other is the `access-token` input
-  of a CodeScene action step (any mode is accepted; the policy does not read
-  it), when its value is exactly the secret. The rule does not require either.
-  A workflow that uploads names the token nowhere else, so no `env` block, other
-  `run` body, other action input or condition holds it; static-analysis tools
-  kept flagging the older `env` binding, which the composite upload action also
-  handed to every nested step. The token is a secret of the `codescene`
-  environment, whose branch policy admits `main` alone: a branch copy of the
-  publisher dispatched by any pusher cannot read it. The Concordat Auditor
-  checks the environment itself as CV-006, since repository settings are
-  outside any checkout. It reads, through the API, whether `codescene` exists,
-  whether its deployment branch policy is a custom policy admitting the branch
-  `main` alone, and the names (never the values) of the environment's and the
-  repository's secrets. Each remaining step of a move is a finding of its own:
-  a missing environment, a protected-branches or wider policy, the token still
-  a repository secret ("secret not yet moved"), or the token absent from the
-  environment. A read the token may not make is reported as indeterminate
-  rather than passed. A `workflow_dispatch` of a publisher that declares the
-  environment from any branch but `main` is refused by GitHub for the whole
-  job, matrix legs that do not upload included, rather than skipped at the
-  upload step. That is intended: a branch proof of a coverage change runs
-  through the pull-request lane's coverage run instead. Arbitrary shell
-  provenance and cross-job outputs remain outside this local policy's proof.
-  Workflow discovery is explicitly fallible: an absent `.github/workflows` is a
-  repository with no workflows, while an unreadable or unlistable one is an
-  operational error rather than an empty list that would clear the rule.
-  Adopting this rule removes a quality gate from the pull-request lane, so an
-  adoption is reviewed in full rather than merged mechanically on green.
-  Actions caches saved on a pull-request branch are invisible to other
-  branches, so a PR-only ratchet cannot provide the authoritative baseline. The
-  secret-store sensor lists secret names via the GitHub API for both stores and
-  cross-references every `if: env.X != ''` guard in the repository's workflows.
+  only when every one agrees and every `||` arm selects a literal or a matrix
+  value, alone or behind a condition (`vars.RUNNER || 'ubuntu-latest'` stays
+  indeterminate, because the variable may select any runner). A coverage step
+  disabled by `if: false` or `${{ false }}` never runs, so neither its literal
+  ratchet nor a matrix-switched one counts. The envelope reads the trigger key
+  under both `on` and the boolean `True` a YAML 1.1 loader produces, because a
+  reader that knows only the string key would find no triggers and every
+  trigger-derived clause would range over an empty set. The rule does not judge
+  the publisher's guards or its environment declaration (rule 0.4.0; user
+  rulings of 6 and 28 November), but it does judge where the token is named. A
+  credential-check step, if the publisher has one, is one of the two places
+  that may name the token: it has no `if:` and no `env`, and checks
+  `secrets.CS_ACCESS_TOKEN` and writes `available` to `$GITHUB_OUTPUT`. The
+  other is the `access-token` input of a CodeScene action step (any mode is
+  accepted; the policy does not read it), when its value is exactly the secret.
+  The rule does not require either. A workflow that uploads names the token
+  nowhere else, so no `env` block, other `run` body, other action input or
+  condition holds it; static-analysis tools kept flagging the older `env`
+  binding, which the composite upload action also handed to every nested step.
+  The token is a secret of the `codescene` environment, whose branch policy
+  admits `main` alone: a branch copy of the publisher dispatched by any pusher
+  cannot read it. The Concordat Auditor checks the environment itself as
+  CV-006, since repository settings are outside any checkout. It reads, through
+  the API, whether `codescene` exists, whether its deployment branch policy is
+  a custom policy admitting the branch `main` alone, and the names (never the
+  values) of the environment's and the repository's secrets. Each remaining
+  step of a move is a finding of its own: a missing environment, a
+  protected-branches or wider policy, the token still a repository secret
+  ("secret not yet moved"), or the token absent from the environment. A read
+  the token may not make is reported as indeterminate rather than passed. A
+  `workflow_dispatch` of a publisher that declares the environment from any
+  branch but `main` is refused by GitHub for the whole job, matrix legs that do
+  not upload included, rather than skipped at the upload step. That is
+  intended: a branch proof of a coverage change runs through the pull-request
+  lane's coverage run instead. Arbitrary shell provenance and cross-job outputs
+  remain outside this local policy's proof. Workflow discovery is explicitly
+  fallible: an absent `.github/workflows` is a repository with no workflows,
+  while an unreadable or unlistable one is an operational error rather than an
+  empty list that would clear the rule. Adopting this rule removes a quality
+  gate from the pull-request lane, so an adoption is reviewed in full rather
+  than merged mechanically on green. Actions caches saved on a pull-request
+  branch are invisible to other branches, so a PR-only ratchet cannot provide
+  the authoritative baseline. The secret-store sensor lists secret names via
+  the GitHub API for both stores and cross-references every `if: env.X != ''`
+  guard in the repository's workflows.
 - **Actuators:** canonical `coverage-main.yml` file-copy and coverage-job
   patches retain the local PR ratchet and the main-only CodeScene upload. A
   `concordat`-driven secret provisioning command sets an operator-supplied

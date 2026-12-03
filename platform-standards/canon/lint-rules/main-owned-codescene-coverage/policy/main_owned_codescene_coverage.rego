@@ -1048,8 +1048,9 @@ job_has_ratcheting_coverage(job) if {
 
 # A ratchet switched by the job's matrix (`with-ratchet: ${{ matrix.ratchet }}`)
 # ratchets on every leg whose entry sets that key true. The job ratchets when
-# at least one leg does.
+# at least one leg does. A step that never runs switches nothing.
 matrix_ratchet_key(step) := key if {
+  not step_never_runs(step)
   inputs := object.get(step, "with", {})
   value := object.get(inputs, "with-ratchet", null)
   is_string(value)

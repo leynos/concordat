@@ -103,6 +103,15 @@ test_a_ratchet_step_disabled_by_an_expression_does_not_count if {
   }
 }
 
+# The disabled-step rule holds on the matrix path too: a matrix-switched
+# ratchet behind `if: false` ratchets on no leg, whatever the legs set.
+test_a_matrix_ratchet_step_disabled_by_if_does_not_count if {
+  findings := policy.deny with input as data.fixtures.pr_matrix_ratchet_step_disabled_by_if
+  profile(findings) == {
+    ["noncompliant", ".github/workflows/ci.yml", "pull-request workflow lacks ratcheting coverage generation"],
+  }
+}
+
 test_main_dispatch_wrong_branch_is_noncompliant if {
   findings := policy.deny with input as data.fixtures.main_dispatch_wrong_branch
   profile(findings) == {
