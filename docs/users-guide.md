@@ -335,6 +335,19 @@ runs them, so correct Makefiles no longer draw false findings:
 A Makefile that 0.3.1 reported as noncompliant or indeterminate only because of
 one of these shapes can now be compliant. Nothing needs migrating.
 
+From rule version 0.3.3, QG-001 also reads two more shapes the estate uses:
+
+- `env -u NAME ...` before the gate, written inline or held in a Make variable
+  (`WHITAKER_CLEAN_ENV = env -u A \ -u B`), is an environment prefix, like a
+  run of `NAME=value` assignments. Any other `env` option is not read.
+- Output options before the target of a recursive call
+  (`$(MAKE) --no-print-directory target`, `-s`, `--silent`) change what Make
+  prints, not what it runs, so the call is still a literal recursive edge.
+  Options such as `-C` and `-f` are not read.
+
+A Makefile with a gate that 0.3.2 could not prove can now be compliant, or
+noncompliant where the proof shows no recipe runs the gate.
+
 `rust-toolchain-policy` audits the Rust toolchain a repository builds with
 (RT-022 to RT-027; see [Migrating to 0.2](migrating-to-0.2.md) for adopting it):
 
