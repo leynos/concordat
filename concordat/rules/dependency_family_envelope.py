@@ -72,7 +72,7 @@ _REQUIREMENT_NAME: typ.Final = re.compile(
 )
 _VERSION: typ.Final = re.compile(r"\d+(?:\.\d+)*")
 _LOWER_BOUND_CLAUSE: typ.Final = re.compile(
-    r"^(?:>=|>|===|==|~=|=|\^|~)?\s*(\d+(?:\.\d+)*)"
+    r"(?:>=|>|===|==|~=|=|\^|~)?\s*(\d+(?:\.\d+)*)(?:\.\*)?"
 )
 _EXCEPTION_FIELDS: typ.Final = ("relationship", "rationale", "review_trigger")
 _yaml = YAML(typ="safe")
@@ -309,6 +309,40 @@ def _version_tuple(text: str) -> tuple[int, ...]:
     return tuple(int(part) for part in text.split("."))
 
 
+def _clauses(requirement: str) -> list[str]:
+    """Return the comma-separated clauses of *requirement*, parentheses removed.
+
+    PEP 508 lets the version clauses sit inside one pair of parentheses.
+
+    Returns
+    -------
+    list[str]
+        The stripped clauses, in order.
+    """
+    text = requirement.strip()
+    if text.startswith("(") and text.endswith(")"):
+        text = text[1:-1]
+    return [clause.strip() for clause in text.split(",")]
+
+
+def _locked_floor(versions: cabc.Iterable[str]) -> tuple[int, ...] | None:
+    """Return the lowest locked version, or None when any entry is not plain.
+
+    A pre-release or local version sorts below its release, so it cannot be
+    compared as numbers; one such entry leaves the whole lock unproven rather
+    than letting a final entry beside it stand for the lowest.
+
+    Returns
+    -------
+    tuple[int, ...] | None
+        The lowest locked release as numbers, or None.
+    """
+    entries = list(versions)
+    if not entries or not all(_VERSION.fullmatch(entry) for entry in entries):
+        return None
+    return min(_version_tuple(entry) for entry in entries)
+
+
 def _lowest_known(requirement: str, resolved: Resolved) -> str | None:
     """Return the lowest version the declaration is known to be at or above.
 
@@ -316,8 +350,9 @@ def _lowest_known(requirement: str, resolved: Resolved) -> str | None:
     (`>=`, `==`, `~=`, a caret or a bare Cargo version), and the lowest locked
     version, because a version update only moves a lock forward. A relationship
     that records the release which fixed an incompatibility uses the higher of
-    the two. Versions that are not plain numeric releases are ignored, so an
-    unreadable one never counts as evidence.
+    the two. A clause with a suffix (`rc1`, `.dev1`, `+local`) is not a floor,
+    and one locked version that is not a plain numeric release voids the lock
+    evidence, so an unreadable version never counts and never hides a lower one.
 
     Returns
     -------
@@ -325,17 +360,13 @@ def _lowest_known(requirement: str, resolved: Resolved) -> str | None:
         The bound as dotted numbers, or None when nothing is known.
     """
     known: list[tuple[int, ...]] = []
-    for clause in requirement.split(","):
-        match = _LOWER_BOUND_CLAUSE.match(clause.strip())
+    for clause in _clauses(requirement):
+        match = _LOWER_BOUND_CLAUSE.fullmatch(clause)
         if match is not None:
             known.append(_version_tuple(match.group(1)))
-    locked = [
-        _version_tuple(version)
-        for version in resolved["versions"]
-        if _VERSION.fullmatch(version)
-    ]
-    if locked:
-        known.append(min(locked))
+    locked = _locked_floor(resolved["versions"])
+    if locked is not None:
+        known.append(locked)
     if not known:
         return None
     return ".".join(str(part) for part in max(known))

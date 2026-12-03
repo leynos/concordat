@@ -225,6 +225,19 @@ def test_python_requirements_are_normalised_and_classified(
         ("!=9.0.0", [], None),
         ("", ["9.0.1rc1"], None),
         ("", [], None),
+        # A suffix puts a version below its release, so it is not a floor.
+        (">=9.0.1rc1", [], None),
+        (">=9.0.1.dev1", [], None),
+        (">=9.0.1+local", [], None),
+        (">=9.0.1,<10", [], "9.0.1"),
+        ("==9.0.*", [], "9.0"),
+        # PEP 508 allows the version clauses to be parenthesised.
+        ("(>=9.0.1)", [], "9.0.1"),
+        (" ( >=9.0.1, <10 ) ", [], "9.0.1"),
+        # A pre-release lock entry below the floor keeps the lock unproven,
+        # whatever final entries sit beside it.
+        ("", ["9.0.1", "9.0.1rc1"], None),
+        (">=9.0.1", ["9.0.1", "9.0.0rc1"], "9.0.1"),
     ],
 )
 def test_the_lowest_known_version_comes_from_a_floor_or_the_lock(
