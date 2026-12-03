@@ -215,6 +215,19 @@ deny contains finding("NC-013", severity, "noncompliant", declaration.path, 0, m
 	)
 }
 
+# -- NC-014: a warm-up under a kill timer ---------------------------------------
+
+deny contains finding("NC-014", severity, "noncompliant", declaration.path, 0, msg) if {
+	envelope_ok
+	some declaration in input.declarations
+	declaration.coverage == "capped"
+	not is_exempt(declaration.path)
+	msg := sprintf(
+		"%s declares %q as the warm-up for %q, but the nextest setup script that runs it has a kill timer (`terminate-after`, or a `timeout` command). On a saturated host the compile queue outlasts any fixed allowance and nextest cancels the run with no test executed. Move the work into a Make target that `make test` depends on, with no wall-clock cap, and have any setup script delegate to it without `terminate-after` (see leynos/ortho-config#771)",
+		[declaration.path, declaration.covered_by, declaration.function],
+	)
+}
+
 deny contains finding("EN-001", severity, "indeterminate", declaration.path, 0, msg) if {
 	envelope_ok
 	some declaration in input.declarations
@@ -261,5 +274,5 @@ _well_formed_declaration(declaration) if {
 	is_string(object.get(declaration, "function", null))
 	is_string(object.get(declaration, "subject", null))
 	is_string(object.get(declaration, "covered_by", null))
-	object.get(declaration, "coverage", "") in {"resolved", "unresolved", "unreadable"}
+	object.get(declaration, "coverage", "") in {"resolved", "unresolved", "unreadable", "capped"}
 }

@@ -89,6 +89,13 @@ binary), or `test:<name>` (a function the checkout defines).
   names may run `cargo test --test <stem>` for that declaration's own test
   binary (and for nothing wider). A computed `CARGO`, another binary, or
   `--lib`, `--doc` or `--workspace`-style target selection stays unproven.
+- **NC-014** (same severity): a declared builder's warm-up is a nextest setup
+  script with a kill timer (`slow-timeout` with `terminate-after`, or a command
+  run under `timeout`). On a saturated host the compile queue outlasts any
+  fixed allowance and nextest cancels the run with no test executed. Move the
+  work into a Make target that `make test` depends on, with no wall-clock cap,
+  and have the setup script delegate to it without `terminate-after`
+  (leynos/ortho-config#771).
 - **EN-001** (same severity, indeterminate): a spawn starts a program or
   subcommand the reader cannot see; a declaration names a subject outside both
   lists, or a warm-up the reader cannot check (an unknown form, or a Makefile
