@@ -35,7 +35,10 @@ syntax.
   (doctrine decision, 2026-07-19).
 - **AP-001** (error, indeterminate): no `language.rust.surfaces` list was
   declared and the checkout has no root `Cargo.toml`, so Rust applicability
-  cannot be established.
+  cannot be established. A checkout whose only Rust is fixtures or samples,
+  with no root `Cargo.toml` and no manifest that a Makefile or workflow builds,
+  is not a Rust repository and reads as not applicable instead; see
+  `rust-build-defaults` for the rule.
 - **EN-001** (error, indeterminate): the policy-input envelope has an unknown
   schema version, or `cargo`/`cargo.surfaces` has an invalid shape.
 
