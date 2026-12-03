@@ -373,6 +373,15 @@ setup = "warm"
             id="a-delegating-script-with-no-kill-timer",
         ),
         pytest.param(
+            CAPPED_SETUP.replace(
+                'command = "cargo test --test cli"\n'
+                'slow-timeout = { period = "1800s", terminate-after = 1 }',
+                'command = "cargo test --test cli -- --skip timeout 5"',
+            ),
+            set(),
+            id="a-word-timeout-that-is-an-argument",
+        ),
+        pytest.param(
             CAPPED_SETUP.replace(", terminate-after = 1", ""),
             set(),
             id="a-slow-timeout-that-only-warns",

@@ -35,9 +35,10 @@ _UNION_GLUE: typ.Final = re.compile(r"(?:[\s|+()]|(?<![\w-])or(?![\w-]))*")
 # Nextest reads globs with `globset`, which also takes `{a,b}` alternation and
 # backslash escapes; `fnmatch` does not, so a matcher using either is not
 # evaluated rather than evaluated wrongly.
-# A `timeout` command word, however the command is wrapped (`env timeout 30 ..`,
-# `sh -c "timeout 30 .."`).
-_TIMEOUT_WORD: typ.Final = re.compile(r"(?:^|[\s'\";&|(])timeout\s+\S")
+# Shell separators, which start a new command, and the quotes a wrapper adds.
+_SEPARATORS: typ.Final = re.compile(r"[;&|()\n]")
+_ASSIGNMENT: typ.Final = re.compile(r"[A-Za-z_]\w*=\S*")
+_SHELLS: typ.Final = frozenset({"sh", "bash", "dash", "zsh"})
 _UNSUPPORTED_GLOB: typ.Final = re.compile(r"[{}\\]")
 DEFAULT_PROFILE: typ.Final = "default"
 
@@ -80,9 +81,40 @@ def _is_capped(script: object) -> bool:
     """Report whether a setup script definition kills its own command on a timer."""
     table = mapping(script) or {}
     slow = mapping(table.get("slow-timeout")) or {}
-    return (
-        "terminate-after" in slow
-        or _TIMEOUT_WORD.search(_command_text(table.get("command"))) is not None
+    return "terminate-after" in slow or _runs_under_timeout(
+        _command_text(table.get("command"))
+    )
+
+
+def _command_word(words: list[str]) -> str:
+    """Return the command word of one simple command, past wrappers.
+
+    `env`, `VAR=value` assignments and `sh -c` come before the command that
+    runs, so they are skipped; anything else is the command.
+
+    Returns
+    -------
+    str
+        The command word, or an empty string when the words hold none.
+    """
+    index = 0
+    while index < len(words):
+        word = words[index]
+        if word == "env" or _ASSIGNMENT.fullmatch(word):
+            index += 1
+        elif word in _SHELLS and words[index + 1 : index + 2] == ["-c"]:
+            index += 2
+        else:
+            return word
+    return ""
+
+
+def _runs_under_timeout(text: str) -> bool:
+    """Report whether any command of a setup script is the `timeout` command."""
+    commands = (_SEPARATORS.sub(" ; ", text)).split(";")
+    return any(
+        _command_word([w.strip("'\"") for w in command.split()]) == "timeout"
+        for command in commands
     )
 
 
