@@ -701,3 +701,18 @@ def test_a_bare_unresolved_word_with_no_earlier_build_stays_indeterminate(
     """`cargo test $(OPT)` may be `cargo test --no-run`, a preparation."""
     checkout(tmp_path, "test:\n\tcargo test $(OPT)\n", CARGO_TEST)
     assert [status for _line, status in statuses(tmp_path)] == ["indeterminate"]
+
+
+def test_a_recursive_make_override_of_a_guard_variable_is_not_reused(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`make prep MODE=no` runs `prep` under another guard than the base one."""
+    checkout(
+        tmp_path,
+        ".PHONY: test prep\nMODE := yes\n"
+        "ifeq ($(MODE),yes)\nprep:\n\tcargo test --no-run\nendif\n"
+        "test:\n\t$(MAKE) prep MODE=no\n\tcargo test\n",
+        CARGO_TEST,
+    )
+    found = {status for _line, status in statuses(tmp_path)}
+    assert found == {"indeterminate"}

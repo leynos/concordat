@@ -245,6 +245,7 @@ class _Walk:
         index: dict[str, list[MakeRule]],
         values: cabc.Mapping[str, str],
         text: str,
+        guarded: frozenset[str],
     ) -> None:
         """Hold the rule index the walk follows targets through, and its text."""
         self.index = index
@@ -252,7 +253,8 @@ class _Walk:
         self.uncertain = False  # an unread implicit rule may have prepared
         self.facts: list[PassFact] = []
         self.active: set[str] = set()
-        self.named_variables = named_variables(index, values)
+        # An override of a variable a judged guard read may flip that guard.
+        self.named_variables = named_variables(index, values) | guarded
 
     def _fact(self, recipe: MakeRecipe, command: str, verdict: _Verdict) -> None:
         """Record one pass, once however many readings of its line agree."""
@@ -596,7 +598,7 @@ def makefile_passes(checkout: pathlib.Path) -> list[PassFact]:
     if read is None:
         return []
     report, text = read
-    values, index = read_values_and_index(report)
+    values, index, guarded = read_values_and_index(report)
     if TEST_TARGET not in index:
         return _hidden_test_facts(index, values, report, text)
     if not is_fully_readable(report, index, text, values):
@@ -606,6 +608,6 @@ def makefile_passes(checkout: pathlib.Path) -> list[PassFact]:
                 line, "the Makefile holds a construct the reader does not follow"
             )
         ]
-    walk = _Walk(index, values, text)
+    walk = _Walk(index, values, text, guarded)
     walk.target(TEST_TARGET, (), MakefileReader(index, values))
     return walk.facts

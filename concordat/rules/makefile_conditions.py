@@ -80,13 +80,34 @@ class _Assignment:
     operator: str
 
 
+_SIMPLE_REFERENCE: typ.Final = re.compile(r"\$\([A-Za-z_]\w*\)|\$\{[A-Za-z_]\w*\}")
+_STRIP_CALL: typ.Final = re.compile(r"\$\(strip\s+")
+
+
+def _has_only_simple_references(text: str) -> bool:
+    """Return whether every `$` in *text* starts a plain `$(NAME)` or `${NAME}`.
+
+    `$(strip ...)` around such references is allowed. A computed name
+    (`$($(K))`), a one-letter `$V`, or any other function call is not judged, as
+    the ordering check cannot see which variable it reads.
+
+    Returns
+    -------
+    bool
+        True when nothing but plain references (and `strip` around them) remains.
+    """
+    plain = _SIMPLE_REFERENCE.sub("X", _STRIP_CALL.sub("(", text))
+    return "$" not in plain
+
+
 class Scope:
     """Hold the variables a guard may be judged against, and where they stand.
 
     A guard is judged only when every variable it reads, directly or through
     other values, was assigned above it with an operator the environment cannot
     override. A recursive (`=`) value is read where the guard stands; a simple
-    one (`:=`) where it was assigned.
+    one (`:=`) where it was assigned. `used` collects every variable a judged
+    guard read, so a caller can refuse a `make VAR=value` override of one.
     """
 
     def __init__(
@@ -94,6 +115,8 @@ class Scope:
     ) -> None:
         """Index the first assignment of each variable."""
         self.values = values
+        self.used: set[str] = set()
+        self._memo: dict[tuple[str, int], bool] = {}
         self.first: dict[str, _Assignment] = {}
         for variable in variables:
             name = str(variable.get("name", ""))
@@ -102,12 +125,22 @@ class Scope:
             if known is None or line < known.line:
                 self.first[name] = _Assignment(line, str(variable.get("operator")))
 
-    def is_settled(
-        self, text: str, line: int, trail: frozenset[str] = frozenset()
-    ) -> bool:
+    def is_settled(self, text: str, line: int) -> bool:
         """Return whether every variable *text* reads is settled before *line*."""
-        names = {n for m in _REFERENCE.finditer(text) for n in m.groups() if n}
-        return all(self._is_name_settled(name, line, trail) for name in names)
+        if not _has_only_simple_references(text):
+            return False
+        return all(
+            self._is_name_settled(name, line, frozenset()) for name in _referenced(text)
+        )
+
+    def note_used(self, text: str) -> None:
+        """Record every variable *text* reads, through other values too."""
+        pending = set(_referenced(text))
+        while pending:
+            name = pending.pop()
+            if name not in self.used:
+                self.used.add(name)
+                pending |= set(_referenced(self.values.get(name, "")))
 
     def _is_name_settled(self, name: str, line: int, trail: frozenset[str]) -> bool:
         """Return whether one variable, and what it reads, is settled before *line*."""
@@ -115,12 +148,30 @@ class Scope:
         if assigned is None:
             # Not assigned here: the expansion leaves it unresolved, so no verdict.
             return True
+        key = (name, line)
+        if key not in self._memo:
+            self._memo[key] = self._compute(name, assigned, line, trail)
+        return self._memo[key]
+
+    def _compute(
+        self, name: str, assigned: _Assignment, line: int, trail: frozenset[str]
+    ) -> bool:
+        """Judge one variable at one line, following what its value reads."""
+        value = self.values.get(name, "")
         if name in trail or assigned.operator not in _JUDGEABLE_OPERATORS:
             return False
-        if assigned.line >= line:
+        if assigned.line >= line or not _has_only_simple_references(value):
             return False
         at = assigned.line if assigned.operator in _SIMPLE_OPERATORS else line
-        return self.is_settled(self.values.get(name, ""), at, trail | {name})
+        return all(
+            self._is_name_settled(inner, at, trail | {name})
+            for inner in _referenced(value)
+        )
+
+
+def _referenced(text: str) -> list[str]:
+    """Return the names of the plain references in *text*."""
+    return [n for m in _REFERENCE.finditer(text) for n in m.groups() if n]
 
 
 def _expanded(text: str, values: cabc.Mapping[str, str]) -> str | None:
@@ -171,6 +222,7 @@ def _holds(condition: object, scope: Scope) -> bool | None:
     is_known = kind in _EQUALITY | _DEFINEDNESS
     if not is_known or not scope.is_settled(_reads(kind, expression), line):
         return None
+    scope.note_used(_reads(kind, expression))
     if kind in _EQUALITY:
         return _equality_holds(kind, expression, scope.values)
     return _definedness_holds(kind, expression, scope.values)
