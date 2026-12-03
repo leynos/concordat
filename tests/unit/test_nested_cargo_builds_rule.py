@@ -454,6 +454,41 @@ def test_a_direct_rustc_spawn_is_inventoried(tmp_path: pathlib.Path) -> None:
     assert profile(root) == {("NC-011", "tests/snippet.rs")}
 
 
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        pytest.param('.args(["-vV"])', set(), id="verbose-version"),
+        pytest.param('.arg("--version")', set(), id="version"),
+        pytest.param('.arg("-V")', set(), id="short-version"),
+        pytest.param('.args(["--print", "host-tuple"])', set(), id="print-host"),
+        pytest.param('.arg("--print=cfg")', set(), id="print-equals"),
+        pytest.param(
+            '.args(["--print", "cfg", "snippet.rs"])',
+            {("NC-011", "tests/probe.rs")},
+            id="print-with-a-source-file",
+        ),
+        pytest.param(
+            '.args(["--version", "snippet.rs"])',
+            {("NC-011", "tests/probe.rs")},
+            id="version-with-a-source-file",
+        ),
+        pytest.param(
+            '.arg("--print")', {("NC-011", "tests/probe.rs")}, id="print-without-value"
+        ),
+        pytest.param(
+            '.args(["-vV", flag()])', {("EN-001", "tests/probe.rs")}, id="unreadable"
+        ),
+    ],
+)
+def test_a_compiler_version_probe_is_not_a_compile(
+    tmp_path: pathlib.Path, arguments: str, expected: set[tuple[str, str]]
+) -> None:
+    """`rustc -vV` and `--print` read the toolchain; any source file compiles."""
+    text = RUSTC_TEST.replace('.arg("snippet.rs")', arguments)
+    root = checkout(tmp_path, {"tests/probe.rs": text})
+    assert profile(root) == expected
+
+
 def test_a_shell_that_may_run_cargo_is_indeterminate(tmp_path: pathlib.Path) -> None:
     """`sh -c "cargo build"` hides what it builds, so it is EN-001."""
     root = checkout(tmp_path, {"tests/script.rs": SHELL_TEST})
