@@ -52,9 +52,17 @@ does not run is not required. In a shell script, the constant conditions `true`,
 their `elif` and `else` branches: the branches that cannot run are not
 commands. Any other condition is taken to hold on some run when it has no
 `elif` or `else`; one that has is a fork, where one run takes one branch, so
-every command inside it is indeterminate. Under `.ONESHELL` a recipe is one
-shell, so a `cd` on one line moves the lines after it, and a line that cannot
-tell which earlier probe reading ran starts as moved if any did.
+every command inside it is indeterminate, unless every branch of the fork runs
+a command that selects the same packages with the same tool group (nextest and
+`cargo test` count as one). A probe that picks nextest or `cargo test`, each
+with `--workspace`, covers the workspace whichever branch runs, while an `else`
+that selects less, or runs no such command, leaves the fork indeterminate. A
+command whose literal `cd` or `--manifest-path` names a crate outside the root
+workspace (an entry of `workspace.exclude`, or a separate project) selects no
+member and is set aside; one in a member, or in a directory the reader cannot
+place, stays indeterminate. Under `.ONESHELL` a recipe is one shell, so a `cd`
+on one line moves the lines after it, and a line that cannot tell which earlier
+probe reading ran starts as moved if any did.
 
 A tool the gate does not run is not required; the rule asks that a tool, once
 run, runs over everything.
