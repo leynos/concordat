@@ -47,9 +47,13 @@ class SetupRule:
     ----------
     filter:
         The rule's filterset expression; a missing one selects every test.
+    is_capped:
+        True when a script the rule runs has a kill timer: a `slow-timeout`
+        with `terminate-after`, or a command run under `timeout`.
     """
 
     filter: str
+    is_capped: bool = False
 
 
 def _defined_scripts(document: dict[str, object]) -> set[str]:
@@ -67,6 +71,16 @@ def _profile_rules(document: dict[str, object]) -> list[tuple[str, dict[str, obj
             (name, rule) for item in found if (rule := mapping(item)) is not None
         )
     return rules
+
+
+def _is_capped(script: object) -> bool:
+    """Report whether a setup script definition kills its own command on a timer."""
+    table = mapping(script) or {}
+    slow = mapping(table.get("slow-timeout")) or {}
+    command = table.get("command")
+    words = [command] if isinstance(command, str) else configured_strings(command)
+    first = " ".join(words).split()[:1]
+    return "terminate-after" in slow or first == ["timeout"]
 
 
 def _setup_names(rule: dict[str, object]) -> list[str]:
@@ -104,6 +118,23 @@ def read_setup_rules(checkout: pathlib.Path, problems: list[str]) -> list[SetupR
     return _counted_rules(document, problems)
 
 
+def is_capped(rules: list[SetupRule], binary: str | None, package: str | None) -> bool:
+    """Report whether a rule that selects the binary runs a script under a kill timer.
+
+    Returns
+    -------
+    bool
+        True when any selecting rule's script can be killed by a timer, which
+        cancels the whole run when a saturated host queues the warm-up.
+    """
+    return any(
+        rule.is_capped
+        and _is_union_of_selectors(rule.filter)
+        and _selects(_ATOM.findall(rule.filter), binary, package)
+        for rule in rules
+    )
+
+
 def _counted_rules(document: dict[str, object], problems: list[str]) -> list[SetupRule]:
     """Return the rules whose script runs for a plain `cargo nextest run`.
 
@@ -128,7 +159,11 @@ def _counted_rules(document: dict[str, object], problems: list[str]) -> list[Set
         filterset = _filter_of(rule)
         reason = _uncounted_reason(profile, rule, filterset)
         if reason is None:
-            counted.append(SetupRule(filterset))
+            scripts = (
+                mapping((mapping(document.get("scripts")) or {}).get("setup")) or {}
+            )
+            capped = any(_is_capped(scripts.get(name)) for name in listed)
+            counted.append(SetupRule(filterset, is_capped=capped))
         else:
             problems.append(
                 f"{NEXTEST_CONFIG}: the setup rule `{filterset}` in profile "

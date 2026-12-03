@@ -323,6 +323,54 @@ def test_a_nextest_setup_script_covers_a_declared_builder(
     assert profile(root) == set()
 
 
+CAPPED_SETUP = """\
+[scripts.setup.warm]
+command = "cargo test --test cli"
+slow-timeout = { period = "1800s", terminate-after = 1 }
+
+[[profile.default.scripts]]
+filter = "binary(=cli)"
+setup = "warm"
+"""
+
+
+@pytest.mark.parametrize(
+    ("setup", "expected"),
+    [
+        pytest.param(CAPPED_SETUP, {("NC-014", "tests/cli.rs")}, id="terminate-after"),
+        pytest.param(
+            CAPPED_SETUP.replace(
+                'command = "cargo test --test cli"\n'
+                'slow-timeout = { period = "1800s", terminate-after = 1 }',
+                'command = "timeout 1800 cargo test --test cli"',
+            ),
+            {("NC-014", "tests/cli.rs")},
+            id="a-timeout-command",
+        ),
+        pytest.param(
+            CAPPED_SETUP.replace(
+                'slow-timeout = { period = "1800s", terminate-after = 1 }\n', ""
+            ).replace("cargo test --test cli", "make prepare-nested-builds"),
+            set(),
+            id="a-delegating-script-with-no-kill-timer",
+        ),
+        pytest.param(
+            CAPPED_SETUP.replace(", terminate-after = 1", ""),
+            set(),
+            id="a-slow-timeout-that-only-warns",
+        ),
+    ],
+)
+def test_a_warm_up_script_under_a_kill_timer_is_nc014(
+    tmp_path: pathlib.Path, setup: str, expected: set[tuple[str, str]]
+) -> None:
+    """A setup script that nextest can kill cannot be the declared warm-up."""
+    root = checkout(tmp_path, {"tests/cli.rs": PLUGIN_TEST})
+    put(root, ".config/nextest.toml", setup)
+    declare(root, entry("tests/cli.rs", "nextest-setup"))
+    assert profile(root) == expected
+
+
 def test_nextest_setup_without_a_script_is_nc013(tmp_path: pathlib.Path) -> None:
     """Declaring a setup script that the repository does not have is NC-013."""
     root = checkout(tmp_path, {"tests/cli.rs": PLUGIN_TEST})
