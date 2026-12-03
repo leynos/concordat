@@ -470,13 +470,25 @@ ratchet_candidate_step(step) if ratcheting_coverage_step(step)
 
 ratchet_candidate_step(step) if matrix_ratchet_key(step)
 
+# A step whose `if` is the literal false, or the expression `${{ false }}`,
+# never runs, so its ratchet is not one.
+step_never_runs(step) if falsey(object.get(step, "if", null))
+
+step_never_runs(step) if {
+  condition := object.get(step, "if", null)
+  is_string(condition)
+  regex.match(`^\s*\$\{\{\s*false\s*\}\}\s*$`, lower(condition))
+}
+
 ratcheting_coverage_step(step) if {
+  not step_never_runs(step)
   inputs := object.get(step, "with", {})
   value := object.get(inputs, "with-ratchet", null)
   value == true
 }
 
 ratcheting_coverage_step(step) if {
+  not step_never_runs(step)
   inputs := object.get(step, "with", {})
   object.get(inputs, "with-ratchet", null) == "true"
 }

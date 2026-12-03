@@ -87,6 +87,22 @@ test_missing_pr_ratchet_is_noncompliant if {
   }
 }
 
+# A ratcheting step that never runs ratchets nothing, so a pull request whose
+# only ratchet is disabled by its `if` still lacks one.
+test_a_ratchet_step_disabled_by_if_does_not_count if {
+  findings := policy.deny with input as data.fixtures.pr_ratchet_step_disabled_by_if
+  profile(findings) == {
+    ["noncompliant", ".github/workflows/ci.yaml", "pull-request workflow lacks ratcheting coverage generation"],
+  }
+}
+
+test_a_ratchet_step_disabled_by_an_expression_does_not_count if {
+  findings := policy.deny with input as data.fixtures.pr_ratchet_step_disabled_by_expression
+  profile(findings) == {
+    ["noncompliant", ".github/workflows/ci.yaml", "pull-request workflow lacks ratcheting coverage generation"],
+  }
+}
+
 test_main_dispatch_wrong_branch_is_noncompliant if {
   findings := policy.deny with input as data.fixtures.main_dispatch_wrong_branch
   profile(findings) == {

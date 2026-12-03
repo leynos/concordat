@@ -791,6 +791,160 @@
         }
       ]
     },
+    "pr_ratchet_step_disabled_by_if": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": null
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yaml",
+          "parsed": {
+            "on": {
+              "pull_request": null
+            },
+            "jobs": {
+              "coverage": {
+                "steps": [
+                  {
+                    "uses": "generate-coverage",
+                    "with": {
+                      "publish-artefact": "false",
+                      "with-ratchet": "true"
+                    },
+                    "if": false
+                  }
+                ],
+                "runs-on": "ubuntu-latest"
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/coverage-main.yml",
+          "parsed": {
+            "on": {
+              "push": {
+                "branches": [
+                  "main"
+                ]
+              }
+            },
+            "jobs": {
+              "coverage": {
+                "steps": [
+                  {
+                    "uses": "generate-coverage",
+                    "with": {
+                      "with-ratchet": true
+                    }
+                  },
+                  {
+                    "id": "codescene-token",
+                    "run": "echo \"available=${{ secrets.CS_ACCESS_TOKEN != '' }}\" >> \"$GITHUB_OUTPUT\""
+                  },
+                  {
+                    "uses": "upload-codescene-coverage",
+                    "with": {
+                      "mode": "upload",
+                      "access-token": "${{ secrets.CS_ACCESS_TOKEN }}"
+                    },
+                    "if": "${{ github.ref == 'refs/heads/main' && steps.codescene-token.outputs.available == 'true' }}"
+                  }
+                ],
+                "runs-on": "ubuntu-latest",
+                "environment": "codescene"
+              }
+            },
+            "concurrency": {
+              "group": "coverage-main-${{ github.ref }}",
+              "cancel-in-progress": false
+            }
+          },
+          "error": null
+        }
+      ]
+    },
+    "pr_ratchet_step_disabled_by_expression": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": null
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yaml",
+          "parsed": {
+            "on": {
+              "pull_request": null
+            },
+            "jobs": {
+              "coverage": {
+                "steps": [
+                  {
+                    "uses": "generate-coverage",
+                    "with": {
+                      "publish-artefact": "false",
+                      "with-ratchet": "true"
+                    },
+                    "if": "${{ false }}"
+                  }
+                ],
+                "runs-on": "ubuntu-latest"
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/coverage-main.yml",
+          "parsed": {
+            "on": {
+              "push": {
+                "branches": [
+                  "main"
+                ]
+              }
+            },
+            "jobs": {
+              "coverage": {
+                "steps": [
+                  {
+                    "uses": "generate-coverage",
+                    "with": {
+                      "with-ratchet": true
+                    }
+                  },
+                  {
+                    "id": "codescene-token",
+                    "run": "echo \"available=${{ secrets.CS_ACCESS_TOKEN != '' }}\" >> \"$GITHUB_OUTPUT\""
+                  },
+                  {
+                    "uses": "upload-codescene-coverage",
+                    "with": {
+                      "mode": "upload",
+                      "access-token": "${{ secrets.CS_ACCESS_TOKEN }}"
+                    },
+                    "if": "${{ github.ref == 'refs/heads/main' && steps.codescene-token.outputs.available == 'true' }}"
+                  }
+                ],
+                "runs-on": "ubuntu-latest",
+                "environment": "codescene"
+              }
+            },
+            "concurrency": {
+              "group": "coverage-main-${{ github.ref }}",
+              "cancel-in-progress": false
+            }
+          },
+          "error": null
+        }
+      ]
+    },
     "main_dispatch_wrong_branch": {
       "schema_version": 1,
       "kind": "policy-input/main-owned-codescene-coverage",
