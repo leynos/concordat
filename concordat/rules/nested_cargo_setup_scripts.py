@@ -92,6 +92,11 @@ def _command_text(command: object) -> str:
     The form is a string, a list of arguments, or a table whose `command-line`
     is a string or a list. A wrapper (`env`, `sh -c`) keeps its inner words, so
     a `timeout` word anywhere in the command is seen.
+
+    Returns
+    -------
+    str
+        The command's words joined by spaces, or an empty string.
     """
     table = mapping(command)
     if table is not None:
