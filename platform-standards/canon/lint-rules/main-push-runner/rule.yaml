@@ -1,0 +1,51 @@
+schema_version: 1
+id: main-push-runner
+name: Main-push runner placement
+description: >-
+  Audits the runners of jobs that run on a push to main (MP-001). A job a
+  push to main reaches, directly or through a local reusable-workflow call,
+  must not resolve to a Ubicloud label on that push: post-merge CI runs on
+  GitHub-hosted runners. A job that fills a Ubicloud cache which pull-request
+  jobs restore stays on Ubicloud, because Ubicloud's cache is separate from
+  GitHub's and moving the writer would leave every pull-request lane cold. A
+  job with a named exemption and a reason is also accepted. A runner choice
+  the audit cannot read, or a workflow that cannot be decoded, is
+  indeterminate. Audit-only: this rule declares no mutations.
+version: 0.1.0
+sensor:
+  type: conftest
+  input: policy-input/main-owned-codescene-coverage
+  policy: policy/
+  tests:
+    - policy/
+  data:
+    - fixtures/data.json
+parameters:
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      exemptions:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [repository, workflow, job, reason]
+          properties:
+            repository:
+              type: string
+              description: The repository as `owner/name`, read from the `origin` remote.
+            workflow:
+              type: string
+              description: The workflow's file name under `.github/workflows`.
+            job:
+              type: string
+              description: The job's key in the workflow.
+            reason:
+              type: string
+              minLength: 1
+        description: >-
+          Jobs that stay on Ubicloud on a push to main although they fill no
+          cache, each with the reason. A blank reason voids the entry.
+  defaults:
+    exemptions: []

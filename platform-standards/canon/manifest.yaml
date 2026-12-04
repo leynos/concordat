@@ -438,6 +438,20 @@ artifacts:
     description: >-
       Rule package manifest for the pull-request run cancellation audit.
     sha256: 35b08ac71017d3151617e6008e64b8b2166da08ba25f543e88cb046a47f95f35
+  - id: lint-rule-main-push-runner
+    type: opa-policy
+    path: >-
+      platform-standards/canon/lint-rules/main-push-runner/policy/main_push_runner.rego
+    description: >
+      Audit-only MP-001 policy keeping post-merge jobs off Ubicloud unless
+      they fill a Ubicloud cache that pull-request jobs restore.
+    sha256: 422e16794b5b13b7a54a52a765b78dc680d944fd480de7669880d93e461e2f2c
+  - id: lint-rule-main-push-runner-manifest
+    type: lint-config
+    path: platform-standards/canon/lint-rules/main-push-runner/rule.yaml
+    description: >
+      Rule package manifest for the main-push runner policy.
+    sha256: 2eed6c0147a0e31718c0e3393bb8dd3a5ef4cf9e5eff73c4239e4dc5afc2d8f9
   - id: lint-rule-dependabot-update-shape
     type: opa-policy
     path: >-
