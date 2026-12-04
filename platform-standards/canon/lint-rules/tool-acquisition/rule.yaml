@@ -23,8 +23,9 @@ description: >-
   compile. The sensor anchors on the command word, so an echoed or quoted
   mention is not a finding and an indented, chained or recipe-prefixed install
   is. A surface the reader could not decode is indeterminate, not a pass.
-  Exemptions name a repository and an exact path and must carry a rationale and
-  a review trigger. The rule ships at `warning` severity so the estate can be
+  Exemptions name a repository and an exact path, must carry a rationale and
+  a review trigger, and suppress findings only: a surface the reader could not
+  read stays indeterminate. The rule ships at `warning` severity so the estate can be
   surveyed before it blocks; the `severity` parameter raises it to `error`
   without a code change. TA-002 and TA-003 from RFC 0001 are not part of this
   package. Audit-only: this rule declares no mutations.

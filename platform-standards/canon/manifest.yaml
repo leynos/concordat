@@ -447,13 +447,13 @@ artifacts:
       a consumed tool, in a workflow, composite action, Makefile or script, and
       naming the shared-actions action that replaces it, with the repository's
       own crate exempt and unreadable surfaces indeterminate.
-    sha256: d13867fb7f0b64af59e57487e3684232e21731b99c0a09a99fefde4b57fceb76
+    sha256: 749badb59e47e77d077b3aca7d2335777b2fce40767edd776da2ccdc0a8d3b20
   - id: lint-rule-tool-acquisition-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/tool-acquisition/rule.yaml
     description: >-
       Rule package manifest for the tool-acquisition audit.
-    sha256: ed5bc4ec824a1d044cbbf9f7befb4ad0379f85a66e227788248b4d0831213eff
+    sha256: d2e13089feb7819f1c237f387bed1d0cc749bc84b5eb964a43c272fd26828ed7
   - id: lint-rule-dependabot-update-shape
     type: opa-policy
     path: >-

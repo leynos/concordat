@@ -115,8 +115,13 @@ in_action_directory(path) if {
 	startswith(path, concat("", [action_directory, "/"]))
 }
 
+# Evidence the reader could not establish is audited wherever the surface is,
+# exemption or not: an exemption suppresses a finding, not a gap in the
+# evidence.
+read_audited(path) if not in_action_directory(path)
+
 audited(path) if {
-	not in_action_directory(path)
+	read_audited(path)
 	not is_exempt(path)
 }
 
@@ -146,10 +151,23 @@ command_lines(text) := [line |
 # word is located.
 masked(line) := regex.replace(line, `"[^"]*"|'[^']*'`, `""`)
 
+# The same line with its quotes removed and their content kept, so a quoted
+# crate (`cargo binstall "merman-cli"`, `cargo install "$package"`) keeps its
+# name for classification. It is read only for the arguments of a command that
+# `masked` has already located.
+dequoted(line) := regex.replace(line, `"([^"]*)"|'([^']*)'`, "$1$2")
+
 # The command position: the start of a line or after a separator, subshell,
-# brace group, `!` or shell keyword, behind a Make recipe's `@`, `-` or `+`
-# prefix, `NAME=value` prefixes, `sudo` or `env`.
-command_position := `(^|[;&|(!]|\{\s|\bthen\b|\bdo\b|\belse\b|\bif\b)\s*[@+-]*\s*([A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(sudo\s+)?(env\s+)?`
+# brace group or case-arm `)`, then any shell keywords that introduce a command
+# (`if`, `then`, `do`, `else`, `elif`, `while`, `until`), then `!`, a Make
+# recipe's `@`, `-` or `+` prefix, `NAME=value` prefixes, `sudo`, and `env`
+# with its own options and assignments. A keyword counts only here: `echo if
+# cargo install tool` prints the words, it does not run them.
+assignment := `[A-Za-z_][A-Za-z0-9_]*=\S*\s+`
+
+command_position := concat("", [
+	`(^|[;&|()]|\{\s)\s*((if|then|do|else|elif|while|until)\s+)*(!\s*)?[@+-]*\s*(`, assignment, `)*(sudo\s+)?(env\s+((`, assignment, `)|(-\S+\s+))*)?(`, assignment, `)*`,
+])
 
 # `cargo install`, with an optional `+toolchain`. The last group holds the
 # arguments, up to the next separator.
@@ -164,31 +182,44 @@ valued_options := `(^|\s)(--version|--vers|--git|--rev|--branch|--tag|--root|--f
 
 arguments(pattern, text) := [args |
 	some line in command_lines(text)
-	some match in regex.find_all_string_submatch_n(pattern, masked(line), -1)
-	args := trim_space(match[count(match) - 1])
+	found := regex.find_all_string_submatch_n(pattern, masked(line), -1)
+	named := regex.find_all_string_submatch_n(pattern, dequoted(line), -1)
+	some index, match in found
+	args := trim_space(argument_of(match, named, index, count(found)))
 ]
 
-# `--path <dir>` or `--path=<dir>` builds a crate from the checkout.
-installs_from_checkout(args) if regex.match(`(^|\s)--path(\s|=)`, args)
+# The arguments from the dequoted line when it holds the same commands as the
+# masked one, so each is read with its quoted words intact. A quoted string
+# that held a separator makes the two disagree, and the masked arguments are
+# read instead.
+argument_of(match, named, index, total) := named[index][count(named[index]) - 1] if count(named) == total
+
+argument_of(match, named, _, total) := match[count(match) - 1] if count(named) != total
+
+# `--path <dir>` or `--path=<dir>` builds a crate from the directory it names.
+path_value(args) := regex.find_all_string_submatch_n(`(^|\s)--path[\s=](\S+)`, args, 1)[0][2]
+
+# A directory outside the checkout is not the repository's own crate: an
+# absolute or home-relative path, or one that climbs out with `..`.
+outside_checkout(path) if regex.match(`^(/|~|\.\./|.*/\.\./|\.\.$|.*/\.\.$)`, path)
+
+installs_from_checkout(args) if {
+	path := path_value(args)
+	not outside_checkout(path)
+}
 
 # `cargo install --list` and `--help` read the installed set; they install
 # nothing.
 installs_nothing(args) if regex.match(`(^|\s)(--list|--help|-h)(\s|$)`, args)
 
-# A quoted word reaches here with its content masked, so a crate the step
-# quotes or computes (`"$package"`) has no name the reader can state.
-named(word) := "(a name given at run time)" if word == `""`
-
-named(word) := word if word != `""`
-
 # The crates a command names, without their `@version`. A variable or an
-# expression is named as it is written.
+# expression is named as it is written, quotes removed.
 crates(args) := [crate |
 	words := regex.split(`\s+`, trim_space(regex.replace(args, valued_options, " ")))
 	some word in words
 	word != ""
 	not startswith(word, "-")
-	crate := named(split(word, "@")[0])
+	crate := split(word, "@")[0]
 ]
 
 # `cargo install --git <url>` with no crate names the repository's last path
@@ -199,6 +230,17 @@ git_tool(args) := tool if {
 	tool := trim_suffix(parts[count(parts) - 1], ".git")
 }
 
+# The directory a build from outside the checkout names, by its last segment.
+path_tool(args) := tool if {
+	path := path_value(args)
+	outside_checkout(path)
+	parts := regex.split(`/`, trim_suffix(path, "/"))
+	tool := parts[count(parts) - 1]
+}
+
+# A command that names no crate, no Git source and no outside path installs
+# nothing to consume: a bare `cargo install` builds the crate in the current
+# directory, which is the repository's own.
 tools(args) := crates(args) if count(crates(args)) > 0
 
 tools(args) := [git_tool(args)] if {
@@ -206,9 +248,10 @@ tools(args) := [git_tool(args)] if {
 	git_tool(args)
 }
 
-tools(args) := ["(unnamed)"] if {
+tools(args) := [path_tool(args)] if {
 	count(crates(args)) == 0
 	not git_tool(args)
+	path_tool(args)
 }
 
 # -- remediation ----------------------------------------------------------------
@@ -238,17 +281,19 @@ owned_elsewhere := {
 
 routed_actions(tool_list) := {routes[tool] | some tool in tool_list; tool in object.keys(routes)}
 
-remedy(tool_list) := sprintf("replace it with `uses: %s/%s/%s@<pin>`, which installs the tool from prebuilt, verified release assets", [action_repository, action_directory, concat("`, `", sort(routed_actions(tool_list)))]) if {
-	count(routed_actions(tool_list)) == 1
-}
+unrouted_tools(tool_list) := [tool | some tool in tool_list; not tool in object.keys(routes)]
 
-remedy(tool_list) := sprintf("replace it with the shared-actions actions %s, one per tool, which install prebuilt, verified release assets", [concat(" and ", [sprintf("`%s`", [a]) | some a in sort(routed_actions(tool_list))])]) if {
-	count(routed_actions(tool_list)) > 1
-}
+action_reference(action) := sprintf("`uses: %s/%s/%s@<pin>`", [action_repository, action_directory, action])
 
-remedy(tool_list) := sprintf("replace it with `uses: %s/%s/install-tool@<pin>` for a verified release archive, or with `cargo binstall --no-confirm --locked <tool>` for a published prebuilt binary", [action_repository, action_directory]) if {
-	count(routed_actions(tool_list)) == 0
-}
+# One clause per action, naming the tools it installs, then one for every tool
+# that has no action of its own, so a command that mixes the two is told how to
+# install each tool.
+remedy_clauses(tool_list) := array.concat(
+	[sprintf("%s for %s", [action_reference(action), concat(", ", [tool | some tool in tool_list; routes[tool] == action])]) | some action in sort(routed_actions(tool_list))],
+	[sprintf("`uses: %s/%s/install-tool@<pin>` for a verified release archive, or `cargo binstall --no-confirm --locked <tool>` for a published prebuilt binary, for %s", [action_repository, action_directory, concat(", ", unrouted_tools(tool_list))]) | count(unrouted_tools(tool_list)) > 0],
+)
+
+remedy(tool_list) := sprintf("replace it with %s, which install prebuilt, verified release assets", [concat("; and with ", remedy_clauses(tool_list))])
 
 # -- surfaces -------------------------------------------------------------------
 
@@ -268,7 +313,11 @@ workflow_path(workflow) := ".github/workflows" if {
 	not is_string(object.get(workflow, "path", null))
 }
 
-step_name(step, index) := name if {
+# A name comes from the audited repository, and the finding is written to an
+# operator's terminal, so control characters are replaced rather than carried.
+printable(text) := regex.replace(text, `[[:cntrl:]]`, " ")
+
+step_name(step, index) := printable(name) if {
 	name := object.get(step, "name", null)
 	is_string(name)
 } else := sprintf("#%d", [index + 1])
@@ -289,7 +338,7 @@ run_bodies contains [path, where, run] if {
 	is_object(step)
 	run := object.get(step, "run", null)
 	is_string(run)
-	where := sprintf("job %s step %s", [job_id, step_name(step, index)])
+	where := sprintf("job %s step %s", [printable(job_id), step_name(step, index)])
 }
 
 run_bodies contains [path, where, run] if {
@@ -353,43 +402,100 @@ deny contains f if {
 
 # -- TA-001: evidence the reader could not establish -----------------------------
 
-deny contains f if {
-	envelope_ok
-	some workflow in input.workflows
-	not is_object(workflow)
-	f := finding("TA-001", "indeterminate", ".github/workflows", "a workflow entry is not an object, so whether it compiles a consumed tool is unknown")
+# Every reason a surface cannot be read as steps and commands. Each is a
+# statement about what the reader could not establish, so none is a pass.
+unestablished contains [".github", "has an entry that is not an object"] if {
+	some document in array.concat(input.workflows, input.actions)
+	not is_object(document)
 }
 
-unreadable contains [workflow_path(document), reason] if {
+unestablished contains [workflow_path(document), sprintf("could not be read (%v)", [reason])] if {
 	some document in array.concat(input.workflows, input.actions)
 	is_object(document)
 	reason := object.get(document, "error", null)
 	reason != null
 }
 
-unreadable contains [script.path, script.error] if {
+unestablished contains [script.path, sprintf("could not be read (%v)", [script.error])] if {
 	some script in input.scripts
 	is_object(script)
 	object.get(script, "error", null) != null
 }
 
-deny contains f if {
-	envelope_ok
-	some [path, reason] in unreadable
-	audited(path)
-	f := finding("TA-001", "indeterminate", path, sprintf("%s could not be read (%v), so whether it compiles a consumed tool is unknown", [path, reason]))
+# A document that decoded to a scalar, a list or nothing.
+unestablished contains [workflow_path(document), "decoded to something other than a mapping"] if {
+	some document in array.concat(input.workflows, input.actions)
+	is_object(document)
+	object.get(document, "error", null) == null
+	not is_object(object.get(document, "parsed", null))
+}
+
+unestablished contains [workflow_path(workflow), "has no readable `jobs` mapping"] if {
+	some workflow in input.workflows
+	parsed := workflow_parsed(workflow)
+	not is_object(object.get(parsed, "jobs", null))
+}
+
+unestablished contains [workflow_path(action), "has no readable `runs` mapping"] if {
+	some action in input.actions
+	parsed := workflow_parsed(action)
+	not is_object(object.get(parsed, "runs", null))
+}
+
+# What holds steps: a job of a workflow, or the `runs` of a composite action.
+step_holders contains [workflow_path(workflow), sprintf("job %s", [printable(job_id)]), job] if {
+	some workflow in input.workflows
+	parsed := workflow_parsed(workflow)
+	jobs := object.get(parsed, "jobs", null)
+	is_object(jobs)
+	some job_id, job in jobs
+}
+
+step_holders contains [workflow_path(action), "`runs`", runs] if {
+	some action in input.actions
+	parsed := workflow_parsed(action)
+	runs := object.get(parsed, "runs", null)
+	is_object(runs)
+}
+
+unestablished contains [path, sprintf("has %s that is not a mapping", [label])] if {
+	some [path, label, holder] in step_holders
+	not is_object(holder)
+}
+
+unestablished contains [path, sprintf("has %s whose `steps` is not a list", [label])] if {
+	some [path, label, holder] in step_holders
+	is_object(holder)
+	steps := object.get(holder, "steps", [])
+	not is_array(steps)
+}
+
+unestablished contains [path, sprintf("has a step of %s that is not a mapping", [label])] if {
+	some [path, label, holder] in step_holders
+	is_object(holder)
+	steps := object.get(holder, "steps", [])
+	is_array(steps)
+	some step in steps
+	not is_object(step)
+}
+
+unestablished contains [path, sprintf("has a step of %s whose `run` is not a string", [label])] if {
+	some [path, label, holder] in step_holders
+	is_object(holder)
+	steps := object.get(holder, "steps", [])
+	is_array(steps)
+	some step in steps
+	is_object(step)
+	run := object.get(step, "run", null)
+	run != null
+	not is_string(run)
 }
 
 deny contains f if {
 	envelope_ok
-	some workflow in input.workflows
-	is_object(workflow)
-	object.get(workflow, "error", null) == null
-	parsed := workflow_parsed(workflow)
-	path := workflow_path(workflow)
-	audited(path)
-	not is_object(object.get(parsed, "jobs", null))
-	f := finding("TA-001", "indeterminate", path, sprintf("%s has no readable `jobs` mapping, so whether it compiles a consumed tool is unknown", [path]))
+	some [path, reason] in unestablished
+	read_audited(path)
+	f := finding("TA-001", "indeterminate", path, sprintf("%s %s, so whether it compiles a consumed tool is unknown", [path, reason]))
 }
 
 # -- EN-001: an envelope this policy was not written for -------------------------

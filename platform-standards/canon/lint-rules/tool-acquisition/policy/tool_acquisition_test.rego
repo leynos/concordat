@@ -296,8 +296,8 @@ test_makeutil_names_install_makeutil if {
 
 test_several_routed_tools_name_each_action if {
 	some msg in messages(one("cargo install merman-cli mdtablefix"))
-	contains(msg, "`install-mdtablefix`")
-	contains(msg, "`install-nixie`")
+	contains(msg, "actions/install-mdtablefix@<pin>` for mdtablefix")
+	contains(msg, "actions/install-nixie@<pin>` for merman-cli")
 }
 
 test_a_git_install_names_the_repository if {
@@ -305,9 +305,129 @@ test_a_git_install_names_the_repository if {
 	contains(msg, "compiles nixie from source")
 }
 
-test_a_quoted_crate_is_named_as_given_at_run_time if {
+test_a_variable_crate_is_named_as_written if {
 	some msg in messages(one("cargo install --locked \"$package\""))
-	contains(msg, "compiles (a name given at run time) from source")
+	contains(msg, "compiles $package from source")
+}
+
+# -- keywords and prefixes only in command position -------------------------------
+
+test_a_keyword_inside_an_echo_does_not_raise if {
+	count(findings(one("echo if cargo install merman-cli"))) == 0
+	count(findings(one("echo then cargo install merman-cli"))) == 0
+	count(findings(one("printf do cargo install x"))) == 0
+}
+
+test_more_command_positions_raise if {
+	profile(one("if true; then\n  :\nelif cargo install ripgrep; then :; fi")) == raised
+	profile(one("while ! cargo install ripgrep; do sleep 1; done")) == raised
+	profile(one("until cargo install ripgrep; do sleep 1; done")) == raised
+	profile(one("case $x in\n  linux) cargo install ripgrep ;;\nesac")) == raised
+}
+
+test_assignments_and_options_after_env_raise if {
+	profile(one("env CARGO_NET_RETRY=5 cargo install merman-cli")) == raised
+	profile(one("env -i PATH=$PATH CARGO_HOME=/x cargo install merman-cli")) == raised
+	profile(one("A=1 env B=2 cargo install merman-cli")) == raised
+}
+
+# -- a command with no operand installs nothing to consume -------------------------
+
+test_a_bare_cargo_install_is_the_repositorys_own_crate if {
+	count(findings(one("cargo install"))) == 0
+	count(findings(one("cargo install --locked --force"))) == 0
+}
+
+# -- --path must stay inside the checkout --------------------------------------------
+
+test_a_path_outside_the_checkout_is_a_consumed_tool if {
+	some msg in messages(one("cargo install --path /opt/vendor/some-tool"))
+	contains(msg, "compiles some-tool from source")
+	profile(one("cargo install --path ../other-repo/crates/other-tool")) == raised
+	profile(one("cargo install --path=../tool")) == raised
+	profile(one("cargo install --path ~/src/tool")) == raised
+}
+
+test_a_path_inside_the_checkout_stays_exempt if {
+	count(findings(one("cargo install --path ./crates/my-cli"))) == 0
+	count(findings(one("cargo install --path crates/a..b"))) == 0
+}
+
+# -- quoted crate names keep their names -----------------------------------------------
+
+test_a_quoted_routed_tool_is_still_reported if {
+	some msg in messages(one("cargo binstall --no-confirm \"merman-cli\""))
+	contains(msg, "install-nixie")
+}
+
+test_a_quoted_whitaker_tool_is_still_left_to_its_rule if {
+	count(findings(one("cargo install 'cargo-dylint'"))) == 0
+}
+
+# -- a command mixing routed and unrouted tools is told how to install each ------------
+
+test_a_mixed_command_names_a_remedy_for_every_tool if {
+	some msg in messages(one("cargo install merman-cli cargo-nextest"))
+	contains(msg, "actions/install-nixie@<pin>` for merman-cli")
+	contains(msg, "install-tool@<pin>`")
+	contains(msg, "for cargo-nextest")
+}
+
+# -- finding text from the audited repository is made printable --------------------------
+
+test_a_control_character_in_a_step_name_is_replaced if {
+	fixture := envelope([{
+		"error": null,
+		"path": ".github/workflows/ci.yml",
+		"parsed": {"jobs": {"lint": {"steps": [{"name": "Install\u001b[2J", "run": "cargo install ripgrep"}]}}},
+	}])
+	some msg in messages(fixture)
+	not contains(msg, "\u001b")
+	contains(msg, "Install [2J")
+}
+
+# -- an exemption suppresses a finding, not a gap in the evidence ------------------------
+
+test_an_exempt_workflow_that_cannot_be_read_stays_indeterminate if {
+	fixture := envelope([{"error": "invalid YAML", "path": ".github/workflows/smoke.yml", "parsed": null}])
+	profile(fixture) == {["TA-001", "warning", "indeterminate", ".github/workflows/smoke.yml"]}
+}
+
+test_an_exempt_workflow_without_jobs_stays_indeterminate if {
+	fixture := envelope([{"error": null, "path": ".github/workflows/smoke.yml", "parsed": {"name": "smoke"}}])
+	profile(fixture) == {["TA-001", "warning", "indeterminate", ".github/workflows/smoke.yml"]}
+}
+
+# -- shapes the reader cannot walk are indeterminate -------------------------------------
+
+indeterminate_at(path) := {["TA-001", "warning", "indeterminate", path]}
+
+test_a_workflow_that_decodes_to_a_scalar_or_nothing_is_indeterminate if {
+	profile(envelope([{"error": null, "path": ".github/workflows/ci.yml", "parsed": "just text"}])) == indeterminate_at(".github/workflows/ci.yml")
+	profile(envelope([{"error": null, "path": ".github/workflows/ci.yml", "parsed": null}])) == indeterminate_at(".github/workflows/ci.yml")
+	profile(envelope([{"error": null, "path": ".github/workflows/ci.yml", "parsed": ["a"]}])) == indeterminate_at(".github/workflows/ci.yml")
+}
+
+test_malformed_jobs_and_steps_are_indeterminate if {
+	path := ".github/workflows/ci.yml"
+	profile(envelope([{"error": null, "path": path, "parsed": {"jobs": {"lint": "oops"}}}])) == indeterminate_at(path)
+	profile(envelope([{"error": null, "path": path, "parsed": {"jobs": {"lint": {"steps": "oops"}}}}])) == indeterminate_at(path)
+	profile(envelope([{"error": null, "path": path, "parsed": {"jobs": {"lint": {"steps": ["oops"]}}}}])) == indeterminate_at(path)
+	profile(envelope([{"error": null, "path": path, "parsed": {"jobs": {"lint": {"steps": [{"run": ["a"]}]}}}}])) == indeterminate_at(path)
+}
+
+test_a_reusable_workflow_job_without_steps_is_readable if {
+	count(findings(envelope([{"error": null, "path": ".github/workflows/ci.yml", "parsed": {"jobs": {"call": {"uses": "./.github/workflows/x.yml"}}}}]))) == 0
+}
+
+test_malformed_composite_actions_are_indeterminate if {
+	path := ".github/actions/setup/action.yml"
+	profile(surfaces([{"error": null, "path": path, "parsed": {"name": "x"}}], [])) == indeterminate_at(path)
+	profile(surfaces([{"error": null, "path": path, "parsed": {"runs": {"steps": "oops"}}}], [])) == indeterminate_at(path)
+}
+
+test_a_node_action_without_steps_is_readable if {
+	count(findings(surfaces([{"error": null, "path": ".github/actions/x/action.yml", "parsed": {"runs": {"using": "node24", "main": "index.js"}}}], []))) == 0
 }
 
 # -- fail closed ----------------------------------------------------------------------

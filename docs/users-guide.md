@@ -1267,9 +1267,11 @@ checkout and is exempt, as is the `.github/actions` directory of
 `leynos/shared-actions`, which implements the routes. A file that installs the
 repository's own published crate by name needs an `exemptions` entry naming the
 repository and the exact path, with a rationale and a review trigger; a blank
-field suppresses nothing. A surface the reader cannot decode is indeterminate,
-not a pass. The rule ships at `warning` severity; `severity: error` promotes
-it. See the
+field suppresses nothing, and an exemption never suppresses a surface the
+reader cannot decode, which is indeterminate, not a pass. A `--path` outside
+the checkout (absolute, home-relative or climbing out with `..`) is a consumed
+tool, not the repository's own crate. The rule ships at `warning` severity;
+`severity: error` promotes it. See the
 [rule reference](../platform-standards/canon/lint-rules/tool-acquisition/README.md).
 
 ### Auditing prover tooling
