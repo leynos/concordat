@@ -184,6 +184,18 @@ test_caller_matrix_of_hosted_runners_is_compliant if {
   count(findings) == 0
 }
 
+# A folded `runs-on` that spans lines (a fork fallback) is read, not refused:
+# its Ubicloud arm still runs on a push.
+test_folded_fork_fallback_is_read if {
+  findings := policy.deny with input as data.fixtures.folded_fork_fallback
+  verdicts(findings) == {["noncompliant", ".github/workflows/ci.yml"]}
+}
+
+test_folded_fork_fallback_guarded_to_pull_requests_is_out_of_scope if {
+  findings := policy.deny with input as data.fixtures.folded_fork_fallback_pr_only
+  count(findings) == 0
+}
+
 # Only the Ubicloud jobs are findings; each is reported by name.
 test_every_non_writer_is_reported if {
   findings := policy.deny with input as data.fixtures.two_non_writers

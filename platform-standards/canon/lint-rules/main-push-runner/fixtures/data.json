@@ -1159,6 +1159,75 @@
           "error": null
         }
       ]
+    },
+    "folded_fork_fallback": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "parsed": {
+            "on": {
+              "push": {
+                "branches": [
+                  "main"
+                ]
+              },
+              "pull_request": {}
+            },
+            "jobs": {
+              "spelling": {
+                "runs-on": "${{ (github.event.pull_request.head.repo.fork\n|| github.event.pull_request.user.login == 'dependabot[bot]')\n&& 'ubuntu-latest' || 'ubicloud-standard-2' }}",
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ]
+    },
+    "folded_fork_fallback_pr_only": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "parsed": {
+            "on": {
+              "push": {
+                "branches": [
+                  "main"
+                ]
+              },
+              "pull_request": {}
+            },
+            "jobs": {
+              "spelling": {
+                "if": "github.event_name == 'pull_request'",
+                "runs-on": "${{ (github.event.pull_request.head.repo.fork\n|| github.event.pull_request.user.login == 'dependabot[bot]')\n&& 'ubuntu-latest' || 'ubicloud-standard-2' }}",
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ]
     }
   }
 }
