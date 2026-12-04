@@ -1,0 +1,283 @@
+"""Read the files that decide test parallelism without running a command.
+
+Three groups of facts come from files, all by parsing rather than searching
+prose:
+
+- the pytest and pylint configuration, which can turn parallelism on for every
+  run (`addopts = "-n auto"`, `jobs = 0`), so a bare `pytest` is not serial;
+- `.config/nextest.toml`, whose `max-threads = 1` test groups and
+  `test-threads = 1` profiles pin Rust tests to one thread;
+- the `#[serial]` attributes of the Rust sources, each with its key and
+  whether a "stays serial because" comment gives the reason.
+
+A file that cannot be read is a problem fact, never an assumption.
+"""
+
+from __future__ import annotations
+
+import configparser
+import os
+import pathlib
+import re
+import typing as typ
+
+from .dependency_family_coverage import mapping
+from .fs_probe import probe_file
+from .nested_cargo import read_toml
+from .nested_cargo_spawn import MAX_BYTES, SKIPPED_DIRECTORIES
+from .test_parallelism_commands import (
+    KIND_SERIAL_LANE,
+    SERIAL,
+    Config,
+    Use,
+    classify_pylint,
+    classify_pytest,
+)
+
+NEXTEST_CONFIG: typ.Final = ".config/nextest.toml"
+_PYTEST_INI: typ.Final = (
+    ("pytest.ini", "pytest"),
+    ("tox.ini", "pytest"),
+    ("setup.cfg", "tool:pytest"),
+)
+_PYLINT_INI: typ.Final = (
+    (".pylintrc", ("MAIN", "MASTER")),
+    ("pylintrc", ("MAIN", "MASTER")),
+    ("setup.cfg", ("pylint.main", "pylint.MAIN")),
+    ("tox.ini", ("pylint.main", "pylint.MAIN")),
+)
+_SERIAL_ATTRIBUTE: typ.Final = re.compile(
+    r"#\[\s*(?:serial_test::)?(?:file_)?serial\s*(?:\((?P<key>[^)]*)\))?\s*\]"
+)
+_REASON: typ.Final = re.compile(r"stays serial because", re.IGNORECASE)
+_REASON_WINDOW: typ.Final = 3
+
+
+class SerialFile(typ.TypedDict):
+    """The `#[serial]` attributes of one Rust source file."""
+
+    path: str
+    unkeyed: int
+    keyed: list[SerialKey]
+
+
+class SerialKey(typ.TypedDict):
+    """One keyed `#[serial(key)]` attribute."""
+
+    key: str
+    line: int
+    has_reason: bool
+
+
+def _read_ini(path: pathlib.Path) -> configparser.ConfigParser | None:
+    """Return the parsed INI-style file at *path*, or ``None`` if unreadable."""
+    parser = configparser.ConfigParser(interpolation=None, strict=False)
+    try:
+        parser.read_string(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, configparser.Error):
+        return None
+    return parser
+
+
+def _pyproject(checkout: pathlib.Path, problems: list[str]) -> dict[str, object]:
+    """Return the decoded `pyproject.toml`, or an empty table without one."""
+    path = checkout / "pyproject.toml"
+    probe = probe_file(path)
+    if probe.read_error is not None:
+        problems.append(f"pyproject.toml: {probe.read_error}")
+        return {}
+    if not probe.present:
+        return {}
+    document, error = read_toml(path)
+    if error is not None:
+        problems.append(f"pyproject.toml: {error}")
+    return dict(document)
+
+
+def _addopts(value: object) -> list[str]:
+    """Return an `addopts` value, a string or a list, as words."""
+    match value:
+        case str():
+            return value.split()
+        case list():
+            return [word for item in value for word in str(item).split()]
+        case _:
+            return []
+
+
+def _is_parallel_addopts(words: list[str]) -> bool:
+    """Return whether *words* put pytest on workers."""
+    verdict = classify_pytest(["pytest", *words], config_parallel=False)
+    return verdict is not None and verdict[0] == "parallel"
+
+
+def pytest_config_parallel(checkout: pathlib.Path, problems: list[str]) -> bool:
+    """Return whether the pytest configuration sets `-n` in `addopts`."""
+    table = mapping(
+        (mapping(mapping(_pyproject(checkout, problems).get("tool")) or {}) or {}).get(
+            "pytest"
+        )
+    )
+    options = mapping((table or {}).get("ini_options")) or {}
+    if _is_parallel_addopts(_addopts(options.get("addopts"))):
+        return True
+    for name, section in _PYTEST_INI:
+        parser = _read_ini(checkout / name)
+        if (
+            parser is not None
+            and parser.has_option(section, "addopts")
+            and (_is_parallel_addopts(parser.get(section, "addopts").split()))
+        ):
+            return True
+    return False
+
+
+def _jobs_set(value: object) -> bool:
+    """Return whether a `jobs` setting asks for more than one worker."""
+    verdict = classify_pylint(["pylint", "-j", str(value)], config_jobs=False)
+    return verdict is not None and verdict[0] == "parallel"
+
+
+def pylint_config_jobs(checkout: pathlib.Path, problems: list[str]) -> bool:
+    """Return whether the pylint configuration sets `jobs` to 0 or above 1."""
+    tool = mapping(_pyproject(checkout, problems).get("tool")) or {}
+    pylint = mapping(tool.get("pylint")) or {}
+    for key in ("main", "MAIN", "master", "MASTER"):
+        section = mapping(pylint.get(key)) or {}
+        if "jobs" in section and _jobs_set(section["jobs"]):
+            return True
+    for name, sections in _PYLINT_INI:
+        parser = _read_ini(checkout / name)
+        if parser is None:
+            continue
+        for section in sections:
+            if parser.has_option(section, "jobs") and _jobs_set(
+                parser.get(section, "jobs").strip()
+            ):
+                return True
+    return False
+
+
+def read_config(checkout: pathlib.Path, problems: list[str]) -> Config:
+    """Return the repository's pytest and pylint parallelism configuration."""
+    return Config(
+        pytest_config_parallel(checkout, problems),
+        pylint_config_jobs(checkout, problems),
+    )
+
+
+def _serial_use(site: str, detail: str) -> Use:
+    """Return a serial-lane use read from the nextest configuration."""
+    return {
+        "kind": KIND_SERIAL_LANE,
+        "site": f"{NEXTEST_CONFIG}:{site}",
+        "source": NEXTEST_CONFIG,
+        "command": detail,
+        "state": SERIAL,
+        "detail": detail,
+    }
+
+
+def nextest_uses(checkout: pathlib.Path, problems: list[str]) -> list[Use]:
+    """Return the serial test groups and profiles of `.config/nextest.toml`.
+
+    Returns
+    -------
+    list[Use]
+        One serial lane per `max-threads = 1` test group and per profile with
+        `test-threads = 1`.
+    """
+    path = checkout / NEXTEST_CONFIG
+    probe = probe_file(path)
+    if probe.read_error is not None:
+        problems.append(f"{NEXTEST_CONFIG}: {probe.read_error}")
+        return []
+    if not probe.present:
+        return []
+    document, error = read_toml(path)
+    if error is not None:
+        problems.append(f"{NEXTEST_CONFIG}: {error}")
+        return []
+    found = [
+        _serial_use(str(name), f"test group {name} has max-threads = 1")
+        for name, value in sorted((mapping(document.get("test-groups")) or {}).items())
+        if (mapping(value) or {}).get("max-threads") == 1
+    ]
+    found.extend(
+        _serial_use(f"profile.{name}", f"profile {name} has test-threads = 1")
+        for name, value in sorted((mapping(document.get("profile")) or {}).items())
+        if (mapping(value) or {}).get("test-threads") == 1
+    )
+    return found
+
+
+def _rust_files(checkout: pathlib.Path, problems: list[str]) -> list[pathlib.Path]:
+    """Return every `.rs` file below the checkout, skipping non-source trees."""
+
+    def unreadable(error: OSError) -> None:
+        """Record an unreadable directory as a problem, once."""
+        message = f"cannot scan {error.filename} for #[serial]: {error.strerror}"
+        if message not in problems:
+            problems.append(message)
+
+    found: list[pathlib.Path] = []
+    for directory, subdirectories, files in os.walk(checkout, onerror=unreadable):
+        subdirectories[:] = [
+            name
+            for name in subdirectories
+            if not name.startswith(".") and name not in SKIPPED_DIRECTORIES
+        ]
+        found.extend(
+            pathlib.Path(directory) / name for name in files if name.endswith(".rs")
+        )
+    return sorted(found)
+
+
+def _file_facts(relative: str, text: str) -> SerialFile | None:
+    """Return the `#[serial]` attributes of one source, or ``None`` without any."""
+    lines = text.splitlines()
+    unkeyed = 0
+    keyed: list[SerialKey] = []
+    for number, line in enumerate(lines, start=1):
+        if line.lstrip().startswith("//"):
+            continue
+        for matched in _SERIAL_ATTRIBUTE.finditer(line):
+            key = (matched.group("key") or "").strip()
+            if not key:
+                unkeyed += 1
+                continue
+            window = lines[max(0, number - 1 - _REASON_WINDOW) : number]
+            keyed.append({
+                "key": key,
+                "line": number,
+                "has_reason": any(_REASON.search(near) for near in window),
+            })
+    if not unkeyed and not keyed:
+        return None
+    return {"path": relative, "unkeyed": unkeyed, "keyed": keyed}
+
+
+def serial_files(checkout: pathlib.Path, problems: list[str]) -> list[SerialFile]:
+    """Return the Rust sources that carry `#[serial]` attributes.
+
+    Returns
+    -------
+    list[SerialFile]
+        One entry per file, in path order. A file that cannot be read, or is
+        larger than 1 MiB, is a problem fact.
+    """
+    found: list[SerialFile] = []
+    for path in _rust_files(checkout, problems):
+        relative = path.relative_to(checkout).as_posix()
+        try:
+            if path.stat().st_size > MAX_BYTES:
+                problems.append(f"{relative} is larger than {MAX_BYTES} bytes")
+                continue
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as error:
+            problems.append(f"{relative} cannot be read: {error}")
+            continue
+        facts = _file_facts(relative, text)
+        if facts is not None:
+            found.append(facts)
+    return found
