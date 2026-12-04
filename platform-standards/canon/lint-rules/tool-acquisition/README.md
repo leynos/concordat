@@ -102,6 +102,4 @@ The rule ships at `warning` so the estate can be surveyed before it blocks. The
 
 ## Running it
 
-```shell
-concordat artefact rule run tool-acquisition --repo /path/to/checkout
-```
+Run `concordat artefact rule run tool-acquisition --repo <checkout>`.

@@ -1240,11 +1240,8 @@ exemption never suppresses indeterminate evidence. See the
 
 ### Auditing tool acquisition
 
-The `tool-acquisition` rule keeps CI from compiling a tool it merely consumes:
-
-```shell
-concordat artefact rule run tool-acquisition --repo /path/to/checkout
-```
+The `tool-acquisition` rule keeps CI from compiling a tool it merely consumes.
+Run it with `concordat artefact rule run tool-acquisition --repo <checkout>`.
 
 **TA-001** reports a command whose command word is `cargo install` and that
 names a tool to consume, in a workflow or composite-action `run:` body, a
