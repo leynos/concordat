@@ -1238,6 +1238,35 @@ a rationale and a review trigger; a blank field suppresses nothing, and an
 exemption never suppresses indeterminate evidence. See the
 [rule reference](../platform-standards/canon/lint-rules/pr-run-cancellation/README.md).
 
+### Auditing tool acquisition
+
+The `tool-acquisition` rule keeps a workflow from compiling a tool it merely
+consumes:
+
+```shell
+concordat artefact rule run tool-acquisition --repo /path/to/checkout
+```
+
+**TA-001** reports a `run:` step in a root workflow whose command word is
+`cargo install` and that names a tool to consume. A source build costs a
+compile on every run (two to four paid runner minutes for `merman-cli`), and
+`--locked`, `--version` and `--git` neither raise nor suppress the finding: an
+exactly versioned build still compiles. The finding names the job, the step,
+the tool and the route that replaces it:
+`uses: leynos/shared-actions/.github/actions/install-nixie@<pin>` for
+`merman-cli`, `merman` and `nixie`, and `install-tool` or
+`cargo binstall --no-confirm --locked <tool>` for any other tool. The sensor
+anchors on the command word, so an indented, chained or `if`-guarded install is
+reported and an `echo`, a quoted argument or a comment that merely mentions it
+is not. `cargo install --path <dir>` builds the repository's own crate from the
+checkout and is exempt. A workflow that installs the repository's own published
+crate by name needs an `exemptions` entry naming the repository and the exact
+workflow path, with a rationale and a review trigger; a blank field suppresses
+nothing. A workflow the reader cannot decode is indeterminate, not a pass. The
+rule ships at `warning` severity; `severity: error` promotes it. It reads root
+workflows only, not composite actions, Makefiles or scripts. See the
+[rule reference](../platform-standards/canon/lint-rules/tool-acquisition/README.md).
+
 ### Auditing prover tooling
 
 The `rust-prover-tooling` rule holds a repository that uses Kani or Verus to

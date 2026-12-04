@@ -1,0 +1,94 @@
+schema_version: 1
+id: tool-acquisition
+name: Tool acquisition in CI
+description: >-
+  Audits how the root workflows acquire the tools they consume. TA-001 reports
+  a `run:` step whose command word is `cargo install` and that names a tool to
+  consume: the step compiles it from source on every run, which cost the estate
+  two to four paid runner minutes a run for `merman-cli` alone. The finding
+  names the shared-actions route that replaces it: `install-nixie` for
+  `merman-cli` and `nixie`, and `install-tool` or `cargo binstall` for any
+  other tool. `cargo install --path <dir>` builds the repository's own crate
+  from the checkout and is exempt. `--locked`, `--version` and `--git` do not
+  suppress a finding, because an exactly versioned source build still costs a
+  compile. The sensor anchors on the command word, so an echoed or quoted
+  mention is not a finding and an indented or chained install is. A workflow
+  the reader could not decode is indeterminate, not a pass. Exemptions name a
+  repository and an exact workflow path and must carry a rationale and a review
+  trigger. The rule ships at `warning` severity so the estate can be surveyed
+  before it blocks; the `severity` parameter raises it to `error` without a
+  code change. TA-002 and TA-003 from RFC 0001 are not part of this package.
+  Audit-only: this rule declares no mutations.
+version: 0.1.0
+sensor:
+  type: conftest
+  input: policy-input/pr-run-cancellation
+  policy: policy/
+  tests:
+    - policy/
+  data:
+    - fixtures/data.json
+parameters:
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      severity:
+        type: string
+        enum: [warning, error]
+        description: >-
+          The severity of every TA-001 finding, including an indeterminate one.
+          An envelope defect is reported as an indeterminate finding of the
+          same severity. A `warning` finding is reported but does not block;
+          promotion to `error` is the intended end state once the estate
+          survey is clean.
+      exemptions:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [repository, path, rationale, review_trigger]
+          properties:
+            repository:
+              type: string
+            path:
+              type: string
+            rationale:
+              type: string
+              minLength: 1
+            review_trigger:
+              type: string
+              minLength: 1
+        description: >-
+          Workflows the rule does not audit, each with its repository
+          (`owner/name`, read from the `origin` remote), the exact
+          repository-relative workflow path, the rationale and the review
+          trigger. Use it for a workflow that installs the repository's own
+          published crate by name, which the checkout cannot prove is the
+          crate under test. The policy ignores an entry that leaves either text
+          field blank.
+  defaults:
+    severity: warning
+    exemptions:
+      - repository: leynos/whitaker
+        path: .github/workflows/release.yml
+        rationale: >-
+          The release job compiles the dependency binaries Whitaker publishes
+          (`cargo install --root dependency-root --version "$version"
+          "$package"` per release asset), so the build is the workflow's
+          product, not a tool the job consumes. The checkout cannot show that
+          the built path feeds the publish step.
+        review_trigger: >-
+          Revisit when the release job stops building dependency binaries from
+          source, or when the rule can follow a built path into a publish step.
+      - repository: leynos/whitaker
+        path: .github/workflows/rolling-release.yml
+        rationale: >-
+          The rolling-release job compiles the dependency binaries Whitaker
+          publishes (`cargo install --root dependency-root --version "$version"
+          "$package"` per release asset), so the build is the workflow's
+          product, not a tool the job consumes. The checkout cannot show that
+          the built path feeds the publish step.
+        review_trigger: >-
+          Revisit when the rolling-release job stops building dependency
+          binaries from source, or when the rule can follow a built path into a publish step.
