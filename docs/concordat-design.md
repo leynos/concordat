@@ -1951,7 +1951,7 @@ the dependency-pin actionability checks.
 | RT-025       | Every publishable library crate declares `rust-version`, directly or by inheriting a workspace value, unless a recorded exception names the pinned channel.                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Toolchain Baseline              | OPA/Conftest + TOML parse (`rust-toolchain-policy`)                 | warning              | 4                        |
 | RT-026       | Every declared MSRV is exercised by CI: a workflow installs that toolchain, a job or step runs cargo-msrv or is named for the MSRV, a step selects the toolchain from `rust-version`, or the pin is that version.                                                                                                                                                                                                                                                                                                                                                                                                                   | Toolchain Baseline              | OPA/Conftest + workflow parse (`rust-toolchain-policy`)             | error                | 4                        |
 | RT-027       | CI names no dated nightly other than the one `rust-toolchain.toml` pins, so the file and the workflows cannot disagree about the toolchain.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Toolchain Baseline              | OPA/Conftest + workflow parse (`rust-toolchain-policy`)             | error                | 4                        |
-| TA-001       | No continuous integration job builds a tool it merely consumes from source. The shipped sensor reports a workflow `run:` step whose command word is `cargo install` and that names a tool; the repository's own crate (`--path`) is exempt, and a build that is the workflow's product is exempt where it installs from the checkout.                                                                                                                                                                                                                                                                                               | Toolchain Baseline              | Conftest (`tool-acquisition`)                                       | warning              | 4                        |
+| TA-001       | No continuous integration job builds a tool it merely consumes from source. The shipped sensor reports a `cargo install` command that names a tool, in a workflow, composite action, Makefile or script, and a handwritten `cargo binstall` of a tool that has its own shared-actions action; the repository's own crate (`--path`) is exempt, and Whitaker's tools and the provers are left to QG-002 and PT-002.                                                                                                                                                                                                                  | Toolchain Baseline              | Conftest (`tool-acquisition`)                                       | warning              | 4                        |
 | TA-002       | A release archive is verified by a digest computed from the downloaded bytes and compared with the publisher's sidecar before those bytes are executed or extracted.                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Toolchain Baseline              | OPA/Conftest + workflow envelope                                    | error                | 4                        |
 | TA-003       | Every tool pin is a full commit SHA or an exact version, never a branch, a bare tag, or an unpinned Git acquisition.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Toolchain Baseline              | OPA/Conftest + workflow envelope + canon pin data                   | error                | 4                        |
 
@@ -3378,28 +3378,33 @@ and `indeterminate_severity` parameters set them apart.
 
 ##### Tool acquisition
 
-`tool-acquisition` (TA-001) reports a root-workflow `run:` step that compiles a
-consumed tool with `cargo install`, and names the shared-actions route that
-replaces it: `install-nixie` for `merman-cli` and `nixie`, `install-tool` or
-`cargo binstall` for any other tool. RFC 0001 (accepted for TA-001 only)
-proposed the rule after the shared-actions `merman-cli` build was measured at
-over five minutes a run; the source build then crept back into about thirty
-repositories, because nothing enforced the prebuilt install that
-`install-nixie` had provided since 20 October.
+`tool-acquisition` (TA-001) reports a command that compiles a consumed tool with
+`cargo install`, wherever CI could run it (a workflow or composite-action
+`run:` body, a Makefile recipe, a script), and names the shared-actions action
+that replaces it: `install-nixie`, `install-mdtablefix`, `install-makeutil` or
+`install-nfpm` for the tools that have one, and `install-tool` or
+`cargo binstall` for any other. RFC 0001 (accepted for TA-001 only) proposed
+the rule after the shared-actions `merman-cli` build was measured at over five
+minutes a run; the source build then crept back into about thirty repositories,
+because nothing enforced the prebuilt install that `install-nixie` had provided
+since 20 October.
 
-Three design choices. First, the sensor anchors on the tokenized command word:
-it reads an indented, chained or keyword-guarded install and a continued line,
-and it ignores an `echo`, a quoted argument and a comment, which is the
-anchor-at-column-zero false negative and the substring false positive the RFC
-names. Second, the exemptions the RFC defines resolve from what the checkout
-shows: `cargo install --path` is the repository's own crate. An install of the
-repository's own published crate by name cannot be told from a consumed tool by
-the checkout alone, so it is a named exemption with a rationale and a review
-trigger. Third, the package reuses the root-workflow envelope that
-`pr-run-cancellation` builds (`policy-input/pr-run-cancellation`) rather than
-adding a second reader for the same files. The package therefore reads root
-workflows only, and does not read composite actions, Makefiles or the other
-spellings RFC 0001 lists for TA-001 (`cargo build -p`, `pip install git+`,
+Four design choices. First, the sensor anchors on the tokenized command word:
+it reads an indented, chained or keyword-guarded install, a continued line and
+a recipe prefix, and it ignores an `echo`, a quoted argument and a comment,
+which is the anchor-at-column-zero false negative and the substring false
+positive the RFC names. Second, the exemptions the RFC defines resolve from
+what the checkout shows: `cargo install --path` is the repository's own crate.
+An install of the repository's own published crate by name cannot be told from
+a consumed tool by the checkout alone, so it is a named exemption with a
+rationale and a review trigger. Third, no route is reported twice: Whitaker's
+tools stay with QG-002 and the provers with PT-002, and the package shares the
+`whitaker-provisioning` envelope (decoded workflows and actions, Makefiles and
+scripts as text) rather than adding a second reader for the same files. Fourth,
+a handwritten `cargo binstall` of a tool that has its own action is reported,
+because the action carries the pin, verification and cache, while a generic
+`cargo binstall` stays the sanctioned route. The package does not read the
+other spellings RFC 0001 lists for TA-001 (`cargo build -p`, `pip install git+`,
 `uvx --from`, `go install`, `npm install` of a git specifier). TA-002 and
 TA-003 remain proposed. The rule ships at `warning` severity as a survey; the
 `severity` parameter promotes it.

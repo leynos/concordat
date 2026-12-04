@@ -58,6 +58,18 @@ _OWN_CRATE: typ.Final = """\
         run: cargo install --locked --path crates/my-cli
 """
 
+_BINSTALL_MERMAN: typ.Final = """\
+      - name: Install Merman CLI
+        run: cargo binstall --no-confirm merman-cli@0.7.0
+"""
+
+_CARGO_DYLINT: typ.Final = """\
+      - name: Install Dylint
+        run: cargo install --locked cargo-dylint
+"""
+
+_MAKEFILE: typ.Final = "tables:\n\t@cargo install --locked mdtablefix\n"
+
 _MALFORMED: typ.Final = "name: CI\non: [unterminated\njobs: {\n"
 
 
@@ -101,6 +113,25 @@ def given_chained_install(acquisition_checkout: pathlib.Path) -> None:
 def given_own_crate(acquisition_checkout: pathlib.Path) -> None:
     """Write an install of the repository's own crate."""
     _write_steps(acquisition_checkout, _OWN_CRATE)
+
+
+@given("a Makefile whose recipe runs cargo install mdtablefix")
+def given_makefile_recipe(acquisition_checkout: pathlib.Path) -> None:
+    """Write a Makefile recipe that compiles mdtablefix."""
+    acquisition_checkout.mkdir(parents=True, exist_ok=True)
+    (acquisition_checkout / "Makefile").write_text(_MAKEFILE, encoding="utf-8")
+
+
+@given("a workflow that runs cargo binstall merman-cli")
+def given_binstall_merman(acquisition_checkout: pathlib.Path) -> None:
+    """Write a hand-rolled prebuilt install of a tool with its own action."""
+    _write_steps(acquisition_checkout, _BINSTALL_MERMAN)
+
+
+@given("a workflow that runs cargo install cargo-dylint")
+def given_cargo_dylint(acquisition_checkout: pathlib.Path) -> None:
+    """Write a Whitaker tool install, which another rule owns."""
+    _write_steps(acquisition_checkout, _CARGO_DYLINT)
 
 
 @given("a workflow that is not valid YAML")

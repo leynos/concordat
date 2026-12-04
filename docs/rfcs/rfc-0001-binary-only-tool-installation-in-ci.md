@@ -166,7 +166,10 @@ the repository's `Cargo.toml` workspace members or its packaging manifest, and
 upload-artefact, or release step in the same job.
 
 **Shipped scope (2026-12-04).** The `tool-acquisition` package implements
-`cargo install <crate>` only, at warning severity, over the root workflows. The
+`cargo install <crate>` only, at warning severity, over workflow and
+composite-action `run:` bodies, Makefile recipes and scripts. It also reports a
+handwritten `cargo binstall` of a tool that has its own shared-actions action,
+and it leaves Whitaker's tools and the provers to QG-002 and PT-002. The
 own-crate exemption resolves from `--path` (a crate built from the checkout);
 an install of the repository's own published crate by name is a named exemption
 with a rationale and a review trigger, because the shipped envelope carries no

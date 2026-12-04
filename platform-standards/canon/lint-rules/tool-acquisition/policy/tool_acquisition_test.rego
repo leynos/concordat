@@ -35,10 +35,29 @@ workflow_at(path, run) := {
 
 envelope(workflows) := {
 	"schema_version": 1,
-	"kind": "policy-input/pr-run-cancellation",
+	"kind": "policy-input/whitaker-provisioning",
 	"repository": {"name": "leynos/example"},
 	"workflows": workflows,
+	"actions": [],
+	"scripts": [],
 }
+
+surfaces(actions, scripts) := {
+	"schema_version": 1,
+	"kind": "policy-input/whitaker-provisioning",
+	"repository": {"name": "leynos/example"},
+	"workflows": [],
+	"actions": actions,
+	"scripts": scripts,
+}
+
+action_at(path, run) := {
+	"error": null,
+	"path": path,
+	"parsed": {"runs": {"using": "composite", "steps": [{"name": "Install", "run": run}]}},
+}
+
+script_at(path, text) := {"error": null, "path": path, "text": text}
 
 one(run) := envelope([workflow_at(".github/workflows/ci.yml", run)])
 
@@ -95,6 +114,11 @@ test_the_repositorys_own_crate_does_not_raise if {
 	count(findings(one("cargo install --path=crates/my-cli"))) == 0
 }
 
+test_listing_the_installed_crates_does_not_raise if {
+	count(findings(one("cargo install --list | grep -qx 'tool v1.0:'"))) == 0
+	count(findings(one("if cargo install --list | grep -q merman-cli; then :; fi"))) == 0
+}
+
 test_echoing_the_text_does_not_raise if {
 	count(findings(one("echo cargo install merman-cli"))) == 0
 	count(findings(one("echo \"run: cargo install merman-cli\""))) == 0
@@ -107,8 +131,8 @@ test_a_comment_does_not_raise if {
 }
 
 test_a_prebuilt_install_does_not_raise if {
-	count(findings(one("cargo binstall --no-confirm merman-cli"))) == 0
-	count(findings(one("cargo-binstall -y nixie"))) == 0
+	count(findings(one("cargo binstall --no-confirm ripgrep"))) == 0
+	count(findings(one("cargo-binstall -y typos-cli"))) == 0
 }
 
 test_other_cargo_commands_do_not_raise if {
@@ -122,6 +146,91 @@ test_a_uses_step_does_not_raise if {
 		"parsed": {"jobs": {"lint": {"steps": [{"uses": "leynos/shared-actions/.github/actions/install-nixie@abc"}]}}},
 	}])
 	count(findings(fixture)) == 0
+}
+
+# -- every surface CI could run -------------------------------------------------
+
+test_a_composite_action_step_raises if {
+	fixture := surfaces([action_at(".github/actions/setup/action.yml", "cargo install merman-cli")], [])
+	profile(fixture) == {["TA-001", "warning", "noncompliant", ".github/actions/setup/action.yml"]}
+}
+
+test_a_makefile_recipe_raises if {
+	fixture := surfaces([], [script_at("Makefile", "nixie:\n\t@cargo install --locked merman-cli\n\t-cargo install mdtablefix\n")])
+	profile(fixture) == {["TA-001", "warning", "noncompliant", "Makefile"]}
+}
+
+test_a_script_raises if {
+	fixture := surfaces([], [script_at("scripts/setup.sh", "#!/bin/sh\nset -e\ncargo install cross\n")])
+	profile(fixture) == {["TA-001", "warning", "noncompliant", "scripts/setup.sh"]}
+}
+
+test_a_script_comment_or_echo_does_not_raise if {
+	fixture := surfaces([], [script_at("scripts/setup.sh", "# cargo install cross\necho cargo install cross\n")])
+	count(findings(fixture)) == 0
+}
+
+test_an_unreadable_script_is_indeterminate if {
+	fixture := surfaces([], [{"error": "not UTF-8", "path": "scripts/setup.sh", "text": null}])
+	profile(fixture) == {["TA-001", "warning", "indeterminate", "scripts/setup.sh"]}
+}
+
+test_an_unreadable_composite_action_is_indeterminate if {
+	fixture := surfaces([{"error": "invalid YAML", "path": ".github/actions/setup/action.yml", "parsed": null}], [])
+	profile(fixture) == {["TA-001", "warning", "indeterminate", ".github/actions/setup/action.yml"]}
+}
+
+# -- a hand-rolled prebuilt install of a tool with its own action ----------------
+
+test_binstall_of_a_routed_tool_raises if {
+	some msg in messages(one("cargo binstall --no-confirm merman-cli@${{ env.MERMAN_CLI_VERSION }}"))
+	contains(msg, "by hand with `cargo binstall`")
+	contains(msg, "install-nixie")
+}
+
+test_the_binstall_binary_of_a_routed_tool_raises if {
+	profile(one("cargo-binstall -y --version 0.7.0 nixie")) == raised
+	profile(one("cargo +stable quickinstall mdtablefix")) == raised
+}
+
+# A generic binstall is the sanctioned route.
+test_binstall_of_another_tool_does_not_raise if {
+	count(findings(one("cargo binstall --no-confirm cargo-nextest"))) == 0
+	count(findings(one("cargo binstall --no-confirm --targets x86_64-unknown-linux-gnu cargo-llvm-cov"))) == 0
+}
+
+# -- another rule owns these tools -------------------------------------------------
+
+test_whitaker_and_prover_tools_are_left_to_their_rules if {
+	count(findings(one("cargo install --locked cargo-dylint --version 5.0.0"))) == 0
+	count(findings(one("cargo install dylint-link whitaker-installer"))) == 0
+	count(findings(one("cargo install --locked kani-verifier"))) == 0
+}
+
+test_a_whitaker_tool_beside_a_consumed_one_reports_only_the_consumed_one if {
+	some msg in messages(one("cargo install cargo-dylint merman-cli"))
+	contains(msg, "compiles merman-cli from source")
+	not contains(msg, "cargo-dylint")
+}
+
+# -- the action repository's own actions -----------------------------------------------
+
+action_repository_fixture(path) := {
+	"schema_version": 1,
+	"kind": "policy-input/whitaker-provisioning",
+	"repository": {"name": "leynos/shared-actions"},
+	"workflows": [],
+	"actions": [action_at(path, "cargo binstall --no-confirm merman-cli")],
+	"scripts": [],
+}
+
+test_the_action_repositorys_own_action_is_not_audited if {
+	count(findings(action_repository_fixture(".github/actions/install-nixie/action.yml"))) == 0
+}
+
+test_a_local_copy_of_the_action_elsewhere_is_audited if {
+	fixture := surfaces([action_at(".github/actions/install-nixie/action.yml", "cargo binstall --no-confirm merman-cli")], [])
+	profile(fixture) == {["TA-001", "warning", "noncompliant", ".github/actions/install-nixie/action.yml"]}
 }
 
 # -- exemptions ----------------------------------------------------------------------
@@ -139,9 +248,11 @@ test_an_exemption_covers_its_own_path_only if {
 test_an_exemption_for_another_repository_does_not_apply if {
 	fixture := {
 		"schema_version": 1,
-		"kind": "policy-input/pr-run-cancellation",
+		"kind": "policy-input/whitaker-provisioning",
 		"repository": {"name": "leynos/other"},
 		"workflows": [workflow_at(".github/workflows/smoke.yml", "cargo install my-published-crate")],
+		"actions": [],
+		"scripts": [],
 	}
 	profile(fixture) == {["TA-001", "warning", "noncompliant", ".github/workflows/smoke.yml"]}
 }
@@ -171,6 +282,22 @@ test_other_tools_name_install_tool_and_binstall if {
 	contains(msg, "install-tool")
 	contains(msg, "cargo binstall")
 	not contains(msg, "install-nixie")
+}
+
+test_mdtablefix_names_install_mdtablefix if {
+	some msg in messages(one("cargo install --locked mdtablefix"))
+	contains(msg, "actions/install-mdtablefix@<pin>")
+}
+
+test_makeutil_names_install_makeutil if {
+	some msg in messages(one("cargo install --git https://github.com/leynos/makeutil makeutil"))
+	contains(msg, "actions/install-makeutil@<pin>")
+}
+
+test_several_routed_tools_name_each_action if {
+	some msg in messages(one("cargo install merman-cli mdtablefix"))
+	contains(msg, "`install-mdtablefix`")
+	contains(msg, "`install-nixie`")
 }
 
 test_a_git_install_names_the_repository if {

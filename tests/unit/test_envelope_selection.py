@@ -503,7 +503,7 @@ class TestDeclaredInputKind:
             ("markdown-formatting-baseline", MARKDOWN_ENVELOPE_KIND),
             ("main-owned-codescene-coverage", COVERAGE_ENVELOPE_KIND),
             ("pr-run-cancellation", PR_RUN_CANCELLATION_ENVELOPE_KIND),
-            ("tool-acquisition", PR_RUN_CANCELLATION_ENVELOPE_KIND),
+            ("tool-acquisition", PROVISIONING_ENVELOPE_KIND),
             ("dependabot-update-shape", DEPENDABOT_ENVELOPE_KIND),
             ("dependency-family-contracts", FAMILY_ENVELOPE_KIND),
             ("rust-toolchain-policy", TOOLCHAIN_POLICY_ENVELOPE_KIND),

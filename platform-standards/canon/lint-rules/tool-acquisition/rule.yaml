@@ -2,27 +2,36 @@ schema_version: 1
 id: tool-acquisition
 name: Tool acquisition in CI
 description: >-
-  Audits how the root workflows acquire the tools they consume. TA-001 reports
-  a `run:` step whose command word is `cargo install` and that names a tool to
-  consume: the step compiles it from source on every run, which cost the estate
-  two to four paid runner minutes a run for `merman-cli` alone. The finding
-  names the shared-actions route that replaces it: `install-nixie` for
-  `merman-cli` and `nixie`, and `install-tool` or `cargo binstall` for any
-  other tool. `cargo install --path <dir>` builds the repository's own crate
-  from the checkout and is exempt. `--locked`, `--version` and `--git` do not
+  Audits how a checkout acquires the tools it consumes in continuous
+  integration. TA-001 reports a command whose command word is `cargo install`
+  and that names a tool to consume: it compiles the tool from source on every
+  run, which cost the estate two to four paid runner minutes a run for
+  `merman-cli` alone. It reads workflow and composite-action `run:` bodies,
+  Makefile recipes and scripts. The finding names the shared-actions action that
+  replaces the command: `install-nixie` for `merman-cli` and `nixie`,
+  `install-mdtablefix`, `install-makeutil` and `install-nfpm` for their tools,
+  and `install-tool` or `cargo binstall` for any other tool. A handwritten
+  `cargo binstall` of a tool that has its own action is reported too, because
+  the action carries the pin, the verification and the cache; a generic
+  `cargo binstall` is the sanctioned route and is not. Whitaker's tools
+  (QG-002, `whitaker-provisioning`) and the provers (PT-002,
+  `rust-prover-tooling`) are left to their own rules, so no route is reported
+  twice. `cargo install --path <dir>` builds the repository's own crate from
+  the checkout and is exempt, as is the action repository's own
+  `.github/actions` directory. `--locked`, `--version` and `--git` do not
   suppress a finding, because an exactly versioned source build still costs a
   compile. The sensor anchors on the command word, so an echoed or quoted
-  mention is not a finding and an indented or chained install is. A workflow
-  the reader could not decode is indeterminate, not a pass. Exemptions name a
-  repository and an exact workflow path and must carry a rationale and a review
-  trigger. The rule ships at `warning` severity so the estate can be surveyed
-  before it blocks; the `severity` parameter raises it to `error` without a
-  code change. TA-002 and TA-003 from RFC 0001 are not part of this package.
-  Audit-only: this rule declares no mutations.
+  mention is not a finding and an indented, chained or recipe-prefixed install
+  is. A surface the reader could not decode is indeterminate, not a pass.
+  Exemptions name a repository and an exact path and must carry a rationale and
+  a review trigger. The rule ships at `warning` severity so the estate can be
+  surveyed before it blocks; the `severity` parameter raises it to `error`
+  without a code change. TA-002 and TA-003 from RFC 0001 are not part of this
+  package. Audit-only: this rule declares no mutations.
 version: 0.1.0
 sensor:
   type: conftest
-  input: policy-input/pr-run-cancellation
+  input: policy-input/whitaker-provisioning
   policy: policy/
   tests:
     - policy/
@@ -42,6 +51,15 @@ parameters:
           same severity. A `warning` finding is reported but does not block;
           promotion to `error` is the intended end state once the estate
           survey is clean.
+      action_repository:
+        type: string
+        description: >-
+          The repository that owns the shared install actions. Its own
+          action directory is not audited, because it implements the routes
+          the rule names.
+      action_directory:
+        type: string
+        description: The action repository's directory of actions.
       exemptions:
         type: array
         items:
@@ -60,15 +78,17 @@ parameters:
               type: string
               minLength: 1
         description: >-
-          Workflows the rule does not audit, each with its repository
+          Files the rule does not audit, each with its repository
           (`owner/name`, read from the `origin` remote), the exact
-          repository-relative workflow path, the rationale and the review
+          repository-relative path, the rationale and the review
           trigger. Use it for a workflow that installs the repository's own
           published crate by name, which the checkout cannot prove is the
           crate under test. The policy ignores an entry that leaves either text
           field blank.
   defaults:
     severity: warning
+    action_repository: leynos/shared-actions
+    action_directory: .github/actions
     exemptions:
       - repository: leynos/whitaker
         path: .github/workflows/release.yml

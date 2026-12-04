@@ -26,6 +26,21 @@ Feature: Tool acquisition rule run
     When I audit the checkout for tool acquisition
     Then the audit table reports zero findings
 
+  Scenario: a Makefile recipe that installs mdtablefix names install-mdtablefix
+    Given a Makefile whose recipe runs cargo install mdtablefix
+    When I audit the checkout for tool acquisition
+    Then the audit output reports "TA-001" "install-mdtablefix"
+
+  Scenario: a handwritten cargo binstall of merman-cli names install-nixie
+    Given a workflow that runs cargo binstall merman-cli
+    When I audit the checkout for tool acquisition
+    Then the audit output reports "TA-001" "install-nixie"
+
+  Scenario: a Whitaker tool is left to the Whitaker rule
+    Given a workflow that runs cargo install cargo-dylint
+    When I audit the checkout for tool acquisition
+    Then the audit table reports zero findings
+
   Scenario: a workflow that is not valid YAML is indeterminate
     Given a workflow that is not valid YAML
     When I audit the checkout for tool acquisition

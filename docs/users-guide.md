@@ -1240,31 +1240,36 @@ exemption never suppresses indeterminate evidence. See the
 
 ### Auditing tool acquisition
 
-The `tool-acquisition` rule keeps a workflow from compiling a tool it merely
-consumes:
+The `tool-acquisition` rule keeps CI from compiling a tool it merely consumes:
 
 ```shell
 concordat artefact rule run tool-acquisition --repo /path/to/checkout
 ```
 
-**TA-001** reports a `run:` step in a root workflow whose command word is
-`cargo install` and that names a tool to consume. A source build costs a
-compile on every run (two to four paid runner minutes for `merman-cli`), and
-`--locked`, `--version` and `--git` neither raise nor suppress the finding: an
-exactly versioned build still compiles. The finding names the job, the step,
-the tool and the route that replaces it:
-`uses: leynos/shared-actions/.github/actions/install-nixie@<pin>` for
-`merman-cli`, `merman` and `nixie`, and `install-tool` or
-`cargo binstall --no-confirm --locked <tool>` for any other tool. The sensor
-anchors on the command word, so an indented, chained or `if`-guarded install is
-reported and an `echo`, a quoted argument or a comment that merely mentions it
-is not. `cargo install --path <dir>` builds the repository's own crate from the
-checkout and is exempt. A workflow that installs the repository's own published
-crate by name needs an `exemptions` entry naming the repository and the exact
-workflow path, with a rationale and a review trigger; a blank field suppresses
-nothing. A workflow the reader cannot decode is indeterminate, not a pass. The
-rule ships at `warning` severity; `severity: error` promotes it. It reads root
-workflows only, not composite actions, Makefiles or scripts. See the
+**TA-001** reports a command whose command word is `cargo install` and that
+names a tool to consume, in a workflow or composite-action `run:` body, a
+Makefile recipe or a script. A source build costs a compile on every run (two
+to four paid runner minutes for `merman-cli`), and `--locked`, `--version` and
+`--git` neither raise nor suppress the finding: an exactly versioned build
+still compiles. The finding names the location, the tool and the shared-actions
+action that replaces the command: `install-nixie` for `merman-cli`, `merman` and
+`nixie`; `install-mdtablefix`; `install-makeutil`; `install-nfpm`; and
+`install-tool` or `cargo binstall --no-confirm --locked <tool>` for any other
+tool. A handwritten `cargo binstall` of a tool that has its own action is
+reported too, because the action carries the pin, the verification and the
+cache; a generic `cargo binstall` is the sanctioned route. Whitaker's tools
+(QG-002) and the Kani and Verus installers (PT-002) belong to their own rules
+and are not reported again here. The sensor anchors on the command word, so an
+indented, chained, `if`-guarded or recipe-prefixed install is reported and an
+`echo`, a quoted argument or a comment that merely mentions it is not.
+`cargo install --path <dir>` builds the repository's own crate from the
+checkout and is exempt, as is the `.github/actions` directory of
+`leynos/shared-actions`, which implements the routes. A file that installs the
+repository's own published crate by name needs an `exemptions` entry naming the
+repository and the exact path, with a rationale and a review trigger; a blank
+field suppresses nothing. A surface the reader cannot decode is indeterminate,
+not a pass. The rule ships at `warning` severity; `severity: error` promotes
+it. See the
 [rule reference](../platform-standards/canon/lint-rules/tool-acquisition/README.md).
 
 ### Auditing prover tooling

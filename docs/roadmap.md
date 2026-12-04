@@ -872,15 +872,17 @@ the Section 2.1.2 format.
   the three RT-013 classes are total and disjoint.
 - [x] Ship the TA-001 audit as `tool-acquisition` (DF12-124), the first
   package of the tool-acquisition family in
-  [RFC 0001](rfcs/rfc-0001-binary-only-tool-installation-in-ci.md): a root
-  workflow `run:` step whose command word is `cargo install` and that names a
-  tool to consume is reported with the shared-actions route that replaces it
-  (`install-nixie` for `merman-cli` and `nixie`, `install-tool` or
-  `cargo binstall` otherwise). It ships at `warning` severity. Acceptance: an
-  indented, chained install raises, an `echo` of the text and
-  `cargo install --path .` raise nothing, and re-anchoring the sensor at column
-  zero or dropping quote masking fails the Rego suite. TA-002 and TA-003 remain
-  open in the item below.
+  [RFC 0001](rfcs/rfc-0001-binary-only-tool-installation-in-ci.md): a command
+  whose command word is `cargo install` and that names a tool to consume, in a
+  workflow, composite action, Makefile or script, is reported with the
+  shared-actions action that replaces it (`install-nixie`, `install-mdtablefix`,
+  `install-makeutil`, `install-nfpm`, or `install-tool` and `cargo binstall`
+  otherwise); a handwritten `cargo binstall` of a tool with its own action is
+  reported too. It ships at `warning` severity and leaves Whitaker (QG-002) and
+  the provers (PT-002) to their rules. Acceptance: an indented, chained install
+  raises, an `echo` of the text and `cargo install --path .` raise nothing, and
+  re-anchoring the sensor at column zero or dropping quote masking fails the
+  Rego suite. TA-002 and TA-003 remain open in the item below.
 - [ ] Ship the tool-acquisition rule packages (TA-001 to TA-003), per
   [RFC 0001](rfcs/rfc-0001-binary-only-tool-installation-in-ci.md): a
   continuous integration job never builds a tool it merely consumes; a release
