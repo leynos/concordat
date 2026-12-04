@@ -464,6 +464,17 @@ dependencies:
       review_trigger: review when PyO3 0.30 ships
 ```
 
+`main-push-runner` audits the runners of jobs that run on a push to `main`
+(MP-001): post-merge CI belongs on GitHub-hosted runners, so a reached job must
+not resolve to a Ubicloud label on that push. A job that fills a Ubicloud cache
+which pull-request jobs restore stays on Ubicloud (Ubicloud's cache is separate
+from GitHub's), and the rule recognizes that wiring. A named exemption with a
+reason covers any other job.
+
+```shell
+concordat artefact rule run main-push-runner --repo /path/to/checkout
+```
+
 `main-owned-codescene-coverage` audits the coverage topology (CV-005):
 
 ```shell

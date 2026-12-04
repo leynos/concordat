@@ -1,0 +1,1164 @@
+{
+  "fixtures": {
+    "compliant_hosted": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "parsed": {
+            "name": "ci.yml",
+            "on": {
+              "push": {
+                "branches": [
+                  "main"
+                ]
+              },
+              "pull_request": {
+                "types": [
+                  "opened"
+                ]
+              }
+            },
+            "jobs": {
+              "test": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  },
+                  {
+                    "run": "make test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ]
+    },
+    "compliant_expression": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "parsed": {
+            "name": "ci.yml",
+            "on": {
+              "push": {
+                "branches": [
+                  "main"
+                ]
+              },
+              "pull_request": {
+                "types": [
+                  "opened"
+                ]
+              }
+            },
+            "jobs": {
+              "test": {
+                "runs-on": "${{ github.event_name == 'push' && 'ubuntu-latest' || 'ubicloud-standard-2' }}",
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  },
+                  {
+                    "run": "make test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ]
+    },
+    "compliant_pr_arm": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "parsed": {
+            "name": "ci.yml",
+            "on": {
+              "push": {
+                "branches": [
+                  "main"
+                ]
+              },
+              "pull_request": {
+                "types": [
+                  "opened"
+                ]
+              }
+            },
+            "jobs": {
+              "bench": {
+                "runs-on": "${{ github.event_name == 'pull_request' && 'ubicloud-standard-2' || 'ubuntu-latest' }}",
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  },
+                  {
+                    "run": "make test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ]
+    },
+    "cache_writer": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/coverage-main.yml",
+          "parsed": {
+            "name": "coverage-main.yml",
+            "on": {
+              "push": {
+                "branches": [
+                  "main"
+                ]
+              }
+            },
+            "jobs": {
+              "coverage": {
+                "runs-on": "ubicloud-standard-4-ubuntu-2404",
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  },
+                  {
+                    "uses": "leynos/shared-actions/.github/actions/setup-rust@abc",
+                    "with": {
+                      "cache-provider": "external",
+                      "expect-cache": "ubicloud"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ]
+    },
+    "non_writer": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "parsed": {
+            "name": "ci.yml",
+            "on": {
+              "push": {
+                "branches": [
+                  "main"
+                ]
+              },
+              "pull_request": {
+                "types": [
+                  "opened"
+                ]
+              }
+            },
+            "jobs": {
+              "test": {
+                "runs-on": "ubicloud-standard-2",
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  },
+                  {
+                    "run": "make test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ]
+    },
+    "non_writer_unfiltered_push": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "parsed": {
+            "name": "ci.yml",
+            "on": "push",
+            "jobs": {
+              "test": {
+                "runs-on": "ubicloud-standard-2",
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  },
+                  {
+                    "run": "make test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ]
+    },
+    "pull_request_only": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "parsed": {
+            "name": "ci.yml",
+            "on": {
+              "pull_request": {}
+            },
+            "jobs": {
+              "test": {
+                "runs-on": "ubicloud-standard-2",
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  },
+                  {
+                    "run": "make test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ]
+    },
+    "other_branch_push": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "parsed": {
+            "name": "ci.yml",
+            "on": {
+              "push": {
+                "branches": [
+                  "develop"
+                ]
+              }
+            },
+            "jobs": {
+              "test": {
+                "runs-on": "ubicloud-standard-2",
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  },
+                  {
+                    "run": "make test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ]
+    },
+    "guarded_to_pull_requests": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "parsed": {
+            "name": "ci.yml",
+            "on": {
+              "push": {
+                "branches": [
+                  "main"
+                ]
+              },
+              "pull_request": {
+                "types": [
+                  "opened"
+                ]
+              }
+            },
+            "jobs": {
+              "lint": {
+                "runs-on": "ubicloud-standard-2",
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  },
+                  {
+                    "run": "make test"
+                  }
+                ],
+                "if": "github.event_name == 'pull_request'"
+              }
+            }
+          },
+          "error": null
+        }
+      ]
+    },
+    "true_trigger_key": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "parsed": {
+            "name": "ci.yml",
+            "true": {
+              "push": {
+                "branches": [
+                  "main"
+                ]
+              }
+            },
+            "jobs": {
+              "test": {
+                "runs-on": "ubicloud-standard-2",
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  },
+                  {
+                    "run": "make test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ]
+    },
+    "array_runs_on": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "parsed": {
+            "name": "ci.yml",
+            "on": {
+              "push": {
+                "branches": [
+                  "main"
+                ]
+              },
+              "pull_request": {
+                "types": [
+                  "opened"
+                ]
+              }
+            },
+            "jobs": {
+              "test": {
+                "runs-on": [
+                  "self-hosted",
+                  "ubicloud-standard-2"
+                ],
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  },
+                  {
+                    "run": "make test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ]
+    },
+    "reusable_non_writer": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "parsed": {
+            "name": "ci.yml",
+            "on": {
+              "push": {
+                "branches": [
+                  "main"
+                ]
+              },
+              "pull_request": {
+                "types": [
+                  "opened"
+                ]
+              }
+            },
+            "jobs": {
+              "build": {
+                "uses": "./.github/workflows/build.yml",
+                "with": {
+                  "runner": "ubicloud-standard-2"
+                }
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/build.yml",
+          "parsed": {
+            "name": "build.yml",
+            "on": {
+              "workflow_call": {
+                "inputs": {
+                  "runner": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "jobs": {
+              "build": {
+                "runs-on": "${{ inputs.runner }}",
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  },
+                  {
+                    "run": "make test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ]
+    },
+    "reusable_writer": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "parsed": {
+            "name": "ci.yml",
+            "on": {
+              "push": {
+                "branches": [
+                  "main"
+                ]
+              },
+              "pull_request": {
+                "types": [
+                  "opened"
+                ]
+              }
+            },
+            "jobs": {
+              "build": {
+                "uses": "./.github/workflows/build.yml",
+                "with": {
+                  "runner": "ubicloud-standard-2"
+                }
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/build.yml",
+          "parsed": {
+            "name": "build.yml",
+            "on": {
+              "workflow_call": {
+                "inputs": {
+                  "runner": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "jobs": {
+              "build": {
+                "runs-on": "${{ inputs.runner }}",
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  },
+                  {
+                    "uses": "leynos/shared-actions/.github/actions/setup-rust@abc",
+                    "with": {
+                      "cache-provider": "external",
+                      "expect-cache": "ubicloud"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ]
+    },
+    "reusable_hosted": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "parsed": {
+            "name": "ci.yml",
+            "on": {
+              "push": {
+                "branches": [
+                  "main"
+                ]
+              },
+              "pull_request": {
+                "types": [
+                  "opened"
+                ]
+              }
+            },
+            "jobs": {
+              "build": {
+                "uses": "./.github/workflows/build.yml",
+                "with": {
+                  "runner": "ubuntu-latest"
+                }
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/build.yml",
+          "parsed": {
+            "name": "build.yml",
+            "on": {
+              "workflow_call": {
+                "inputs": {
+                  "runner": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "jobs": {
+              "build": {
+                "runs-on": "${{ inputs.runner }}",
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  },
+                  {
+                    "run": "make test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ]
+    },
+    "reusable_not_reached": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "parsed": {
+            "name": "ci.yml",
+            "on": {
+              "pull_request": {}
+            },
+            "jobs": {
+              "build": {
+                "uses": "./.github/workflows/build.yml",
+                "with": {
+                  "runner": "ubicloud-standard-2"
+                }
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/build.yml",
+          "parsed": {
+            "name": "build.yml",
+            "on": {
+              "workflow_call": {
+                "inputs": {
+                  "runner": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "jobs": {
+              "build": {
+                "runs-on": "${{ inputs.runner }}",
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  },
+                  {
+                    "run": "make test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ]
+    },
+    "matrix_runner": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "parsed": {
+            "name": "ci.yml",
+            "on": {
+              "push": {
+                "branches": [
+                  "main"
+                ]
+              },
+              "pull_request": {
+                "types": [
+                  "opened"
+                ]
+              }
+            },
+            "jobs": {
+              "test": {
+                "runs-on": "${{ matrix.os }}",
+                "strategy": {
+                  "matrix": {
+                    "os": [
+                      "ubuntu-latest",
+                      "ubicloud-standard-2"
+                    ]
+                  }
+                },
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  },
+                  {
+                    "run": "make test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ]
+    },
+    "matrix_hosted": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "parsed": {
+            "name": "ci.yml",
+            "on": {
+              "push": {
+                "branches": [
+                  "main"
+                ]
+              },
+              "pull_request": {
+                "types": [
+                  "opened"
+                ]
+              }
+            },
+            "jobs": {
+              "test": {
+                "runs-on": "${{ matrix.os }}",
+                "strategy": {
+                  "matrix": {
+                    "os": [
+                      "ubuntu-latest",
+                      "macos-latest"
+                    ]
+                  }
+                },
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  },
+                  {
+                    "run": "make test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ]
+    },
+    "unreadable_expression": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "parsed": {
+            "name": "ci.yml",
+            "on": {
+              "push": {
+                "branches": [
+                  "main"
+                ]
+              },
+              "pull_request": {
+                "types": [
+                  "opened"
+                ]
+              }
+            },
+            "jobs": {
+              "test": {
+                "runs-on": "${{ fromJSON(needs.plan.outputs.runner) }}",
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  },
+                  {
+                    "run": "make test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ]
+    },
+    "undecodable_workflow": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "parsed": null,
+          "error": "invalid YAML: boom"
+        }
+      ]
+    },
+    "wrong_kind": {
+      "schema_version": 1,
+      "kind": "policy-input/dependabot-update-shape",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": []
+    },
+    "no_workflows": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": []
+    },
+    "two_non_writers": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "parsed": {
+            "name": "ci.yml",
+            "on": {
+              "push": {
+                "branches": [
+                  "main"
+                ]
+              },
+              "pull_request": {
+                "types": [
+                  "opened"
+                ]
+              }
+            },
+            "jobs": {
+              "a": {
+                "runs-on": "ubicloud-standard-2",
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  },
+                  {
+                    "run": "make test"
+                  }
+                ]
+              },
+              "b": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  },
+                  {
+                    "run": "make test"
+                  }
+                ]
+              },
+              "c": {
+                "runs-on": "ubicloud-standard-4",
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  },
+                  {
+                    "run": "make test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ]
+    },
+    "tags_only_push": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/release.yml",
+          "parsed": {
+            "name": "release.yml",
+            "on": {
+              "push": {
+                "tags": [
+                  "v*"
+                ]
+              }
+            },
+            "jobs": {
+              "build": {
+                "runs-on": "ubicloud-standard-2",
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  },
+                  {
+                    "run": "make test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ]
+    },
+    "shared_action_writer": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/coverage-main.yml",
+          "parsed": {
+            "name": "coverage-main.yml",
+            "on": {
+              "push": {
+                "branches": [
+                  "main"
+                ]
+              }
+            },
+            "jobs": {
+              "warmup": {
+                "runs-on": "ubicloud-standard-2",
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  },
+                  {
+                    "uses": "leynos/shared-actions/.github/actions/setup-rust@abc"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ]
+    },
+    "baseline_publisher": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/coverage-main.yml",
+          "parsed": {
+            "name": "coverage-main.yml",
+            "on": {
+              "push": {
+                "branches": [
+                  "main"
+                ]
+              }
+            },
+            "jobs": {
+              "baseline": {
+                "runs-on": "ubicloud-standard-2",
+                "steps": [
+                  {
+                    "uses": "leynos/shared-actions/.github/actions/publish-coverage-baseline@abc"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ]
+    },
+    "caller_with_other_expressions": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/release.yml",
+          "parsed": {
+            "name": "release.yml",
+            "on": {
+              "push": {
+                "branches": [
+                  "main"
+                ]
+              }
+            },
+            "jobs": {
+              "build": {
+                "needs": "meta",
+                "uses": "./.github/workflows/build.yml",
+                "with": {
+                  "runner": "windows-latest",
+                  "version": "${{ needs.meta.outputs.version }}"
+                }
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/build.yml",
+          "parsed": {
+            "on": {
+              "workflow_call": {}
+            },
+            "jobs": {
+              "build": {
+                "runs-on": "${{ inputs.runner }}",
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  },
+                  {
+                    "run": "make test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ]
+    },
+    "caller_matrix_runner": {
+      "schema_version": 1,
+      "kind": "policy-input/main-owned-codescene-coverage",
+      "repository": {
+        "path": ".",
+        "name": "leynos/demo"
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/release.yml",
+          "parsed": {
+            "name": "release.yml",
+            "on": {
+              "push": {
+                "branches": [
+                  "main"
+                ]
+              }
+            },
+            "jobs": {
+              "build": {
+                "strategy": {
+                  "matrix": {
+                    "include": [
+                      {
+                        "runner": "macos-15"
+                      }
+                    ]
+                  }
+                },
+                "uses": "./.github/workflows/build.yml",
+                "with": {
+                  "runner": "${{ matrix.runner }}"
+                }
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/build.yml",
+          "parsed": {
+            "on": {
+              "workflow_call": {}
+            },
+            "jobs": {
+              "build": {
+                "runs-on": "${{ inputs.runner }}",
+                "steps": [
+                  {
+                    "uses": "actions/checkout@v4"
+                  },
+                  {
+                    "run": "make test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ]
+    }
+  }
+}
