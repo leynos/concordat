@@ -50,7 +50,9 @@ _PYLINT_KEYS: typ.Final = ("main", "MAIN", "master", "MASTER")
 _SERIAL_ATTRIBUTE: typ.Final = re.compile(
     r"#\[\s*(?:serial_test::)?(?:file_)?serial\s*(?:\((?P<key>[^)]*)\))?\s*\]"
 )
-_REASON: typ.Final = re.compile(r"stays serial because", re.IGNORECASE)
+_REASON: typ.Final = re.compile(
+    r"(?://|/\*|^\s*\*).*stays serial because", re.IGNORECASE
+)
 _REASON_WINDOW: typ.Final = 3
 
 
@@ -70,8 +72,17 @@ class SerialKey(typ.TypedDict):
     has_reason: bool
 
 
+def _escapes(checkout: pathlib.Path, path: pathlib.Path) -> bool:
+    """Return whether *path* resolves to a location outside *checkout*."""
+    try:
+        path.resolve().relative_to(checkout.resolve())
+    except (OSError, ValueError):
+        return True
+    return False
+
+
 def _read_ini(
-    path: pathlib.Path, name: str, problems: list[str]
+    checkout: pathlib.Path, name: str, problems: list[str]
 ) -> configparser.ConfigParser | None:
     """Return the parsed INI-style file at *path*, or ``None`` if there is none.
 
@@ -83,6 +94,10 @@ def _read_ini(
     configparser.ConfigParser | None
         The parsed file, or ``None`` when it is absent or unreadable.
     """
+    path = checkout / name
+    if _escapes(checkout, path):
+        problems.append(f"{name}: resolves outside the checkout and was not read")
+        return None
     probe = probe_file(path)
     if probe.read_error is not None:
         problems.append(f"{name}: {probe.read_error}")
@@ -103,6 +118,9 @@ def _toml_file(
 ) -> dict[str, object]:
     """Return the decoded TOML file *name*, or an empty table without one."""
     path = checkout / name
+    if _escapes(checkout, path):
+        problems.append(f"{name}: resolves outside the checkout and was not read")
+        return {}
     probe = probe_file(path)
     if probe.read_error is not None:
         problems.append(f"{name}: {probe.read_error}")
@@ -165,7 +183,7 @@ def _is_parallel_addopts(words: list[str]) -> bool:
 def _ini_parallel(checkout: pathlib.Path, problems: list[str]) -> bool:
     """Return whether an INI-style pytest section sets `-n` in `addopts`."""
     for name, section in _PYTEST_INI:
-        parser = _read_ini(checkout / name, name, problems)
+        parser = _read_ini(checkout, name, problems)
         if parser is None or not parser.has_option(section, "addopts"):
             continue
         if _is_parallel_addopts(parser.get(section, "addopts").split()):
@@ -206,7 +224,7 @@ def _section_jobs(parser: configparser.ConfigParser, sections: tuple[str, ...]) 
 def _ini_jobs(checkout: pathlib.Path, problems: list[str]) -> bool:
     """Return whether an INI-style pylint file sets parallel `jobs`."""
     for name, sections in _PYLINT_INI:
-        parser = _read_ini(checkout / name, name, problems)
+        parser = _read_ini(checkout, name, problems)
         if parser is not None and _section_jobs(parser, sections):
             return True
     return False
@@ -347,6 +365,11 @@ def serial_files(checkout: pathlib.Path, problems: list[str]) -> list[SerialFile
     found: list[SerialFile] = []
     for path in _rust_files(checkout, problems):
         relative = path.relative_to(checkout).as_posix()
+        if _escapes(checkout, path):
+            problems.append(
+                f"{relative} resolves outside the checkout and was not read"
+            )
+            continue
         try:
             if path.stat().st_size > MAX_BYTES:
                 problems.append(f"{relative} is larger than {MAX_BYTES} bytes")

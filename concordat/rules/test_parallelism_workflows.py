@@ -91,8 +91,28 @@ def _segments(run: StepRun, source: str, problems: list[str]) -> list[list[str]]
     return segments
 
 
-def _serial_environment(env: dict[str, str], where: Where) -> list[Use]:
-    """Return a serial lane for each thread-count variable pinned to one."""
+def _overridden(segments: list[list[str]], name: str) -> bool:
+    """Return whether a command sets *name* to something other than one."""
+    return any(
+        word.startswith(f"{name}=") and word != f"{name}=1"
+        for words in segments
+        for word in words
+    )
+
+
+def _serial_environment(
+    env: dict[str, str], where: Where, segments: list[list[str]]
+) -> list[Use]:
+    """Return a serial lane for each thread-count variable pinned to one.
+
+    A command-level assignment replaces the inherited value for that command,
+    so a variable some command overrides is not reported as pinned.
+
+    Returns
+    -------
+    list[Use]
+        One serial lane per variable pinned to one and not overridden.
+    """
     return [
         {
             "kind": KIND_SERIAL_LANE,
@@ -103,7 +123,7 @@ def _serial_environment(env: dict[str, str], where: Where) -> list[Use]:
             "detail": f"{name}=1",
         }
         for name in _SERIAL_ENVIRONMENT
-        if env.get(name) == "1"
+        if env.get(name) == "1" and not _overridden(segments, name)
     ]
 
 
@@ -121,7 +141,7 @@ def _step_uses(context: _Context, run: StepRun) -> list[Use]:
     addopts = env.get("PYTEST_ADDOPTS", "")
     return [
         *uses_in(segments, where, context.config, addopts),
-        *_serial_environment(env, where),
+        *_serial_environment(env, where, segments),
     ]
 
 

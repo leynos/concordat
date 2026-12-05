@@ -436,6 +436,67 @@ class TestUnreadableEvidence:
             build_test_parallelism_envelope(checkout)
 
 
+class TestReviewFixes:
+    """Crashes and false findings CodeRabbit found in the readers."""
+
+    def test_an_assignment_only_line_does_not_abort_the_audit(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        """`X=1` leaves no command words, which must not raise."""
+        _lay_out(tmp_path, _workflow("X=1\npytest -n auto"))
+        found = build_test_parallelism_envelope(tmp_path)["uses"]
+        assert [use["state"] for use in found] == ["parallel"]
+
+    def test_an_empty_argument_is_not_a_thread_cap(self) -> None:
+        """A quoted empty word does not read as `-j1`."""
+        assert _states("cargo nextest run ''") == []
+
+    def test_a_command_override_cancels_the_inherited_thread_pin(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        """`RUST_TEST_THREADS=8 cargo test` replaces the step's value of one."""
+        files = _workflow(
+            "RUST_TEST_THREADS=8 cargo test",
+            env="    env:\n      RUST_TEST_THREADS: '1'\n",
+        )
+        _lay_out(tmp_path, files)
+        uses = build_test_parallelism_envelope(tmp_path)["uses"]
+        assert [use for use in uses if use["kind"] == "serial-lane"] == []
+
+    def test_a_string_is_not_a_reason_comment(self, tmp_path: pathlib.Path) -> None:
+        """Only a comment can give the "stays serial because" reason."""
+        source = 'const M: &str = "stays serial because";\n#[serial(db)]\nfn t() {}\n'
+        _lay_out(tmp_path, {"src/lib.rs": source})
+        (file,) = build_test_parallelism_envelope(tmp_path)["serial_files"]
+        assert file["keyed"][0]["has_reason"] is False
+
+    def test_a_config_link_outside_the_checkout_is_not_read(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        """A symlinked `pytest.ini` is recorded as a problem, not parsed."""
+        outside = tmp_path / "outside.ini"
+        outside.write_text("[pytest]\naddopts = -n auto\n", encoding="utf-8")
+        checkout = tmp_path / "repo"
+        checkout.mkdir()
+        (checkout / "pytest.ini").symlink_to(outside)
+        envelope = build_test_parallelism_envelope(checkout)
+        assert envelope["config"]["pytest_parallel"] is False
+        assert any("outside the checkout" in p for p in envelope["problems"])
+
+    def test_a_rust_link_outside_the_checkout_is_not_read(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        """A symlinked `.rs` file is recorded as a problem, not scanned."""
+        outside = tmp_path / "outside.rs"
+        outside.write_text("#[serial(x)]\nfn t() {}\n", encoding="utf-8")
+        checkout = tmp_path / "repo"
+        (checkout / "src").mkdir(parents=True)
+        (checkout / "src" / "lib.rs").symlink_to(outside)
+        envelope = build_test_parallelism_envelope(checkout)
+        assert envelope["serial_files"] == []
+        assert any("outside the checkout" in p for p in envelope["problems"])
+
+
 class TestDispatch:
     """The package resolves its envelope builder."""
 

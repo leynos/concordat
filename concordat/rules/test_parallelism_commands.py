@@ -310,7 +310,7 @@ def _thread_names(arguments: list[str]) -> tuple[str, ...]:
 
 def _pins_one_thread(word: str, following: str, name: str) -> str | None:
     """Return how *word* pins the flag *name* to one thread, or ``None``."""
-    attached = {f"{name}=1", "-j1" if name == "-j" else ""}
+    attached = {f"{name}=1", *(("-j1",) if name == "-j" else ())}
     if word in attached:
         return f"{name}=1"
     return f"{name} 1" if word == name and following == "1" else None
@@ -318,7 +318,7 @@ def _pins_one_thread(word: str, following: str, name: str) -> str | None:
 
 def _thread_flag(arguments: list[str]) -> str | None:
     """Return the serial-thread flag *arguments* carry, or ``None``."""
-    pairs = zip(arguments, [*arguments[1:], ""], strict=True)
+    pairs = zip(arguments, [*arguments[1:], ""], strict=False)
     found = (
         _pins_one_thread(word, following, name)
         for word, following in pairs
