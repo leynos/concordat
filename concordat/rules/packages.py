@@ -112,6 +112,11 @@ from .test_environment_envelope import (
     TestEnvironmentEnvelope,
     build_test_environment_envelope,
 )
+from .test_parallelism_envelope import ENVELOPE_KIND as TEST_PARALLELISM_ENVELOPE_KIND
+from .test_parallelism_envelope import (
+    ParallelismEnvelope,
+    build_test_parallelism_envelope,
+)
 from .toolchain_policy_envelope import (
     ENVELOPE_KIND as TOOLCHAIN_POLICY_ENVELOPE_KIND,
 )
@@ -171,6 +176,7 @@ type RuleEnvelope = (
     | LintTablesEnvelope
     | LintCoverageEnvelope
     | WhitakerExclusionsEnvelope
+    | ParallelismEnvelope
 )
 type EnvelopeResolver = cabc.Callable[[str, pathlib.Path], RuleEnvelope]
 
@@ -586,6 +592,7 @@ _prover_tooling_envelope = _observed(build_prover_tooling_envelope)
 _gate_scope_envelope = _observed(build_gate_scope_envelope)
 _lint_tables_envelope = _observed(build_lint_tables_envelope)
 _lint_coverage_envelope = _observed(build_lint_coverage_envelope)
+_test_parallelism_envelope = _observed(build_test_parallelism_envelope)
 
 
 # The mapping is the complete list rather than the exceptions to a default: a
@@ -618,6 +625,7 @@ PACKAGE_ENVELOPE_BUILDERS: typ.Final = types.MappingProxyType({
     "rust-lint-tables": _lint_tables_envelope,
     "gate-lint-coverage": _lint_coverage_envelope,
     "whitaker-exclusions": build_whitaker_exclusions_envelope,
+    "test-parallelism": _test_parallelism_envelope,
 })
 
 # The same builders by the envelope kind they produce, so a package whose input
@@ -646,6 +654,7 @@ INPUT_KIND_ENVELOPE_BUILDERS: typ.Final = types.MappingProxyType({
     LINT_TABLES_ENVELOPE_KIND: _lint_tables_envelope,
     LINT_COVERAGE_ENVELOPE_KIND: _lint_coverage_envelope,
     WHITAKER_EXCLUSIONS_ENVELOPE_KIND: build_whitaker_exclusions_envelope,
+    TEST_PARALLELISM_ENVELOPE_KIND: _test_parallelism_envelope,
 })
 
 

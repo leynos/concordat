@@ -1,0 +1,76 @@
+schema_version: 1
+id: test-parallelism
+name: Test and lint parallelism
+description: >-
+  Audits that tests and linters run in parallel unless a named exemption says
+  what they share (TP-001 to TP-004). TP-001: a pytest run has xdist workers,
+  from `-n` on the command line, `PYTEST_ADDOPTS`, or `addopts` in the
+  configuration. TP-002: no Rust test run is pinned to one thread
+  (`--test-threads=1`, `NEXTEST_TEST_THREADS=1`, a nextest test group or
+  profile limited to one thread). TP-003: `#[serial]` without a key is never
+  compliant, and a keyed `#[serial(name)]` needs a "stays serial because"
+  comment in the three lines above it or an exemption; a key alone is not a
+  reason. TP-004: a pylint run has `--jobs`, or the configuration sets `jobs`.
+  Commands are read from the root Makefile (its includes followed, its
+  variables resolved statically through `=`, `:=`, `?=` and `+=`) and from
+  every workflow and composite action, once per matrix combination; a command
+  that holds a word the audit cannot resolve, or a file that cannot be read, is
+  indeterminate. An exemption names the repository, the site and a reason; a
+  blank reason voids it. The rule ships at `warning` severity so the estate can
+  be surveyed before it blocks. Audit-only: this rule declares no mutations.
+version: 0.1.0
+sensor:
+  type: conftest
+  input: policy-input/test-parallelism
+  policy: policy/
+  tests:
+    - policy/
+  data:
+    - fixtures/data.json
+parameters:
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      severity:
+        type: string
+        enum: [warning, error]
+        description: >-
+          The severity of every TP-001 to TP-005 finding. An envelope defect is
+          always `error`: it says the rule could not run, not that the
+          repository is unsafe. A `warning` finding is reported but does not
+          block; promotion to `error` is the intended end state once the estate
+          survey is clean.
+      exemptions:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [repository, site, reason]
+          properties:
+            repository:
+              type: string
+              description: The repository as `owner/name`, read from the `origin` remote.
+            site:
+              type: string
+              description: >-
+                Where the serial run lives: `Makefile:<target>`,
+                `<workflow path>:<job>`, `.config/nextest.toml:<group>` or
+                `.config/nextest.toml:profile.<name>`. For a keyed `#[serial]`
+                it is the source path or `serial(<key>)`.
+            reason:
+              type: string
+              minLength: 1
+              description: The shared resource that forces the run to stay serial.
+        description: >-
+          Runs that stay serial, each with the resource they share. A blank
+          reason voids the entry. An unkeyed `#[serial]` cannot be exempted.
+  defaults:
+    severity: warning
+    exemptions:
+      - repository: leynos/df12-python-lints
+        site: Makefile:lint-python
+        reason: >-
+          The df12 pylint plugin does not yet support `--jobs`; remove this
+          entry when the release carrying the fix (df12-python-lints#24) is
+          pinned.

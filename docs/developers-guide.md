@@ -923,6 +923,17 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
   (`whitaker_exclusions_crates`: governed, fixture or unknown, from packages,
   targets, discovered test and bin files and path-dependency aliases). Fixtures
   are regenerated with `fixtures/generate.py` in the package.
+- `policy-input/test-parallelism` —
+  `test_parallelism_envelope.build_test_parallelism_envelope`. It reads every
+  recipe line of the root Makefile and its includes (`test_parallelism_make`,
+  which folds `=`, `:=`, `?=` and `+=` into one value per variable and expands
+  with the shared Make expansion) and every `run` step of every workflow and
+  composite action per matrix combination (`test_parallelism_workflows`, with
+  the job and step `env`), classifies each command
+  (`test_parallelism_commands`: pytest workers, pylint jobs, serial Rust
+  lanes), and reads the pytest and pylint configuration, the nextest serial
+  groups and the `#[serial]` attributes (`test_parallelism_files`). Fixtures
+  are handwritten envelopes in the package's `fixtures/data.json`.
 - `policy-input/rust-lint-tables` —
   `lint_tables_envelope.build_lint_tables_envelope`. `lint_tables_manifests`
   walks every Cargo manifest outside the pruned trees (the walk
