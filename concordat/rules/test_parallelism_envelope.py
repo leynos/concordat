@@ -35,6 +35,7 @@ from .markdown_envelope import (
 )
 from .nested_cargo import origin_slug
 from .test_parallelism_files import (
+    NEXTEST_CONFIG,
     SerialFile,
     nextest_uses,
     read_config,
@@ -56,6 +57,7 @@ __all__ = [
     "build_test_parallelism_envelope",
 ]
 
+OPERATION_READ_NEXTEST: typ.Final = "read-nextest-config"
 ENVELOPE_SCHEMA_VERSION: typ.Final = 1
 ENVELOPE_KIND: typ.Final = "policy-input/test-parallelism"
 
@@ -129,7 +131,8 @@ def build_test_parallelism_envelope(
     if has_makefile:
         uses.extend(makefile_uses(checkout, root, inspect, config, problems))
     uses.extend(workflow_uses(workflows, config, problems))
-    uses.extend(nextest_uses(checkout, problems))
+    if within_checkout(root, checkout / NEXTEST_CONFIG, OPERATION_READ_NEXTEST):
+        uses.extend(nextest_uses(checkout, problems))
     return {
         "schema_version": ENVELOPE_SCHEMA_VERSION,
         "kind": ENVELOPE_KIND,

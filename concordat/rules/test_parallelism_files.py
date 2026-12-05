@@ -69,29 +69,79 @@ class SerialKey(typ.TypedDict):
     has_reason: bool
 
 
-def _read_ini(path: pathlib.Path) -> configparser.ConfigParser | None:
-    """Return the parsed INI-style file at *path*, or ``None`` if unreadable."""
+def _read_ini(
+    path: pathlib.Path, name: str, problems: list[str]
+) -> configparser.ConfigParser | None:
+    """Return the parsed INI-style file at *path*, or ``None`` if there is none.
+
+    A file that exists but cannot be read or parsed is recorded as a problem:
+    the configuration it holds might have turned parallelism on.
+
+    Returns
+    -------
+    configparser.ConfigParser | None
+        The parsed file, or ``None`` when it is absent or unreadable.
+    """
+    probe = probe_file(path)
+    if probe.read_error is not None:
+        problems.append(f"{name}: {probe.read_error}")
+        return None
+    if not probe.present:
+        return None
     parser = configparser.ConfigParser(interpolation=None, strict=False)
     try:
         parser.read_string(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, configparser.Error):
+    except (OSError, UnicodeDecodeError, configparser.Error) as error:
+        problems.append(f"{name}: cannot be read as an INI file ({error})")
         return None
     return parser
 
 
-def _pyproject(checkout: pathlib.Path, problems: list[str]) -> dict[str, object]:
-    """Return the decoded `pyproject.toml`, or an empty table without one."""
-    path = checkout / "pyproject.toml"
+def _toml_file(
+    checkout: pathlib.Path, name: str, problems: list[str]
+) -> dict[str, object]:
+    """Return the decoded TOML file *name*, or an empty table without one."""
+    path = checkout / name
     probe = probe_file(path)
     if probe.read_error is not None:
-        problems.append(f"pyproject.toml: {probe.read_error}")
+        problems.append(f"{name}: {probe.read_error}")
         return {}
     if not probe.present:
         return {}
     document, error = read_toml(path)
     if error is not None:
-        problems.append(f"pyproject.toml: {error}")
+        problems.append(f"{name}: {error}")
     return dict(document)
+
+
+def _pyproject(checkout: pathlib.Path, problems: list[str]) -> dict[str, object]:
+    """Return the decoded `pyproject.toml`, or an empty table without one."""
+    return _toml_file(checkout, "pyproject.toml", problems)
+
+
+def _native_pytest_tables(
+    checkout: pathlib.Path, problems: list[str]
+) -> list[dict[str, object]]:
+    """Return the pytest 9 native TOML tables and the older `ini_options`.
+
+    pytest 9 reads `[tool.pytest]` in `pyproject.toml`, where `addopts` is a
+    list, and the `[pytest]` table of `pytest.toml` and `.pytest.toml`.
+
+    Returns
+    -------
+    list[dict[str, object]]
+        Each table that can hold `addopts`, empty when its file is absent.
+    """
+    tool = mapping(_pyproject(checkout, problems).get("tool")) or {}
+    table = mapping(tool.get("pytest")) or {}
+    tables: list[dict[str, object]] = [
+        dict(table),
+        dict(mapping(table.get("ini_options")) or {}),
+    ]
+    for name in ("pytest.toml", ".pytest.toml"):
+        document = _toml_file(checkout, name, problems)
+        tables.append(dict(mapping(document.get("pytest")) or {}))
+    return tables
 
 
 def _addopts(value: object) -> list[str]:
@@ -113,16 +163,13 @@ def _is_parallel_addopts(words: list[str]) -> bool:
 
 def pytest_config_parallel(checkout: pathlib.Path, problems: list[str]) -> bool:
     """Return whether the pytest configuration sets `-n` in `addopts`."""
-    table = mapping(
-        (mapping(mapping(_pyproject(checkout, problems).get("tool")) or {}) or {}).get(
-            "pytest"
-        )
-    )
-    options = mapping((table or {}).get("ini_options")) or {}
-    if _is_parallel_addopts(_addopts(options.get("addopts"))):
+    if any(
+        _is_parallel_addopts(_addopts(table.get("addopts")))
+        for table in _native_pytest_tables(checkout, problems)
+    ):
         return True
     for name, section in _PYTEST_INI:
-        parser = _read_ini(checkout / name)
+        parser = _read_ini(checkout / name, name, problems)
         if (
             parser is not None
             and parser.has_option(section, "addopts")
@@ -147,7 +194,7 @@ def pylint_config_jobs(checkout: pathlib.Path, problems: list[str]) -> bool:
         if "jobs" in section and _jobs_set(section["jobs"]):
             return True
     for name, sections in _PYLINT_INI:
-        parser = _read_ini(checkout / name)
+        parser = _read_ini(checkout / name, name, problems)
         if parser is None:
             continue
         for section in sections:

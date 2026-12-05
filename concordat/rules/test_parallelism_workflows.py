@@ -21,6 +21,7 @@ from .make_commands import blank_references
 from .makefile_expansion import joined
 from .test_parallelism_commands import (
     KIND_SERIAL_LANE,
+    RUNS_TESTS,
     SERIAL,
     Config,
     Use,
@@ -33,7 +34,6 @@ if typ.TYPE_CHECKING:
 
     from .markdown_envelope import WorkflowFile
 
-_RUNS_TESTS: typ.Final = re.compile(r"pytest|pylint|nextest|cargo\s+test|test-threads")
 _STEP_NUMBER: typ.Final = re.compile(r"step (\d+)\)$")
 _SERIAL_ENVIRONMENT: typ.Final = ("NEXTEST_TEST_THREADS", "RUST_TEST_THREADS")
 
@@ -74,6 +74,7 @@ def _step_uses(
     run: StepRun,
     combination: dict[str, object],
     config: Config,
+    problems: list[str],
 ) -> list[Use]:
     """Return the uses in one `run` step, with its environment applied."""
     parsed = workflow["parsed"]
@@ -89,6 +90,8 @@ def _step_uses(
         read = lex_segments(blank_references(joined(line)))
         if read is not None:
             segments.extend(read)
+        elif RUNS_TESTS.search(line):
+            problems.append(f"{source}: cannot read the command line {line.strip()!r}")
     found.extend(
         uses_in(
             segments,
@@ -118,7 +121,7 @@ def _place_uses(
 ) -> list[Use]:
     """Return the uses in one job or action, once per matrix combination."""
     if place.combinations is None:
-        if _RUNS_TESTS.search(repr(place.steps)):
+        if RUNS_TESTS.search(repr(place.steps)):
             problems.append(
                 f"{workflow['path']} ({place.label}): the matrix is computed by an "
                 "expression, so its commands cannot be filled in"
@@ -129,7 +132,7 @@ def _place_uses(
         found.extend(
             use
             for run in step_runs(place, combination)
-            for use in _step_uses(workflow, place, run, combination, config)
+            for use in _step_uses(workflow, place, run, combination, config, problems)
         )
     return found
 

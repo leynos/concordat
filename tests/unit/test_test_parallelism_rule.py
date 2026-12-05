@@ -12,6 +12,7 @@ import typing as typ
 
 import pytest
 
+from concordat.errors import OperationalRuleError
 from concordat.rules import packages
 from concordat.rules.interrogate_invocation import lex_segments
 from concordat.rules.test_parallelism_commands import Config, uses_in
@@ -326,6 +327,113 @@ class TestFiles:
         """Build output is not source."""
         _lay_out(tmp_path, {"target/x.rs": "#[serial]\nfn a() {}\n"})
         assert build_test_parallelism_envelope(tmp_path)["serial_files"] == []
+
+
+class TestUnreadableEvidence:
+    """Evidence the audit cannot read is a problem, and ordering follows Make."""
+
+    @pytest.mark.parametrize("command", ["pytest test", "pytest -k list", "pytest add"])
+    def test_a_tool_argument_named_like_an_installer_still_runs(
+        self, command: str
+    ) -> None:
+        """Only a word before the tool makes it an installation or lookup."""
+        assert _states(command) == [("pytest", "serial")]
+
+    def test_no_xdist_first_after_the_tool_reads_the_right_word(self) -> None:
+        """`no:xdist` right after `pytest` is not preceded by the last word."""
+        assert _states("pytest no:xdist -p") == [("pytest", "serial")]
+
+    def test_an_empty_command_level_addopts_replaces_the_step_value(self) -> None:
+        """`PYTEST_ADDOPTS= pytest` clears the step's `-n auto`."""
+        assert _states("PYTEST_ADDOPTS= pytest", addopts="-n auto") == [
+            ("pytest", "serial")
+        ]
+
+    def test_an_include_comment_is_not_a_file_name(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        """`include x.mk # note` names only `x.mk`."""
+        files = {
+            "Makefile": "include x.mk # common settings\ntest:\n\tpytest $(ARGS)\n",
+            "x.mk": "ARGS = -n auto\n",
+        }
+        (use,) = _uses(tmp_path, files)
+        assert use["state"] == "parallel"
+        assert build_test_parallelism_envelope(tmp_path)["problems"] == []
+
+    def test_variables_fold_in_the_order_make_reads_them(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        """A parent assignment after the `include` line overrides the include."""
+        files = {
+            "Makefile": "include d.mk\nARGS = -q\ntest:\n\tpytest $(ARGS)\n",
+            "d.mk": "ARGS = -n auto\n",
+        }
+        (use,) = _uses(tmp_path, files)
+        assert use["state"] == "serial"
+
+    def test_an_include_past_the_depth_limit_is_a_problem(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        """A sixth-level include is reported rather than dropped."""
+        files = {"Makefile": "include m1.mk\n"}
+        files.update({f"m{n}.mk": f"include m{n + 1}.mk\n" for n in range(1, 6)})
+        files["m6.mk"] = "test:\n\tpytest\n"
+        _lay_out(tmp_path, files)
+        problems = build_test_parallelism_envelope(tmp_path)["problems"]
+        assert any("depth limit" in problem for problem in problems), problems
+
+    def test_an_unlexable_recipe_line_is_a_problem(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        """A recipe line holding `pytest` with an open quote is recorded."""
+        _lay_out(tmp_path, {"Makefile": "test:\n\tpytest -k 'open\n"})
+        problems = build_test_parallelism_envelope(tmp_path)["problems"]
+        assert any("cannot read the recipe line" in p for p in problems), problems
+
+    def test_an_unlexable_workflow_line_is_a_problem(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        """A `run` line holding `pytest` with an open quote is recorded."""
+        _lay_out(tmp_path, _workflow("pytest -k 'open"))
+        problems = build_test_parallelism_envelope(tmp_path)["problems"]
+        assert any("cannot read the command line" in p for p in problems), problems
+
+    def test_a_malformed_ini_file_is_a_problem(self, tmp_path: pathlib.Path) -> None:
+        """A `pytest.ini` that does not parse is recorded, not read as absent."""
+        _lay_out(
+            tmp_path,
+            {"pytest.ini": "addopts = -n auto\n", "Makefile": "t:\n\tpytest\n"},
+        )
+        problems = build_test_parallelism_envelope(tmp_path)["problems"]
+        assert any(p.startswith("pytest.ini") for p in problems), problems
+
+    @pytest.mark.parametrize(
+        ("name", "text"),
+        [
+            ("pyproject.toml", '[tool.pytest]\naddopts = ["-n", "auto"]\n'),
+            ("pytest.toml", '[pytest]\naddopts = ["-n", "auto"]\n'),
+            (".pytest.toml", '[pytest]\naddopts = "-n auto"\n'),
+        ],
+    )
+    def test_pytest_native_toml_addopts_apply(
+        self, tmp_path: pathlib.Path, name: str, text: str
+    ) -> None:
+        """Pytest 9's native TOML tables make a bare run parallel."""
+        (use,) = _uses(tmp_path, {name: text, "Makefile": "test:\n\tpytest\n"})
+        assert use["state"] == "parallel"
+
+    def test_a_nextest_link_outside_the_checkout_is_refused(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        """A symlinked `.config/nextest.toml` cannot supply serial groups."""
+        outside = tmp_path / "outside.toml"
+        outside.write_text("[test-groups.pg]\nmax-threads = 1\n", encoding="utf-8")
+        checkout = tmp_path / "repo"
+        (checkout / ".config").mkdir(parents=True)
+        (checkout / ".config" / "nextest.toml").symlink_to(outside)
+        with pytest.raises(OperationalRuleError):
+            build_test_parallelism_envelope(checkout)
 
 
 class TestDispatch:

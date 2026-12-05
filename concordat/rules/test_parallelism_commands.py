@@ -32,6 +32,10 @@ KIND_PYTEST: typ.Final = "pytest"
 KIND_PYLINT: typ.Final = "pylint"
 KIND_SERIAL_LANE: typ.Final = "serial-lane"
 
+#: Text that names a test or lint run, so a line holding it that cannot be read
+#: is evidence the audit lost rather than a line with no test on it.
+RUNS_TESTS: typ.Final = re.compile(r"pytest|pylint|nextest|cargo\s+test|test-threads")
+
 # A word that names the tool is not an invocation when it is an installation
 # or a lookup of it, or the value of an option that selects a package.
 _NOT_AN_INVOCATION: typ.Final = frozenset({
@@ -126,14 +130,16 @@ def _tool_index(arguments: list[str], name: str) -> int | None:
         The index of the tool's word, or ``None`` when the command is not a
         run of it.
     """
-    if any(word in _NOT_AN_INVOCATION for word in arguments[:3]):
-        return None
     for index, word in enumerate(arguments):
         previous = arguments[index - 1] if index else ""
         if previous in _PACKAGE_OPTIONS:
             continue
         base = word.rsplit("/", 1)[-1]
         if base == name or (previous == "-m" and word == name):
+            # Only a word before the tool makes it an install or a lookup: the
+            # tool's own arguments may be `test` or `list`.
+            if any(before in _NOT_AN_INVOCATION for before in arguments[:index]):
+                return None
             return index
     return None
 
@@ -184,7 +190,7 @@ def _worker_states(arguments: list[str]) -> list[str]:
         )
         if count is not None:
             states.append(_count_state(count))
-        elif (word == "no:xdist" and arguments[index - 1] == "-p") or (
+        elif (word == "no:xdist" and index > 0 and arguments[index - 1] == "-p") or (
             word == "-pno:xdist"
         ):
             states.append(SERIAL)
@@ -233,10 +239,9 @@ def classify_pytest(
     if index is None:
         return None
     environment = _environment(words)
-    combined = [
-        *arguments[index + 1 :],
-        *(environment.get("PYTEST_ADDOPTS", "") or addopts).split(),
-    ]
+    # A command-level `PYTEST_ADDOPTS=` replaces the step's value, even empty.
+    command_addopts = environment.get("PYTEST_ADDOPTS", addopts)
+    combined = [*arguments[index + 1 :], *command_addopts.split()]
     state, why = _combine(_worker_states(combined), combined)
     if state == SERIAL and config_parallel and why == "no worker count":
         return PARALLEL, "the pytest configuration's addopts"
