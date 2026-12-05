@@ -32,36 +32,35 @@ import typing as typ
 from .dependency_family_coverage import mapping
 from .dependency_family_discovery import cargo_tables
 from .nested_cargo import is_fixture_directory, standalone_directories
+from .nested_cargo_bindings import function_text
 from .nested_cargo_commands import (
     COMMAND_NEW,
+    PROGRAM_FORM,
     CargoCommand,
-    bound_name,
-    collect_variable,
     command_state,
     construction,
-    follow_chain,
     has_cargo_construction,
     helper_body,
     unreached_helper,
 )
-from .nested_cargo_modules import (
-    Reach,
-    is_crate_root,
-    resolve_declarations,
-    scan_scope,
-)
+from .nested_cargo_compiles import COMPILES_UNKNOWN, compiles_state, program_compiles
+from .nested_cargo_helpers import helper_call_sites, helper_definition
+from .nested_cargo_reach import reached_by, unseen_owners
+from .nested_cargo_scope import discover_scope
 from .nested_cargo_source import (
     RustSource,
     TestScope,
     brace_pairs,
-    enclosing_block,
     in_fixture,
     line_of,
-    read_source,
     read_sources,
-    whole_file_scope,
 )
-from .rust_source import scan_balanced
+from .nested_cargo_target import (
+    builds_into_target,
+    read_target,
+    scoped_calls,
+    target_signature,
+)
 
 if typ.TYPE_CHECKING:
     from .nested_cargo import Manifest
@@ -84,6 +83,13 @@ class SpawnFact(typ.TypedDict):
         The literal arguments that look like flags, in source order.
     environment:
         The environment variables the command sets itself, in source order.
+    compiles:
+        `yes`, `no` or `unknown`: whether the arguments start a compile.
+    target_state:
+        `inherited`, `shared`, `dedicated`, `private` or `unknown`: where the
+        command builds, as `nested_cargo_target` reads it.
+    target_source:
+        A short description of the evidence behind `target_state`.
     """
 
     path: str
@@ -92,6 +98,9 @@ class SpawnFact(typ.TypedDict):
     state: str
     flags: list[str]
     environment: list[str]
+    compiles: str
+    target_state: str
+    target_source: str
 
 
 class TrybuildFact(typ.TypedDict):
@@ -122,10 +131,23 @@ class RustEvidence:
         Every cargo construction in test scope that may resolve dependencies.
     trybuild:
         Every manifest declaration or source reference that drives trybuild.
+    macrotest:
+        Every test-scope `macrotest::expand` reference. Macrotest builds in
+        its own `<target>/tests/macrotest` tree, so it is a nested build the
+        outer build never warms, as trybuild is.
+    reached_by:
+        For each file a `mod` declaration or `#[path]` reaches, the sorted
+        Cargo targets whose module tree contains it. A file no target reaches
+        has no entry.
     """
 
     spawns: list[SpawnFact]
     trybuild: list[TrybuildFact]
+    macrotest: list[TrybuildFact] = dataclasses.field(default_factory=list)
+    reached_by: dict[str, list[str]] = dataclasses.field(default_factory=dict)
+
+
+MACROTEST_USE: typ.Final = re.compile(r"\bmacrotest\s*::\s*expand\w*")
 
 
 # The package a test uses to compile its UI cases. It is named here rather than
@@ -134,11 +156,26 @@ class RustEvidence:
 TRYBUILD_PACKAGE: typ.Final = "trybuild"
 
 _HELPER: typ.Final = re.compile(r"\bfn\s+(?P<name>[A-Za-z_]\w*)\s*\(")
-_DECLARATION: typ.Final = re.compile(r"\bfn\s*$")
 
 
-def _fact(source: RustSource, command: CargoCommand, state: str) -> SpawnFact:
-    """Return the policy fact for one classified command."""
+def _fact(
+    source: RustSource,
+    command: CargoCommand,
+    state: str,
+    *,
+    compilers: bool = False,
+) -> SpawnFact:
+    """Return the policy fact for one classified command.
+
+    With *compilers*, a program that is a compiler or a shell that may run one
+    is read for what it compiles; any other program stays `unknown`.
+
+    Returns
+    -------
+    SpawnFact
+        The fact for the command at its source line.
+    """
+    target = read_target(command.calls, function_text(source, command.start))
     return {
         "path": source.relative.as_posix(),
         "line": line_of(source.text, command.start),
@@ -150,7 +187,26 @@ def _fact(source: RustSource, command: CargoCommand, state: str) -> SpawnFact:
             if isinstance(word, str) and word.startswith("-")
         ],
         "environment": list(command.environment),
+        # A program other than cargo builds through its own cargo, and nothing
+        # in its argument list says which subcommand that is.
+        "compiles": _compiles(command, compilers=compilers),
+        "target_state": target.state,
+        "target_source": target.source,
     }
+
+
+def _compiles(command: CargoCommand, *, compilers: bool) -> str:
+    """Return whether a command's program and arguments start a compile.
+
+    Returns
+    -------
+    str
+        `yes`, `no` or `unknown`.
+    """
+    if command.form != PROGRAM_FORM:
+        return compiles_state(command.calls)
+    known = program_compiles(command.program, command.calls) if compilers else None
+    return known or COMPILES_UNKNOWN
 
 
 def _helper_names(source: RustSource) -> dict[str, tuple[int, int]]:
@@ -181,8 +237,16 @@ def _direct_commands(
     source: RustSource,
     helpers: dict[str, tuple[int, int]],
     pairs: list[tuple[int, int]],
+    *,
+    cold_build: bool = False,
+    compilers: bool = False,
 ) -> list[CargoCommand]:
     """Return the cargo commands this source builds outside a helper body.
+
+    With *cold_build*, a command that starts another program is returned too
+    when its chain sets the build's target directory: the program builds
+    through its own cargo, and the target it is given decides whether that
+    build can be warm.
 
     Returns
     -------
@@ -194,62 +258,49 @@ def _direct_commands(
     for match in COMMAND_NEW.finditer(source.masked):
         if _in_ranges(match.start(), bodies):
             continue
-        command = construction(source, match, pairs)
-        if command is not None:
+        command = construction(
+            source, match, pairs, any_program=cold_build or compilers
+        )
+        if command is not None and _is_reported(command, source, compilers=compilers):
             found.append(command)
     return found
 
 
-def _definition(
-    source: RustSource, body: tuple[int, int], pairs: list[tuple[int, int]]
-) -> CargoCommand | None:
-    """Return the command a helper function itself builds, if it is readable.
+def _is_reported(command: CargoCommand, source: RustSource, *, compilers: bool) -> bool:
+    """Report whether a construction belongs in the facts.
+
+    A cargo command always does. A program that is not cargo does when it sets a
+    cargo target, or, for the test-builds rule, when it is a compiler or a shell
+    that may run one.
 
     Returns
     -------
-    CargoCommand | None
-        The first cargo construction in the body, or None.
+    bool
+        True when the command is read.
     """
-    for match in COMMAND_NEW.finditer(source.masked, body[0], body[1]):
-        command = construction(source, match, pairs)
-        if command is not None:
-            return command
-    return None
+    if command.form != PROGRAM_FORM or _is_target_program(command, source):
+        return True
+    return compilers and program_compiles(command.program, command.calls) is not None
 
 
-def _helper_sites(
-    source: RustSource,
-    name: str,
-    body: tuple[int, int],
-    pairs: list[tuple[int, int]],
-) -> list[CargoCommand]:
-    """Return the call sites of one helper and the commands they build.
+def _is_target_program(command: CargoCommand, source: RustSource) -> bool:
+    """Report whether any run of a program command sets a cargo target itself.
+
+    Each run is judged by what the command carried when it started, so a command
+    that builds into a temporary target and then removes the variable is still
+    one whose first run was a build.
 
     Returns
     -------
-    list[CargoCommand]
-        One command per call site outside the helper's own body.
+    bool
+        True when some execution (or the command itself, if never run) names a
+        target variable the reader can place.
     """
-    pattern = re.compile(rf"\b{re.escape(name)}\s*\(")
-    found: list[CargoCommand] = []
-    for match in pattern.finditer(source.masked):
-        if body[0] < match.start() < body[1]:
-            continue
-        if _DECLARATION.search(
-            source.masked[max(0, match.start() - 8) : match.start()]
-        ):
-            continue
-        close = scan_balanced(source.masked, match.end() - 1)
-        if close is None:
-            continue
-        command = CargoCommand(start=match.start(), form="helper")
-        after = follow_chain(source, command, close)
-        block = enclosing_block(pairs, match.start())
-        bound = bound_name(source.masked, match.start())
-        if block is not None and bound is not None:
-            collect_variable(source, command, bound, after, block[1], block, pairs)
-        found.append(command)
-    return found
+    text = function_text(source, command.start)
+    return any(
+        builds_into_target(command.program, run.calls, text)
+        for run in command.executions or [command]
+    )
 
 
 def _reads(command: CargoCommand) -> list[tuple[CargoCommand, str]]:
@@ -264,22 +315,98 @@ def _reads(command: CargoCommand) -> list[tuple[CargoCommand, str]]:
     Returns
     -------
     list[tuple[CargoCommand, str]]
-        One entry per distinct state, in the order the states were established.
-        An execution that only probes for a version or help contributes none.
+        One entry per distinct state and target configuration, in the order they
+        were established. An execution that only probes for a version or help
+        contributes none.
     """
     found: list[tuple[CargoCommand, str]] = []
-    seen: set[str] = set()
+    seen: set[tuple[str, tuple[tuple[str, str], ...], str]] = set()
     for execution in command.executions or [command]:
         state = command_state(execution)
-        if state is None or state in seen:
+        # Two online runs that build in different places are two facts: the
+        # cold-build rule judges where each one builds.
+        # A run that compiles is not the same fact as one that does not, so a
+        # later `build` added to a command that ran offline is kept.
+        key = (
+            state or "",
+            target_signature(execution.calls),
+            compiles_state(execution.calls),
+        )
+        if state is None or key in seen:
             continue
-        seen.add(state)
+        seen.add(key)
         found.append((execution, state))
     return found
 
 
-def _source_facts(source: RustSource, scope: TestScope) -> list[SpawnFact]:
+def _helper_commands(
+    source: RustSource,
+    helpers: dict[str, tuple[int, int]],
+    scope: TestScope,
+    pairs: list[tuple[int, int]],
+    *,
+    cold_build: bool,
+) -> list[CargoCommand]:
+    """Return the commands the call sites of this source's cargo helpers build.
+
+    Returns
+    -------
+    list[CargoCommand]
+        Each call site that can still reach the network (every one, for the
+        cold-build rule), and each helper no call site reaches, as one
+        definition the reader cannot settle.
+    """
+    sites: list[CargoCommand] = []
+    for name, body in helpers.items():
+        definition = helper_definition(source, body, pairs)
+        if definition is None:
+            continue
+        # The helper's calls are copied onto each call site, which is another
+        # function: its names mean the helper's bindings, not the caller's.
+        definition = dataclasses.replace(
+            definition,
+            calls=scoped_calls(
+                definition.calls, function_text(source, definition.start)
+            ),
+        )
+        calls = [
+            site
+            for site in helper_call_sites(source, name, body, pairs)
+            if scope.contains(site.start)
+        ]
+        # A helper with no call site in this file may be called from another,
+        # and a call proven offline does not carry the helper's other call
+        # sites with it. Either way the definition is reported once, as
+        # unreadable, so the construction never drops out of the audit.
+        #
+        # Only a definition that is itself test code is reported. A helper in
+        # library code is outside the reader's scope and stays outside it: its
+        # call sites are visible here, and library code is not something this
+        # rule judges. Reporting it would put an unsuppressable EN-001 on a
+        # file the rule promises to leave alone.
+        if not calls and scope.contains(definition.start):
+            sites.append(unreached_helper(definition))
+        # `_absorbed` runs first, because it takes the helper's evidence onto
+        # the site; the cold-build rule keeps the site whatever it returns.
+        sites.extend(
+            site for site in calls if not _absorbed(site, definition) or cold_build
+        )
+    return sites
+
+
+def _source_facts(
+    source: RustSource,
+    scope: TestScope,
+    *,
+    cold_build: bool = False,
+    compilers: bool = False,
+) -> list[SpawnFact]:
     """Return the spawn facts of one source.
+
+    With *cold_build* the facts serve the cold-build rule, which asks where a
+    command builds and not whether it can reach the network: a helper call site
+    proven offline is kept (`--frozen` stops no compile), and a command that
+    starts another program is read when it sets a cargo target variable.
 
     A construction written in the file is recorded whatever its state, so the
     envelope carries the offline ones as evidence of what was examined. A
@@ -303,42 +430,22 @@ def _source_facts(source: RustSource, scope: TestScope) -> list[SpawnFact]:
     helpers = _helper_names(source)
     direct = [
         command
-        for command in _direct_commands(source, helpers, pairs)
+        for command in _direct_commands(
+            source, helpers, pairs, cold_build=cold_build, compilers=compilers
+        )
         if scope.contains(command.start)
     ]
-    sites: list[CargoCommand] = []
-    for name, body in helpers.items():
-        definition = _definition(source, body, pairs)
-        if definition is None:
-            continue
-        calls = [
-            site
-            for site in _helper_sites(source, name, body, pairs)
-            if scope.contains(site.start)
-        ]
-        # A helper with no call site in this file may be called from another,
-        # and a call proven offline does not carry the helper's other call
-        # sites with it. Either way the definition is reported once, as
-        # unreadable, so the construction never drops out of the audit.
-        #
-        # Only a definition that is itself test code is reported. A helper in
-        # library code is outside the reader's scope and stays outside it: its
-        # call sites are visible here, and library code is not something this
-        # rule judges. Reporting it would put an unsuppressable EN-001 on a
-        # file the rule promises to leave alone.
-        if not calls and scope.contains(definition.start):
-            sites.append(unreached_helper(definition))
-        sites.extend(site for site in calls if not _absorbed(site, definition))
+    sites = _helper_commands(source, helpers, scope, pairs, cold_build=cold_build)
     direct_facts = [
-        _fact(source, ledger, state)
+        _fact(source, ledger, state, compilers=compilers)
         for command in direct
         for ledger, state in _reads(command)
     ]
     site_facts = [
-        _fact(source, ledger, state)
+        _fact(source, ledger, state, compilers=compilers)
         for command in sites
         for ledger, state in _reads(command)
-        if state != "offline"
+        if cold_build or state != "offline"
     ]
     return sorted(direct_facts + site_facts, key=operator.itemgetter("line"))
 
@@ -546,129 +653,13 @@ def collect_trybuild_manifests(
     return found
 
 
-def _scan_source(
-    checkout: pathlib.Path,
-    fixtures: frozenset[str],
-    source: RustSource,
-    scopes: dict[pathlib.PurePosixPath, TestScope],
-    reaches: dict[pathlib.PurePosixPath, Reach],
-) -> tuple[list[str], list[pathlib.PurePosixPath]]:
-    """Scan one file in place, reporting its problems and the files it moved.
-
-    The scope map is updated with what this scan found, and the reach map with
-    how each file this file declares was reached. Both are shared state the
-    discovery loop reads back on its next pass.
-
-    Returns
-    -------
-    tuple[list[str], list[pathlib.PurePosixPath]]
-        The problems found in this scan, and the files whose scope or reach it
-        changed.
-    """
-    known = scopes[source.relative]
-    found_problems: list[str] = []
-    scope, declarations = scan_scope(source, found_problems, known)
-    if known.whole_file:
-        # A module declaration already proved this whole file is test code.
-        # Rescanning it must not overwrite that stronger claim with the
-        # narrower attribute ranges this pass found.
-        known.ranges = scope.ranges
-    else:
-        scopes[source.relative] = scope
-    found = resolve_declarations(
-        checkout,
-        source,
-        declarations,
-        scopes,
-        reaches,
-        fixtures,
-        found_problems,
-    )
-    return found_problems, [*found.fresh, *found.touched]
-
-
-def _discover_scope(
-    checkout: pathlib.Path,
-    fixtures: frozenset[str],
-    sources: list[RustSource],
-    problems: list[str],
-) -> dict[pathlib.PurePosixPath, TestScope]:
-    """Return the scope of every file the checkout's compiler builds as test code.
-
-    A file's scope and reach are both inputs to its own scan: a declaration
-    pulled into test scope is test code throughout, and a file reached by
-    `#[path]` resolves its own declarations beside it rather than under a stem
-    directory. Each of those answers can arrive after the file was first read,
-    so the scan repeats until neither moves — and a declaration that names a
-    file nothing declares in an early pass is only reported once the pass that
-    settles its owner has run.
-
-    Files are appended to *sources* as declarations reach them, so the caller
-    keeps the complete set to report from.
-
-    Returns
-    -------
-    dict[pathlib.PurePosixPath, TestScope]
-        The scope of every source read, keyed by its root-relative path.
-    """
-    scopes = {
-        source.relative: TestScope(whole_file_scope(source.relative))
-        for source in sources
-    }
-    reaches: dict[pathlib.PurePosixPath, Reach] = {}
-    by_relative = {source.relative: source for source in sources}
-    # The scope and reach each file was scanned under. A file's declarations
-    # resolve differently once either moves, so the pair is what decides
-    # whether an earlier scan is still current.
-    scanned: dict[pathlib.PurePosixPath, tuple[bool, Reach]] = {}
-    # A declaration can name no file in an early pass and resolve once the
-    # reach of its own file is known, so each scan's findings replace the last
-    # and only the final set for each file is reported.
-    reported: dict[pathlib.PurePosixPath, list[str]] = {}
-    # A file's `mod` declarations only bind if the compiler builds the file.
-    # Ordinary library code is scanned so its `#[cfg(test)]` items are found.
-    # A whole-file test source is scanned only when Cargo builds it as a
-    # target: the rest are text that no compiler reaches — a trybuild case, or
-    # a file another test `include!`s — and their `mod` lines name files that
-    # nothing declares, which would invent a finding rather than report one.
-    pending = [
-        source
-        for source in sources
-        if not scopes[source.relative].whole_file or is_crate_root(source.relative)
-    ]
-    while pending:
-        source = pending.pop()
-        scanned[source.relative] = (
-            scopes[source.relative].whole_file,
-            reaches.get(source.relative, Reach()),
-        )
-        found_problems, moved = _scan_source(
-            checkout, fixtures, source, scopes, reaches
-        )
-        reported[source.relative] = found_problems
-        for relative in moved:
-            state = (scopes[relative].whole_file, reaches.get(relative, Reach()))
-            if scanned.get(relative) == state:
-                continue
-            known_source = by_relative.get(relative)
-            if known_source is None:
-                known_source, error = read_source(checkout, relative)
-                if error is not None:
-                    problems.append(error)
-                if known_source is None:
-                    continue
-                sources.append(known_source)
-                by_relative[relative] = known_source
-            pending.append(known_source)
-    for source in sources:
-        problems.extend(reported.get(source.relative, ()))
-    return scopes
-
-
 def collect_rust_evidence(
     checkout: pathlib.Path,
     manifests: typ.Mapping[pathlib.Path, Manifest],
     problems: list[str],
+    *,
+    cold_build: bool = False,
+    compilers: bool = False,
 ) -> RustEvidence:
     """Return the spawn and trybuild evidence for one checkout.
 
@@ -680,6 +671,14 @@ def collect_rust_evidence(
         Each decoded `Cargo.toml` below and at the root, by absolute path.
     problems:
         The fact list; an unreadable source appends one sentence each.
+    compilers:
+        Also report a direct `rustc` or `rustdoc` command, and a shell command
+        that may run a compiler, for the test-builds rule.
+    cold_build:
+        Read the facts for the cold-build rule: also report a command that
+        starts another program but sets the build's target directory, and keep
+        a helper call site proven offline (see `_source_facts`). The offline
+        rule leaves it off: neither is something NC-007 judges.
 
     Returns
     -------
@@ -688,11 +687,14 @@ def collect_rust_evidence(
     """
     fixtures = fixture_directories(checkout, manifests)
     sources = read_sources(checkout, fixtures, problems)
-    scopes = _discover_scope(checkout, fixtures, sources, problems)
+    seeds = unseen_owners(sources, checkout, manifests)
+    scopes, reaches = discover_scope(checkout, fixtures, sources, problems, seeds)
     spawns = [
         fact
         for source in sources
-        for fact in _source_facts(source, scopes[source.relative])
+        for fact in _source_facts(
+            source, scopes[source.relative], cold_build=cold_build, compilers=compilers
+        )
     ]
     aliases = _aliases_by_directory(checkout, manifests)
     trybuild = [
@@ -707,10 +709,17 @@ def collect_rust_evidence(
             )
         ),
     ]
+    macrotest = [
+        fact
+        for source in sources
+        for fact in _trybuild_facts(source, scopes[source.relative], MACROTEST_USE)
+    ]
     return RustEvidence(
+        macrotest=sorted(macrotest, key=operator.itemgetter("path", "line")),
         spawns=sorted(spawns, key=operator.itemgetter("path", "line")),
         trybuild=sorted(
             trybuild,
             key=operator.itemgetter("path", "line", "form"),
         ),
+        reached_by=reached_by(reaches),
     )

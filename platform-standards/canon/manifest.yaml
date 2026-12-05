@@ -79,7 +79,7 @@ artifacts:
     path: platform-standards/canon/policies/rust/lints_policy.rego
     description: >
       OPA policy enforcing the canonical clippy/rust/rustdoc lint baselines.
-    sha256: b4908ca9ba623dbd171cc2a074522dd945e07e2123c6a868012252aba8dd690e
+    sha256: 2639ed74c9d7970c6215df3fcc60ac2c3b62dd272f0035f0a62160b90a733b6e
   - id: policy-opentofu-enrolment
     type: opa-policy
     path: platform-standards/canon/policies/opentofu/enrolment_policy.rego
@@ -93,14 +93,14 @@ artifacts:
     description: >
       Sensor policy for the rust-makefile-baseline rule package: FP-003
       canonical Make targets and QG-001 binding Whitaker lint gate.
-    sha256: 7ba8dcd1acaa0f80b5142c0a86a57c91a01c0e3ed1ff1b773935f36a97b06cb9
+    sha256: 8f0af2470051d3705f63cf1ccc64dbf68c161f51722aff93b09e8d2e6e536f02
   - id: lint-rule-rust-makefile-baseline-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/rust-makefile-baseline/rule.yaml
     description: >
       Rule package manifest (sensor wiring, parameters, defaults) for
       rust-makefile-baseline.
-    sha256: 4fc3e0e002f2cd1198b525a8d95f9e8ea44ddf1d7b40b7878e63107596b825cc
+    sha256: 61367772cb3386c4c4ffe450c21f4813d7a27633f2b96e164bba298a89a8a2e7
   - id: markdown-markdownlint-config
     type: lint-config
     path: platform-standards/canon/lint/markdown/.markdownlint-cli2.jsonc
@@ -132,7 +132,7 @@ artifacts:
       Sensor policy for the rust-build-defaults rule package: the parallel
       frontend and linker defaults, the rustflags sources held equal, and the
       codegen backend configured or refused by a recorded exception.
-    sha256: 2567a38e07e1c8f1a44d7e7eb7907ec26d50f354d8cc9fb979745dc42f1cef9a
+    sha256: 56a45ce2f7312815a44212ba7a38ad3635ec84a67bde34059db9e727d2a9761f
   - id: lint-rule-rust-build-defaults-build-paths-make
     type: opa-policy
     path: >-
@@ -178,7 +178,7 @@ artifacts:
     description: >
       Rule package manifest (sensor wiring, parameters, defaults) for
       rust-build-defaults.
-    sha256: 9839f9c701436ef2600f12889aa8450e0e1657d2f82c3efd8821134e0e511436
+    sha256: 7a73ded0e5b88823c6c6fc0796e2890f6d6a2695600f4be0b7b16dcdd216f75f
   - id: lint-rule-rust-dev-build-footprint
     type: opa-policy
     path: platform-standards/canon/lint-rules/rust-dev-build-footprint/policy/rust_dev_build_footprint.rego
@@ -220,19 +220,47 @@ artifacts:
     description: >-
       Rule package manifest for the nested cargo offline test audit.
     sha256: 24fa0c1172f43aaecc39e0a1059463dad3185c126553c3c43590a97011491178
+  - id: lint-rule-nested-cargo-cold-build
+    type: opa-policy
+    path: platform-standards/canon/lint-rules/nested-cargo-cold-build/policy/nested_cargo_cold_build.rego
+    description: >-
+      Sensor requiring a test's nested build to avoid a private target
+      directory, and a test that compiles in a timed body to have its
+      preparation declared outside it.
+    sha256: 54ebef63881615a2aa24dbbb394e2424f38a5b6cc18e3efb6530cb32198255c3
+  - id: lint-rule-nested-cargo-cold-build-manifest
+    type: lint-config
+    path: platform-standards/canon/lint-rules/nested-cargo-cold-build/rule.yaml
+    description: >-
+      Rule package manifest for the nested cargo cold build audit.
+    sha256: 88801ba3fb504bb6919313f84a87769e8f9ac8d749182babd2852f50f7c98385
+  - id: lint-rule-nested-cargo-test-builds
+    type: opa-policy
+    path: platform-standards/canon/lint-rules/nested-cargo-test-builds/policy/nested_cargo_test_builds.rego
+    description: >-
+      Sensor requiring a test's real compile to be declared with the subject it
+      tests and a warm-up that resolves, and rejecting a build of the test
+      infrastructure itself.
+    sha256: 00bd33d2b4c2b0278b82d4b687698dcabeaa47c6146176bd192182bfbaef238e
+  - id: lint-rule-nested-cargo-test-builds-manifest
+    type: lint-config
+    path: platform-standards/canon/lint-rules/nested-cargo-test-builds/rule.yaml
+    description: >-
+      Rule package manifest for the nested cargo test builds audit.
+    sha256: bcb02fccb4b4903c6b0bcff978ab9c863040cb7d42201a94da6e9c6181a7d23b
   - id: lint-rule-nested-cargo-fixture-manifests
     type: opa-policy
     path: platform-standards/canon/lint-rules/nested-cargo-fixture-manifests/policy/nested_cargo_fixture_manifests.rego
     description: >-
       Sensor requiring a cargo Dependabot entry to cover every standalone
       manifest with registry dependencies.
-    sha256: 2395da7d40855051ad9e152a45030bd822c55e6c3fc30cbf82d52dec282a8391
+    sha256: 3e005cca73d64acaf02adc9d13f0790637dbdcba9dac1b832745dacc3a5f0dfc
   - id: lint-rule-nested-cargo-fixture-manifests-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/nested-cargo-fixture-manifests/rule.yaml
     description: >-
       Rule package manifest for the nested cargo fixture manifest audit.
-    sha256: dc5fdd00a911f30d386463ca7f42e012eb45a04329caf659a5ea48bc1df3d0a7
+    sha256: 07774a8b2ce405684db2413bc74bff2e461346061fbb742531db59c39b1e5260
   - id: lint-rule-nested-cargo-nextest
     type: opa-policy
     path: platform-standards/canon/lint-rules/nested-cargo-nextest/policy/nested_cargo_nextest.rego
@@ -252,26 +280,164 @@ artifacts:
     description: >-
       Sensor refusing per-run or temporary CARGO_TARGET_DIR values and a silent
       setup-rust wrapper opt-out in workflows.
-    sha256: 884b0b95ef42c2f2d614a62c36bd9a5c304c626f5b5c1d4376390ba6d613da76
+    sha256: 97f023d83aeb9d5295c0fc123c46758141b550d92ffcd66bc8fa2250a1073a50
   - id: lint-rule-nested-cargo-ci-wiring-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/nested-cargo-ci-wiring/rule.yaml
     description: >-
       Rule package manifest for the nested cargo CI wiring audit.
-    sha256: 7da6b7ff13fee41088a0e66db62a94cc24b0d21673dbb5fc05734172d64d3349
+    sha256: 311b0035ffbb8cb574f977d490b1294678338de61bd8f65133b718d39e598d0a
+  - id: lint-rule-rust-prover-tooling
+    type: opa-policy
+    path: platform-standards/canon/lint-rules/rust-prover-tooling/policy/rust_prover_tooling.rego
+    description: >-
+      Sensor for how a repository that uses Kani or Verus obtains them and
+      that CI runs its proofs: one rust-prover-tools pin, installation in CI
+      only through the shared action pinned by SHA, no local installers or
+      installation tests, proof code that a workflow step runs, and recorded
+      exceptions.
+    sha256: ac1bf6324f8dc27ef907a3c2b9f4ae8f6549ae683a43e57a9504c6eda4d17318
+  - id: lint-rule-rust-prover-tooling-manifest
+    type: lint-config
+    path: platform-standards/canon/lint-rules/rust-prover-tooling/rule.yaml
+    description: >-
+      Rule package manifest for the rust-prover-tooling audit.
+    sha256: e2f804e1f57ef8896044d0b34b7b009531914ed59efa04841dbe25f8d346e3f4
+  - id: lint-rule-python-duplication-gate
+    type: opa-policy
+    path: platform-standards/canon/lint-rules/python-duplication-gate/policy/python_duplication_gate.rego
+    description: >-
+      Audit-only NS-001 to NS-004 policy holding a Python repository's
+      `[tool.nose]` scope to an uncapped scan (top = 0), no test tree selected,
+      and every scan root selecting Python files, with unreadable settings
+      indeterminate and no waiver.
+    sha256: 9bb62d3b264278dea038ef4d42ed557bf9bb01445f8111be8500dcb7d8ae93ab
+  - id: lint-rule-python-duplication-gate-manifest
+    type: lint-config
+    path: platform-standards/canon/lint-rules/python-duplication-gate/rule.yaml
+    description: >-
+      Rule package manifest for the python-duplication-gate audit.
+    sha256: ac779a6c0f598680f16b71c0a9e8cd2c9540adc0c0e1dae86252110fc405c0d3
+  - id: lint-rule-rust-test-environment
+    type: opa-policy
+    path: platform-standards/canon/lint-rules/rust-test-environment/policy/rust_test_environment.rego
+    description: >-
+      Audit-only TE-001 to TE-004 policy holding a Rust repository to Clippy
+      disallowing process-wide environment changes in every workspace member
+      (and the wrapper crates' entry points), suppressing the lint only by a
+      site-level `expect` with a reason, and lowering it in no configuration,
+      with unreadable inputs indeterminate and no waiver.
+    sha256: ee1603d206854876b1cd07bf133f5876461ac7e3e9b6de2e6358a927770bca79
+  - id: lint-rule-rust-test-environment-manifest
+    type: lint-config
+    path: platform-standards/canon/lint-rules/rust-test-environment/rule.yaml
+    description: >-
+      Rule package manifest for the rust-test-environment audit.
+    sha256: 046ed7f21de628e45c4f1d75517ee066006d10a3dc4b9aa131b5b390d531245b
+  - id: lint-rule-gate-workspace-coverage
+    type: opa-policy
+    path: platform-standards/canon/lint-rules/gate-workspace-coverage/policy/gate_workspace_coverage.rego
+    description: >-
+      Audit-only GC-001 policy holding a Rust repository's gate to selecting
+      every workspace member with `cargo clippy`, the tests (`cargo nextest
+      run` and `cargo test` count together), the doctests and Whitaker, naming the narrowing
+      commands and the prose examples that show them, with exemptions only by
+      crate and reason and unreadable commands indeterminate.
+    sha256: 6bf714eec0c04e4585229bb712436cc663111fae4f255dadc702292a45f8dc7c
+  - id: lint-rule-gate-workspace-coverage-manifest
+    type: lint-config
+    path: platform-standards/canon/lint-rules/gate-workspace-coverage/rule.yaml
+    description: >-
+      Rule package manifest for the gate-workspace-coverage audit.
+    sha256: 148c6aeb4f981b535a68df710707de1e6eb504cd1b4fbd301bae30e9ed73edfd
+  - id: lint-rule-gate-lint-coverage
+    type: opa-policy
+    path: platform-standards/canon/lint-rules/gate-lint-coverage/policy/gate_lint_coverage.rego
+    description: >-
+      Audit-only LC-001 to LC-004 policy holding a Rust repository's lint gate,
+      per Cargo surface, to Clippy and Whitaker checking all targets and every
+      feature, every lint command denying warnings, and `make lint` reaching
+      `cargo doc --no-deps` with `RUSTDOCFLAGS` denying warnings, with lane
+      lists built by a script and unreadable inputs indeterminate.
+    sha256: fa8b3493a2304f45746a5952af6911a8e7e2702d3bccc5cc7a05eb755fdce5cf
+  - id: lint-rule-gate-lint-coverage-manifest
+    type: lint-config
+    path: platform-standards/canon/lint-rules/gate-lint-coverage/rule.yaml
+    description: >-
+      Rule package manifest for the gate-lint-coverage audit.
+    sha256: 4797133db7640514a364b5802a586bbd8af39727a9af0c5998a78c3d0caff45f
+  - id: lint-rule-whitaker-exclusions
+    type: opa-policy
+    path: platform-standards/canon/lint-rules/whitaker-exclusions/policy/whitaker_exclusions.rego
+    description: >-
+      Audit-only WX-001 to WX-003 policy holding every Whitaker exclusion in a
+      `dylint.toml` to carrying a reason, whole-crate exclusions of governed
+      crates to a named decision with a reason and a review trigger, and stale
+      exclusions reported, with unreadable inputs indeterminate.
+    sha256: 3751bbcd314c008d9c61d67ffde7b9855dfef4465d58eee46ff15ad57aeea9a8
+  - id: lint-rule-whitaker-exclusions-manifest
+    type: lint-config
+    path: platform-standards/canon/lint-rules/whitaker-exclusions/rule.yaml
+    description: >-
+      Rule package manifest for the whitaker-exclusions audit.
+    sha256: e267f1b2c5c1e9824ac718540c0369cceab080d66f364e33c08b5427a87cf1b1
+  - id: lint-rule-rust-lint-tables
+    type: opa-policy
+    path: platform-standards/canon/lint-rules/rust-lint-tables/policy/rust_lint_tables.rego
+    description: >-
+      Audit-only LT-001 to LT-004 policy holding every Cargo package a
+      repository owns to the canon Rust lint baseline (Clippy, rustc and
+      rustdoc tables), with `unsafe_code` forbidden except for named boundary
+      crates that have a Miri command and an ADR, divergences only as reviewed
+      records, and unreadable inputs indeterminate.
+    sha256: 2e6f3c9c8b2a474572ecffb7220d0be76a66188ac55cf1b9e4827930f0abae80
+  - id: lint-rule-rust-lint-tables-manifest
+    type: lint-config
+    path: platform-standards/canon/lint-rules/rust-lint-tables/rule.yaml
+    description: >-
+      Rule package manifest for the rust-lint-tables audit.
+    sha256: 74977e1ec9f5d705f2a3fbf1cb06ff474151194332722062c7e92dfc95e35083
+  - id: lint-rule-rust-lint-tables-baseline
+    type: lint-config
+    path: platform-standards/canon/lint-rules/rust-lint-tables/data/baseline.toml
+    description: >-
+      The paste-ready Rust lint baseline: the `[workspace.lints.*]` tables a
+      workspace copies, or the `[lints.*]` tables a standalone package copies.
+    sha256: 2912cdd43340cf6f9af807c0d279876c22b03a09d103205a3d995ca485ef7c8a
+  - id: lint-rule-rust-lint-tables-baseline-data
+    type: lint-config
+    path: platform-standards/canon/lint-rules/rust-lint-tables/data/baseline.json
+    description: >-
+      The baseline derived from `baseline.toml` and `extras.toml`, which the
+      rule and the root lint policy read.
+    sha256: ca205096d00d2cd63e101e8d8f560e918a869b1f3c9dce9f00eda82a9d575087
   - id: lint-rule-main-owned-codescene-coverage
     type: opa-policy
     path: >-
       platform-standards/canon/lint-rules/main-owned-codescene-coverage/policy/main_owned_codescene_coverage.rego
     description: >
       Audit-only CV-005 policy keeping CodeScene coverage publication on main.
-    sha256: d1bd47000621d071a5e86a7116e1709c4788a7d49761d0b517e3ecccccdb7f03
+    sha256: fda915694589bae1eb428617decd80181b6d5bb2e5148d34faca27543aa5f63d
   - id: lint-rule-main-owned-codescene-coverage-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/main-owned-codescene-coverage/rule.yaml
     description: >
       Rule package manifest for the main-owned CodeScene coverage policy.
-    sha256: b46d5566d8ef87a250e337acbfef41c2967c3f8709133bee71ff24da8b47c9aa
+    sha256: db33d09f4cc1df50a5922b2042589f9f62785656f1279337000561562f8c359a
+  - id: lint-rule-pr-run-cancellation
+    type: opa-policy
+    path: >-
+      platform-standards/canon/lint-rules/pr-run-cancellation/policy/pr_run_cancellation.rego
+    description: >-
+      Sensor requiring every pull-request-triggered workflow to cancel
+      superseded runs and to name the pull request in its concurrency group.
+    sha256: a332df6e445f7a4b33521057801b68e3408fc7e927d085a9180324c2e3696dec
+  - id: lint-rule-pr-run-cancellation-manifest
+    type: lint-config
+    path: platform-standards/canon/lint-rules/pr-run-cancellation/rule.yaml
+    description: >-
+      Rule package manifest for the pull-request run cancellation audit.
+    sha256: 35b08ac71017d3151617e6008e64b8b2166da08ba25f543e88cb046a47f95f35
   - id: lint-rule-dependabot-update-shape
     type: opa-policy
     path: >-
@@ -279,7 +445,7 @@ artifacts:
     description: >
       Audit-only DB-005 policy holding Dependabot to daily updates, one
       minor-and-patch catch-all per entry, and covered local actions.
-    sha256: 113b6554c3879fc097ee5ab442b15dfbfbe1ad56aa8b30d69aa19c8254970ca7
+    sha256: a4402d54029b7e9a7728feed2165bba4dcc31145585d64b3ef896d94b3464622
   - id: lint-rule-dependabot-update-shape-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/dependabot-update-shape/rule.yaml
@@ -294,35 +460,35 @@ artifacts:
       Audit-only RT-022 to RT-027 policy holding the Rust toolchain to an exact
       pin, a fresh nightly, a Dependabot entry that moves it, and a declared
       MSRV that CI exercises.
-    sha256: daeb617edde3a10b7435fc926ce2817a26fcbe1eaaee97cc3e2541322af75ec6
+    sha256: 0f3daff04d861f3bdcb5beb7f315cebb2ae606e03513423a465cfe439e8441c3
   - id: lint-rule-rust-toolchain-policy-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/rust-toolchain-policy/rule.yaml
     description: >
       Rule package manifest for the Rust toolchain policy.
-    sha256: 79586b19ecafeb8e4db15e1e85765904f41e12e0298204978ae89795e6800421
+    sha256: 77545aef6911c6fefc09b872f4a50c8e479f02ab6fd3133a55bce914669a6e3a
   - id: lint-rule-spelling-config-baseline
     type: opa-policy
     path: >-
       platform-standards/canon/lint-rules/spelling-config-baseline/policy/spelling_config_baseline.rego
     description: >
-      Audit-only PD-007 to PD-013 policy holding the spelling gate to one
+      Audit-only PD-007 to PD-014 policy holding the spelling gate to one
       pinned typos-config-builder gate with no legacy machinery, and
       AGENTS.md to the builder's published spelling block.
-    sha256: f90ca770936f9cb022b16bb03fa1649fc51fdfaca75754cb316bbc819d18cfdd
+    sha256: bacbc17b067010d580af9582cb14cec244cff9c883e19f75c1c376be5754251b
   - id: lint-rule-spelling-config-baseline-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/spelling-config-baseline/rule.yaml
     description: >
       Rule package manifest for the spelling configuration baseline policy.
-    sha256: 905b08a399dc8ce651aa49c996a4bb62b48b77ebaf2506aa7ffab6fc90844cb3
+    sha256: 8d1720e35230e863390f37c10b27fada8076dbe5ce975d9db29a86b5423b74db
   - id: lint-rule-yaml-lint-baseline
     type: opa-policy
     path: >-
       platform-standards/canon/lint-rules/yaml-lint-baseline/policy/yaml_lint_baseline.rego
     description: >
       Audit-only YL-001 to YL-005 policy holding the lint gate to strict yamllint over tracked YAML and actionlint, the estate base and thin local yamllint configuration, the actionlint runner labels, and the pinned CI installer.
-    sha256: c751420c6199bff459210e8943434d38642546461061780165e40b78814f69f8
+    sha256: 1006bb353cf256b8274f6adbf009a75d51ead235ab9e14e155540825b74e27e8
   - id: lint-rule-yaml-lint-baseline-manifest
     type: lint-config
     path: >-
@@ -359,13 +525,13 @@ artifacts:
       Audit-only UV-001 to UV-007 policy holding a checkout to reaching uv
       through the vendored uv_gate helper, with no cache override, bypassing
       recipe, unpinned tool, or unpinned Git dependency.
-    sha256: b90759131d2024f54c46740a8d2b8a2bc92ef6fa667b754b8949a1cb5c2ca554
+    sha256: 999e7310cbc80603c5183211be6f3572bc420f071f3505bd9d137eba4df6bfbd
   - id: lint-rule-uv-gate-baseline-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/uv-gate-baseline/rule.yaml
     description: >
       Rule package manifest for the uv gate baseline policy.
-    sha256: 97d4df1b767975edc85eefd58ab5af39c96bbf8c6666a469fa47cf10c2e885fd
+    sha256: 34d438a82cf018c3b6ea994e3f55106f4bd172eba114000de47894a6464b323e
   - id: lint-rule-documentation-presence
     type: opa-policy
     path: >-
@@ -395,21 +561,21 @@ artifacts:
     path: platform-standards/canon/lint-rules/whitaker-provisioning/policy/whitaker_provisioning.rego
     description: >
       QG-002 policy refusing every route to Whitaker other than the
-      shared-actions install-whitaker action pinned to a listed revision.
-    sha256: 89a8a26c63bf3510e45e1e7ed62887774d21ff5623aebdc3a17b8756eb4fa0db
+      shared-actions install-whitaker action pinned to a certified revision.
+    sha256: 6ade382f8079cb05033fe2e7ca603d2fde4f0a0f13a4cb8307584084c2e3e24a
   - id: lint-rule-whitaker-provisioning-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/whitaker-provisioning/rule.yaml
     description: >
       Rule package manifest for the Whitaker provisioning policy.
-    sha256: d4500b2c2cbe3cb06a4a5ccf2b2c2836eb3086c36c4ff97a4b454dfff9e6e989
+    sha256: 1313fb29f087bb9df70d88286489914f9b8623fbf7080f61391e1030cec38ba9
   - id: lint-rule-dependency-family-contracts
     type: opa-policy
     path: >-
       platform-standards/canon/lint-rules/dependency-family-contracts/policy/dependency_family_contracts.rego
     description: >
       Report-only DF-001 to DF-003 and DF-006 policy checking recorded dependency relationships against Dependabot grouping.
-    sha256: 6143be98de41bd3749904d396537b57fa8c55ca2debcc2a763ab32478133a9e6
+    sha256: c104b3242b9f289be52ff8d300193b806a52f9c61fe2a45951aae3e16e2390db
   - id: lint-rule-dependency-family-contracts-manifest
     type: lint-config
     path: >-
@@ -423,4 +589,4 @@ artifacts:
       platform-standards/canon/data/dependency-families.yaml
     description: >
       Versioned relationships between dependencies, with owner and provenance, read by the dependency-family contracts rule.
-    sha256: 09efa4573629a18bb4be7e74ed36b8f47c145c983b8259d208accb223eba7cc0
+    sha256: 78eda80370f0a3ba41b1bd915769b11d9ae476abab459a9f67bc2349134e3a3a

@@ -17,6 +17,7 @@ import re
 import typing as typ
 
 from .markdown_envelope import load_workflows, resolved_root
+from .toolchain_formatter import formatter_nightlies
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -37,6 +38,16 @@ _RUSTUP: typ.Final = re.compile(
     r"(?P<args>(?:\s+[^\s;&|]+)+)"
 )
 _CARGO_OVERRIDE: typ.Final = re.compile(r"\bcargo\s+\+(?P<value>[^\s;&|]+)")
+# A command that builds, tests or selects a toolchain, as opposed to formatting
+# with it: `cargo +x <subcommand>` other than `fmt`, and the rustup verbs that
+# make a toolchain the default or run a command under it.
+_CARGO_NON_FMT: typ.Final = re.compile(
+    r"\bcargo\s+\+(?P<value>[^\s;&|]+)\s+(?!\s)(?!fmt(?![\w-]))"
+)
+_RUSTUP_USING: typ.Final = re.compile(
+    r"rustup\s+(?P<verb>default|override\s+set|run)"
+    r"(?P<args>(?:\s+[^\s;&|]+)+)"
+)
 # rustup options that take a value, so the value is not mistaken for a toolchain.
 _VALUE_OPTIONS: typ.Final = frozenset({
     "--profile",
@@ -65,6 +76,10 @@ class CiFacts(typ.TypedDict):
         cannot judge CI from a workflow it could not read.
     dated_nightlies:
         Every distinct dated-nightly toolchain a workflow names.
+    formatter_nightlies:
+        Dated nightlies the Makefile reserves for `cargo fmt` alone and no
+        workflow builds, tests or selects with. A workflow may install one
+        beside the pin without competing with it.
     numeric_minors:
         Every distinct `major.minor` of a numeric release a workflow names.
     msrv_job:
@@ -76,6 +91,7 @@ class CiFacts(typ.TypedDict):
 
     errors: list[str]
     dated_nightlies: list[str]
+    formatter_nightlies: list[str]
     numeric_minors: list[str]
     msrv_job: bool
     reads_manifest_msrv: bool
@@ -86,6 +102,7 @@ class _Evidence:
     """Accumulate the evidence found across every workflow."""
 
     names: set[str] = dataclasses.field(default_factory=set)
+    building: set[str] = dataclasses.field(default_factory=set)
     msrv_job: bool = False
     reads_manifest_msrv: bool = False
 
@@ -212,6 +229,20 @@ def _rustup_toolchains(run: str) -> list[str]:
     return names
 
 
+def _building_toolchains(step: dict[str, object], scope: _Scope) -> list[str]:
+    """Return the toolchains a `run` command builds or selects with."""
+    run = step.get("run")
+    if not isinstance(run, str):
+        return []
+    tight = _EXPRESSION.sub(
+        lambda m: "${{" + m.group("body").replace(" ", "") + "}}", run
+    )
+    found = [m.group("value") for m in _CARGO_NON_FMT.finditer(tight)]
+    for match in _RUSTUP_USING.finditer(tight):
+        found += _positional_names(match.group("args"))[:1]
+    return [name for token in found for name in _resolve(token, scope)]
+
+
 def _command_toolchains(step: dict[str, object], scope: _Scope) -> list[str]:
     """Return the toolchains a `run` command installs, selects or overrides."""
     run = step.get("run")
@@ -280,6 +311,7 @@ def _read_workflow(document: object, evidence: _Evidence) -> None:
         scope = _Scope(env, matrix)
         evidence.names.update(_action_toolchains(step, scope))
         evidence.names.update(_command_toolchains(step, scope))
+        evidence.building.update(_building_toolchains(step, scope))
         text = _step_text(label, step)
         evidence.msrv_job |= bool(_MSRV_JOB.search(text))
         evidence.reads_manifest_msrv |= bool(
@@ -306,6 +338,11 @@ def ci_facts(checkout: pathlib.Path) -> CiFacts:
     return {
         "errors": errors,
         "dated_nightlies": sorted(n for n in evidence.names if _NIGHTLY.fullmatch(n)),
+        "formatter_nightlies": [
+            nightly
+            for nightly in formatter_nightlies(checkout)
+            if nightly not in evidence.building
+        ],
         "numeric_minors": sorted({
             m for n in evidence.names if (m := minor_of(n)) is not None
         }),

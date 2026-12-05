@@ -278,3 +278,57 @@ test_uv_increase if {
   findings := policy.deny with input as data.fixtures.uv_increase
   count(findings) == 0
 }
+
+# A multi-ecosystem group entry (the cuprum shape) joins a defined group and
+# names narrow patterns; Dependabot runs only that group for it, so it carries no
+# catch-all of its own, and the plain entry beside it does.
+test_multi_group_entry if {
+  findings := policy.deny with input as data.fixtures.multi_group_entry
+  count(findings) == 0
+}
+
+# With no schedule of its own, the entry takes the group's daily cadence.
+# Dependabot ignores a group entry's own `groups`, so neither ordered-group
+# check applies to it.
+test_multi_group_entry_own_groups_are_not_checked if {
+  findings := policy.deny with input as data.fixtures.multi_group_entry_with_its_own_groups
+  count(findings) == 0
+}
+
+test_multi_group_entry_inherits_schedule if {
+  findings := policy.deny with input as data.fixtures.multi_group_entry_inherits_schedule
+  count(findings) == 0
+}
+
+# A group the file does not define, or patterns that take every dependency, do
+# not qualify: the entry reads as ungrouped.
+test_multi_group_entry_undefined_group if {
+  findings := policy.deny with input as data.fixtures.multi_group_entry_undefined_group
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (uv) has no groups; it needs a catch-all group with patterns [\"*\"] and update-types [minor, patch]"],
+  }
+}
+
+test_multi_group_entry_wildcard_patterns if {
+  findings := policy.deny with input as data.fixtures.multi_group_entry_wildcard_patterns
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (uv) has no groups; it needs a catch-all group with patterns [\"*\"] and update-types [minor, patch]"],
+  }
+}
+
+# The group's schedule runs a group entry's updates, so an entry's own daily
+# interval does not hide a weekly group.
+test_multi_group_entry_own_daily_in_weekly_group if {
+  findings := policy.deny with input as data.fixtures.multi_group_entry_own_daily_in_weekly_group
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (uv) joins multi-ecosystem group \"maturin-pyo3\", whose schedule.interval is weekly, not daily"],
+  }
+}
+
+# The inherited cadence is judged: a weekly group is not daily.
+test_multi_group_entry_weekly_group if {
+  findings := policy.deny with input as data.fixtures.multi_group_entry_weekly_group
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (uv) joins multi-ecosystem group \"maturin-pyo3\", whose schedule.interval is weekly, not daily"],
+  }
+}

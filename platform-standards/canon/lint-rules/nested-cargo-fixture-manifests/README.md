@@ -17,7 +17,7 @@ corpus behind the rule is rstest-bdd, whose nested fixtures were added to
 
 ## Checks
 
-- **NC-003** (warning by default): a manifest below the root that no workspace
+- **NC-003** (error by default): a manifest below the root that no workspace
   owns, and that declares a registry dependency, is not covered by any `cargo`
   entry of `.github/dependabot.yml`. A `directories` entry may be a literal
   path or a glob (`*` within a segment, `**` across segments), as Dependabot
@@ -46,18 +46,22 @@ the `exemptions` parameter with its `repository` (`owner/name`, read from the
 `origin` remote), its `path` (the directory, relative to the root), a
 `rationale` and a `review_trigger` (the event after which the exemption is
 revisited). A blank rationale or trigger suppresses nothing. An exemption does
-not apply to another repository. Four exemptions ship by default, each for a
+not apply to another repository. Six exemptions ship by default, each for a
 manifest that Dependabot should not touch: leynos/rstest-bdd's derived
 `published-gpui-e2e` fixture, leynos/axinite's vendored Telegram crypto patch,
 leynos/lille's vendored `feldera-size-of` fork, leynos/wireframe's
 `tests/feature_gate` package, which resolves independently of the root lock,
-and leynos/combobulate's `verus-wiring-probe`, pinned to the Verus release.
+leynos/combobulate's `verus-wiring-probe`, pinned to the Verus release, and
+leynos/rust-prover-tools' `kani_recipe`, a verbatim copy of the pinned Kani
+manifest kept as recipe data.
 
 ## Severity
 
-The `severity` parameter defaults to `warning`: findings are reported and the
-rule's exit status stays 0, so the estate can be surveyed before the rule
-blocks. Set it to `error` to enforce the rule. An envelope defect is always an
+The `severity` parameter defaults to `error`: the rule was promoted from
+`warning` on 23 November 2026, when a measurement at every repository's default
+branch found no finding. The default comes from the rule package, so it applies
+to every audited checkout; there is no per-repository or CLI override, and
+lowering it is a change to the package default. An envelope defect is always an
 error.
 
 ## What the rule declines to judge

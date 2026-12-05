@@ -215,6 +215,15 @@ test_tool_git_sha_recipe_escaped_fragment if reported(data.fixtures.tool_git_sha
 
 test_tool_git_sha_bare_fragment if reported(data.fixtures.tool_git_sha_bare_fragment) == set()
 
+# A revision after `?` is no revision, and a query string after the revision is
+# refused rather than judged by helper version.
+test_tool_git_sha_in_query_string if reported(data.fixtures.tool_git_sha_in_query_string) == {"UV-006/noncompliant"}
+
+test_tool_git_sha_then_query_string if reported(data.fixtures.tool_git_sha_then_query_string) == {"UV-006/noncompliant"}
+
+# A revision-looking `@` in the authority is not a revision in the path.
+test_tool_git_sha_in_authority if reported(data.fixtures.tool_git_sha_in_authority) == {"UV-006/noncompliant"}
+
 test_tool_git_sha_with_suffix if reported(data.fixtures.tool_git_sha_with_suffix) == {"UV-006/noncompliant"}
 
 # A tool spec named through a workflow `env:` variable resolves as GitHub does,

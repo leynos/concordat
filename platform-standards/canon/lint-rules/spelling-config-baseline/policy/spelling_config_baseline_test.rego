@@ -1,4 +1,4 @@
-# Fixture tests for spelling-config-baseline (PD-007 to PD-013).
+# Fixture tests for spelling-config-baseline (PD-007 to PD-014).
 package canon.lint_rules.spelling_config_baseline_test
 
 import rego.v1
@@ -480,4 +480,251 @@ test_no_configured_text_is_indeterminate if {
   profile(findings) == {
     ["PD-013", "indeterminate", 0, "no canonical AGENTS.md spelling block is configured; the block cannot be compared"],
   }
+}
+
+# -- PD-014: the builder's interpreter -----------------------------------------
+
+# `--python=3.15` is above the floor.
+test_python_equals_form if {
+  findings := policy.deny with input as data.fixtures.python_equals_form
+  count(findings) == 0
+}
+
+# `-p 3.14` is the short form of the same option.
+test_python_short_flag if {
+  findings := policy.deny with input as data.fixtures.python_short_flag
+  count(findings) == 0
+}
+
+# A managed-install request names its version.
+test_python_free_threaded if {
+  findings := policy.deny with input as data.fixtures.python_free_threaded
+  count(findings) == 0
+}
+
+# A variable with one assignment is expanded before the version is read.
+test_python_variable if {
+  findings := policy.deny with input as data.fixtures.python_variable
+  count(findings) == 0
+}
+
+# `env -u NAME` only unsets a variable, so it may prefix the runner.
+test_env_unset_prefix if {
+  findings := policy.deny with input as data.fixtures.env_unset_prefix
+  count(findings) == 0
+}
+
+# The prefix does not hide an old interpreter from the floor.
+test_env_unset_prefix_old if {
+  findings := policy.deny with input as data.fixtures.env_unset_prefix_old
+  profile(findings) == {
+    ["PD-014", "noncompliant", 4, "\"spelling\"-path recipe runs typos-config-builder under Python 3.12, below the floor 3.14"],
+  }
+}
+
+# A uv runner located by `$(shell command -v uv ...)` is the runner word.
+test_uv_shell_lookup if {
+  findings := policy.deny with input as data.fixtures.uv_shell_lookup
+  count(findings) == 0
+}
+
+# Once resolved, the runner is judged like any other: no --python fails PD-014.
+test_uvx_shell_lookup_absent if {
+  findings := policy.deny with input as data.fixtures.uvx_shell_lookup_absent
+  profile(findings) == {
+    ["PD-014", "noncompliant", 4, "\"spelling\"-path recipe runs typos-config-builder without --python; the builder needs Python 3.14 or later, and a UV_PYTHON from a CI matrix can hand it an older one"],
+  }
+}
+
+# Any other `$(shell ...)` value cannot be read, so the verdict is unknown.
+test_other_shell_lookup if {
+  findings := policy.deny with input as data.fixtures.other_shell_lookup
+  profile(findings) == {
+    ["PD-007", "indeterminate", 0, "no recipe reachable from \"spelling\" provably runs typos-config-builder gate; unresolved Make variables: $(shell ...)"],
+  }
+}
+
+# `env` with environment assignments only changes the environment of the runner.
+test_env_assignment_prefix if {
+  findings := policy.deny with input as data.fixtures.env_assignment_prefix
+  count(findings) == 0
+}
+
+# The prefix does not hide a missing --python from PD-014.
+test_env_assignment_prefix_old if {
+  findings := policy.deny with input as data.fixtures.env_assignment_prefix_old
+  profile(findings) == {
+    ["PD-014", "noncompliant", 5, "\"spelling\"-path recipe runs typos-config-builder without --python; the builder needs Python 3.14 or later, and a UV_PYTHON from a CI matrix can hand it an older one"],
+  }
+}
+
+# `$(if $(wildcard PATH),PATH,uv)` yields `uv` either way, so it is the runner word.
+test_uv_wildcard_lookup if {
+  findings := policy.deny with input as data.fixtures.uv_wildcard_lookup
+  count(findings) == 0
+}
+
+# A fallback other than the tool word proves nothing about the runner.
+test_wildcard_lookup_other_fallback if {
+  findings := policy.deny with input as data.fixtures.wildcard_lookup_other_fallback
+  profile(findings) == {
+    ["PD-007", "noncompliant", 0, "no recipe reachable from \"spelling\" runs typos-config-builder gate"],
+  }
+}
+
+# A branch that reads another variable proves nothing: its value could hold a command.
+test_wildcard_lookup_variable_branch if {
+  findings := policy.deny with input as data.fixtures.wildcard_lookup_variable_branch
+  profile(findings) == {
+    ["PD-007", "noncompliant", 0, "no recipe reachable from \"spelling\" runs typos-config-builder gate"],
+  }
+}
+
+# The located branch must name the same tool as the fallback.
+test_wildcard_lookup_mismatched_branch if {
+  findings := policy.deny with input as data.fixtures.wildcard_lookup_mismatched_branch
+  profile(findings) == {
+    ["PD-007", "noncompliant", 0, "no recipe reachable from \"spelling\" runs typos-config-builder gate"],
+  }
+}
+
+# `$(or $(shell command -v uv ...),PATH)` is the runner word either way.
+test_uv_or_lookup if {
+  findings := policy.deny with input as data.fixtures.uv_or_lookup
+  count(findings) == 0
+}
+
+# A fallback other than a path ending in the tool proves nothing about the runner.
+test_or_lookup_other_fallback if {
+  findings := policy.deny with input as data.fixtures.or_lookup_other_fallback
+  profile(findings) == {
+    ["PD-007", "indeterminate", 0, "no recipe reachable from \"spelling\" provably runs typos-config-builder gate; unresolved Make variables: $(shell ...)"],
+  }
+}
+
+# The fallback must end in the tool the lookup names.
+test_or_lookup_mismatched_fallback if {
+  findings := policy.deny with input as data.fixtures.or_lookup_mismatched_fallback
+  profile(findings) == {
+    ["PD-007", "indeterminate", 0, "no recipe reachable from \"spelling\" provably runs typos-config-builder gate; unresolved Make variables: $(shell ...)"],
+  }
+}
+
+# A quoted runner word (`"$(UV)" tool run`) is still the runner.
+test_uv_quoted_runner if {
+  findings := policy.deny with input as data.fixtures.uv_quoted_runner
+  count(findings) == 0
+}
+
+# An unclosed quote makes one word of the whole command, which is no runner.
+test_uv_unbalanced_quote if {
+  findings := policy.deny with input as data.fixtures.uv_unbalanced_quote
+  profile(findings) == {
+    ["PD-007", "noncompliant", 0, "no recipe reachable from \"spelling\" runs typos-config-builder gate"],
+  }
+}
+
+# The quotes do not hide a missing --python from PD-014.
+test_uv_quoted_runner_old if {
+  findings := policy.deny with input as data.fixtures.uv_quoted_runner_old
+  profile(findings) == {
+    ["PD-014", "noncompliant", 5, "\"spelling\"-path recipe runs typos-config-builder without --python; the builder needs Python 3.14 or later, and a UV_PYTHON from a CI matrix can hand it an older one"],
+  }
+}
+
+# A fallback that may run something else than uv proves nothing about the runner.
+test_shell_lookup_other_fallback if {
+  findings := policy.deny with input as data.fixtures.shell_lookup_other_fallback
+  profile(findings) == {
+    ["PD-007", "indeterminate", 0, "no recipe reachable from \"spelling\" provably runs typos-config-builder gate; unresolved Make variables: $(shell ...)"],
+  }
+}
+
+# The fallback must name the same tool as the lookup: uvx is not uv.
+test_shell_lookup_mismatched_fallback if {
+  findings := policy.deny with input as data.fixtures.shell_lookup_mismatched_fallback
+  profile(findings) == {
+    ["PD-007", "indeterminate", 0, "no recipe reachable from \"spelling\" provably runs typos-config-builder gate; unresolved Make variables: $(shell ...)"],
+  }
+}
+
+# An escape in the printf format can change the output, so it proves nothing.
+test_shell_lookup_escaped_fallback if {
+  findings := policy.deny with input as data.fixtures.shell_lookup_escaped_fallback
+  profile(findings) == {
+    ["PD-007", "indeterminate", 0, "no recipe reachable from \"spelling\" provably runs typos-config-builder gate; unresolved Make variables: $(shell ...)"],
+  }
+}
+
+# GNU Make accepts brace delimiters and a tab after `shell`; both stay unreadable.
+test_shell_brace_form if {
+  findings := policy.deny with input as data.fixtures.shell_brace_form
+  profile(findings) == {
+    ["PD-007", "indeterminate", 0, "no recipe reachable from \"spelling\" provably runs typos-config-builder gate; unresolved Make variables: $(shell ...)"],
+  }
+}
+
+test_shell_tab_form if {
+  findings := policy.deny with input as data.fixtures.shell_tab_form
+  profile(findings) == {
+    ["PD-007", "indeterminate", 0, "no recipe reachable from \"spelling\" provably runs typos-config-builder gate; unresolved Make variables: $(shell ...)"],
+  }
+}
+
+# A runner that names no interpreter takes whatever UV_PYTHON says.
+test_python_absent if {
+  findings := policy.deny with input as data.fixtures.python_absent
+  profile(findings) == {
+    ["PD-014", "noncompliant", 3, "\"spelling\"-path recipe runs typos-config-builder without --python; the builder needs Python 3.14 or later, and a UV_PYTHON from a CI matrix can hand it an older one"],
+  }
+}
+
+# Python 3.12 is below the floor.
+test_python_too_old if {
+  findings := policy.deny with input as data.fixtures.python_too_old
+  profile(findings) == {
+    ["PD-014", "noncompliant", 3, "\"spelling\"-path recipe runs typos-config-builder under Python 3.12, below the floor 3.14"],
+  }
+}
+
+# The same holds when the old version arrives through a variable.
+test_python_variable_old if {
+  findings := policy.deny with input as data.fixtures.python_variable_old
+  profile(findings) == {
+    ["PD-014", "noncompliant", 4, "\"spelling\"-path recipe runs typos-config-builder under Python 3.12, below the floor 3.14"],
+  }
+}
+
+# `python3` names no version to compare.
+test_python_non_version if {
+  findings := policy.deny with input as data.fixtures.python_non_version
+  profile(findings) == {
+    ["PD-014", "indeterminate", 3, "\"spelling\"-path recipe names the builder's interpreter \"python3\", which is not a version the policy can compare"],
+  }
+}
+
+# A variable the Makefile never assigns cannot be proven.
+test_python_unresolved if {
+  findings := policy.deny with input as data.fixtures.python_unresolved
+  profile(findings) == {
+    ["PD-014", "indeterminate", 3, "\"spelling\"-path recipe names the builder's interpreter with unresolved Make variables ($(CI_PYTHON)); the version cannot be proven"],
+  }
+}
+
+# A quoted `>=` request is a version at the floor.
+test_python_range if {
+  findings := policy.deny with input as data.fixtures.python_range
+  count(findings) == 0
+}
+
+# A backslash-newline inside an option is removed by the shell, not turned into a space.
+test_python_continued if {
+  findings := policy.deny with input as data.fixtures.python_continued
+  count(findings) == 0
+}
+
+# A fully quoted option reaches the shell as the same option.
+test_python_quoted_option if {
+  findings := policy.deny with input as data.fixtures.python_quoted_option
+  count(findings) == 0
 }

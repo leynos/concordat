@@ -62,7 +62,7 @@ _ERROR_CALL: typ.Final = re.compile(r"\$\(error\s")
 _PURE_FUNCTIONS: typ.Final = (
     "if", "or", "and", "not", "strip", "findstring", "filter", "filter-out",
     "subst", "patsubst", "word", "words", "firstword", "lastword", "sort",
-    "dir", "notdir", "basename", "suffix", "join", "wordlist",
+    "dir", "notdir", "basename", "suffix", "join", "wordlist", "addprefix", "addsuffix",
 )  # fmt: skip
 # The opening of a call to one of those: `$(if `, `${strip ` and so on.
 _PURE_CALL_OPEN: typ.Final = re.compile(
@@ -70,6 +70,12 @@ _PURE_CALL_OPEN: typ.Final = re.compile(
 )
 _FUNCTION_CALL: typ.Final = re.compile(
     r"\$\((dir|notdir|lastword|firstword|abspath|realpath|strip)\s+([^()$]*)\)"
+)
+# `$(filter PATTERNS,TEXT)` and `$(filter-out PATTERNS,TEXT)` with plain words in
+# both: a repository keeps only the build-affecting words of its test flags, or
+# drops `--all-targets` from them, to reuse them for one named test target.
+_FILTER_CALL: typ.Final = re.compile(
+    r"\$\((filter-out|filter)\s+([^(),$]*),([^()$]*)\)"
 )
 
 
@@ -93,10 +99,21 @@ def joined(text: str) -> str:
 
 
 def _is_plain(variable: MakeVariable, count: int) -> bool:
-    """Return whether *variable* is assigned once, unconditionally, outside `define`."""
+    """Return whether *variable* is assigned once, unconditionally, outside `define`.
+
+    A `!=` assignment holds a shell command, not the text it prints, so it has no
+    value the expansion can substitute.
+
+    Returns
+    -------
+    bool
+        True when the variable has one plain value the expansion can substitute.
+    """
     conditions = variable.get("conditions", [])
     has_conditions = isinstance(conditions, list) and bool(conditions)
-    return count == 1 and not variable.get("define_block", False) and not has_conditions
+    is_shell = variable.get("operator") == "!="
+    is_plain = not variable.get("define_block", False) and not has_conditions
+    return count == 1 and is_plain and not is_shell
 
 
 class Assignments(collections.UserDict[str, str]):
@@ -188,6 +205,36 @@ def _call_function(match: re.Match[str]) -> str:
         The function's result, as Make would produce it for these arguments.
     """
     return " ".join(_FUNCTIONS[match.group(1)](match.group(2).split()))
+
+
+def _matches_pattern(pattern: str, word: str) -> bool:
+    """Return whether *word* matches a Make pattern, `%` standing for any run."""
+    prefix, percent, suffix = pattern.partition("%")
+    if not percent:
+        return word == pattern
+    return (
+        len(word) >= len(prefix) + len(suffix)
+        and word.startswith(prefix)
+        and word.endswith(suffix)
+    )
+
+
+def _call_filter(match: re.Match[str]) -> str:
+    """Evaluate `$(filter PATTERNS,TEXT)` and `$(filter-out PATTERNS,TEXT)`.
+
+    Returns
+    -------
+    str
+        The words of TEXT that some pattern matches (`filter`) or that none
+        matches (`filter-out`), as Make would produce them.
+    """
+    keeps_matches = match.group(1) == "filter"
+    patterns = match.group(2).split()
+    return " ".join(
+        word
+        for word in match.group(3).split()
+        if any(_matches_pattern(pattern, word) for pattern in patterns) is keeps_matches
+    )
 
 
 def close_of(text: str, start: int) -> int | None:
@@ -337,6 +384,44 @@ def _drop_error_guards(
     return text
 
 
+_AFFIX_CALL: typ.Final = re.compile(r"\$\((addprefix|addsuffix)\s")
+
+
+def _is_settled_call(body: str, commas: list[int]) -> bool:
+    """Return whether an affix call has two arguments and no reference left."""
+    holds_reference = "$" in body or SHELL_DOLLAR in body
+    return len(commas) == 1 and not holds_reference
+
+
+def _evaluate_affixes(text: str) -> str:
+    """Evaluate each `$(addprefix P,words)` and `$(addsuffix S,words)` that is settled.
+
+    Make keeps the affix as written, trailing space included, so
+    `$(addprefix --exclude ,a b)` is `--exclude a --exclude b`. A call whose
+    arguments still hold a reference is left for a later pass, and ends up
+    unresolved if none settles it.
+
+    Returns
+    -------
+    str
+        *text* with the settled calls replaced by their results.
+    """
+    position = 0
+    while (match := _AFFIX_CALL.search(text, position)) is not None:
+        close = close_of(text, match.start() + 1)
+        body = text[match.end() : close] if close is not None else ""
+        commas = top_level_commas(body)
+        if close is None or not _is_settled_call(body, commas):
+            position = match.end()
+            continue
+        affix, words = body[: commas[0]], body[commas[0] + 1 :].split()
+        is_prefix = match.group(1) == "addprefix"
+        result = " ".join(f"{affix}{w}" if is_prefix else f"{w}{affix}" for w in words)
+        text = text[: match.start()] + result + text[close + 1 :]
+        position = match.start()
+    return text
+
+
 def expand(text: str, values: cabc.Mapping[str, str]) -> Expansion:
     """Substitute `$(NAME)` references until the text settles.
 
@@ -365,13 +450,90 @@ def expand(text: str, values: cabc.Mapping[str, str]) -> Expansion:
 
     current = text.replace("$$", SHELL_DOLLAR)
     for _ in range(EXPANSION_PASSES):
-        updated = _FUNCTION_CALL.sub(
-            _call_function,
-            _VARIABLE_REFERENCE.sub(
-                substitute, _drop_error_guards(current, known, assigned)
-            ),
+        updated = _evaluate_affixes(
+            _FILTER_CALL.sub(
+                _call_filter,
+                _FUNCTION_CALL.sub(
+                    _call_function,
+                    _VARIABLE_REFERENCE.sub(
+                        substitute, _drop_error_guards(current, known, assigned)
+                    ),
+                ),
+            )
         )
         if updated == current:
             break
         current = updated
     return Expansion(current, _UNRESOLVED_REFERENCE.search(current) is None)
+
+
+# `$(if $(shell PROBE),THEN,ELSE)`, up to and including the probe. A probe asks
+# a toolchain binary for its version (`cargo nextest --version 2>/dev/null`);
+# a shell call that does anything else may change the machine, so it is not read.
+_PROBE_IF: typ.Final = re.compile(
+    r"\$\(" + JUDGED_MARK + r"?if\s+\$\(shell\s+(?:cargo|rustc|rustup)(?:\s+[\w.-]+)*"
+    r"\s+(?:--version|-V)(?:\s+2>/dev/null)?\s*\)"
+)
+
+# How many probe conditionals one text may fork on. Each doubles the readings.
+MAX_PROBES: typ.Final = 2
+
+
+def _probe_split(text: str) -> tuple[str, str] | None:
+    """Return the two readings of the first probe `if` in *text*, or None.
+
+    A probe is an `if` whose whole condition is one `$(shell ...)` call, such
+    as `$(if $(shell cargo nextest --version),nextest run,test)`. Make decides
+    it at run time, so the reader cannot, but it knows the call yields one of
+    its two branches. The first reading keeps the THEN branch, the second the
+    ELSE branch, with the rest of the text untouched.
+
+    Returns
+    -------
+    tuple[str, str] | None
+        The text with the probe replaced by each branch, or None when *text*
+        holds no probe in the form this reads.
+    """
+    match = _PROBE_IF.search(text)
+    if match is None:
+        return None
+    close = close_of(text, match.start() + 1)
+    if close is None:
+        return None
+    branches = text[match.end() : close]
+    commas = top_level_commas(branches)
+    if len(commas) != 2 or branches[: commas[0]].strip():
+        return None
+    then = branches[commas[0] + 1 : commas[1]]
+    otherwise = branches[commas[1] + 1 :]
+    head, tail = text[: match.start()], text[close + 1 :]
+    return head + then + tail, head + otherwise + tail
+
+
+def expand_readings(text: str, values: cabc.Mapping[str, str]) -> list[Expansion]:
+    """Expand *text*, forking on each probe `if` its variables leave behind.
+
+    A variable such as `TEST_CMD := $(if $(shell $(CARGO) nextest --version
+    2>/dev/null),nextest run,test)` picks a runner by asking the machine. The
+    reader does not run shell, so it reads both branches: the line is settled
+    only if each reading is, and a caller that needs a proof must have it hold
+    in every reading. At most :data:`MAX_PROBES` probes fork; any further probe
+    stays unresolved.
+
+    Returns
+    -------
+    list[Expansion]
+        One expansion per reading, THEN branch first. A text without a probe
+        has exactly one.
+    """
+    readings = [expand(text, values)]
+    for _ in range(MAX_PROBES):
+        forked: list[Expansion] = []
+        for reading in readings:
+            split = _probe_split(reading.text)
+            if split is None:
+                forked.append(reading)
+                continue
+            forked.extend(expand(branch, values) for branch in split)
+        readings = forked
+    return readings

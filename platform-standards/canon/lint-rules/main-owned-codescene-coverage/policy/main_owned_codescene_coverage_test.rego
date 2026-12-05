@@ -63,13 +63,11 @@ test_pr_shell_check_is_noncompliant if {
   }
 }
 
-# A direct command-line upload needs the token in its environment, so it
-# cannot keep the token to the sanctioned places; the action is the route.
+# A direct command-line upload that names the token outside the sanctioned
+# places is reported by the token clause; the action is the intended route.
 test_main_shell_upload_is_noncompliant if {
   findings := policy.deny with input as data.fixtures.main_shell_upload
   profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload runs cs-coverage directly; upload through the upload-codescene-coverage action, which binds the token from its access-token input"],
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on the CS_ACCESS_TOKEN credential"],
     ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene uploader names CS_ACCESS_TOKEN outside the check step's command and the upload's access-token input, at jobs.coverage.steps.1.if"],
   }
 }
@@ -86,6 +84,31 @@ test_missing_pr_ratchet_is_noncompliant if {
   findings := policy.deny with input as data.fixtures.missing_pr_ratchet
   profile(findings) == {
     ["noncompliant", ".github/workflows/ci.yaml", "pull-request workflow lacks ratcheting coverage generation"],
+  }
+}
+
+# A ratcheting step that never runs ratchets nothing, so a pull request whose
+# only ratchet is disabled by its `if` still lacks one.
+test_a_ratchet_step_disabled_by_if_does_not_count if {
+  findings := policy.deny with input as data.fixtures.pr_ratchet_step_disabled_by_if
+  profile(findings) == {
+    ["noncompliant", ".github/workflows/ci.yaml", "pull-request workflow lacks ratcheting coverage generation"],
+  }
+}
+
+test_a_ratchet_step_disabled_by_an_expression_does_not_count if {
+  findings := policy.deny with input as data.fixtures.pr_ratchet_step_disabled_by_expression
+  profile(findings) == {
+    ["noncompliant", ".github/workflows/ci.yaml", "pull-request workflow lacks ratcheting coverage generation"],
+  }
+}
+
+# The disabled-step rule holds on the matrix path too: a matrix-switched
+# ratchet behind `if: false` ratchets on no leg, whatever the legs set.
+test_a_matrix_ratchet_step_disabled_by_if_does_not_count if {
+  findings := policy.deny with input as data.fixtures.pr_matrix_ratchet_step_disabled_by_if
+  profile(findings) == {
+    ["noncompliant", ".github/workflows/ci.yml", "pull-request workflow lacks ratcheting coverage generation"],
   }
 }
 
@@ -131,8 +154,31 @@ test_unrelated_reusable_workflow_is_ignored if {
   count(findings) == 0
 }
 
-test_all_pr_coverage_steps_require_ratcheting if {
+# The shared action keeps one baseline per job, so a job with two coverage
+# steps needs only one of them to ratchet.
+test_a_job_ratchets_on_one_of_its_coverage_steps if {
   findings := policy.deny with input as data.fixtures.multiple_pr_coverage_steps
+  count(findings) == 0
+}
+
+# Each job needs its own ratchet: a second job generating coverage without one
+# is still reported.
+test_a_second_job_without_a_ratchet_is_noncompliant if {
+  findings := policy.deny with input as data.fixtures.pr_second_job_without_ratchet
+  profile(findings) == {
+    ["noncompliant", ".github/workflows/ci.yml", "pull-request workflow lacks ratcheting coverage generation"],
+  }
+}
+
+# `with-ratchet: ${{ matrix.ratchet }}` ratchets on the legs whose entry sets
+# the key true; one such leg is a ratcheting job.
+test_a_matrix_switched_ratchet_with_a_true_leg_ratchets if {
+  findings := policy.deny with input as data.fixtures.pr_matrix_ratchet_with_a_true_leg
+  count(findings) == 0
+}
+
+test_a_matrix_switched_ratchet_with_no_true_leg_does_not if {
+  findings := policy.deny with input as data.fixtures.pr_matrix_ratchet_with_no_true_leg
   profile(findings) == {
     ["noncompliant", ".github/workflows/ci.yml", "pull-request workflow lacks ratcheting coverage generation"],
   }
@@ -181,8 +227,6 @@ test_environment_prefixed_pr_cli_is_noncompliant if {
 test_environment_prefixed_main_cli_upload_is_noncompliant if {
   findings := policy.deny with input as data.fixtures.main_shell_environment_prefix
   profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload runs cs-coverage directly; upload through the upload-codescene-coverage action, which binds the token from its access-token input"],
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on the CS_ACCESS_TOKEN credential"],
     ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene uploader names CS_ACCESS_TOKEN outside the check step's command and the upload's access-token input, at jobs.coverage.steps.1.if"],
     ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene uploader names CS_ACCESS_TOKEN outside the check step's command and the upload's access-token input, at jobs.coverage.steps.1.run"],
   }
@@ -228,270 +272,11 @@ test_boolean_trigger_key_pull_request_codescene_is_noncompliant if {
 }
 
 # --------------------------------------------------------------------------
-# Clause 2: the single publisher is guarded on the trunk ref and the
-# credential, and runs under a concurrency block.
+# Clause 2: the single publisher runs under a queueing concurrency block, and
+# the token is named only in the credential-check step and the upload's
+# access-token input. The guards on the upload step and the `codescene`
+# environment are no longer audited (rule 0.4.0).
 # --------------------------------------------------------------------------
-
-test_upload_without_ref_guard_is_noncompliant if {
-  findings := policy.deny with input as data.fixtures.clause2_upload_without_ref_guard
-  profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on github.ref == 'refs/heads/main'"],
-  }
-}
-
-test_upload_without_token_guard_is_noncompliant if {
-  findings := policy.deny with input as data.fixtures.clause2_upload_without_token_guard
-  profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on the CS_ACCESS_TOKEN credential"],
-  }
-}
-
-# The output is a guard only when an earlier step in the same job writes it
-# from the credential check, and the uploader receives that same credential.
-test_direct_token_step_output_guard_is_compliant if {
-  findings := policy.deny with input as data.fixtures.clause2_direct_token_step_output_guard
-  count(findings) == 0
-}
-
-test_step_output_producer_block_scalar_is_compliant if {
-  fixture := json.patch(data.fixtures.clause2_direct_token_step_output_guard, [{
-    "op": "replace",
-    "path": "/workflows/1/parsed/jobs/coverage/steps/1/run",
-    "value": concat("", [policy.token_availability_run, "\n"]),
-  }])
-  findings := policy.deny with input as fixture
-  count(findings) == 0
-}
-
-test_step_output_producer_without_run_is_noncompliant if {
-  fixture := json.patch(data.fixtures.clause2_direct_token_step_output_guard, [{
-    "op": "remove",
-    "path": "/workflows/1/parsed/jobs/coverage/steps/1/run",
-  }])
-  findings := policy.deny with input as fixture
-  profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on the CS_ACCESS_TOKEN credential"],
-  }
-}
-
-test_step_output_producer_with_non_string_run_is_noncompliant if {
-  fixture := json.patch(data.fixtures.clause2_direct_token_step_output_guard, [{
-    "op": "replace",
-    "path": "/workflows/1/parsed/jobs/coverage/steps/1/run",
-    "value": [policy.token_availability_run],
-  }])
-  findings := policy.deny with input as fixture
-  profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on the CS_ACCESS_TOKEN credential"],
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene uploader names CS_ACCESS_TOKEN outside the check step's command and the upload's access-token input, at jobs.coverage.steps.1.run.0"],
-  }
-}
-
-test_step_output_producer_with_altered_command_is_noncompliant if {
-  fixture := json.patch(data.fixtures.clause2_direct_token_step_output_guard, [{
-    "op": "replace",
-    "path": "/workflows/1/parsed/jobs/coverage/steps/1/run",
-    "value": `echo "available=${{ secrets.CS_ACCESS_TOKEN != '' }}" | tee -a "$GITHUB_OUTPUT"`,
-  }])
-  findings := policy.deny with input as fixture
-  profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on the CS_ACCESS_TOKEN credential"],
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene uploader names CS_ACCESS_TOKEN outside the check step's command and the upload's access-token input, at jobs.coverage.steps.1.run"],
-  }
-}
-
-test_step_output_producer_without_credential_is_noncompliant if {
-  fixture := json.patch(data.fixtures.clause2_direct_token_step_output_guard, [{
-    "op": "replace",
-    "path": "/workflows/1/parsed/jobs/coverage/steps/1/run",
-    "value": `echo "available=true" >> "$GITHUB_OUTPUT"`,
-  }])
-  findings := policy.deny with input as fixture
-  profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on the CS_ACCESS_TOKEN credential"],
-  }
-}
-
-test_step_output_upload_without_output_guard_is_noncompliant if {
-  fixture := json.patch(data.fixtures.clause2_direct_token_step_output_guard, [{
-    "op": "replace",
-    "path": "/workflows/1/parsed/jobs/coverage/steps/2/if",
-    "value": "github.ref == 'refs/heads/main'",
-  }])
-  findings := policy.deny with input as fixture
-  profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on the CS_ACCESS_TOKEN credential"],
-  }
-}
-
-test_step_output_upload_without_ref_guard_is_noncompliant if {
-  fixture := json.patch(data.fixtures.clause2_direct_token_step_output_guard, [{
-    "op": "replace",
-    "path": "/workflows/1/parsed/jobs/coverage/steps/2/if",
-    "value": "steps.codescene-token.outputs.available == 'true'",
-  }])
-  findings := policy.deny with input as fixture
-  profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on github.ref == 'refs/heads/main'"],
-  }
-}
-
-test_step_output_upload_without_access_token_is_noncompliant if {
-  fixture := json.patch(data.fixtures.clause2_direct_token_step_output_guard, [{
-    "op": "remove",
-    "path": "/workflows/1/parsed/jobs/coverage/steps/2/with/access-token",
-  }])
-  findings := policy.deny with input as fixture
-  profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on the CS_ACCESS_TOKEN credential"],
-  }
-}
-
-test_step_output_upload_with_indirect_access_token_is_noncompliant if {
-  fixture := json.patch(data.fixtures.clause2_direct_token_step_output_guard, [{
-    "op": "replace",
-    "path": "/workflows/1/parsed/jobs/coverage/steps/2/with/access-token",
-    "value": "${{ env.CS_ACCESS_TOKEN }}",
-  }])
-  findings := policy.deny with input as fixture
-  profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on the CS_ACCESS_TOKEN credential"],
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene uploader names CS_ACCESS_TOKEN outside the check step's command and the upload's access-token input, at jobs.coverage.steps.2.with.access-token"],
-  }
-}
-
-test_step_output_disjunction_is_not_a_guard if {
-  fixture := json.patch(data.fixtures.clause2_direct_token_step_output_guard, [{
-    "op": "replace",
-    "path": "/workflows/1/parsed/jobs/coverage/steps/2/if",
-    "value": "steps.codescene-token.outputs.available == 'true' && github.ref == 'refs/heads/main' || always()",
-  }])
-  findings := policy.deny with input as fixture
-  profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on github.ref == 'refs/heads/main'"],
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on the CS_ACCESS_TOKEN credential"],
-  }
-}
-
-test_step_output_guard_with_unmatched_producer_id_is_noncompliant if {
-  fixture := json.patch(data.fixtures.clause2_direct_token_step_output_guard, [{
-    "op": "replace",
-    "path": "/workflows/1/parsed/jobs/coverage/steps/1/id",
-    "value": "different-token",
-  }])
-  findings := policy.deny with input as fixture
-  profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on the CS_ACCESS_TOKEN credential"],
-  }
-}
-
-test_step_output_producer_after_upload_is_noncompliant if {
-  fixture := data.fixtures.clause2_direct_token_step_output_guard
-  steps := fixture.workflows[1].parsed.jobs.coverage.steps
-  reordered := [steps[0], steps[2], steps[1]]
-  changed := json.patch(fixture, [{
-    "op": "replace",
-    "path": "/workflows/1/parsed/jobs/coverage/steps",
-    "value": reordered,
-  }])
-  findings := policy.deny with input as changed
-  profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on the CS_ACCESS_TOKEN credential"],
-  }
-}
-
-test_step_output_producer_in_another_job_is_noncompliant if {
-  fixture := data.fixtures.clause2_direct_token_step_output_guard
-  coverage := fixture.workflows[1].parsed.jobs.coverage
-  steps := coverage.steps
-  jobs := {
-    "coverage": object.union(coverage, {"steps": [steps[0], steps[2]]}),
-    "token": {"runs-on": "ubuntu-latest", "steps": [steps[1]]},
-  }
-  changed := json.patch(fixture, [{
-    "op": "replace",
-    "path": "/workflows/1/parsed/jobs",
-    "value": jobs,
-  }])
-  findings := policy.deny with input as changed
-  profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on the CS_ACCESS_TOKEN credential"],
-  }
-}
-
-test_arbitrary_step_output_alias_is_noncompliant if {
-  fixture := data.fixtures.clause2_direct_token_step_output_guard
-  changed := json.patch(fixture, [
-    {
-      "op": "replace",
-      "path": "/workflows/1/parsed/jobs/coverage/steps/1/run",
-      "value": `echo "ready=${{ secrets.CS_ACCESS_TOKEN != '' }}" >> "$GITHUB_OUTPUT"`,
-    },
-    {
-      "op": "replace",
-      "path": "/workflows/1/parsed/jobs/coverage/steps/2/if",
-      "value": "steps.codescene-token.outputs.ready == 'true' && github.ref == 'refs/heads/main'",
-    },
-  ])
-  findings := policy.deny with input as changed
-  profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on the CS_ACCESS_TOKEN credential"],
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene uploader names CS_ACCESS_TOKEN outside the check step's command and the upload's access-token input, at jobs.coverage.steps.1.run"],
-  }
-}
-
-test_unguarded_upload_reports_both_missing_guards if {
-  findings := policy.deny with input as data.fixtures.clause2_upload_without_any_guard
-  profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on github.ref == 'refs/heads/main'"],
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on the CS_ACCESS_TOKEN credential"],
-  }
-}
-
-test_ref_guard_written_in_either_order_is_compliant if {
-  findings := policy.deny with input as data.fixtures.clause2_reversed_ref_guard_is_compliant
-  count(findings) == 0
-}
-
-# The push filter restricts pushes, not dispatches: a `workflow_dispatch` runs
-# on whatever ref the dispatcher selects. A publisher reachable that way with
-# only the credential guard (netsuke's shape) uploads a feature branch as the
-# trunk, so the trigger-level `branches: [main]` is not an alternative guard.
-test_dispatch_reachable_publisher_without_ref_guard_is_noncompliant if {
-  findings := policy.deny with input as data.fixtures.clause2_dispatch_reachable_publisher_without_ref_guard
-  profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on github.ref == 'refs/heads/main'"],
-  }
-}
-
-# A trailing disjunction contains the comparison while making it optional,
-# so a dispatch from any branch would upload. Both guards are refused.
-test_disjunction_makes_the_guards_optional if {
-  findings := policy.deny with input as data.fixtures.clause2_ref_guard_made_optional_by_disjunction
-  profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on github.ref == 'refs/heads/main'"],
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on the CS_ACCESS_TOKEN credential"],
-  }
-}
-
-# The comparison must be a whole conjunct; inside a negation it guards the
-# opposite ref.
-test_negated_ref_guard_is_noncompliant if {
-  findings := policy.deny with input as data.fixtures.clause2_negated_ref_guard
-  profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on github.ref == 'refs/heads/main'"],
-  }
-}
-
-test_disjunction_inside_a_quoted_literal_is_compliant if {
-  findings := policy.deny with input as data.fixtures.clause2_quoted_disjunction_is_compliant
-  count(findings) == 0
-}
-
-test_guard_without_expression_wrapper_is_compliant if {
-  findings := policy.deny with input as data.fixtures.clause2_unwrapped_guard_is_compliant
-  count(findings) == 0
-}
 
 test_publisher_cancelling_in_progress_is_noncompliant if {
   findings := policy.deny with input as data.fixtures.clause2_publisher_cancels_in_progress
@@ -534,14 +319,6 @@ test_installer_checksum_input_is_noncompliant if {
   findings := policy.deny with input as data.fixtures.clause3_installer_checksum_input
   profile(findings) == {
     ["noncompliant", ".github/workflows/coverage-main.yml", "workflow passes the removed installer-checksum input"],
-    ["noncompliant", ".github/workflows/coverage-main.yml", "workflow references the CODESCENE_CLI_SHA256 variable"],
-  }
-}
-
-test_digest_variable_reference_is_noncompliant if {
-  findings := policy.deny with input as data.fixtures.clause3_digest_variable_reference
-  profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "workflow references the CODESCENE_CLI_SHA256 variable"],
   }
 }
 
@@ -638,6 +415,39 @@ test_a_fork_fallback_between_two_linux_labels_classifies if {
   count(findings) == 0
 }
 
+# A comparison operand such as `'dependabot[bot]'` is not a runner: only the
+# literals in value position are candidates, and here both are Linux.
+test_a_fork_fallback_with_a_comparison_literal_classifies if {
+  findings := policy.deny with input as data.fixtures.clause4_fork_fallback_with_comparison_literal_agrees
+  count(findings) == 0
+}
+
+# A quoted literal that is only a comparison operand leaves no candidate
+# runner, so the platform stays unresolved rather than guessed.
+test_a_comparison_literal_alone_is_not_a_runner if {
+  findings := policy.deny with input as data.fixtures.clause4_comparison_literal_alone_is_no_runner
+  profile(findings) == {
+    ["indeterminate", ".github/workflows/ci.yml", "coverage job coverage has no recognized runner platform"],
+  }
+}
+
+# A matrix reference names no literal at all.
+test_a_matrix_runner_is_unresolved if {
+  findings := policy.deny with input as data.fixtures.clause4_matrix_runner_is_unresolved
+  profile(findings) == {
+    ["indeterminate", ".github/workflows/ci.yml", "coverage job coverage has no recognized runner platform"],
+  }
+}
+
+# A bare `||` fallback names a variable the repository does not control: the
+# variable may select any runner, so the literal default concludes nothing.
+test_a_variable_with_a_linux_default_is_indeterminate if {
+  findings := policy.deny with input as data.fixtures.clause4_variable_with_linux_default_is_indeterminate
+  profile(findings) == {
+    ["indeterminate", ".github/workflows/ci.yml", "coverage job coverage has no recognized runner platform"],
+  }
+}
+
 test_an_expression_whose_arms_disagree_is_indeterminate if {
   findings := policy.deny with input as data.fixtures.clause4_expression_arms_disagree
   profile(findings) == {
@@ -694,7 +504,6 @@ test_token_in_step_env_is_stray if {
   ])
   findings := policy.deny with input as fixture
   profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on the CS_ACCESS_TOKEN credential"],
     ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene uploader names CS_ACCESS_TOKEN outside the check step's command and the upload's access-token input, at jobs.coverage.steps.2.env.CS_ACCESS_TOKEN"],
     ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene uploader names CS_ACCESS_TOKEN outside the check step's command and the upload's access-token input, at jobs.coverage.steps.2.if"],
     ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene uploader names CS_ACCESS_TOKEN outside the check step's command and the upload's access-token input, at jobs.coverage.steps.2.with.access-token"],
@@ -757,25 +566,23 @@ test_lower_case_token_reference_is_stray if {
 }
 
 # A skipped check leaves the upload skipping forever, and its command is then unsanctioned.
-test_check_step_with_a_condition_is_not_a_guard if {
+test_check_step_with_a_condition_is_not_sanctioned if {
   fixture := json.patch(data.fixtures.clause2_direct_token_step_output_guard, [
     {"op": "add", "path": "/workflows/1/parsed/jobs/coverage/steps/1/if", "value": "github.actor != 'x'"},
   ])
   findings := policy.deny with input as fixture
   profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on the CS_ACCESS_TOKEN credential"],
     ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene uploader names CS_ACCESS_TOKEN outside the check step's command and the upload's access-token input, at jobs.coverage.steps.1.run"],
   }
 }
 
 # The check step binds nothing; an env on it is refused with the token or without.
-test_check_step_with_env_is_not_a_guard if {
+test_check_step_with_env_is_not_sanctioned if {
   fixture := json.patch(data.fixtures.clause2_direct_token_step_output_guard, [
     {"op": "add", "path": "/workflows/1/parsed/jobs/coverage/steps/1/env", "value": {"UNRELATED": "1"}},
   ])
   findings := policy.deny with input as fixture
   profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload step is not guarded on the CS_ACCESS_TOKEN credential"],
     ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene uploader names CS_ACCESS_TOKEN outside the check step's command and the upload's access-token input, at jobs.coverage.steps.1.run"],
   }
 }
@@ -823,95 +630,180 @@ test_defaulted_mode_upload_with_token_in_job_env_is_stray if {
   }
 }
 
-# Without the environment, a branch copy of the publisher can read the token.
-test_upload_job_without_environment_is_noncompliant if {
-  fixture := json.patch(data.fixtures.clause2_direct_token_step_output_guard, [
-    {"op": "remove", "path": "/workflows/1/parsed/jobs/coverage/environment"},
-  ])
-  findings := policy.deny with input as fixture
-  profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload job \"coverage\" does not declare environment: codescene"],
-  }
-}
+# --------------------------------------------------------------------------
+# Local reusable workflows: a call to `./.github/workflows/<file>` is read as
+# the callee's jobs under the caller's triggers.
+# --------------------------------------------------------------------------
 
-# The mapping form names the environment as well as the string form does.
-test_environment_mapping_form_is_compliant if {
-  fixture := json.patch(data.fixtures.clause2_direct_token_step_output_guard, [
-    {"op": "replace", "path": "/workflows/1/parsed/jobs/coverage/environment", "value": {"name": "codescene", "url": "https://codescene.io"}},
-  ])
-  findings := policy.deny with input as fixture
+test_a_local_call_to_a_clean_callee_adds_no_finding if {
+  findings := policy.deny with input as data.fixtures.local_call_resolves_to_a_clean_callee
   count(findings) == 0
 }
 
-# The name is exact: a near miss is a different environment with its own secrets.
-test_environment_with_another_name_is_noncompliant if {
-  fixture := json.patch(data.fixtures.clause2_direct_token_step_output_guard, [
-    {"op": "replace", "path": "/workflows/1/parsed/jobs/coverage/environment", "value": "codescene-prod"},
-  ])
-  findings := policy.deny with input as fixture
+# The callee's coverage step is judged as the caller's own, so a pull-request
+# lane that hides its coverage behind a local call cannot publish its report
+# unnoticed. The finding names the caller, which is the document that runs.
+test_a_local_callee_is_judged_under_the_callers_triggers if {
+  findings := policy.deny with input as data.fixtures.local_call_resolves_to_a_leaking_callee
   profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload job \"coverage\" does not declare environment: codescene"],
+    ["noncompliant", ".github/workflows/ci.yml", "pull-request coverage does not set publish-artefact false"],
   }
 }
 
-# An expression may resolve to anything, so it is not the declaration.
-test_environment_named_by_expression_is_noncompliant if {
-  fixture := json.patch(data.fixtures.clause2_direct_token_step_output_guard, [
-    {"op": "replace", "path": "/workflows/1/parsed/jobs/coverage/environment", "value": "${{ github.ref == 'refs/heads/main' && 'codescene' || 'none' }}"},
-  ])
-  findings := policy.deny with input as fixture
+test_a_local_call_to_a_missing_file_stays_indeterminate if {
+  findings := policy.deny with input as data.fixtures.local_call_to_a_missing_file
   profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "CodeScene upload job \"coverage\" does not declare environment: codescene"],
+    ["indeterminate", ".github/workflows/ci.yml", "job call delegates to a reusable workflow this audit cannot read"],
   }
 }
 
-# Any job declaring the environment can read the token, so only the upload job may.
-test_environment_on_a_job_without_upload_is_noncompliant if {
-  fixture := json.patch(data.fixtures.clause2_direct_token_step_output_guard, [
-    {"op": "add", "path": "/workflows/1/parsed/jobs/lint", "value": {"runs-on": "ubuntu-latest", "environment": "codescene", "steps": [{"run": "make lint"}]}},
-  ])
-  findings := policy.deny with input as fixture
-  profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "job \"lint\" declares environment codescene but holds no CodeScene upload step"],
+# A chain that calls itself never resolves within the depth limit.
+test_a_local_call_that_loops_stays_indeterminate if {
+  findings := policy.deny with input as data.fixtures.local_call_that_loops
+  count(findings) > 0
+  every finding in findings {
+    finding.verdict == "indeterminate"
   }
 }
 
-# A pull-request lane never needs the token, so it never declares its environment.
-test_pull_request_job_declaring_environment_is_noncompliant if {
-  fixture := json.patch(data.fixtures.clause2_direct_token_step_output_guard, [
-    {"op": "add", "path": "/workflows/0/parsed/jobs/coverage/environment", "value": "codescene"},
-  ])
-  findings := policy.deny with input as fixture
+test_an_external_call_stays_indeterminate if {
+  findings := policy.deny with input as data.fixtures.external_call_stays_unresolved
   profile(findings) == {
-    ["noncompliant", ".github/workflows/ci.yml", "pull-request workflow job \"coverage\" declares environment codescene"],
+    ["indeterminate", ".github/workflows/ci.yml", "job call delegates to a reusable workflow this audit cannot read"],
   }
 }
 
-# The clause is about the codescene environment, not about environments in general.
-test_another_environment_elsewhere_is_not_a_finding if {
-  fixture := json.patch(data.fixtures.clause2_direct_token_step_output_guard, [
-    {"op": "add", "path": "/workflows/0/parsed/jobs/coverage/environment", "value": "preview"},
-  ])
-  findings := policy.deny with input as fixture
+# --------------------------------------------------------------------------
+# Named exemptions: a workflow that tests the CodeScene actions themselves.
+# --------------------------------------------------------------------------
+
+named(fixture, repository) := json.patch(fixture, [
+  {"op": "replace", "path": "/repository/name", "value": repository},
+])
+
+exempting(path) := {"exemptions": [{
+  "repository": "leynos/shared-actions",
+  "path": path,
+  "rationale": "tests of the CodeScene actions themselves",
+  "review_trigger": "the uploader gains a hosted test project",
+}]}
+
+test_an_exempt_pull_request_workflow_may_invoke_codescene if {
+  fixture := named(data.fixtures.pr_check, "leynos/shared-actions")
+  findings := policy.deny with input as fixture with data.parameters as exempting(".github/workflows/ci.yml")
+  not "pull-request workflow invokes CodeScene" in {f.msg | some f in findings}
+}
+
+test_an_exempt_dispatch_workflow_may_be_off_main if {
+  fixture := named(data.fixtures.main_dispatch_extra_trigger, "leynos/shared-actions")
+  findings := policy.deny with input as fixture with data.parameters as exempting(".github/workflows/coverage-main.yml")
+  not "CodeScene publication is not restricted to a main-only workflow" in {f.msg | some f in findings}
+}
+
+test_an_exemption_names_the_repository if {
+  fixture := named(data.fixtures.pr_check, "leynos/other")
+  findings := policy.deny with input as fixture with data.parameters as exempting(".github/workflows/ci.yml")
+  "pull-request workflow invokes CodeScene" in {f.msg | some f in findings}
+}
+
+test_an_exemption_names_the_exact_workflow if {
+  fixture := named(data.fixtures.pr_check, "leynos/shared-actions")
+  findings := policy.deny with input as fixture with data.parameters as exempting(".github/workflows/other.yml")
+  "pull-request workflow invokes CodeScene" in {f.msg | some f in findings}
+}
+
+test_an_exemption_without_a_review_trigger_suppresses_nothing if {
+  fixture := named(data.fixtures.pr_check, "leynos/shared-actions")
+  blank := {"exemptions": [{
+    "repository": "leynos/shared-actions",
+    "path": ".github/workflows/ci.yml",
+    "rationale": "tests of the CodeScene actions themselves",
+    "review_trigger": " ",
+  }]}
+  findings := policy.deny with input as fixture with data.parameters as blank
+  "pull-request workflow invokes CodeScene" in {f.msg | some f in findings}
+}
+
+# The exemption covers the two clauses that keep CodeScene calls off
+# pull-request CI and in a main-only workflow, and nothing else: the token
+# stays audited.
+test_an_exemption_does_not_cover_the_token_clause if {
+  fixture := named(data.fixtures.main_shell_upload, "leynos/shared-actions")
+  findings := policy.deny with input as fixture with data.parameters as exempting(".github/workflows/coverage-main.yml")
+  some f in findings
+  contains(f.msg, "names CS_ACCESS_TOKEN outside")
+}
+
+# A pull-request `run` body that names the token receives it as surely as an
+# `env` binding does (https://github.com/leynos/concordat/issues/438).
+test_a_pull_request_run_body_naming_the_token_is_noncompliant if {
+  findings := policy.deny with input as data.fixtures.pr_token_in_a_run_body
+  "pull-request workflow receives CS_ACCESS_TOKEN" in {f.msg | some f in findings}
+}
+
+# GitHub reads secret names without regard to case, so a lower-case reference
+# in a pull-request run body receives the token just the same.
+test_a_lower_case_token_in_a_pull_request_run_body_is_noncompliant if {
+  findings := policy.deny with input as data.fixtures.pr_lower_case_token_in_a_run_body
+  "pull-request workflow receives CS_ACCESS_TOKEN" in {f.msg | some f in findings}
+}
+
+# --------------------------------------------------------------------------
+# Matrix-switched runners: the platform that must also run on the trunk is the
+# one the ratcheting legs name.
+# --------------------------------------------------------------------------
+
+# The ratchet runs only on the Linux leg, whose runner is a fork fallback
+# between two Linux labels written with matrix references; the Windows leg
+# does not ratchet, so it owes the trunk nothing.
+test_the_ratcheting_leg_decides_the_matrix_platform if {
+  findings := policy.deny with input as data.fixtures.pr_matrix_runner_follows_the_ratcheting_leg
   count(findings) == 0
 }
 
-# GitHub resolves environment names case-insensitively, so `CodeScene` on the
-# upload job is the declaration, and on any other job is the same environment.
-test_environment_name_differing_only_in_case_is_compliant if {
-  fixture := json.patch(data.fixtures.clause2_direct_token_step_output_guard, [
-    {"op": "replace", "path": "/workflows/1/parsed/jobs/coverage/environment", "value": "CodeScene"},
-  ])
-  findings := policy.deny with input as fixture
+# Without a switch every leg ratchets, so Linux and Windows disagree.
+test_unswitched_mixed_matrix_platforms_stay_indeterminate if {
+  findings := policy.deny with input as data.fixtures.pr_matrix_runner_mixed_platforms_unswitched
+  profile(findings) == {
+    ["indeterminate", ".github/workflows/ci.yml", "coverage job coverage has no recognized runner platform"],
+  }
+}
+
+# A reference no leg defines names no runner, so it is not guessed.
+test_a_matrix_reference_no_leg_defines_stays_indeterminate if {
+  findings := policy.deny with input as data.fixtures.pr_matrix_runner_key_missing_from_legs
+  profile(findings) == {
+    ["indeterminate", ".github/workflows/ci.yml", "coverage job coverage has no recognized runner platform"],
+  }
+}
+
+# A leg whose runner cannot be resolved is not discarded: the job's platform
+# stays undecided although the other leg names Linux.
+test_an_unresolvable_ratcheting_leg_keeps_the_platform_indeterminate if {
+  findings := policy.deny with input as data.fixtures.pr_matrix_leg_value_is_unresolvable
+  profile(findings) == {
+    ["indeterminate", ".github/workflows/ci.yml", "coverage job coverage has no recognized runner platform"],
+  }
+}
+
+# Only an `include`-only matrix is read; an axis would need GitHub's full
+# expansion, so it is not guessed.
+test_a_matrix_axis_is_left_unresolved if {
+  findings := policy.deny with input as data.fixtures.pr_matrix_axis_is_not_expanded
+  profile(findings) == {
+    ["indeterminate", ".github/workflows/ci.yml", "coverage job coverage has no recognized runner platform"],
+  }
+}
+
+# Two steps with complementary switches ratchet on every leg between them.
+test_complementary_switches_cover_every_leg if {
+  findings := policy.deny with input as data.fixtures.pr_matrix_complementary_switches_cover_every_leg
   count(findings) == 0
 }
 
-test_other_job_declaring_environment_in_another_case_is_noncompliant if {
-  fixture := json.patch(data.fixtures.clause2_direct_token_step_output_guard, [
-    {"op": "add", "path": "/workflows/1/parsed/jobs/lint", "value": {"runs-on": "ubuntu-latest", "environment": "CodeScene", "steps": [{"run": "make lint"}]}},
-  ])
-  findings := policy.deny with input as fixture
-  profile(findings) == {
-    ["noncompliant", ".github/workflows/coverage-main.yml", "job \"lint\" declares environment codescene but holds no CodeScene upload step"],
-  }
+# A main publisher whose ratchet is switched by the matrix still writes the
+# baseline pull requests compare against.
+test_a_matrix_switched_main_publisher_is_recognized if {
+  findings := policy.deny with input as data.fixtures.main_publisher_ratchet_switched_by_the_matrix
+  count(findings) == 0
 }

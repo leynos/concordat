@@ -22,6 +22,7 @@ import typing as typ
 from .interrogate_invocation import lex_segments
 from .make_commands import blank_references, command_start
 from .makefile_expansion import UNRESOLVED_MARK
+from .nested_cargo_make_options import diverts_make, followable_goals
 
 # The make goal that runs a crate's tests. A command naming it as a goal, and
 # not changing directory first, is a test entry point rather than recursion.
@@ -106,12 +107,14 @@ _CARGO_GLOBALS: typ.Final = (
     })
     | _CARGO_VALUE_GLOBALS
 )
-_RECURSIVE_MAKE: typ.Final = re.compile(r"\$[({]MAKE[)}]")
-# nextest's standalone binary accepts the same `nextest run` and `ntr`
+_RECURSIVE_MAKE: typ.Final = re.compile(
+    r"\$[({]MAKE[)}]"
+)  # nextest's standalone binary accepts the same `nextest run` and `ntr`
 # subcommands as the cargo plugin, so `$(CARGO_NEXTEST) nextest run` is a test
 # command in a recipe whose `CARGO_NEXTEST` is `cargo-nextest`.
 _NEXTEST_BINARIES: typ.Final = frozenset({"cargo-nextest"})
 _NEXTEST_SUBCOMMANDS: typ.Final = frozenset({"nextest", "ntr"})
+_BUILD_SUBCOMMANDS: typ.Final = frozenset({"build", "bench"})
 # A backslash-newline is removed by the shell before it reads the command. The
 # Makefile loader keeps it, so every command after a `;`-continued line begins
 # with one, and a leading assignment or tool would otherwise be misread.
@@ -312,6 +315,12 @@ class CommandMeaning:
     profile: str | None = None
     is_recursive_make: bool = False
     is_unreadable: bool = False
+    # A cargo command that compiles without running the tests (`build`,
+    # `check`, `bench`, `test --no-run`, `nextest archive`), which is what a
+    # preparation target runs. `make_goals` names the targets a make invocation
+    # in this directory runs, so a preparation target can be followed.
+    is_build: bool = False
+    make_goals: tuple[str, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -472,9 +481,11 @@ def _shell_words(text: str) -> str:
     return _CONTINUATION.sub(" ", text)
 
 
-def _command_words(text: str) -> list[str] | None:
+def command_words(text: str, *, names_cargo: bool = True) -> list[str] | None:
     """Return the words of the first simple command, or ``None`` if unlexable."""
-    segments = lex_segments(blank_references(_shell_words(text)))
+    segments = lex_segments(
+        blank_references(_shell_words(text), names_cargo=names_cargo)
+    )
     if segments is None:
         return None
     for words in segments:
@@ -497,7 +508,7 @@ def _command_start(words: list[str]) -> int:
 
 def _classify(text: str) -> CommandMeaning:
     """Classify one simple command."""
-    words = _command_words(text)
+    words = command_words(text)
     if words is None:
         # A script the shell lexer refuses cannot be shown to do anything, and
         # guessing that it fetches would be the one answer that matters.
@@ -554,8 +565,13 @@ def _cargo(arguments: list[str]) -> CommandMeaning:
         return CommandMeaning(
             is_prefetch="--locked" in _flag_words(globals_seen + after)
         )
+    flags = _flag_words(globals_seen + after)
+    # `--help` exits successfully without compiling anything.
+    is_help = "--help" in flags or "-h" in flags
     if subcommand == "test":
-        return CommandMeaning(test="test")
+        return CommandMeaning(test="test", is_build="--no-run" in flags and not is_help)
+    if subcommand in _BUILD_SUBCOMMANDS:
+        return CommandMeaning(is_build=not is_help)
     if subcommand in _NEXTEST_SUBCOMMANDS:
         # Everything after `nextest` is the plugin's own argument list; a
         # cargo global in front of it is cargo's, not a nextest option.
@@ -631,10 +647,21 @@ def _nextest(subcommand: str, arguments: list[str]) -> CommandMeaning:
     CommandMeaning
         The test kind and selected profile, or an empty meaning.
     """
+    # `--help` exits successfully without compiling anything.
+    is_help = "--help" in arguments or "-h" in arguments
+    is_compile_only = "--no-run" in arguments and not is_help
+    if subcommand == "nextest" and arguments[:1] == ["archive"]:
+        return CommandMeaning(is_build=not is_help)
     if subcommand == "nextest" and arguments[:1] == ["run"]:
-        return CommandMeaning(test="nextest", profile=_profile(arguments[1:]))
+        return CommandMeaning(
+            test="nextest",
+            profile=_profile(arguments[1:]),
+            is_build=is_compile_only,
+        )
     if subcommand == "ntr":
-        return CommandMeaning(test="nextest", profile=_profile(arguments))
+        return CommandMeaning(
+            test="nextest", profile=_profile(arguments), is_build=is_compile_only
+        )
     return CommandMeaning()
 
 
@@ -672,95 +699,14 @@ def _make(command: str, arguments: list[str]) -> CommandMeaning:
     """Classify a make invocation, telling the test target from recursion."""
     if UNRESOLVED_MARK in command:
         return CommandMeaning(is_unreadable=True)
-    changes_directory = any(
-        word.startswith(("-C", "--directory")) for word in arguments
-    )
+    diverts = diverts_make(arguments)
     goals = [word for word in arguments if not word.startswith("-") and "=" not in word]
     if any(UNRESOLVED_MARK in goal for goal in goals):
         return CommandMeaning(is_unreadable=True)
-    if TEST_TARGET in goals and not changes_directory:
+    if TEST_TARGET in goals and not diverts:
         return CommandMeaning(test="make")
     # Any other goal runs a target whose ordering this reader cannot follow,
     # and `make -C dir test` reads another Makefile entirely.
-    return CommandMeaning(is_recursive_make=True)
-
-
-def line_fetches(commands: list[ScriptCommand], *, is_resolved: bool) -> bool:
-    """Return whether this line runs a fetch that must succeed before it ends.
-
-    A fetch proves the cache warm only when the command is read from text the
-    expansion settled, it is not inside a conditional construct that may skip
-    it, and every command after it is reached only when it succeeded, all the
-    way to the end of the line.
-
-    Returns
-    -------
-    bool
-        True when such a fetch appears on this line.
-    """
-    if not is_resolved:
-        return False
-    return any(
-        command.meaning.is_prefetch
-        and not command.constructs
-        and all(later.gates_next for later in commands[index:-1])
-        for index, command in enumerate(commands)
+    return CommandMeaning(
+        is_recursive_make=True, make_goals=followable_goals(arguments, goals)
     )
-
-
-def gates_fetch(commands: list[ScriptCommand], position: int) -> bool:
-    """Return whether a fetch earlier in this line gates the command at *position*.
-
-    A fetch proves the order only for a command it runs on every path to. One
-    inside an `if` body still gates a command in that same body, because both
-    skip together; it proves nothing for a command outside the construct,
-    which runs on the paths that skipped the fetch.
-
-    Returns
-    -------
-    bool
-        True when a fetch precedes *position*, encloses it or runs beside it,
-        and every command between the two must succeed for *position* to be
-        reached.
-    """
-    target = commands[position].constructs
-    return any(
-        command.meaning.is_prefetch
-        and _encloses(command.constructs, target)
-        and all(later.gates_next for later in commands[index:position])
-        for index, command in enumerate(commands[:position])
-    )
-
-
-def conditional_fetch_precedes(commands: list[ScriptCommand], position: int) -> bool:
-    """Report whether a fetch before *position* runs only on some paths.
-
-    A fetch and a command inside the same construct skip together, so that
-    fetch is answerable by :func:`gates_fetch`. One in a different construct
-    is not: the command at *position* also runs on the paths that skipped the
-    fetch, and whether the cache was warm there is exactly what the reader
-    cannot see.
-
-    Returns
-    -------
-    bool
-        True when a locked fetch precedes *position* inside a conditional
-        construct the command at *position* is not also inside.
-    """
-    target = commands[position].constructs
-    return any(
-        command.meaning.is_prefetch and not _encloses(command.constructs, target)
-        for command in commands[:position]
-    )
-
-
-def _encloses(outer: tuple[int, ...], inner: tuple[int, ...]) -> bool:
-    """Report whether every path through *inner* also passes through *outer*.
-
-    Returns
-    -------
-    bool
-        True when *outer* is a prefix of *inner* — the same construct, or one
-        the command is nested inside.
-    """
-    return inner[: len(outer)] == outer

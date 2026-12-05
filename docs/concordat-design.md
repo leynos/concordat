@@ -1870,7 +1870,7 @@ the dependency-pin actionability checks.
 | YL-005       | Every CI job that runs `make lint` first uses the pinned `install-yaml-lint` action (full commit SHA), some job does, and no step provisions yamllint, actionlint, or shellcheck by hand or lints through a third-party action.                                                                                                                                                                                                                                                                                                                                                                                                     | Quality-Gate Integrity          | Conftest (`yaml-lint-baseline`)                                     | error                | 2                        |
 | SP-001       | The Open Source Security Foundation Scorecard must achieve a minimum score of 7.0.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Security Posture                | Open Source Security Foundation Scorecard                           | warning              | 1                        |
 | LG-001       | The `docs/library-users-guide.md` file must match the canonical version from the consumed library tag.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | File and Content Presence       | Python/Content Check                                                | error                | 4                        |
-| QG-002       | Whitaker is provisioned only through `leynos/shared-actions/.github/actions/install-whitaker`, pinned to a revision listed in the rule as descending from the change that made the action carry the install rules. No workflow, composite action, Makefile or script installs, downloads or runs `whitaker-installer`, `cargo-dylint` or `dylint-link` by another route. Whitaker itself is exempt as the producer.                                                                                                                                                                                                                 | Quality-Gate Integrity          | OPA/Conftest (`whitaker-provisioning`)                              | error                | 4                        |
+| QG-002       | Whitaker is provisioned only through `leynos/shared-actions/.github/actions/install-whitaker`, pinned to a certified revision: one on shared-actions `main` that descends from a `certified/install-whitaker/<version>` tag with the install-whitaker runtime content unchanged since it. No workflow, composite action, Makefile or script installs, downloads or runs `whitaker-installer`, `cargo-dylint` or `dylint-link` by another route. Whitaker itself is exempt as the producer.                                                                                                                                          | Quality-Gate Integrity          | OPA/Conftest (`whitaker-provisioning`)                              | error                | 4                        |
 | QG-003       | Superseded by QG-002. The lint suite is a rolling release and is never pinned; `install-whitaker` refuses a suite pin, and its own contract proves it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Quality-Gate Integrity          | Superseded                                                          | n/a                  | n/a                      |
 | QG-004       | Test invocation uses the canonical `TEST_CMD` nextest fallback, test-tool installs pass `--locked`, and doctests are executed by a dedicated target (nextest does not run them).                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Quality-Gate Integrity          | OPA/Conftest + Makefile parse                                       | warning              | 4                        |
 | QG-005       | A test-only lane does not duplicate a coverage lane that runs the same scope, platform, nextest profile, resolved feature set, and test selection on the same trigger.                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Quality-Gate Integrity          | OPA/Conftest + workflow envelope                                    | warning              | 4                        |
@@ -1882,6 +1882,26 @@ the dependency-pin actionability checks.
 | UV-004       | `uv.lock` exists whenever `pyproject.toml` does.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Quality-Gate Integrity          | Conftest (`uv-gate-baseline`)                                       | error                | 2                        |
 | UV-005       | No recipe that reaches uv refreshes, upgrades, locks, purges the cache, or retries, outside a maintenance target.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Quality-Gate Integrity          | Conftest (`uv-gate-baseline`)                                       | error                | 2                        |
 | UV-006       | Every tool spec is pinned to an exact version or a full commit, or to a release tag for a tool whose own rule requires one.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Quality-Gate Integrity          | Conftest (`uv-gate-baseline`)                                       | error                | 2                        |
+| NS-001       | `[tool.nose].top` is 0, so the duplication scan is not capped and every family is adjudicated.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Quality-Gate Integrity          | Conftest (`python-duplication-gate`)                                | error                | 2                        |
+| NS-002       | No Python file in a test tree (`tests`, `test`, `unittests`) is selected by the scan, whatever the roots are.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Quality-Gate Integrity          | Conftest (`python-duplication-gate`)                                | error                | 2                        |
+| NS-003       | Every `[tool.nose]` scan root exists and selects at least one Python file after `exclude`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Quality-Gate Integrity          | Conftest (`python-duplication-gate`)                                | error                | 2                        |
+| NS-004       | `pyproject.toml` and `[tool.nose]` can be read and have the shape the scan needs; otherwise the scope is indeterminate.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Quality-Gate Integrity          | Conftest (`python-duplication-gate`)                                | error                | 2                        |
+| GC-001       | The commands a gate runs for `cargo clippy`, the tests (`cargo nextest run` and `cargo test` count together), the doctests and Whitaker select every workspace member, less crates exempted by repository and name with a rationale and a review trigger.                                                                                                                                                                                                                                                                                                                                                                           | Quality-Gate Integrity          | Conftest (`gate-workspace-coverage`)                                | error                | 2                        |
+| WX-001       | Every Whitaker exclusion (`excluded_*` key in a `dylint.toml`) carries a reason: a comment block directly above the key or its table header.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Quality-Gate Integrity          | Conftest (`whitaker-exclusions`)                                    | warning              | 2                        |
+| WX-002       | A whole-crate exclusion of a library, binary or test crate the repository governs is named in the rule's parameters with a reason and a review trigger.                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Quality-Gate Integrity          | Conftest (`whitaker-exclusions`)                                    | warning              | 2                        |
+| WX-003       | A whole-crate exclusion names a crate the repository has; otherwise it is stale.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Quality-Gate Integrity          | Conftest (`whitaker-exclusions`)                                    | warning              | 2                        |
+| LT-001       | Every Cargo package the repository owns has lint tables that apply to it: its own `[lints.*]`, or the workspace's through `[lints] workspace = true` (the root package of a workspace included).                                                                                                                                                                                                                                                                                                                                                                                                                                    | Quality-Gate Integrity          | Conftest (`rust-lint-tables`)                                       | warning              | 2                        |
+| LT-002       | A package's effective Clippy, rustc and rustdoc tables carry every entry of the canon baseline at its level or stricter, less reviewed exemptions and the canon's PyO3 divergences.                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Quality-Gate Integrity          | Conftest (`rust-lint-tables`)                                       | warning              | 2                        |
+| LT-003       | `unsafe_code` is `forbid` for every package except a named boundary crate.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Quality-Gate Integrity          | Conftest (`rust-lint-tables`)                                       | warning              | 2                        |
+| LC-001       | Clippy and Whitaker check all targets on every Cargo surface they run on (`--all-targets`, or lib, bins, tests, benches and examples).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Quality-Gate Integrity          | Conftest (`gate-lint-coverage`)                                     | warning              | 2                        |
+| LC-002       | Across the tool's commands on a surface, the features checked cover the default set and every declared feature (an `--all-features` run, or lanes whose union covers them).                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Quality-Gate Integrity          | Conftest (`gate-lint-coverage`)                                     | warning              | 2                        |
+| LC-003       | Every Clippy, Whitaker and `cargo doc` command denies warnings (`RUSTFLAGS` or `RUSTDOCFLAGS`, after `--` for Clippy, exported by the Makefile, or in `.cargo/config.toml`).                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Quality-Gate Integrity          | Conftest (`gate-lint-coverage`)                                     | warning              | 2                        |
+| LC-004       | `make lint` reaches `cargo doc --no-deps` over the whole of every surface that holds a library, with `RUSTDOCFLAGS` denying warnings.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Quality-Gate Integrity          | Conftest (`gate-lint-coverage`)                                     | warning              | 2                        |
+| LT-004       | A boundary crate sets `unsafe_code = "deny"`, has a Miri command the gate reaches, and names its ADR.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Quality-Gate Integrity          | Conftest (`rust-lint-tables`)                                       | warning              | 2                        |
+| TE-001       | Every workspace member's effective Clippy configuration (the nearest `.clippy.toml` or `clippy.toml`, as Clippy loads it) disallows `std::env::set_var`, `std::env::remove_var` and `std::env::set_current_dir`.                                                                                                                                                                                                                                                                                                                                                                                                                    | Quality-Gate Integrity          | Conftest (`rust-test-environment`)                                  | error                | 2                        |
+| TE-002       | Where a member depends on `temp_env`, `env-lock` or figment's `Jail`, its configuration also disallows that crate's environment-changing entry points.                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Quality-Gate Integrity          | Conftest (`rust-test-environment`)                                  | error                | 2                        |
+| TE-003       | `clippy::disallowed_methods` is suppressed only by `#[expect(.., reason = "..")]` on the function or statement that needs it: no `allow`, no reasonless or blank reason, no crate- or module-level `expect`, no group `allow` or `expect`.                                                                                                                                                                                                                                                                                                                                                                                          | Quality-Gate Integrity          | Conftest (`rust-test-environment`)                                  | error                | 2                        |
+| TE-004       | No `[lints.clippy]` table or `.cargo/config.toml` flag lowers the lint or a group that contains it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Quality-Gate Integrity          | Conftest (`rust-test-environment`)                                  | error                | 2                        |
 | UV-007       | Git dependencies in `pyproject.toml` are pinned to a full commit.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Quality-Gate Integrity          | Conftest (`uv-gate-baseline`)                                       | error                | 2                        |
 | DG-001       | A command `make lint` reaches runs interrogate at a threshold of at least 100 over every Python file the repository owns (package, tests, scripts, benchmarks, GitHub Actions code), with no relaxing flag and no exclusion beyond test data and vendored trees.                                                                                                                                                                                                                                                                                                                                                                    | Quality-Gate Integrity          | Conftest (`documentation-presence`)                                 | error                | 2                        |
 | DG-002       | The interrogate run is exact: verbose level 2 and a recipe that fails on any `MISSED` row, because interrogate rounds its percentage to one decimal.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Quality-Gate Integrity          | Conftest (`documentation-presence`)                                 | error                | 2                        |
@@ -1890,8 +1910,8 @@ the dependency-pin actionability checks.
 | CV-001       | Superseded by CV-005, which states this requirement and the publisher clauses it depends on as one rule. Retained for the identifier's history; audit CV-005 instead.                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Quality-Gate Integrity          | OPA/Conftest                                                        | error                | 4                        |
 | CV-002       | A workflow with a push trigger restricted to main (optionally alongside `workflow_dispatch`) uploads coverage to CodeScene (`mode: upload`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Quality-Gate Integrity          | OPA/Conftest + file presence                                        | error                | 4                        |
 | CV-003       | Every secret referenced by a guarded workflow step exists in BOTH the Actions and Dependabot secret stores (guards silently skip when the secret is absent).                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Quality-Gate Integrity          | Python/GitHub API                                                   | error                | 4                        |
-| CV-004       | The coverage ratchet is enabled: exactly one ratcheting `generate-coverage` invocation per job, with the authoritative baseline written by the main-branch workflow.                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Quality-Gate Integrity          | OPA/Conftest                                                        | warning              | 4                        |
-| CV-005       | Pull-request coverage uses the main-derived local ratchet, keeps its report local, and neither invokes CodeScene nor receives its token; one main-only push workflow writes that baseline and uploads (`mode: upload`) from a step guarded on `github.ref` and the credential under a concurrency block; each platform ratcheting on pull requests also ratchets on the trunk.                                                                                                                                                                                                                                                      | Quality-Gate Integrity          | OPA/Conftest (`main-owned-codescene-coverage`)                      | error                | 4                        |
+| CV-004       | The coverage ratchet is enabled: one ratcheting `generate-coverage` invocation per job (the audit-only package requires at least one and does not count them), with the authoritative baseline written by the main-branch workflow.                                                                                                                                                                                                                                                                                                                                                                                                 | Quality-Gate Integrity          | OPA/Conftest                                                        | warning              | 4                        |
+| CV-005       | Pull-request coverage uses the main-derived local ratchet, keeps its report local, and neither invokes CodeScene nor receives its token; one main-only push workflow writes that baseline and uploads (`mode: upload`) under a concurrency block; each platform ratcheting on pull requests also ratchets on the trunk.                                                                                                                                                                                                                                                                                                             | Quality-Gate Integrity          | OPA/Conftest (`main-owned-codescene-coverage`)                      | error                | 4                        |
 | AM-001       | No open Dependabot pull request is `BLOCKED` specifically because a stale or timed-out required status check is poisoning the rollup, with every other merge requirement (approvals, conversations, ruleset conditions) already satisfied.                                                                                                                                                                                                                                                                                                                                                                                          | Quality-Gate Integrity          | Python/GitHub API                                                   | warning              | 4                        |
 | AM-002       | No workflow's recent runs all conclude `startup_failure` (an unloadable workflow file failing silently on every trigger).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Quality-Gate Integrity          | Python/GitHub API                                                   | error                | 4                        |
 | DP-001       | Open Dependabot security alerts are actionable: no manifest requirement pins a dependency below the first patched version of an open alert.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Quality-Gate Integrity          | Python/GitHub API + manifest parse                                  | error                | 4                        |
@@ -1983,28 +2003,56 @@ shared-actions `install-whitaker` action. It installs an exact
 rolling release), and always passes `--no-source-fallback`, so a missing
 published asset fails the run rather than being compiled. The action's own
 contract proves those rules, so QG-002 does not re-check installer flags. It
-refuses every other route, and every pin of the action to a revision not listed
-as carrying the rules. QG-003 is superseded: pinning the suite is now refused
-by the action itself.
+refuses every other route, and every pin of the action to a revision that is
+not certified. QG-003 is superseded: pinning the suite is now refused by the
+action itself.
 
-The listed revisions are derived, not named one by one. A revision qualifies
-when it is a first-parent commit on shared-actions `main` that is an approved
-root, or descends from one and leaves the `install-whitaker` directory's
-runtime digest equal to that root's, so the action a consumer runs is the
-reviewed one whatever else changed in shared-actions. The digest covers every
-file in the directory except the `tests/` tree and Markdown files, which the
-action does not execute; a reviewer confirms that when approving a root. The
-list is generated offline, from a shared-actions clone, and committed in the
-rule's manifest, rather than looked up through the GitHub API at audit time:
-the audited checkout holds no shared-actions history, an offline derivation is
-verifiable in the rule's own tests, and the audit gains no network dependency
-or rate-limit budget. The cost is that the list is regenerated after
-shared-actions gains commits; a change to the action's runtime content stays
-refused until a reviewer adds it as a root. A root whose runtime files mention
-`tests/` or a Markdown path is refused, because a script could otherwise run or
-read content the digest ignores. The scan is a guard, not a dependency
-analysis; it misses an indirect reference such as a glob, so the root review
-also checks that no runtime file reaches excluded content.
+Certification is by content, and the approval lives in shared-actions, not in
+concordat. The user ruled on 2026-11-14 that concordat must not need a commit
+for every shared-actions commit, which a list of approved revisions did (the
+list went stale each time `main` moved). A maintainer certifies a reviewed
+commit of the action by creating an annotated tag
+`certified/install-whitaker/<whitaker-installer version>` on it. A pinned full
+SHA is certified when it is on shared-actions' default branch, equals or
+descends from a certification tag's commit, and leaves the `install-whitaker`
+directory's runtime digest equal to that tag's. Descent alone is not enough: a
+later commit could change `action.yml` and drop `--no-source-fallback`, so a
+change to the action's runtime content stays refused until the maintainer tags
+it, which is the new installer release's single approval. Commits that leave
+the runtime content alone (a Dependabot bump of another action, a test or
+Markdown edit) need no approval and no concordat change. Any certified tag
+certifies, not only the newest, so a repository on an older approved release
+stays compliant while that release's tag exists; deleting the tag retires the
+release.
+
+The digest covers every file in the directory except the `tests/` tree and
+Markdown files, which the action does not execute, hashed by mode, blob and
+path, so a content, mode, rename or addition change moves it and an unknown
+file fails closed. The audited checkout holds no shared-actions history, so the
+question is answered at the command boundary, as action-pin resolution is: the
+rule-run command asks the GitHub API for the tags (`git/matching-refs`), the
+ancestry (`compare`) and the directory's tree, and records the answer for each
+pinned SHA under `install_certifications` in the envelope. The policy only
+reads that fact. A pin that GitHub reports as not on `main`, not descended from
+any tag, changed in content, or unknown (a 404) is noncompliant; a pin whose
+answer could not be read (offline, rate limited, refused, a truncated tree) is
+indeterminate, and an envelope with no recorded answer is indeterminate too,
+never a pass. Commit-on-`main` is checked explicitly because GitHub's compare
+resolves commits that exist only in a fork. A tag, branch or short SHA is
+refused without asking. Certified answers are kept for the run only, not on
+disk, because a new tag changes them. Tags are created by the user: a floor
+needs a review, and `scripts/whitaker_revisions.py certify` checks a candidate
+and prints the `git -C <clone> tag` and `push` commands without running them,
+since whoever can push such a tag can certify. A candidate whose runtime files
+mention `tests/` or a Markdown path is refused, because a script could
+otherwise run or read content the digest ignores; the scan is a guard, not a
+dependency analysis, so the review also checks that no runtime file reaches
+excluded content (a glob or a computed path would evade the scan). A symlink or
+submodule anywhere in the action directory is refused too, at certification and
+in the audit, because the digest hashes the link text or the gitlink commit and
+not the target, so the target could change unseen. A pin whose digest equals a
+floor's has the floor's runtime files, so the audit does not repeat the literal
+scan.
 
 Rule version 0.3.2 refines three of QG-001's textual readings so that they
 match what the shell executes; run against netsuke's Makefile, the older
@@ -2020,10 +2068,10 @@ towards reporting: a shape the reading cannot prove still produces a finding.
   gate-critical targets (the shipped QG-001 sensor); `whitaker-provisioning`
   reads decoded workflows and composite actions, Makefiles and scripts, and
   recognizes an install, download or direct run of a Whitaker tool, and an
-  `install-whitaker` pin that is not listed (the shipped QG-002 sensor).
+  `install-whitaker` pin that is not certified (the shipped QG-002 sensor).
 - **Actuators:** comment-preserving patches replacing soft-skip recipes
   with the canonical mandatory form, and file patches replacing a bespoke
-  install step with the `install-whitaker` step at a listed revision.
+  install step with the `install-whitaker` step at a certified revision.
 
 ##### Test-runner completeness (QG-004)
 
@@ -2055,57 +2103,70 @@ coverage generated after a merge on `main`.
 
 - **Sensors:** workflow policies assert that pull-request coverage runs the
   ratcheting generator against the baseline written by `main`, without a
-  CodeScene action, direct `cs-coverage` command, or access token. A workflow
-  with a push trigger restricted to `main` (optionally alongside
-  `workflow_dispatch`) must exist, and its final coverage step must upload
-  through the action in upload mode, which is its default; a direct
-  `cs-coverage upload` command is refused, because the command line reads the
-  token from its environment; the coverage-action pin is at or after the
-  shared-actions revision that preserves line records; and exactly one
-  `with-ratchet` invocation exists per job. The audit-only
-  `main-owned-codescene-coverage` package evaluates those facts from a
-  decoded-workflow envelope; malformed YAML is indeterminate rather than
-  guessed compliant or non-compliant, a job delegating to a reusable workflow
-  is reported by name while the workflow's other jobs are still evaluated, and
-  a runner label written as an expression is classified only when every literal
-  it could select agrees. The envelope reads the trigger key under both `on`
-  and the boolean `True` a YAML 1.1 loader produces, because a reader that
-  knows only the string key would find no triggers and every trigger-derived
-  clause would range over an empty set. The credential guard is the canonical
-  step output alone: an earlier step in the same job, with no `if:` and no
-  `env`, checks `secrets.CS_ACCESS_TOKEN` and writes `available` to
-  `$GITHUB_OUTPUT`, and the upload tests that exact output while passing the
-  secret as its action input. A workflow that uploads names the token nowhere
-  else, so no `env` block, other `run` body, other action input or condition
-  holds it; static-analysis tools kept flagging the older `env` binding, which
-  the composite upload action also handed to every nested step. The upload job
-  declares `environment: codescene` and no other job does, because the token is
-  a secret of that environment, whose branch policy admits `main` alone: a
-  branch copy of the publisher dispatched by any pusher cannot read it. The ref
-  guard stays as defence in depth. The Concordat Auditor checks the environment
-  itself as CV-006, since repository settings are outside any checkout. It
-  reads, through the API, whether `codescene` exists, whether its deployment
-  branch policy is a custom policy admitting the branch `main` alone, and the
-  names (never the values) of the environment's and the repository's secrets.
-  Each remaining step of a move is a finding of its own: a missing environment,
-  a protected-branches or wider policy, the token still a repository secret
+  CodeScene action, a direct `cs-coverage check` or `upload` command, or the
+  token in `env`, an action input or a `run` body. A workflow with a push
+  trigger restricted to `main` (optionally alongside `workflow_dispatch`) must
+  exist and upload, through the action in upload mode (its default) or a direct
+  `cs-coverage upload` command, which the policy also recognizes as an upload;
+  the action is the intended route, and a direct command is reported when it
+  names the token outside the sanctioned places, because the command line reads
+  the token from its environment. The package does not audit the
+  coverage-action pin; it requires at least one ratcheting invocation but does
+  not count the invocations per job. The audit-only
+  `main-owned-codescene-coverage` package evaluates the facts it does audit
+  (pull-request coverage settings, the publisher's trigger and concurrency
+  block, where the token is named, the installer digest, and trunk lanes for
+  ratcheted platforms) from a decoded-workflow envelope; malformed YAML is
+  indeterminate rather than guessed compliant or non-compliant, a job calling a
+  workflow of the same repository is read as that workflow's jobs under the
+  caller's triggers (to three levels), any other delegating job is reported by
+  name while the workflow's other jobs are still evaluated, and a runner label
+  written as an expression is classified from the literals in value position
+  only when every one agrees and every `||` arm selects a literal or a matrix
+  value, alone or behind a condition (`vars.RUNNER || 'ubuntu-latest'` stays
+  indeterminate, because the variable may select any runner). A coverage step
+  disabled by `if: false` or `${{ false }}` never runs, so neither its literal
+  ratchet nor a matrix-switched one counts. The envelope reads the trigger key
+  under both `on` and the boolean `True` a YAML 1.1 loader produces, because a
+  reader that knows only the string key would find no triggers and every
+  trigger-derived clause would range over an empty set. The rule does not judge
+  the publisher's guards or its environment declaration (rule 0.4.0; user
+  rulings of 6 and 28 November), but it does judge where the token is named. A
+  credential-check step, if the publisher has one, is one of the two places
+  that may name the token: it has no `if:` and no `env`, and checks
+  `secrets.CS_ACCESS_TOKEN` and writes `available` to `$GITHUB_OUTPUT`. The
+  other is the `access-token` input of a CodeScene action step (any mode is
+  accepted; the policy does not read it), when its value is exactly the secret.
+  The rule does not require either. A workflow that uploads names the token
+  nowhere else, so no `env` block, other `run` body, other action input or
+  condition holds it; static-analysis tools kept flagging the older `env`
+  binding, which the composite upload action also handed to every nested step.
+  The token is a secret of the `codescene` environment, whose branch policy
+  admits `main` alone: a branch copy of the publisher dispatched by any pusher
+  cannot read it. The Concordat Auditor checks the environment itself as
+  CV-006, since repository settings are outside any checkout. It reads, through
+  the API, whether `codescene` exists, whether its deployment branch policy is
+  a custom policy admitting the branch `main` alone, and the names (never the
+  values) of the environment's and the repository's secrets. Each remaining
+  step of a move is a finding of its own: a missing environment, a
+  protected-branches or wider policy, the token still a repository secret
   ("secret not yet moved"), or the token absent from the environment. A read
   the token may not make is reported as indeterminate rather than passed. A
-  `workflow_dispatch` of the publisher from any branch but `main` is therefore
-  refused for the whole job, matrix legs that do not upload included, rather
-  than skipped at the upload step. That is intended: a branch proof of a
-  coverage change runs through the pull-request lane's coverage run instead.
-  Arbitrary shell provenance and cross-job outputs remain outside this local
-  policy's proof. Workflow discovery is explicitly fallible: an absent
-  `.github/workflows` is a repository with no workflows, while an unreadable or
-  unlistable one is an operational error rather than an empty list that would
-  clear the rule. Adopting this rule removes a quality gate from the
-  pull-request lane, so an adoption is reviewed in full rather than merged
-  mechanically on green. Actions caches saved on a pull-request branch are
-  invisible to other branches, so a PR-only ratchet cannot provide the
-  authoritative baseline. The secret-store sensor lists secret names via the
-  GitHub API for both stores and cross-references every `if: env.X != ''` guard
-  in the repository's workflows.
+  `workflow_dispatch` of a publisher that declares the environment from any
+  branch but `main` is refused by GitHub for the whole job, matrix legs that do
+  not upload included, rather than skipped at the upload step. That is
+  intended: a branch proof of a coverage change runs through the pull-request
+  lane's coverage run instead. Arbitrary shell provenance and cross-job outputs
+  remain outside this local policy's proof. Workflow discovery is explicitly
+  fallible: an absent `.github/workflows` is a repository with no workflows,
+  while an unreadable or unlistable one is an operational error rather than an
+  empty list that would clear the rule. Adopting this rule removes a quality
+  gate from the pull-request lane, so an adoption is reviewed in full rather
+  than merged mechanically on green. Actions caches saved on a pull-request
+  branch are invisible to other branches, so a PR-only ratchet cannot provide
+  the authoritative baseline. The secret-store sensor lists secret names via
+  the GitHub API for both stores and cross-references every `if: env.X != ''`
+  guard in the repository's workflows.
 - **Actuators:** canonical `coverage-main.yml` file-copy and coverage-job
   patches retain the local PR ratchet and the main-only CodeScene upload. A
   `concordat`-driven secret provisioning command sets an operator-supplied
@@ -2443,10 +2504,10 @@ Markdown let unformatted prose reach `main`. These checks have shipped as the
   under `.github/workflows`, requires the action pinned to a full commit SHA
   with `globs: '**/*.md'` (resolved against the GitHub API so an annotated tag
   object is refused and an unreachable API is indeterminate; see
-  [ADR-002](adr-002-resolve-action-pins-against-github.md)), and flags any
-  `run:` step that invokes `markdownlint-cli2` or drives `make markdownlint`; a
-  step that only installs the linter is flagged unless a compliant action step
-  lints Markdown in the same workflow. An unresolvable Make variable, a
+  [ADR-002](adrs/adr-0002-resolve-action-pins-against-github.md)), and flags any
+  `run:` step that invokes `markdownlint-cli2` or drives `make markdownlint`;
+  a step that only installs the linter is flagged unless a compliant action
+  step lints Markdown in the same workflow. An unresolvable Make variable, a
   conditional or `include` in the closure, an undecodable file, or a job that
   calls a reusable workflow is indeterminate.
 - **Actuators:** file-copy of the canonical `.markdownlint-cli2.jsonc` from
@@ -2707,7 +2768,7 @@ so the configuration can comply while the gate and coverage builds defeat it.
 The objection that kept the Makefile out, that a checkout the pinned parser
 rejects would make the rule unrunnable, is met by carrying the refusal as a
 fact that only these clauses read.
-[ADR-003](adr-003-rust-build-defaults-reads-the-builds-that-replace-them.md)
+[ADR-003](adrs/adr-0003-rust-build-defaults-reads-the-builds-that-replace-them.md)
 records the decision, and the package README the accepted shapes.
 
 The package privately owns `policy/scoped_backends.rego`, which distinguishes
@@ -2759,6 +2820,12 @@ surveying the estate for it:
 - **Prove narrowness as well as sufficiency.** `-Zthreads` is a nightly flag,
   so a stable pin makes RT-017 inapplicable rather than noncompliant; a checker
   proved only against violations refuses a legitimate repository.
+
+The 2026-09-21 ruling below was superseded on 2026-11-14 by ADR-0004: LLVM is
+the standard, Cranelift an allowed opt-in, and the `cranelift_policy` parameter
+(`optional` by default, `required` for the ruling below, `forbidden` to refuse
+any selection) switches the clause. The clause code is kept so a review on
+14 May 2027 flips one value.
 
 The codegen-backend clause encodes the 2026-09-21 ruling directly. Cranelift is
 the development-profile default in every repository whose own suite passes
@@ -3008,11 +3075,13 @@ package reads the working tree below the root with the shared skip list,
 because the audited checkout need not be a Git checkout. Exemptions follow the
 same convention as NC-001: repository, directory, rationale and review trigger,
 matched against the `origin` slug, and a blank rationale or trigger suppresses
-nothing. The package ships at `warning` severity through a `severity`
+nothing. The package shipped at `warning` severity through a `severity`
 parameter, as `nested-cargo-offline-tests` does, because the estate survey
-found five repositories with uncovered manifests; promotion to `error` follows
-once they are clean. Dependency tables are read through `cargo_tables`, so a
-registry dependency under `[target.'cfg(...)'.dependencies]` makes a candidate.
+found five repositories with uncovered manifests. Once they were clean it was
+promoted to `error` on 23 November 2026; the parameter's default is the rule
+package's and has no per-repository or CLI override. Dependency tables are read
+through `cargo_tables`, so a registry dependency under
+`[target.'cfg(...)'.dependencies]` makes a candidate.
 
 ##### Nested cargo nextest configuration
 
@@ -3046,6 +3115,168 @@ severity through a `severity` parameter, as `nested-cargo-offline-tests` does,
 because the estate survey found configuration gaps in a dozen repositories;
 promotion to `error` follows once they are clean.
 
+##### Nested cargo cold build
+
+The audit-only `nested-cargo-cold-build` package owns NC-009 and NC-010. It
+answers the symptom the other nested-cargo packages leave: a timed test that
+compiles every dependency inside its own deadline. The first draft followed
+whitaker's RFC 0006, which wanted a lint for a temporary `CARGO_TARGET_DIR`.
+The three tests of leynos/rstest-bdd#910 showed that is only half the defect:
+none of them built into a temporary directory. Each built into a shared or
+crate-local target, or into trybuild's own `<target>/tests/trybuild` tree, that
+the timed body was the first to fill. So the package has two checks. NC-009
+reports a private target (a temporary or per-run directory), which can never be
+warm. NC-010 reports a test source that compiles in a timed test with no
+preparation declared outside it, which is the #910 shape.
+
+NC-010 is a declaration rule, not a cold-build detector. A text scan cannot
+know what an earlier step left in a target directory, so asking "is it cold?"
+would guess. Asking "where is the compile work paid for?" has an answer the
+repository can give and the reader can verify: a nextest setup script that
+covers the test, a named preparation test in the crate, or a call to a
+preparation gate in the crate. The names of the last two are parameters, with
+rstest-bdd's names (`nested_fixture_preparation`, `ensure_prepared`) as the
+defaults, so another repository names its own gate rather than taking an
+exemption. Preparation is matched by crate, because one crate's preparation
+test stamps several test binaries; a finer match would demand a stamp per file
+and report the common shape as a defect.
+
+A declared preparation is not yet a prepared pass. rstest-bdd passed NC-010
+while its `--no-default-features` pass timed out: the Makefile prepared the
+`--all-features` pass, and a second pass with another feature graph shares none
+of that build. So the Makefile reader also walks `test` in Make's order and
+judges each pass against the preparations ahead of it
+(`nested_cargo_makefile_passes`). The equality it asks for is a `Signature`
+(`nested_cargo_pass_signature`): package selection, features, target, profile
+and the build-affecting environment, after expansion, with anything it cannot
+read kept as opaque words that must match word for word. The decisions behind
+it:
+
+- A filtered run (`-E`, `--test`, a test name) is a preparation and never a
+  pass, because a text scan cannot know which tests its filter leaves; this is
+  how an outside run of an in-suite preparation test counts, for exactly the
+  flags it ran with. A run that selects only `--lib`, `--doc`, `--bin`,
+  `--example` or `--bench` never reaches the integration tests that hold the
+  nested builds, so it counts as a compile.
+- A command the reader cannot follow (an unresolved command word, or a `make`
+  it cannot read that may run tests) is reported as indeterminate and leaves
+  every later pass indeterminate, because it may have built what the pass needs.
+- A compile-only line (`--no-run`, `build`, `archive`) prepares a pass but does
+  not warm trybuild or macrotest, which build in their own directory under the
+  target. The measured cost of trusting it (whitaker 58 s against 2 s,
+  thysalion 291 s against 1.9 s) is why a repository with either family needs a
+  real run.
+- Make does not order sibling prerequisites, so a pass inside one prerequisite
+  sees only what ran before the rule. `$(MAKE) goal VAR=value` is followed with
+  the override in force, because that is how rstest-bdd hands each pass's flags
+  to one preparation target, and `if probe; then A; else B; fi` prepares when
+  both branches do.
+- Passes are judged only where the repository relies on a Makefile, an in-suite
+  test or a gate for its preparation. A nextest setup script runs before every
+  nextest pass, and a repository with no declared preparation is already
+  reported once per file; judging those passes too would double the count.
+- Only the in-suite-only case is a warning whatever `severity` says: it is
+  advice that the preparation runs under the harness's timeout, not a missing
+  preparation.
+
+A setup script is the exception to the per-crate match, because nextest selects
+by test binary. The module resolver records, for each file a `mod` declaration
+or `#[path]` reaches, the Cargo targets whose module tree contains it (the
+`roots` of its `Reach`, carried to the policy as `reached_by`). A support file
+that is not a binary itself counts as covered when it is reached and every
+target that reaches it is a covered `tests/<stem>.rs` binary. A library or an
+uncovered binary among the targets that reach it, or no target at all, leaves
+it uncovered: the rule fails closed, and so does a file outside the test
+directories that a test binary imports by `#[path]` (`src/component.rs`): the
+library may declare it as an ordinary module, which the resolver does not
+follow, so the file also stands for that unseen owner. The same goes for a file
+whose last two path components (ignoring `.`) match a `#[path]` value in
+library code, which names it without `#[cfg(test)]`, and for a file a manifest
+declares as a target with an explicit `path` (a `[[test]]` target is recorded
+as the `tests/<name>.rs` that `binary(<name>)` selects). These owners are
+seeded before the resolver runs, so every file they declare inherits them. The
+tail match is loose on purpose, because the only error it can make is a missed
+exemption. An `include!("file.rs")` literal counts the same way, in any source
+and any package, so a file pasted into a covered binary also reads as an unseen
+owner: that is the price of not modelling `include!`. A reached file is covered
+only when every recorded owner is, and a file no target reaches is covered only
+by a rule that selects every test. A top-level binary that another target
+imports is covered only if that target is too. A helper that receives its
+target directory as an argument is a different gap (the reader does not follow
+a call's literal argument into the helper) and is not resolved here.
+
+Decisions the design rests on:
+
+- **A fixed `target/...` directory in the crate is `dedicated`, not `private`.**
+  Whitaker's RFC treated it as private. It persists, so the second run is warm;
+  the first is the preparation question. Reporting it twice would make a
+  repository that has prepared it fail NC-009.
+- **A command that starts another program is read when it sets a target.**
+  ortho-config's scenario test runs `cargo-orthohelp` with `CARGO_TARGET_DIR`
+  set; it never constructs a `cargo` command. The target variable is the
+  evidence that the program builds.
+- **A value computed in another function is `unknown`.** The reader follows
+  `let` bindings in the function that sets the target (a name is not resolved
+  through another function's binding of it) and does not follow a call into
+  another function or module. ortho-config's `scenario_target_dir` is such a
+  call, so it is reported as indeterminate, the choice RFC 0006 made for the
+  same case.
+- **`env_remove("CARGO_TARGET_DIR")` alone is not private.** Cargo also reads
+  `CARGO_BUILD_TARGET_DIR`, so a temporary working directory is private only
+  when an `env_clear()` or both removals mean the command can inherit no target
+  (the review of whitaker's RFC 0006, PR 505). An `env_clear()` followed by a
+  write to a target variable reads the write, as rstest-bdd's harness does.
+- **The reader is the one NC-007 uses.** `CargoCommand` gains an ordered list
+  of the builder calls, replayed with last-write-wins semantics; the offline
+  ledger is unchanged.
+
+Both checks are `warning` in the shipped parameters and an envelope defect stays
+`error`, as in the offline package.
+
+##### Nested cargo test builds
+
+The audit-only `nested-cargo-test-builds` package owns NC-011 to NC-013. The
+other nested-cargo packages judge how a test's nested build behaves; this one
+asks why the test compiles at all. leynos/rstest-bdd had a test that ran a real
+`cargo build` of a scratch crate only to prove that its compile counter, report
+writer and workflow judgement handled a real count (deleted in
+leynos/rstest-bdd#989, on the user's ruling that concordat should enforce this).
+
+The decisions the design rests on:
+
+- **The unit is the builder, not the call site.** The function that owns a
+  spawn, or the file holding a trybuild or macrotest suite, is declared once
+  and its callers inherit it. Declarations stay few and do not drift with line
+  numbers. A declaration may omit `function` to cover a file, which is the only
+  practical form where the spawn sits in a helper reported at its call sites.
+- **The subject is a closed vocabulary, not free text.** A rationale can argue
+  its way past a rule; a list cannot. The prohibited subjects (harness,
+  evidence writer, timeout machinery, preparation stamp, compile counter) are
+  the user's ruling, so NC-012 has no exemption.
+- **The declared warm-up must resolve, on what Make guarantees.** `covered_by`
+  is one of three forms the reader can check without running anything. For
+  `make:<goal>` the reader proves only prerequisite order, with Make's `-j`
+  rule that siblings are unordered. Whether a `make <goal>` in a recipe runs,
+  and runs first, depends on the shell (operators, quoting, backgrounding,
+  `.ONESHELL`), and a text reader that tried to model it was wrong in ways
+  found one at a time in review, so such a call is indeterminate. So is a
+  Makefile it cannot parse, an unknown form, and any construct it does not
+  model.
+- **NC-012's undeclared form needs both halves.** A function that writes a
+  scratch manifest into a temporary directory and mentions a configured harness
+  name is a test of the harness. Either half alone is not evidence, so the rule
+  asks no one to defend a scratch crate that tests the product.
+- **What a text reader cannot do stays indeterminate.** Whether a build is warm
+  is a run-time fact; whether it is the thing under test is semantic, which is
+  why the repository declares it. A spawn in another crate's helper, a
+  macro-generated spawn and `sh -c` are EN-001, never guessed.
+- **Coverage per builder is NC-013's seam.** A deadline that fits the queue
+  (ortho-config's proposal) is a later parameter read against NC-005's
+  `slow-timeout`; it is not part of this package yet.
+
+The package ships at `warning`; promotion to `error` is the one-line parameter
+change recorded in the roadmap (DF12-109).
+
 ##### Nested cargo CI wiring
 
 NC-006 (`nested-cargo-ci-wiring`) reads the CI side of the same problem. The
@@ -3061,6 +3292,202 @@ stored), so a job that opts out and scopes the wrapper itself passes.
 Temporary-path patterns and exemptions are rule parameters. No estate workflow
 trips the rule today, so its proof is synthetic; the corpus holds no real bad
 instance.
+
+##### Prover tooling
+
+`rust-prover-tooling` (PT-001 to PT-006) holds a repository that uses Kani or
+Verus to the estate's one way of obtaining them: one `rust-prover-tools` pin,
+installation in CI only through the shared `install-prover-tools` action pinned
+by SHA, no local installer scripts, and no tests of installation. PT-006 adds
+that the proofs a repository holds are run: proof code is found with
+tree-sitter-rust (harness attributes resolved through `use` declarations,
+`verus!` blocks, and `quote!` generators in proc-macro crates), so it is read
+from syntax and not text, and it is compared with the workflow steps that run
+proofs, which are not installs or version checks. A repository whose proofs
+nothing runs used to read as not using a prover, which is how they were missed;
+PT-006 is not waivable because its only remedies are to run the proofs or
+remove the code. The design question is telling an installer from a runner. A
+text search cannot: a recipe that prints `prover-tools verus install` mentions
+the installer, and a CI step that runs `make verus` is an installer only if
+`verus` depends on `verus-install`. The envelope therefore classifies parsed
+command lines, and follows the Makefile's prerequisites through the pinned
+`makeutil` report, so the policy is given facts about steps rather than text.
+The estate pin is a rule parameter, so bumping it is one change. Named
+exceptions are data in `.concordat`, as BD-010's are, and hold only while the
+pin they name is still the pin in the checkout and their decision record
+exists. The rule replaced a survey script whose verdicts it reproduces over the
+estate.
+
+##### Rust test environment
+
+`rust-test-environment` (TE-001 to TE-004) holds a Rust repository to the
+estate's rule that tests never change the process-wide environment: the
+environment is an injected object, or the test runs a subprocess. Rust tests in
+one binary share the process, so a test that calls `std::env::set_var`,
+`remove_var` or `set_current_dir` needs a lock or a `#[serial]` marker and
+leaves runner cores idle; Rust 2024 also makes the calls `unsafe`.
+
+The design question is who finds the calls. Clippy does, after macro expansion,
+with `disallowed-methods`, so the rule does not search for calls: it keeps that
+verdict standing. TE-001 requires the three paths in the effective Clippy
+configuration of every workspace member, where "effective" is Clippy's own
+lookup (the nearest `.clippy.toml` or `clippy.toml` above the member, first
+found and not merged, so a member's file shadows the root's). TE-002 adds the
+entry points of the wrapper crates a member depends on, because `temp_env`,
+`env-lock` and figment's `Jail` call the same functions out of Clippy's sight;
+a path is required only when the crate, and the feature that defines it, is
+present, since Clippy warns on a path that does not resolve. TE-003 allows one
+suppression: `#[expect(clippy::disallowed_methods, reason = "...")]` on the
+function, statement or adapter `impl` that needs it. An `expect` that stops
+being fulfilled is reported by rustc, so migrating a site leaves a warning that
+points at the leftover attribute and the backlog removes itself. The attributes
+are read with tree-sitter-rust, the parser PT-006 uses, so comments and strings
+are not suppressions. TE-004 closes the configuration route (`[lints.clippy]`
+and `.cargo/config.toml` flags). EN-001 reports a file that cannot be read, a
+syntax error that hides the lint, and `CLIPPY_CONF_DIR`, which makes the
+configuration in force unknowable.
+
+No clause is waivable: the `expect` and its reason are the waiver, and they sit
+at the site. `set_current_dir` is one entry in the `required_paths` parameter,
+so dropping it is a change to that default. The audit does not check that CI
+runs Clippy over test targets; it keeps the lint on, not the gate that runs it.
+
+##### Gate workspace coverage
+
+`gate-workspace-coverage` (GC-001) holds a Rust repository's gate to selecting
+every workspace member with each package-selecting tool it runs: `cargo clippy`,
+`cargo nextest run`, `cargo test` (doctests judged apart) and Whitaker. It
+exists because the narrowing is silent. In a workspace whose root is also a
+package a bare command selects the root package alone, and `default-members` or
+a `-p` list narrow further, so a gate reads green over a fraction of the
+workspace. Whitaker skipped every non-root member of the estate's workspaces
+for months this way (DF12-120). A rollout is done when the tool's coverage is
+shown, not when the gate passes.
+
+Three design choices. First, the member set is Cargo's, not a directory
+listing: the root package, the `members` globs less `exclude`, and the crates
+inside the root that a member depends on by path, read by the same walk as
+`rust-test-environment` so the two rules agree. Second, coverage is judged per
+tool over the union of its commands: a tool is covered when its commands
+together select every member, so the Whitaker repository's two runs (the
+workspace, then the two crates whose deliberately violating fixtures it cannot
+scope in place) are compliant while a lone `--exclude` is not, unless the crate
+is exempted by repository and name with a rationale and a review trigger.
+Third, the reader never guesses. A wrapper script, an unresolved word that
+could select packages, another directory or manifest, a matrix computed by an
+expression and a Makefile walk that skipped a target are indeterminate
+(EN-001), because a confident verdict about commands the audit could not read
+is the failure a fail-closed audit exists to avoid.
+
+Cargo's `--all` is `--workspace`. Whitaker's own `--all` and `--lib NAME`
+select lint libraries, and it forwards every other option, before or after
+`--`, to Cargo, so `--workspace` counts on either side of the separator and
+`--all` does not. Matrix entries are read as commands of their own, so a gate
+that varies its cargo flags by matrix is judged on what it runs. The finding
+names the fenced examples in `AGENTS.md` and `docs/` that show the same
+narrowing, because a fix that leaves them behind is copied back into every
+contributor's shell. GC-001 ships at `error` severity, the estate having been
+brought clean; the indeterminate findings (EN-001) ship at `warning`, because
+the audit declining to guess is not a defect in the repository. The `severity`
+and `indeterminate_severity` parameters set them apart.
+
+##### Whitaker exclusions
+
+`whitaker-exclusions` (WX-001 to WX-003) holds the exclusions in a repository's
+`dylint.toml` files to two standards: each states a reason, and a whole-crate
+exclusion of a crate the repository governs is a named decision. It exists
+because an exclusion hides every finding in what it excludes and nothing
+rechecks it: femtologging excluded its whole library on the strength of an old
+Whitaker bug (femtologging#421, DF12-121).
+
+Two design choices. First, a reason is a comment, because that is where the
+estate records it: the audit reads the comment block above the key or its table
+header from the file text, since the parsed document has no comments, and
+checks that a reason exists, not that it is good. A key the text scan cannot
+find is indeterminate, not an exclusion without a reason. Second, a crate name
+is resolved as rustc spells it (packages, libraries, bin, test, bench and
+example targets, including those Cargo discovers from `tests/*.rs`, and renamed
+path dependencies), and split into governed, fixture and unknown: fixture and
+vendored crates need no entry, and an unknown name is stale. The findings group
+by exclusion key, so thirty test crates under one key are one decision to
+review. The rule ships at `warning` severity as a survey.
+
+##### Rust lint tables
+
+`rust-lint-tables` (LT-001 to LT-004) holds every Cargo package a repository
+owns to the estate's Rust lint baseline. It exists because the baseline was
+checked only on the root manifest, by the root lint policy, so a PyO3 extension
+in `rust_extension/` could keep four lints beside netsuke's forty-odd with
+every gate green (femtologging#420, DF12-121).
+
+Four design choices. First, the unit of audit is the package, and the question
+is the one Cargo asks: which levels does this package compile under? A package
+that sets `[lints] workspace = true` takes the governing workspace's
+`[workspace.lints]`; one with no `[lints]` table takes nothing, even in a
+workspace that has the tables; a crate no workspace lists is standalone. The
+envelope builder resolves this once, with one scoped reader per workspace root,
+so the three repository shapes (a workspace designed as one, one grown from a
+single crate, and a Python project's extension) share one set of finding codes.
+Second, the baseline is data, not text in a policy: `baseline.toml` is
+paste-ready, and the JSON the policies read is derived from it by one function,
+so the root lint policy and this rule cannot disagree about the standard.
+Third, a divergence is a reviewed record (repository, crate, lint, reason,
+review trigger), and the divergences every PyO3 extension needs are defined
+once in the canon data, which is empty today because measurement found none at
+table level. Fourth, cognitive complexity keeps its two gates: Clippy's, or
+Whitaker's macro-aware lint credited only where Whitaker runs over the whole
+workspace; where the gate cannot be read the answer is indeterminate, not a
+guess. `unsafe_code` is `forbid` except for a boundary crate on an allow-list
+that also needs a Miri command in the gate and an ADR (axinite ADR 0015 and
+wireframe ADR 0016). The rule ships at `warning` severity as a survey.
+
+##### Gate lint coverage
+
+`gate-lint-coverage` (LC-001 to LC-004) holds a Rust repository's lint gate to
+checking all of what it governs. It is a sibling of `gate-workspace-coverage`,
+which answers which packages a command selects; this answers which targets,
+which features, with warnings denied, and whether `cargo doc` is a gate
+(femtologging#421, DF12-121). It reads the same commands and the same shell,
+but it groups them by Cargo surface, not by workspace member, so a standalone
+crate that a Make recipe reaches with `--manifest-path` is judged as readily as
+a workspace root.
+
+Three design choices. First, the reader is the shared one, and the new facts
+are additive: a command is read for its flags and its environment prefix as
+well as its selection (`lint_coverage_commands`), and the walk is the `lint`
+closure of the Makefile plus every workflow step, as `gate-workspace-coverage`
+reads it. Second, a lane list built by a script is indeterminate and not
+interpreted: the audit does not replay a script, because a reader that replays
+the gate inherits its blind spots, so it records the lane inputs the script was
+given and says so (EN-001); the independent routes to measure such a surface
+are in the rule's README. Third, the environment is read where it can be
+(`RUSTFLAGS` exported by the Makefile, `.cargo/config.toml`), and where it
+cannot (a workflow's own `env`, an exported value built with a Make function)
+the answer is unknown, not non-compliant. The rule ships at `warning` severity
+as a survey.
+
+##### Duplication gate scope
+
+`python-duplication-gate` (NS-001 to NS-004) holds a Python repository that
+configures the shared `df12-duplication` gate to the scope the estate means by
+it: an uncapped scan (`top = 0`), no test tree selected, and every root
+selecting Python files. It exists because the shared command checks the shape of
+`[tool.nose]` but cannot know repository policy, and the user's direction is
+that no repository carries local nose test code: the policy is enforced here
+once. Applicability is the `[tool.nose]` table, because the command requires
+it. No clause is waivable, as uncapped scans are the point.
+
+The design question is what "excluded" means. The detector matches `exclude` as
+gitignore-style patterns relative to each scan root, as plain exclusions (`!`
+is not negation, hidden names are skipped and nothing else is pruned; each
+measured on nose 0.20.0), so the envelope reproduces the scan: it walks each
+root and applies the patterns with `pathspec`'s `GitIgnoreSpec`, a new runtime
+dependency pinned in `pyproject.toml`, rather than a handwritten matcher.
+Judging per selected file instead of per test directory means every form of
+exclusion (`**/tests/**`, `tests/`, `unittests/**`) is read by what it does,
+and a test tree holding no Python needs no cover. The test directory names are
+a rule parameter. Settings in `.gitignore` files inside a root are not
+modelled; the rule reads only `[tool.nose].exclude`.
 
 #### 3.1.4 Verifying the reconciliation invariants
 
@@ -3250,14 +3677,14 @@ bounded exception, and surface entirely through SARIF, so the Code Scanning
 dashboard is sufficient observability for them. The exception is PD-006's pin
 resolution, which reads what an action pin names from the GitHub API and
 reports the check indeterminate whenever that read fails
-([ADR-002](adr-002-resolve-action-pins-against-github.md)). The `github-api`
-sensors and actuators (CV-003, AM-001, AM-002, DP-001, DP-002) are different:
-the sensors consume snapshots produced by `rule acquire`, while the acquisition
-service and actuators make authenticated network calls. Actuators additionally
-take side effects (comments, issues, secret provisioning). A silent failure
-there is invisible in SARIF — the AM-002 `startup_failure` incident is
-precisely a check that failed with no signal — so each API-backed check carries
-explicit observability requirements.
+([ADR-002](adrs/adr-0002-resolve-action-pins-against-github.md)). The
+`github-api` sensors and actuators (CV-003, AM-001, AM-002, DP-001, DP-002) are
+different: the sensors consume snapshots produced by `rule acquire`, while the
+acquisition service and actuators make authenticated network calls. Actuators
+additionally take side effects (comments, issues, secret provisioning). A
+silent failure there is invisible in SARIF — the AM-002 `startup_failure`
+incident is precisely a check that failed with no signal — so each API-backed
+check carries explicit observability requirements.
 
 - **Structured logs.** Every API operation emits a structured (JSON) log line
   carrying the check ID, the operation (for example `list-secrets`,

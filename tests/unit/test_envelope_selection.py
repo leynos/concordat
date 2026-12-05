@@ -33,9 +33,21 @@ from concordat.rules.dev_build_envelope import (
 from concordat.rules.documentation_envelope import (
     ENVELOPE_KIND as DOCUMENTATION_ENVELOPE_KIND,
 )
+from concordat.rules.duplication_gate_envelope import (
+    ENVELOPE_KIND as DUPLICATION_GATE_ENVELOPE_KIND,
+)
 from concordat.rules.envelope import (
     BUILD_DEFAULTS_ENVELOPE_KIND,
     ENVELOPE_KIND,
+)
+from concordat.rules.gate_scope_envelope import (
+    ENVELOPE_KIND as GATE_SCOPE_ENVELOPE_KIND,
+)
+from concordat.rules.lint_coverage_envelope import (
+    ENVELOPE_KIND as LINT_COVERAGE_ENVELOPE_KIND,
+)
+from concordat.rules.lint_tables_envelope import (
+    ENVELOPE_KIND as LINT_TABLES_ENVELOPE_KIND,
 )
 from concordat.rules.markdown_envelope import (
     ENVELOPE_KIND as MARKDOWN_ENVELOPE_KIND,
@@ -55,14 +67,26 @@ from concordat.rules.nested_cargo_offline_envelope import (
 from concordat.rules.nested_cargo_wiring_envelope import (
     ENVELOPE_KIND as NESTED_CARGO_WIRING_ENVELOPE_KIND,
 )
+from concordat.rules.pr_run_cancellation_envelope import (
+    ENVELOPE_KIND as PR_RUN_CANCELLATION_ENVELOPE_KIND,
+)
+from concordat.rules.prover_tooling_envelope import (
+    ENVELOPE_KIND as PROVER_TOOLING_ENVELOPE_KIND,
+)
 from concordat.rules.spelling_envelope import (
     ENVELOPE_KIND as SPELLING_ENVELOPE_KIND,
+)
+from concordat.rules.test_environment_envelope import (
+    ENVELOPE_KIND as TEST_ENVIRONMENT_ENVELOPE_KIND,
 )
 from concordat.rules.toolchain_policy_envelope import (
     ENVELOPE_KIND as TOOLCHAIN_POLICY_ENVELOPE_KIND,
 )
 from concordat.rules.uv_gate_envelope import (
     ENVELOPE_KIND as UV_GATE_ENVELOPE_KIND,
+)
+from concordat.rules.whitaker_exclusions_envelope import (
+    ENVELOPE_KIND as WHITAKER_EXCLUSIONS_ENVELOPE_KIND,
 )
 from concordat.rules.whitaker_provisioning_envelope import (
     ENVELOPE_KIND as PROVISIONING_ENVELOPE_KIND,
@@ -162,6 +186,11 @@ class TestRegisteredPackages:
                 id="nested-cargo-ci-wiring",
             ),
             pytest.param(
+                "rust-prover-tooling",
+                PROVER_TOOLING_ENVELOPE_KIND,
+                id="rust-prover-tooling",
+            ),
+            pytest.param(
                 "markdown-formatting-baseline",
                 MARKDOWN_ENVELOPE_KIND,
                 id="markdown",
@@ -170,6 +199,11 @@ class TestRegisteredPackages:
                 "main-owned-codescene-coverage",
                 COVERAGE_ENVELOPE_KIND,
                 id="codescene-coverage",
+            ),
+            pytest.param(
+                "pr-run-cancellation",
+                PR_RUN_CANCELLATION_ENVELOPE_KIND,
+                id="pr-run-cancellation",
             ),
             pytest.param(
                 "dependabot-update-shape",
@@ -200,6 +234,16 @@ class TestRegisteredPackages:
                 "documentation-presence",
                 DOCUMENTATION_ENVELOPE_KIND,
                 id="documentation-presence",
+            ),
+            pytest.param(
+                "python-duplication-gate",
+                DUPLICATION_GATE_ENVELOPE_KIND,
+                id="python-duplication-gate",
+            ),
+            pytest.param(
+                "rust-test-environment",
+                TEST_ENVIRONMENT_ENVELOPE_KIND,
+                id="rust-test-environment",
             ),
             pytest.param(
                 "yaml-lint-baseline",
@@ -254,6 +298,22 @@ class TestRegisteredPackages:
         assert unresolvable == set(), (
             f"these packages resolve only by registration: {sorted(unresolvable)}"
         )
+
+    def test_a_manifest_only_package_builds_its_declared_envelope(
+        self, checkout: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The manifest route must select a builder and run it, not just exist.
+
+        Emptying the identifier mapping leaves `pr-run-cancellation` with only
+        its shipped `rule.yaml` to resolve by. The returned kind proves the
+        builder the manifest route selected is the one that produced the
+        envelope, which a key-existence check alone cannot show.
+        """
+        monkeypatch.setattr(packages, "PACKAGE_ENVELOPE_BUILDERS", {})
+
+        envelope = packages.default_envelope_builder("pr-run-cancellation", checkout)
+
+        assert envelope["kind"] == PR_RUN_CANCELLATION_ENVELOPE_KIND, envelope
 
     def test_every_registered_builder_is_also_declarable(self) -> None:
         """A registered builder must be reachable by the kind it emits.
@@ -439,14 +499,22 @@ class TestDeclaredInputKind:
             ("nested-cargo-fixture-manifests", NESTED_CARGO_MANIFEST_ENVELOPE_KIND),
             ("nested-cargo-nextest", NESTED_CARGO_NEXTEST_ENVELOPE_KIND),
             ("nested-cargo-ci-wiring", NESTED_CARGO_WIRING_ENVELOPE_KIND),
+            ("rust-prover-tooling", PROVER_TOOLING_ENVELOPE_KIND),
             ("markdown-formatting-baseline", MARKDOWN_ENVELOPE_KIND),
             ("main-owned-codescene-coverage", COVERAGE_ENVELOPE_KIND),
+            ("pr-run-cancellation", PR_RUN_CANCELLATION_ENVELOPE_KIND),
             ("dependabot-update-shape", DEPENDABOT_ENVELOPE_KIND),
             ("dependency-family-contracts", FAMILY_ENVELOPE_KIND),
             ("rust-toolchain-policy", TOOLCHAIN_POLICY_ENVELOPE_KIND),
             ("spelling-config-baseline", SPELLING_ENVELOPE_KIND),
             ("uv-gate-baseline", UV_GATE_ENVELOPE_KIND),
             ("documentation-presence", DOCUMENTATION_ENVELOPE_KIND),
+            ("python-duplication-gate", DUPLICATION_GATE_ENVELOPE_KIND),
+            ("rust-test-environment", TEST_ENVIRONMENT_ENVELOPE_KIND),
+            ("gate-workspace-coverage", GATE_SCOPE_ENVELOPE_KIND),
+            ("rust-lint-tables", LINT_TABLES_ENVELOPE_KIND),
+            ("gate-lint-coverage", LINT_COVERAGE_ENVELOPE_KIND),
+            ("whitaker-exclusions", WHITAKER_EXCLUSIONS_ENVELOPE_KIND),
             ("yaml-lint-baseline", YAML_LINT_ENVELOPE_KIND),
         ):
             rule_dir = packages.rule_package_dir(rule_id)

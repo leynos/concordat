@@ -17,6 +17,8 @@ from concordat import bounded_subprocess
 if typ.TYPE_CHECKING:
     import pathlib
 
+    from pytest_mock import MockerFixture
+
 
 def _process_is_running(pid: int) -> bool:
     """Report whether a POSIX process is alive rather than a reaped zombie."""
@@ -142,6 +144,7 @@ def test_keyboard_interrupt_kills_a_descendant(
 
 def test_reader_start_failure_terminates_the_child(
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     """A pipe-reader startup error must not wait for the child naturally."""
     original_start = threading.Thread.start
@@ -156,12 +159,14 @@ def test_reader_start_failure_terminates_the_child(
         original_start(thread)
 
     monkeypatch.setattr(threading.Thread, "start", fail_second_start)
-    started = time.monotonic()
+    kill_tree = mocker.spy(bounded_subprocess, "_kill_process_tree")
 
     with pytest.raises(RuntimeError):
         bounded_subprocess.run_bounded(
-            [sys.executable, "-c", "import time; time.sleep(0.3)"],
+            [sys.executable, "-c", "import time; time.sleep(5)"],
             timeout=0.02,
         )
 
-    assert time.monotonic() - started < 0.2
+    kill_tree.assert_called_once()
+    (child,) = kill_tree.call_args.args
+    assert child.returncode not in (None, 0)

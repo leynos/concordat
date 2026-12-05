@@ -401,16 +401,17 @@ actuators that remediate them. Each check ships as a lint rule package under
   recorded snapshots.
 - [x] Ship the QG-002 audit as `whitaker-provisioning`: Whitaker is
   provisioned only through shared-actions `install-whitaker`, pinned to a
-  listed revision; every other install, download or direct run of a Whitaker
-  tool in workflows, composite actions, Makefiles and scripts is refused.
-  QG-003 is superseded by the user's 2026-09-24 ruling that the lint suite is a
-  rolling release and is never pinned, which the action itself enforces.
-  Acceptance: fixtures for each refused route, including ortho-config #492's
-  release-asset script, raise QG-002, while the action at a listed revision, an
-  installer cache, a lint run, a named developer-environment exemption, the
-  owning repository and the producer stay compliant.
+  certified revision (a descendant of a `certified/install-whitaker/<version>`
+  tag with unchanged runtime content); every other install, download or direct
+  run of a Whitaker tool in workflows, composite actions, Makefiles and scripts
+  is refused. QG-003 is superseded by the user's 2026-09-24 ruling that the
+  lint suite is a rolling release and is never pinned, which the action itself
+  enforces. Acceptance: fixtures for each refused route, including ortho-config
+  #492's release-asset script, raise QG-002, while the action at a certified
+  revision, an installer cache, a lint run, a named developer-environment
+  exemption, the owning repository and the producer stay compliant.
 - [ ] Ship the QG-002 mutation: a file patch replacing a bespoke install step
-  with the `install-whitaker` step at a listed revision. Acceptance: the
+  with the `install-whitaker` step at a certified revision. Acceptance: the
   mutated fixture checkouts evaluate compliant.
 - [ ] Ship the test-runner completeness rule package (QG-004): sensors for
   nextest-only suites lacking a doctest target, unlocked test-tool installs,
@@ -419,7 +420,7 @@ actuators that remediate them. Each check ships as a lint rule package under
   whose doctests are never executed is detected, and the mutated Makefile runs
   doctests under `make test`.
 - [ ] Ship the duplicate-gate-work rule packages (QG-005 to QG-007), per
-  [RFC 0003](rfcs/0003-no-duplicate-test-and-coverage-work.md): a test-only
+  [RFC 0003](rfcs/rfc-0003-no-duplicate-test-and-coverage-work.md): a test-only
   lane must not duplicate a coverage lane on the same trigger at the same
   scope, platform, nextest profile, resolved feature set, and test selection;
   two legs of one matrix that are otherwise equivalent must not resolve to one
@@ -456,9 +457,11 @@ actuators that remediate them. Each check ships as a lint rule package under
   PR-scoped baselines each raise findings; compliant fixtures keep the PR
   ratchet and main-only upload; mutations emit the canonical coverage-main
   workflow and job patches.
-- [x] Ship the main-owned CodeScene coverage publication rule (CV-005):
-  pull-request workflows generate coverage with the main-derived local ratchet,
-  set `publish-artefact: 'false'`, and never invoke CodeScene or receive
+- [x] Ship the main-owned CodeScene coverage publication rule (CV-005; rule
+  0.4.0 later dropped the upload-guard, environment and digest-variable clauses
+  described below, per the user rulings of 6 and 28 November): pull-request
+  workflows generate coverage with the main-derived local ratchet, set
+  `publish-artefact: 'false'`, and never invoke CodeScene or receive
   `CS_ACCESS_TOKEN`; exactly one main-only push workflow writes the ratchet
   baseline and uploads with `mode: upload` from a step guarded on `github.ref`
   and the credential with no disjunction, under a concurrency block that queues
@@ -548,16 +551,67 @@ actuators that remediate them. Each check ships as a lint rule package under
   first. Acceptance: leynos/whitaker before and after #518 and
   leynos/theoremc's main give the expected result for every case, and the
   fixture-lock package's exemptions do not reach it. Promotion to `error` is a
-  separate change made once the estate survey is clean. Fixture manifest
-  coverage (NC-003, `nested-cargo-fixture-manifests`) is shipped as the third:
-  every standalone manifest with a registry dependency is covered by a `cargo`
-  entry of `dependabot.yml`. The nextest configuration check (NC-004, NC-005,
-  `nested-cargo-nextest`) is the fourth: where Rust tests spawn `cargo` or
-  `rustc`, the configuration serializes them, sets a `slow-timeout` and a
-  `global-timeout`, and names each spawning test binary in a grouped override.
-  The CI wiring check (NC-006, `nested-cargo-ci-wiring`) is the fourth: no
-  workflow sets `CARGO_TARGET_DIR` to a per-run or temporary path, and a job
-  that opts out of `setup-rust`'s wrapper export names `RUSTC_WRAPPER` itself.
+  separate change made once the estate survey is clean. On 23 November 2026 the
+  three clean packages were measured at 0 findings across the estate: fixture
+  lockfiles (NC-001, NC-002) and CI wiring (NC-006) already report at `error`
+  severity, and fixture manifests (NC-003) was promoted from `warning` to
+  `error`. Fixture manifest coverage (NC-003, `nested-cargo-fixture-manifests`)
+  is shipped as the third: every standalone manifest with a registry dependency
+  is covered by a `cargo` entry of `dependabot.yml`. The nextest configuration
+  check (NC-004, NC-005, `nested-cargo-nextest`) is the fourth: where Rust
+  tests spawn `cargo` or `rustc`, the configuration serializes them, sets a
+  `slow-timeout` and a `global-timeout`, and names each spawning test binary in
+  a grouped override. The CI wiring check (NC-006, `nested-cargo-ci-wiring`) is
+  the fourth: no workflow sets `CARGO_TARGET_DIR` to a per-run or temporary
+  path, and a job that opts out of `setup-rust`'s wrapper export names
+  `RUSTC_WRAPPER` itself. The cold-build check (NC-009, NC-010,
+  `nested-cargo-cold-build`) follows, shipped at `warning` severity: a
+  test-scope command that compiles must not build into a private target
+  directory (NC-009), and a test source that compiles in a timed test must have
+  a preparation declared outside it (NC-010): a nextest setup script covering
+  it, a named preparation test in its crate, or a call to a preparation gate in
+  its crate, with the names configurable. Acceptance: rstest-bdd before and
+  after #916 (the three tests of #910 report, and the head reports none of
+  them), the ortho-config per-scenario target before its fix (reported as
+  indeterminate, because the value comes from another file), netsuke after #913
+  and #939 and a clean repository give the expected result for every case.
+- [x] Ship the test-builds check (NC-011, NC-012, NC-013,
+  `nested-cargo-test-builds`, DF12-109) at `warning` severity: every function
+  in test scope that owns a real compile is declared in
+  `.concordat-nested-builds.toml` with what the build is the test of and the
+  warm-up that pays for it (NC-011); a build of the test infrastructure itself
+  is never acceptable and cannot be exempted (NC-012); a declared warm-up must
+  resolve to a Makefile goal before `test`, a nextest setup script or an
+  existing function (NC-013). Acceptance: the package's Rego suite and the
+  reader's unit tests cover a declared builder, an undeclared spawn, a
+  harness-only builder, a scratch crate that uses the harness, a trybuild
+  suite, an unreadable spawn and a stale declaration.
+- [x] Ship the pull-request run cancellation rule (RC-001, RC-002,
+  `pr-run-cancellation`, leynos/concordat#388): every workflow triggered by
+  `pull_request` or `pull_request_target` has a cancelling `concurrency` block,
+  at workflow level or on every job not disabled with `if: false`, and each
+  cancelling group names the pull request through
+  `github.event.pull_request.number` or `github.head_ref`. An unreadable
+  workflow, trigger or concurrency block is indeterminate rather than a pass;
+  exemptions name an exact workflow, or a repository, with a rationale and a
+  review trigger. Acceptance: the package's Rego suite covers the reference
+  shape, the job-level and reusable-caller shapes, every trigger spelling, each
+  non-cancelling value including an expression the declared event proves false,
+  indeterminate evidence and both exemption kinds; both this rule and
+  `main-owned-codescene-coverage` are evaluated over one checkout to hold the
+  reconciliation with the main-only publisher; the BDD scenarios drive the real
+  policy through `concordat artefact rule run`; and an estate survey populates
+  the Ubicloud subset before promotion. Shipped at `warning` severity, with the
+  `severity` parameter raising it to `error`.
+- [x] Require a per-run group for non-pull-request runs (RC-002, amends
+  leynos/concordat#388): a workflow that also runs on `push`, a schedule or a
+  dispatch carries `github.run_id` in its cancelling group. A shared
+  `github.ref` fallback lets GitHub replace a pending run for an earlier push to
+  `main`, so an intermediate commit gets no run. The reference group falls
+  back from `github.event.pull_request.number` to `github.run_id`. Acceptance:
+  Rego tests cover the run-id fallback, a bare ref fallback, no fallback, a
+  quoted literal, a pull-request-only workflow, a job-level group and an
+  exemption.
 - [ ] Ship the Dependabot governance rule packages (DB-001 to DB-004):
   manifest-scan sensor diffing package roots against `dependabot.yml` entries,
   cooldown policy checks (tiered for semver ecosystems, `default-days` for
@@ -709,6 +763,71 @@ the Section 2.1.2 format.
   within a 56-day window, requires a Dependabot `rust-toolchain` entry, and
   requires a declared MSRV to be exercised by CI. RT-006 stays until RT-023 is
   live estate-wide, then a separate change retires it.
+- [x] Ship the prover tooling rule (PT-001 to PT-005, DF12-102): the
+  `rust-prover-tooling` package holds a repository that uses Kani or Verus to
+  one `rust-prover-tools` pin, installation in CI only through the shared
+  `install-prover-tools` action pinned by SHA, no local installer scripts and
+  no tests of installation, with exceptions recorded as data in `.concordat`.
+  Acceptance: over the estate's main branches it reads the repositories the
+  survey script reads as done as compliant, the one with local installers as
+  noncompliant, and the excepted one as compliant. PT-006 then added that proof
+  code is run in CI (version 0.2.0), found by parsing Rust sources; over the
+  estate's main branches it reads netsuke's Verus proofs as unrun and every
+  other repository with proof code as run.
+- [x] Ship the duplication gate scope rule (NS-001 to NS-004, DF12-104): the
+  `python-duplication-gate` package holds a repository that configures
+  `df12-duplication` to an uncapped scan (`top = 0`), no selected test tree and
+  roots that each select Python files, with none of it waivable. Acceptance:
+  over the estate's main branches it reads the repositories with `top = 0` and
+  excluded test trees as compliant and those with a positive `top` as
+  noncompliant.
+- [x] Ship the Rust test environment rule (TE-001 to TE-004): the
+  `rust-test-environment` package holds each workspace member's Clippy
+  configuration to disallowing `std::env::set_var`, `remove_var` and
+  `set_current_dir` and the wrapper crates' entry points, allows only a
+  site-level `#[expect(.., reason = "..")]` as suppression, and rejects
+  configuration that lowers the lint, with none of it waivable. Acceptance: the
+  audit reads a guarded workspace with sanctioned sites as compliant, and a
+  missing entry, an `allow`, a crate-level `expect` and a lints-table `allow`
+  as noncompliant.
+- [x] Ship the gate workspace coverage rule (GC-001): the
+  `gate-workspace-coverage` package holds the commands a Rust gate runs for
+  `cargo clippy`, `cargo nextest run`, `cargo test` (and its doctests) and
+  Whitaker to selecting every workspace member, naming the narrowing commands
+  and the prose examples that show them, exempting a crate only by name with a
+  rationale and a review trigger, and reporting commands it cannot place as
+  indeterminate. It ships at `warning` severity. Acceptance: the audit reads a
+  gate that spells out `--workspace` for each tool as compliant, and a bare
+  command in a root-package workspace, a `-p` list that misses a member,
+  `default-members` narrowing, Whitaker's own `--all` and a CI matrix whose
+  every entry narrows as noncompliant.
+- [x] Ship the Whitaker exclusions rule (WX-001 to WX-003; DF12-121): the
+  `whitaker-exclusions` package holds every `excluded_*` key in a `dylint.toml`
+  to carrying a reason, keeps a whole-crate exclusion of a governed crate to a
+  named decision with a reason and a review trigger, and reports an exclusion
+  that names nothing as stale. It ships at `warning` severity. Acceptance: the
+  audit reads a path exclusion with a comment as compliant, and an uncommented
+  one, femtologging's three whole-crate exclusions and a stale crate name as
+- [x] Ship the Rust lint tables rule (LT-001 to LT-004; DF12-121): the
+  `rust-lint-tables` package holds every Cargo package a repository owns,
+  whether a workspace designed as one, one grown from a single crate, or a
+  standalone PyO3 extension, to the canon baseline in `data/baseline.toml`,
+  `unsafe_code` forbidden except for named boundary crates with a Miri command
+  and an ADR. It ships at `warning` severity. Acceptance: the audit reads a
+  workspace whose members all inherit the baseline as compliant, and a member
+  without `[lints] workspace = true`, a root package that does not opt in,
+  femtologging's four-lint extension table and a boundary crate without Miri as
+  noncompliant.
+- [x] Ship the gate lint coverage rule (LC-001 to LC-004; DF12-121): the
+  `gate-lint-coverage` package holds a Rust repository's lint gate, per Cargo
+  surface, to Clippy and Whitaker checking all targets and every feature, every
+  lint command denying warnings, and `make lint` reaching `cargo doc --no-deps`
+  over every library with `RUSTDOCFLAGS` denying warnings. A lane list built by
+  a script is indeterminate, not interpreted. It ships at `warning` severity.
+  Acceptance: the audit reads a gate that checks everything as compliant, and a
+  Clippy without `--all-targets`, a missing feature lane, a command that does
+  not deny warnings and a gate with no `cargo doc` as noncompliant, for a
+  designed workspace, a grown one and a Python extension.
 - [ ] Ship the remaining Rust toolchain and acceleration rule packages (RT-006,
   RT-007, RT-010, RT-011): nightly pins no older than one year, required
   toolchain components, Polonius-next for application-only repositories, and
@@ -724,8 +843,8 @@ the Section 2.1.2 format.
   and the exception clause has no mutation at all because recording one
   requires a measurement rather than an edit.
 - [ ] Ship the compiler-cache rule packages (RT-012 to RT-016), per
-  [RFC 0002](rfcs/0002-sccache-configuration-ruleset.md): every compiling Rust
-  job carries a configured backend and an action-exported wrapper; the
+  [RFC 0002](rfcs/rfc-0002-sccache-configuration-ruleset.md): every compiling
+  Rust job carries a configured backend and an action-exported wrapper; the
   `setup-rust` pin is one SHA across same-tree references and not one of a
   named set known to export neither half, with a uniformly unknown pin reported
   as an explicit indeterminate rather than a pass; a statistics step runs after
@@ -752,16 +871,16 @@ the Section 2.1.2 format.
   invariant under permutation, one distinct SHA never yields divergence, and
   the three RT-013 classes are total and disjoint.
 - [ ] Ship the tool-acquisition rule packages (TA-001 to TA-003), per
-  [RFC 0001](rfcs/0001-binary-only-tool-installation-in-ci.md): a continuous
-  integration job never builds a tool it merely consumes; a release archive is
-  verified by a digest computed from the downloaded bytes and compared with the
-  publisher's sidecar before the bytes are executed or extracted; and a pin is
-  a commit SHA or an exact version rather than a branch or a bare tag. This is
-  a new toolchain-baseline family because acquisition mode is
-  language-independent and no existing prefix covers it. Sequenced after RT-011
-  for the same reason as RT-012 to RT-016, and after QG-002 and QG-003, whose
-  pinned-release install sensor it generalizes. Acceptance: fixtures
-  `cargo-install-consumed-tool`, `indented-chained-cargo-install`,
+  [RFC 0001](rfcs/rfc-0001-binary-only-tool-installation-in-ci.md): a
+  continuous integration job never builds a tool it merely consumes; a release
+  archive is verified by a digest computed from the downloaded bytes and
+  compared with the publisher's sidecar before the bytes are executed or
+  extracted; and a pin is a commit SHA or an exact version rather than a branch
+  or a bare tag. This is a new toolchain-baseline family because acquisition
+  mode is language-independent and no existing prefix covers it. Sequenced
+  after RT-011 for the same reason as RT-012 to RT-016, and after QG-002 and
+  QG-003, whose pinned-release install sensor it generalizes. Acceptance:
+  fixtures `cargo-install-consumed-tool`, `indented-chained-cargo-install`,
   `digest-after-execution`, and `uses-branch-ref` each raise the intended
   finding, while `install-tool-pinned-archive`, `echo-mentions-cargo-install`,
   `digest-before-execution`, and `uses-sha-ref`, which pins a full forty-hex

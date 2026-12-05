@@ -6,6 +6,10 @@ on:  # yamllint disable-line rule:truthy
     branches: [main]
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   lint-test:
     runs-on: ubuntu-latest
@@ -34,7 +38,7 @@ jobs:
 
       - name: Set up Go
         # v7.0.0
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
           go-version: '1.26.9'
           # Terratest owns this repository's Go dependency manifest.
@@ -48,7 +52,7 @@ jobs:
 
       - name: Install uv
         # v5
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
 
       - name: Install CLI tools
         run: |
@@ -123,6 +127,9 @@ jobs:
 
       - name: Run lint and dead-code detection
         run: make lint
+
+      - name: Dead-code gate
+        uses: leynos/shared-actions/.github/actions/df12-skylos@a0519a1476ab769ca7b8badfa794f3751213f1ea
 
       - name: Run typechecker
         run: make typecheck

@@ -29,17 +29,11 @@ from concordat.errors import OperationalRuleError
 from .codescene_coverage_envelope import (
     ENVELOPE_KIND as COVERAGE_ENVELOPE_KIND,
 )
-from .codescene_coverage_envelope import (
-    CoverageEnvelope,
-    build_codescene_coverage_envelope,
-)
+from .codescene_coverage_envelope import CoverageEnvelope
 from .dependabot_envelope import ENVELOPE_KIND as DEPENDABOT_ENVELOPE_KIND
-from .dependabot_envelope import DependabotEnvelope, build_dependabot_envelope
+from .dependabot_envelope import DependabotEnvelope
 from .dependency_family_envelope import ENVELOPE_KIND as FAMILY_ENVELOPE_KIND
-from .dependency_family_envelope import (
-    DependencyFamilyEnvelope,
-    build_dependency_family_envelope,
-)
+from .dependency_family_envelope import DependencyFamilyEnvelope
 from .dev_build_envelope import ENVELOPE_KIND as DEV_BUILD_ENVELOPE_KIND
 from .dev_build_envelope import DevBuildEnvelope, build_dev_build_envelope
 from .documentation_envelope import (
@@ -48,6 +42,13 @@ from .documentation_envelope import (
 from .documentation_envelope import (
     DocumentationEnvelope,
     build_documentation_envelope,
+)
+from .duplication_gate_envelope import (
+    ENVELOPE_KIND as DUPLICATION_GATE_ENVELOPE_KIND,
+)
+from .duplication_gate_envelope import (
+    DuplicationGateEnvelope,
+    build_duplication_gate_envelope,
 )
 from .envelope import (
     BUILD_DEFAULTS_ENVELOPE_KIND,
@@ -59,6 +60,15 @@ from .envelope import (
     log_undecodable_workflow,
 )
 from .fs_probe import probe_file
+from .gate_scope_envelope import ENVELOPE_KIND as GATE_SCOPE_ENVELOPE_KIND
+from .gate_scope_envelope import build_gate_scope_envelope
+from .lint_coverage_envelope import ENVELOPE_KIND as LINT_COVERAGE_ENVELOPE_KIND
+from .lint_coverage_envelope import (
+    LintCoverageEnvelope,
+    build_lint_coverage_envelope,
+)
+from .lint_tables_envelope import ENVELOPE_KIND as LINT_TABLES_ENVELOPE_KIND
+from .lint_tables_envelope import LintTablesEnvelope, build_lint_tables_envelope
 from .makefile_observed import inspect_makefile_observed
 from .markdown_envelope import (
     DEFAULT_MARKDOWNLINT_ACTION,
@@ -70,6 +80,24 @@ from .markdown_envelope import ENVELOPE_KIND as MARKDOWN_ENVELOPE_KIND
 from .nested_cargo_registry import BY_KIND as NESTED_CARGO_BY_KIND
 from .nested_cargo_registry import BY_PACKAGE as NESTED_CARGO_BY_PACKAGE
 from .nested_cargo_registry import NestedCargoEnvelope
+from .parameter_blind_envelopes import (
+    coverage_envelope,
+    dependabot_envelope,
+    dependency_family_envelope,
+)
+from .pr_run_cancellation_envelope import (
+    ENVELOPE_KIND as PR_RUN_CANCELLATION_ENVELOPE_KIND,
+)
+from .pr_run_cancellation_envelope import (
+    build_rule_envelope as _pr_run_cancellation_envelope,
+)
+from .prover_tooling_envelope import (
+    ENVELOPE_KIND as PROVER_TOOLING_ENVELOPE_KIND,
+)
+from .prover_tooling_envelope import (
+    build_prover_tooling_envelope,
+)
+from .prover_tooling_types import ProverToolingEnvelope
 from .rust_sources import has_rust_sources
 from .spelling_envelope import (
     DEFAULT_VENDORED_PATTERNS,
@@ -77,6 +105,13 @@ from .spelling_envelope import (
     build_spelling_envelope,
 )
 from .spelling_envelope import ENVELOPE_KIND as SPELLING_ENVELOPE_KIND
+from .test_environment_envelope import (
+    ENVELOPE_KIND as TEST_ENVIRONMENT_ENVELOPE_KIND,
+)
+from .test_environment_envelope import (
+    TestEnvironmentEnvelope,
+    build_test_environment_envelope,
+)
 from .toolchain_policy_envelope import (
     ENVELOPE_KIND as TOOLCHAIN_POLICY_ENVELOPE_KIND,
 )
@@ -89,6 +124,13 @@ from .uv_gate_envelope import (
 )
 from .uv_gate_envelope import (
     build_uv_gate_envelope,
+)
+from .whitaker_exclusions_envelope import (
+    ENVELOPE_KIND as WHITAKER_EXCLUSIONS_ENVELOPE_KIND,
+)
+from .whitaker_exclusions_envelope import (
+    WhitakerExclusionsEnvelope,
+    build_whitaker_exclusions_envelope,
 )
 from .whitaker_provisioning_envelope import (
     ENVELOPE_KIND as PROVISIONING_ENVELOPE_KIND,
@@ -104,6 +146,8 @@ if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
     from .action_pins import PinResolver
+    from .gate_scope_envelope import GateScopeEnvelope
+    from .pr_run_cancellation_envelope import PrRunCancellationEnvelope
 
 type RuleEnvelope = (
     PolicyEnvelope
@@ -117,8 +161,16 @@ type RuleEnvelope = (
     | SpellingEnvelope
     | ProvisioningEnvelope
     | DocumentationEnvelope
+    | DuplicationGateEnvelope
+    | TestEnvironmentEnvelope
     | ToolchainPolicyEnvelope
     | YamlLintEnvelope
+    | ProverToolingEnvelope
+    | PrRunCancellationEnvelope
+    | GateScopeEnvelope
+    | LintTablesEnvelope
+    | LintCoverageEnvelope
+    | WhitakerExclusionsEnvelope
 )
 type EnvelopeResolver = cabc.Callable[[str, pathlib.Path], RuleEnvelope]
 
@@ -402,59 +454,6 @@ def _markdown_envelope(
     return build_markdown_envelope(checkout, inspect=inspect_makefile_observed)
 
 
-def _coverage_envelope(
-    checkout: pathlib.Path,
-    _parameters: cabc.Mapping[str, object] | None = None,
-) -> CoverageEnvelope:
-    """Build the CV-005 workflow envelope, ignoring the manifest parameters.
-
-    CV-005 declares no tunables: every clause it states is a property of the
-    estate's topology rather than something a repository may configure, so
-    there is nothing for the second argument to change.
-
-    Returns
-    -------
-    CoverageEnvelope
-        The `policy-input/main-owned-codescene-coverage` document for
-        *checkout*.
-    """
-    return build_codescene_coverage_envelope(checkout)
-
-
-def _dependabot_envelope(
-    checkout: pathlib.Path,
-    _parameters: cabc.Mapping[str, object] | None = None,
-) -> DependabotEnvelope:
-    """Build the DB-005 Dependabot envelope, ignoring the manifest parameters.
-
-    DB-005 declares no tunables: the update shape is estate policy rather
-    than something a repository may configure.
-
-    Returns
-    -------
-    DependabotEnvelope
-        The `policy-input/dependabot-update-shape` document for *checkout*.
-    """
-    return build_dependabot_envelope(checkout)
-
-
-def _dependency_family_envelope(
-    checkout: pathlib.Path,
-    _parameters: cabc.Mapping[str, object] | None = None,
-) -> DependencyFamilyEnvelope:
-    """Build the dependency-family envelope, ignoring the manifest parameters.
-
-    The relationships come from the estate's versioned data and the exceptions
-    from the repository's `.concordat`, so the rule has no tunables.
-
-    Returns
-    -------
-    DependencyFamilyEnvelope
-        The `policy-input/dependency-family-contracts` document for *checkout*.
-    """
-    return build_dependency_family_envelope(checkout)
-
-
 def utc_today() -> dt.date:
     """Return the current UTC date: the audit's only clock read.
 
@@ -522,8 +521,9 @@ def _provisioning_envelope(
 ) -> ProvisioningEnvelope:
     """Build the Whitaker provisioning envelope, ignoring the parameters.
 
-    `whitaker-provisioning` reads its listed revisions, producers and
-    exemptions through `data.parameters` in the policy, so the second
+    `whitaker-provisioning` reads its producers and exemptions through
+    `data.parameters` in the policy; whether a pinned revision is certified is
+    recorded afterwards by `certifying`, at the command boundary. The second
     argument exists only to give every builder one callable type.
 
     Returns
@@ -582,14 +582,17 @@ def _observed[E](
 _uv_gate_envelope = _observed(build_uv_gate_envelope)
 _documentation_envelope = _observed(build_documentation_envelope)
 _yaml_lint_envelope = _observed(build_yaml_lint_envelope)
+_prover_tooling_envelope = _observed(build_prover_tooling_envelope)
+_gate_scope_envelope = _observed(build_gate_scope_envelope)
+_lint_tables_envelope = _observed(build_lint_tables_envelope)
+_lint_coverage_envelope = _observed(build_lint_coverage_envelope)
 
 
-# Every rule package's envelope builder, keyed by package identifier. The
-# mapping is the complete list rather than the exceptions to a default: a
+# The mapping is the complete list rather than the exceptions to a default: a
 # package that reads facts of one shape and a policy that expects another
-# produce a confident verdict about the wrong document, which is the failure a
-# fail-closed audit exists to avoid. An identifier that is not here, and
-# declares no input kind of its own, is refused.
+# produces a confident verdict about the wrong document, the failure a
+# fail-closed audit exists to avoid; an identifier absent here that declares
+# no input kind of its own is refused.
 #
 # The view is read-only. Package selection is a composition decision, not state
 # a caller may reach in and change.
@@ -598,15 +601,23 @@ PACKAGE_ENVELOPE_BUILDERS: typ.Final = types.MappingProxyType({
     "rust-build-defaults": _build_defaults_envelope,
     "rust-dev-build-footprint": _dev_build_envelope,
     **NESTED_CARGO_BY_PACKAGE,
-    "main-owned-codescene-coverage": _coverage_envelope,
-    "dependabot-update-shape": _dependabot_envelope,
-    "dependency-family-contracts": _dependency_family_envelope,
+    "main-owned-codescene-coverage": coverage_envelope,
+    "pr-run-cancellation": _pr_run_cancellation_envelope,
+    "dependabot-update-shape": dependabot_envelope,
+    "dependency-family-contracts": dependency_family_envelope,
     "rust-toolchain-policy": _toolchain_policy_envelope,
     "spelling-config-baseline": _spelling_envelope,
     "uv-gate-baseline": _uv_gate_envelope,
     "documentation-presence": _documentation_envelope,
     "whitaker-provisioning": _provisioning_envelope,
     "yaml-lint-baseline": _yaml_lint_envelope,
+    "rust-prover-tooling": _prover_tooling_envelope,
+    "python-duplication-gate": build_duplication_gate_envelope,
+    "rust-test-environment": build_test_environment_envelope,
+    "gate-workspace-coverage": _gate_scope_envelope,
+    "rust-lint-tables": _lint_tables_envelope,
+    "gate-lint-coverage": _lint_coverage_envelope,
+    "whitaker-exclusions": build_whitaker_exclusions_envelope,
 })
 
 # The same builders by the envelope kind they produce, so a package whose input
@@ -618,15 +629,23 @@ INPUT_KIND_ENVELOPE_BUILDERS: typ.Final = types.MappingProxyType({
     DEV_BUILD_ENVELOPE_KIND: _dev_build_envelope,
     **NESTED_CARGO_BY_KIND,
     MARKDOWN_ENVELOPE_KIND: _markdown_envelope,
-    COVERAGE_ENVELOPE_KIND: _coverage_envelope,
-    DEPENDABOT_ENVELOPE_KIND: _dependabot_envelope,
-    FAMILY_ENVELOPE_KIND: _dependency_family_envelope,
+    COVERAGE_ENVELOPE_KIND: coverage_envelope,
+    PR_RUN_CANCELLATION_ENVELOPE_KIND: _pr_run_cancellation_envelope,
+    DEPENDABOT_ENVELOPE_KIND: dependabot_envelope,
+    FAMILY_ENVELOPE_KIND: dependency_family_envelope,
     TOOLCHAIN_POLICY_ENVELOPE_KIND: _toolchain_policy_envelope,
     SPELLING_ENVELOPE_KIND: _spelling_envelope,
     UV_GATE_ENVELOPE_KIND: _uv_gate_envelope,
     DOCUMENTATION_ENVELOPE_KIND: _documentation_envelope,
     PROVISIONING_ENVELOPE_KIND: _provisioning_envelope,
     YAML_LINT_ENVELOPE_KIND: _yaml_lint_envelope,
+    PROVER_TOOLING_ENVELOPE_KIND: _prover_tooling_envelope,
+    DUPLICATION_GATE_ENVELOPE_KIND: build_duplication_gate_envelope,
+    TEST_ENVIRONMENT_ENVELOPE_KIND: build_test_environment_envelope,
+    GATE_SCOPE_ENVELOPE_KIND: _gate_scope_envelope,
+    LINT_TABLES_ENVELOPE_KIND: _lint_tables_envelope,
+    LINT_COVERAGE_ENVELOPE_KIND: _lint_coverage_envelope,
+    WHITAKER_EXCLUSIONS_ENVELOPE_KIND: build_whitaker_exclusions_envelope,
 })
 
 

@@ -109,6 +109,94 @@ def test_the_file_name_functions_are_evaluated(text: str, expected: str) -> None
     assert expand(text, {}).text == expected
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("$(filter-out --all-targets,--all-targets --all-features)", "--all-features"),
+        ("$(filter-out a b,a b c d)", "c d"),
+        ("$(filter-out --x,--y --z)", "--y --z"),
+        ("$(filter-out %.rs,a.rs b.toml c.rs)", "b.toml"),
+        ("$(filter-out a,)", ""),
+    ],
+)
+def test_filter_out_drops_the_words_its_patterns_match(
+    text: str, expected: str
+) -> None:
+    """`filter-out` keeps the words no pattern matches, `%` standing for any run."""
+    result = expand(text, {})
+    assert result.text == expected
+    assert result.is_resolved is True
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("$(filter --all-features,--all-targets --all-features)", "--all-features"),
+        ("$(filter --a --b,--a --c --b)", "--a --b"),
+        ("$(filter --features=%,--all-features --features=x)", "--features=x"),
+        ("$(filter --x,--y)", ""),
+    ],
+)
+def test_filter_keeps_the_words_its_patterns_match(text: str, expected: str) -> None:
+    """`filter` keeps the words some pattern matches, `%` standing for any run."""
+    result = expand(text, {})
+    assert result.text == expected
+    assert result.is_resolved is True
+
+
+def test_filter_reads_a_variable_it_is_given() -> None:
+    """A recursive variable settles through `filter` and the one it names."""
+    values = {
+        "WARM": "$(filter --all-features,$(FLAGS))",
+        "FLAGS": "--all-targets --all-features",
+    }
+    assert expand("cargo test $(WARM)", values).text == "cargo test --all-features"
+
+
+def test_filter_out_reads_a_variable_it_is_given() -> None:
+    """A variable in the text settles before `filter-out` reads it."""
+    values = {"FLAGS": "--all-targets --all-features"}
+    assert expand("$(filter-out --all-targets,$(FLAGS))", values).text == (
+        "--all-features"
+    )
+
+
+def test_a_filter_out_with_an_unresolved_reference_stays_unresolved() -> None:
+    """The words a reference may add are unknown, so the call is left alone."""
+    assert expand("$(filter-out a,$(UNKNOWN))", {}).is_resolved is False
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("$(addprefix --exclude ,a b)", "--exclude a --exclude b"),
+        ("$(addprefix -p ,a)", "-p a"),
+        ("$(addsuffix .rs,a b)", "a.rs b.rs"),
+        (
+            "--workspace $(addprefix --exclude ,a b)",
+            "--workspace --exclude a --exclude b",
+        ),
+    ],
+)
+def test_the_affix_functions_are_evaluated(text: str, expected: str) -> None:
+    """`addprefix` and `addsuffix` keep the affix as written, spaces included."""
+    assert expand(text, {}).text == expected
+
+
+def test_an_affix_over_a_variable_settles_once_the_variable_does() -> None:
+    """The words an affix call decorates may come from a variable."""
+    result = expand("$(addprefix -p ,$(CRATES))", {"CRATES": "a b"})
+
+    assert (result.text, result.is_resolved) == ("-p a -p b", True)
+
+
+def test_an_affix_over_an_unknown_variable_stays_unresolved() -> None:
+    """An unset variable inside the call leaves the whole call unresolved."""
+    result = expand("$(addprefix -p ,$(UNSET))", {})
+
+    assert result.is_resolved is False
+
+
 def test_an_error_only_guard_expands_to_nothing() -> None:
     """`$(if COND,$(error ...))` either aborts Make or adds no text."""
     guard = (
@@ -303,4 +391,34 @@ def test_alternatives_naming_different_tools_keep_their_value() -> None:
     """One alternative ending in another name makes the whole value unreadable."""
     value = "$(or $(shell command -v cargo),$(HOME)/bin/rustc)"
 
+    assert _read(_variable("CARGO", value)) == {"CARGO": value}
+
+
+LOOKUP = "$(shell command -v cargo 2>/dev/null"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        f"{LOOKUP} || printf '%s/.cargo/bin/cargo' \"$$HOME\")",
+        f"{LOOKUP} || printf '%s' \"$$HOME/.cargo/bin/cargo\")",
+        "$(firstword $(wildcard $(HOME)/.cargo/bin/cargo) cargo)",
+    ],
+)
+def test_a_home_fallback_or_firstword_search_reads_as_cargo(value: str) -> None:
+    """A search whose every outcome is a path ending in `cargo` is `cargo`."""
+    assert _read(_variable("CARGO", value)) == {"CARGO": "cargo"}
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        f"{LOOKUP} || printf '%s/.cargo/bin/rustc' \"$$HOME\")",
+        f"{LOOKUP} || printf '%s/bin/cargo; rm x' \"$$HOME\")",
+        "$(firstword $(wildcard $(HOME)/.cargo/bin/rustc) cargo)",
+        "$(firstword $(wildcard $(HOME)/.cargo/bin/cargo))",
+    ],
+)
+def test_a_fallback_that_may_name_another_command_keeps_its_value(value: str) -> None:
+    """A fallback printing another name, or more than a path, is not read."""
     assert _read(_variable("CARGO", value)) == {"CARGO": value}

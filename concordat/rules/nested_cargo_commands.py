@@ -37,10 +37,14 @@ import re
 import typing as typ
 
 from .nested_cargo_source import RustSource, enclosing_block
-from .nested_cargo_text import split_top_level
+from .nested_cargo_text import environment_slots, string_literals
+from .nested_cargo_variable_names import (
+    OFFLINE_VARIABLE,
+    is_other_variable,
+    may_include_offline_variable,
+)
 from .rust_source import scan_balanced, skip_trivia
 
-OFFLINE_VARIABLE: typ.Final = "CARGO_NET_OFFLINE"
 # Cargo reads this variable through its boolean parser, which accepts only `1`
 # and `true`. Measured against cargo 1.99.1: `1` reported the offline-mode
 # note that `--offline` prints, while `yes`, `on`, an empty value and `0` did
@@ -60,7 +64,21 @@ EXECUTION_METHODS: typ.Final = frozenset({"status", "output", "spawn"})
 # earlier `env` assignment, so both belong in the offline ledger.
 ENVIRONMENT_REMOVAL_METHODS: typ.Final = frozenset({"env_remove", "env_clear"})
 ENVIRONMENT_CLEAR: typ.Final = "env_clear"
-_PUNCTUATION: typ.Final = frozenset(" \t\r\n,[]()&")
+# The calls the target-directory reader replays, and the marker it reads for a
+# call the reader could not see through.
+TARGET_METHODS: typ.Final = (
+    ARGUMENT_METHODS
+    | ENVIRONMENT_METHODS
+    | ENVIRONMENT_REMOVAL_METHODS
+    | {"current_dir"}
+)
+# The two kinds of call the reader could not see through. An unseen environment
+# operation may have set any variable, so it leaves a target unknown; an unseen
+# argument list may only have hidden a subcommand or a `--target-dir` flag, and
+# the target reader judges what it can read there.
+UNSEEN_CALL: typ.Final = "unseen"
+UNSEEN_ARGUMENTS: typ.Final = "unseen-arguments"
+PROGRAM_FORM: typ.Final = "program"
 
 COMMAND_NEW: typ.Final = re.compile(r"\bCommand\s*::\s*new\s*\(")
 _RETURN_COMMAND: typ.Final = re.compile(r"->\s*(?:[A-Za-z_]\w*\s*::\s*)*Command\b")
@@ -133,10 +151,18 @@ class CargoCommand:
     # `cmd.arg("build"); cmd.status(); cmd.arg("--frozen"); cmd.status()`
     # starts one unprotected process and one protected one.
     executions: list[CargoCommand] = dataclasses.field(default_factory=list)
+    # The builder calls that can decide where cargo builds, as `(method, source
+    # text)` in source order, and `("unseen", "")` for an operation the reader
+    # cannot see through. The target-directory reader replays them, because the
+    # last write to a name wins and only the source text says what was written.
+    calls: list[tuple[str, str]] = dataclasses.field(default_factory=list)
+    # The source text of the program `Command::new` was given, which tells a
+    # command that starts another program from one that starts cargo.
+    program: str = ""
 
     def add_arguments(self, text: str) -> None:
         """Record `.arg(..)`/`.args(..)` text; an unreadable source is unknown."""
-        words = _string_literals(text)
+        words = string_literals(text)
         if words is None:
             self.words.append(None)
             return
@@ -171,6 +197,10 @@ class CargoCommand:
                 # the previous answer as an unknown one.
                 self._record_offline_operation(offline=None)
                 continue
+            if key != OFFLINE_VARIABLE and not is_other_variable(key):
+                # An escape or other letter case may spell the offline name.
+                self._record_offline_operation(offline=None)
+                continue
             self.environment.append(key)
             if key != OFFLINE_VARIABLE:
                 continue
@@ -193,30 +223,44 @@ class CargoCommand:
         if method == ENVIRONMENT_CLEAR:
             self._record_offline_operation(offline=False)
             return
-        names = _string_literals(text)
+        names = string_literals(text)
         if names is None:
             self._record_offline_operation(offline=None)
             return
         if OFFLINE_VARIABLE in names:
             self._record_offline_operation(offline=False)
+        elif not all(is_other_variable(name) for name in names):
+            self._record_offline_operation(offline=None)
 
-    def mark_arguments_unknown(self) -> None:
+    def mark_arguments_unknown(self, text: str = "") -> None:
         """Record an argument call the reader cannot see through.
 
         An unreadable word is where `command_state` stops trusting the argument
         list, so this is the same evidence an unparseable `.args(..)` leaves.
+        *text* is the call's argument source when the reader has it (a call made
+        on only some paths); a handoff to another function has none.
         """
         self.words.append(None)
+        self.calls.append((UNSEEN_ARGUMENTS, text))
 
-    def mark_environment_unknown(self) -> None:
+    def mark_environment_unknown(self, *, offline_unknown: bool = True) -> None:
         """Record an environment operation the reader cannot see through.
 
         A call made on only some paths may set `CARGO_NET_OFFLINE` again, and
         which path runs is exactly what the reader cannot tell. Recording an
         unknown operation is what stops an earlier assignment from being taken
         as the last word.
+
+        Parameters
+        ----------
+        offline_unknown
+            False when the call is known to name another variable. It may
+            still have set that one, so the target reading stays unknown, but
+            the offline answer an earlier assignment gave still stands.
         """
-        self._record_offline_operation(offline=None)
+        if offline_unknown:
+            self._record_offline_operation(offline=None)
+        self.calls.append((UNSEEN_CALL, ""))
 
     def _record_offline_operation(self, *, offline: bool | None) -> None:
         """Make *offline* the answer the latest environment operation gives."""
@@ -235,6 +279,7 @@ class CargoCommand:
             self,
             words=list(self.words),
             environment=list(self.environment),
+            calls=list(self.calls),
             executions=[],
         )
 
@@ -255,57 +300,16 @@ class CargoCommand:
         """Add a helper's arguments and environment to this evidence."""
         self.words[:0] = definition.words
         self.environment[:0] = definition.environment
+        self.calls[:0] = definition.calls
         if not self.has_offline_override:
             self.offline_override = definition.offline_override
             self.has_offline_override = definition.has_offline_override
-
-
-def _string_end(text: str, index: int) -> int:
-    """Return the index of the quote closing the string whose body starts here."""
-    while index < len(text):
-        if text[index] == "\\":
-            index += 2
-            continue
-        if text[index] == '"':
-            return index
-        index += 1
-    return len(text)
 
 
 def first_literal(text: str) -> str | None:
     """Return the first double-quoted string's contents in *text*, or None."""
     found = _FIRST_STRING.search(text)
     return found.group(1) if found is not None else None
-
-
-def _string_literals(text: str) -> list[str] | None:
-    """Return every double-quoted string in *text*, or None if it has another token.
-
-    `["--offline", "--locked"]`, `&["build"]` and `("K", "V")` are all literal
-    sources. An identifier, a call or a macro makes the source one the reader
-    cannot settle, which is answered with `None` rather than a guess.
-
-    Returns
-    -------
-    list[str] | None
-        The literals in source order, or None when anything else appears.
-    """
-    words: list[str] = []
-    index = 0
-    while index < len(text):
-        char = text[index]
-        if char == '"':
-            end = _string_end(text, index + 1)
-            if end >= len(text):
-                return None
-            words.append(text[index + 1 : end])
-            index = end + 1
-            continue
-        if char in _PUNCTUATION:
-            index += 1
-            continue
-        return None
-    return words
 
 
 def _environment_pairs(text: str) -> list[tuple[str | None, str | None]] | None:
@@ -322,79 +326,15 @@ def _environment_pairs(text: str) -> list[tuple[str | None, str | None]] | None:
         One pair per variable, or None when the argument list is not a readable
         list of pairs at all.
     """
-    groups = _top_level_groups(text)
-    if groups is None:
+    slots = environment_slots(text)
+    if slots is None:
         return None
     pairs: list[tuple[str | None, str | None]] = []
-    for group in groups:
-        slots = split_top_level(_unwrap(group))
-        # rustfmt adds a trailing comma when it breaks a call over several
-        # lines, so `.env(\n    "K",\n    "V",\n)` arrives as three slots with
-        # a blank last one. Counting that as a third argument rejects a pair
-        # the reader can see perfectly well, which both hides real offline
-        # evidence and reports the command `unresolved`.
-        if slots and not slots[-1].strip():
-            slots.pop()
-        if len(slots) > 2:
-            return None
-        name = _string_literals(slots[0]) if slots else None
-        value = _string_literals(slots[1]) if len(slots) == 2 else None
+    for name_slot, value_slot in slots:
+        name = string_literals(name_slot)
+        value = string_literals(value_slot) if value_slot is not None else None
         pairs.append((name[0] if name else None, value[0] if value else None))
     return pairs
-
-
-def _unwrap(text: str) -> str:
-    """Return *text* with one enclosing bracket pair and any `&` removed.
-
-    `("K", "V")`, `["K", "V"]` and `&("K", "V")` all describe the same pair.
-    Anything else is returned unchanged.
-
-    Returns
-    -------
-    str
-        The text inside the brackets, or *text* itself.
-    """
-    stripped = text.strip().removeprefix("&").strip()
-    if not stripped or stripped[0] not in "([":
-        return stripped
-    close = scan_balanced(stripped, 0)
-    if close is None or stripped[close - 1] != ("]" if stripped[0] == "[" else ")"):
-        return stripped
-    if stripped[close:].strip():
-        return stripped
-    return stripped[1 : close - 1]
-
-
-def _top_level_groups(text: str) -> list[str] | None:
-    """Split an argument list into its outermost name-value groups.
-
-    `"K", "V"` is one group. `[("K", "V"), ("J", "W")]` is two. A group may
-    still turn out to be unreadable, which the caller decides slot by slot.
-
-    Returns
-    -------
-    list[str] | None
-        The groups, or None when the bracket structure does not balance or the
-        list is followed by more expression.
-    """
-    stripped = text.strip().removeprefix("&").strip()
-    if not stripped:
-        return []
-    if stripped[0] != "[":
-        return [stripped]
-    close = scan_balanced(stripped, 0)
-    if close is None:
-        return None
-    # Text after the closing bracket may add pairs the reader cannot see:
-    # `.envs([("CARGO_NET_OFFLINE", "true")].into_iter().chain(extra))` runs
-    # `extra`'s pairs after the visible one, and one of them may set the
-    # variable back. Reading only the literal list would report `offline` on a
-    # guess, so the whole argument is unreadable.
-    if stripped[close:].strip():
-        return None
-    return [
-        group for group in split_top_level(stripped[1 : close - 1]) if group.strip()
-    ]
 
 
 def _record(command: CargoCommand, method: str, text: str) -> None:
@@ -408,6 +348,8 @@ def _record(command: CargoCommand, method: str, text: str) -> None:
     if method in EXECUTION_METHODS:
         command.executions.append(command.snapshot())
         return
+    if method in TARGET_METHODS:
+        command.calls.append((method, text))
     if method in ARGUMENT_METHODS:
         command.add_arguments(text)
     elif method in ENVIRONMENT_METHODS:
@@ -459,7 +401,7 @@ def follow_chain(
         if close is None:
             return index
         if conditional:
-            _record_unseen([name.group()], command)
+            _record_unseen([name.group()], command, source.text[after + 1 : close - 1])
         else:
             _record(command, name.group(), source.text[after + 1 : close - 1])
         index = close
@@ -474,7 +416,7 @@ def _cargo_form(masked_argument: str, original_argument: str) -> str | None:
         `command_new`, `env_cargo`, or None when the program is not cargo.
     """
     stripped = masked_argument.strip()
-    if _string_literals(original_argument) == ["cargo"]:
+    if string_literals(original_argument) == ["cargo"]:
         return "command_new"
     if _ENV_MACRO.match(stripped) and first_literal(original_argument) == "CARGO":
         return "env_cargo"
@@ -564,26 +506,64 @@ def collect_variable(
         command.mark_environment_unknown()
 
 
-def _record_unseen(methods: typ.Iterable[str], command: CargoCommand) -> None:
+def _record_unseen(
+    methods: typ.Iterable[str], command: CargoCommand, text: str = ""
+) -> None:
     """Record the calls in *methods* as operations the reader cannot see.
 
     An argument call appends an unreadable word, which is where
     `command_state` already stops trusting the argument list; an environment
     call or removal records an unknown entry in the offline ledger. A method
     that changes neither, such as `.status()`, is stepped over: the command
-    cargo runs is the same either way.
+    cargo runs is the same either way. *text* is the call's argument source.
     """
     for method in methods:
         if method in ARGUMENT_METHODS:
-            command.mark_arguments_unknown()
+            command.mark_arguments_unknown(text)
         elif method in ENVIRONMENT_METHODS or method in ENVIRONMENT_REMOVAL_METHODS:
-            command.mark_environment_unknown()
+            command.mark_environment_unknown(
+                offline_unknown=_may_name_offline_variable(method, text)
+            )
+
+
+def _may_name_offline_variable(method: str, text: str) -> bool:
+    """Report whether a call on some paths could touch the offline variable.
+
+    Returns
+    -------
+    bool
+        False only for `env` or `env_remove` naming plainly another variable.
+    """
+    pairs = _environment_pairs(text) if method == "env" else None
+    if method == "env":
+        return may_include_offline_variable(
+            None if pairs is None else [key for key, _value in pairs]
+        )
+    return method != "env_remove" or may_include_offline_variable(string_literals(text))
 
 
 def construction(
-    source: RustSource, match: re.Match[str], pairs: list[tuple[int, int]]
+    source: RustSource,
+    match: re.Match[str],
+    pairs: list[tuple[int, int]],
+    *,
+    any_program: bool = False,
 ) -> CargoCommand | None:
     """Return the command one `Command::new` call builds, or None if not cargo.
+
+    Parameters
+    ----------
+    source
+        The file being read.
+    match
+        The `Command::new(` match.
+    pairs
+        The file's brace pairs.
+    any_program
+        Read a command that starts another program too, as form `program`. A
+        test that runs `cargo-orthohelp` with `CARGO_TARGET_DIR` set builds
+        through that program's own cargo, and the target it passes is the one
+        that matters.
 
     Returns
     -------
@@ -592,9 +572,12 @@ def construction(
     """
     start, end = _argument_span(source.masked, match)
     form = _cargo_form(source.masked[start:end], source.text[start:end])
+    form = form or (PROGRAM_FORM if any_program else None)
     if form is None:
         return None
-    command = CargoCommand(start=match.start(), form=form)
+    command = CargoCommand(
+        start=match.start(), form=form, program=source.text[start:end].strip()
+    )
     after = follow_chain(source, command, end + 1)
     block = enclosing_block(pairs, match.start())
     name = bound_name(source.masked, match.start())
@@ -653,7 +636,7 @@ def unreached_helper(definition: CargoCommand) -> CargoCommand:
         argument list so that `command_state` answers `unresolved`.
     """
     definition.form = "helper"
-    definition.words.append(None)
+    definition.mark_arguments_unknown()
     return definition
 
 

@@ -481,7 +481,12 @@ tool_specs(text) := specs_in(text) | positional_in(text)
 
 exact_pin := `^[A-Za-z0-9][A-Za-z0-9._-]*(\[[^\]]+\])?(==|@)[A-Za-z0-9][A-Za-z0-9._+!-]*$`
 
-git_commit_pin := `^git\+[^@[:space:]]+@[0-9a-f]{40}(#[^[:space:]]*)?$`
+# The revision is the text after the last `@` of the URL's path, so an `@` in the
+# authority (`git+https://user@<sha>`) is no revision, and the path may not be
+# empty. A query string is part of no pin: 0.2.3 reads `?x=@<sha>` as pinned
+# (it splits at the last `@` before the fragment) and 0.2.4 does not, and they
+# disagree about `@<sha>?x=1` too, so a `?` before the fragment is refused.
+git_commit_pin := `^git\+[^@?[:space:]]*://[^/@?[:space:]]+/[^@?[:space:]]*@[0-9a-f]{40}(#[^[:space:]]*)?$`
 
 pinned(spec) if {
 	regex.match(exact_pin, spec)
