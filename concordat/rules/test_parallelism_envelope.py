@@ -41,7 +41,7 @@ from .test_parallelism_files import (
     read_config,
     serial_files,
 )
-from .test_parallelism_make import distinct, makefile_uses
+from .test_parallelism_make import Reader, distinct, makefile_uses
 from .test_parallelism_workflows import workflow_uses
 from .uv_gate_envelope import load_actions
 
@@ -129,7 +129,7 @@ def build_test_parallelism_envelope(
     workflows = [*load_workflows(checkout, root), *load_actions(checkout, root)]
     uses: list[Use] = []
     if has_makefile:
-        uses.extend(makefile_uses(checkout, root, inspect, config, problems))
+        uses.extend(makefile_uses(Reader(checkout, root, inspect, problems), config))
     uses.extend(workflow_uses(workflows, config, problems))
     if within_checkout(root, checkout / NEXTEST_CONFIG, OPERATION_READ_NEXTEST):
         uses.extend(nextest_uses(checkout, problems))

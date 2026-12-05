@@ -118,11 +118,22 @@ def _arguments(words: list[str]) -> list[str]:
     return rest
 
 
+def _runs_tool(arguments: list[str], index: int, name: str) -> bool:
+    """Return whether the word at *index* is the tool *name* being run."""
+    previous = arguments[index - 1] if index else ""
+    if previous in _PACKAGE_OPTIONS:
+        return False
+    word = arguments[index]
+    return word.rsplit("/", 1)[-1] == name or (previous == "-m" and word == name)
+
+
 def _tool_index(arguments: list[str], name: str) -> int | None:
     """Return where *arguments* run the tool *name*, or ``None``.
 
     The tool is its own word, or the module after `-m`, and is not the value of
-    an option that selects a package (`uv run --with pytest ...`).
+    an option that selects a package (`uv run --with pytest ...`). Only a word
+    before the tool makes it an install or a lookup: the tool's own arguments
+    may be `test` or `list`.
 
     Returns
     -------
@@ -130,17 +141,10 @@ def _tool_index(arguments: list[str], name: str) -> int | None:
         The index of the tool's word, or ``None`` when the command is not a
         run of it.
     """
-    for index, word in enumerate(arguments):
-        previous = arguments[index - 1] if index else ""
-        if previous in _PACKAGE_OPTIONS:
-            continue
-        base = word.rsplit("/", 1)[-1]
-        if base == name or (previous == "-m" and word == name):
-            # Only a word before the tool makes it an install or a lookup: the
-            # tool's own arguments may be `test` or `list`.
-            if any(before in _NOT_AN_INVOCATION for before in arguments[:index]):
-                return None
-            return index
+    for index in range(len(arguments)):
+        if _runs_tool(arguments, index, name):
+            before = arguments[:index]
+            return None if _NOT_AN_INVOCATION.intersection(before) else index
     return None
 
 
@@ -155,19 +159,27 @@ def _count_state(count: str) -> str:
     return UNRESOLVED
 
 
-def _flag_value(
-    arguments: list[str],
-    index: int,
-    *,
-    short: str,
-    attached: re.Pattern[str],
-    long_name: str,
-    long_form: re.Pattern[str],
-) -> str | None:
+class _Flag(typ.NamedTuple):
+    """One count flag: its short and long names and their attached forms."""
+
+    short: str
+    attached: re.Pattern[str]
+    long_name: str
+    long_form: re.Pattern[str]
+
+
+_WORKERS: typ.Final = _Flag("-n", _WORKERS_ATTACHED, "--numprocesses", _WORKERS_LONG)
+_JOBS: typ.Final = _Flag("-j", _JOBS_ATTACHED, "--jobs", _JOBS_LONG)
+
+
+def _flag_value(arguments: list[str], index: int, flag: _Flag) -> str | None:
     """Return the count a flag at *index* gives, or ``None`` if it is not one."""
     word = arguments[index]
     following = arguments[index + 1] if index + 1 < len(arguments) else ""
-    for plain, pattern in ((short, attached), (long_name, long_form)):
+    for plain, pattern in (
+        (flag.short, flag.attached),
+        (flag.long_name, flag.long_form),
+    ):
         if word == plain:
             return following or UNRESOLVED_MARK
         matched = pattern.match(word)
@@ -176,25 +188,26 @@ def _flag_value(
     return None
 
 
+def _is_no_xdist(arguments: list[str], index: int) -> bool:
+    """Return whether the word at *index* turns the xdist plugin off."""
+    word = arguments[index]
+    if word == "-pno:xdist":
+        return True
+    return word == "no:xdist" and index > 0 and arguments[index - 1] == "-p"
+
+
+def _worker_state(arguments: list[str], index: int) -> str | None:
+    """Return the state the word at *index* gives, or ``None`` if it gives none."""
+    count = _flag_value(arguments, index, _WORKERS)
+    if count is not None:
+        return _count_state(count)
+    return SERIAL if _is_no_xdist(arguments, index) else None
+
+
 def _worker_states(arguments: list[str]) -> list[str]:
-    """Return the state every `-n` or `--numprocesses` flag gives."""
-    states: list[str] = []
-    for index, word in enumerate(arguments):
-        count = _flag_value(
-            arguments,
-            index,
-            short="-n",
-            attached=_WORKERS_ATTACHED,
-            long_name="--numprocesses",
-            long_form=_WORKERS_LONG,
-        )
-        if count is not None:
-            states.append(_count_state(count))
-        elif (word == "no:xdist" and index > 0 and arguments[index - 1] == "-p") or (
-            word == "-pno:xdist"
-        ):
-            states.append(SERIAL)
-    return states
+    """Return the state every `-n`, `--numprocesses` or no-xdist flag gives."""
+    states = (_worker_state(arguments, index) for index in range(len(arguments)))
+    return [state for state in states if state is not None]
 
 
 def _combine(states: cabc.Sequence[str], arguments: list[str]) -> tuple[str, str]:
@@ -243,27 +256,24 @@ def classify_pytest(
     command_addopts = environment.get("PYTEST_ADDOPTS", addopts)
     combined = [*arguments[index + 1 :], *command_addopts.split()]
     state, why = _combine(_worker_states(combined), combined)
-    if state == SERIAL and config_parallel and why == "no worker count":
+    if _config_applies(state, why, configured=config_parallel):
         return PARALLEL, "the pytest configuration's addopts"
     return state, why
 
 
 def _job_states(arguments: list[str]) -> list[str]:
     """Return the state every `-j` or `--jobs` flag gives."""
-    states: list[str] = []
-    for index in range(len(arguments)):
-        count = _flag_value(
-            arguments,
-            index,
-            short="-j",
-            attached=_JOBS_ATTACHED,
-            long_name="--jobs",
-            long_form=_JOBS_LONG,
-        )
-        if count is None:
-            continue
-        states.append(PARALLEL if count == "0" else _count_state(count))
-    return states
+    counts = (_flag_value(arguments, index, _JOBS) for index in range(len(arguments)))
+    return [
+        PARALLEL if count == "0" else _count_state(count)
+        for count in counts
+        if count is not None
+    ]
+
+
+def _config_applies(state: str, why: str, *, configured: bool) -> bool:
+    """Return whether a configured setting turns a count-less serial run parallel."""
+    return configured and state == SERIAL and why == "no worker count"
 
 
 def classify_pylint(words: list[str], *, config_jobs: bool) -> tuple[str, str] | None:
@@ -284,24 +294,35 @@ def classify_pylint(words: list[str], *, config_jobs: bool) -> tuple[str, str] |
         return None
     rest = arguments[index + 1 :]
     state, why = _combine(_job_states(rest), rest)
+    if _config_applies(state, why, configured=config_jobs):
+        return PARALLEL, "the pylint configuration's jobs setting"
     if state == SERIAL and why == "no worker count":
-        if config_jobs:
-            return PARALLEL, "the pylint configuration's jobs setting"
         return SERIAL, "no --jobs flag and no jobs setting"
     return state, why
 
 
+def _thread_names(arguments: list[str]) -> tuple[str, ...]:
+    """Return the flag names that cap threads for the command *arguments*."""
+    is_nextest = any(word.rsplit("/", 1)[-1] in _RUNNERS for word in arguments)
+    return ("--test-threads", "-j") if is_nextest else ("--test-threads",)
+
+
+def _pins_one_thread(word: str, following: str, name: str) -> str | None:
+    """Return how *word* pins the flag *name* to one thread, or ``None``."""
+    if word == f"{name}=1" or (name == "-j" and word == "-j1"):
+        return f"{name}=1"
+    return f"{name} 1" if word == name and following == "1" else None
+
+
 def _thread_flag(arguments: list[str]) -> str | None:
     """Return the serial-thread flag *arguments* carry, or ``None``."""
-    is_nextest = any(word.rsplit("/", 1)[-1] in _RUNNERS for word in arguments)
-    names = ("--test-threads",) + (("-j",) if is_nextest else ())
+    names = _thread_names(arguments)
     for index, word in enumerate(arguments):
+        following = arguments[index + 1] if index + 1 < len(arguments) else ""
         for name in names:
-            if word == f"{name}=1" or (name == "-j" and word == "-j1"):
-                return f"{name}=1"
-            following = arguments[index + 1] if index + 1 < len(arguments) else ""
-            if word == name and following == "1":
-                return f"{name} 1"
+            found = _pins_one_thread(word, following, name)
+            if found is not None:
+                return found
     return None
 
 
@@ -332,18 +353,62 @@ class Config(typ.NamedTuple):
     pylint_jobs: bool
 
 
+class Where(typ.NamedTuple):
+    """Where a command was read: the exemption *site* and the *source* text."""
+
+    site: str
+    source: str
+
+
+def _verdicts(
+    words: list[str], config: Config, addopts: str
+) -> list[tuple[str, tuple[str, str] | None]]:
+    """Return each tool's verdict for the simple command *words*."""
+    return [
+        (
+            KIND_PYTEST,
+            classify_pytest(
+                words, config_parallel=config.pytest_parallel, addopts=addopts
+            ),
+        ),
+        (KIND_PYLINT, classify_pylint(words, config_jobs=config.pylint_jobs)),
+    ]
+
+
+def _uses_of(words: list[str], where: Where, config: Config, addopts: str) -> list[Use]:
+    """Return the uses one simple command makes."""
+    shown = [strip_prefixes(words[0]), *words[1:]] if words else []
+    command = " ".join(shown).replace(UNRESOLVED_MARK, "$?")
+    base: dict[str, str] = {
+        "site": where.site,
+        "source": where.source,
+        "command": command,
+    }
+    found = [
+        typ.cast(
+            "Use", {**base, "kind": kind, "state": verdict[0], "detail": verdict[1]}
+        )
+        for kind, verdict in _verdicts(words, config, addopts)
+        if verdict is not None
+    ]
+    lane = serial_lane(words)
+    if lane is not None:
+        found.append(
+            typ.cast(
+                "Use",
+                {**base, "kind": KIND_SERIAL_LANE, "state": SERIAL, "detail": lane},
+            )
+        )
+    return found
+
+
 def uses_in(
-    segments: list[list[str]],
-    *,
-    site: str,
-    source: str,
-    config: Config,
-    addopts: str = "",
+    segments: list[list[str]], where: Where, config: Config, addopts: str = ""
 ) -> list[Use]:
     """Return every test or lint run among the simple commands *segments*.
 
-    *site* names the place a policy exemption can cover, *source* where the
-    command was read, and *addopts* a `PYTEST_ADDOPTS` value that the step's
+    *where* names the place a policy exemption can cover and where the command
+    was read, and *addopts* is a `PYTEST_ADDOPTS` value that the step's
     environment sets for all of its commands.
 
     Returns
@@ -351,32 +416,6 @@ def uses_in(
     list[Use]
         One entry per recognised command, in order.
     """
-    found: list[Use] = []
-    for words in segments:
-        shown = [strip_prefixes(words[0]), *words[1:]] if words else []
-        command = " ".join(shown).replace(UNRESOLVED_MARK, "$?")
-        base: dict[str, str] = {"site": site, "source": source, "command": command}
-        verdicts = (
-            (
-                KIND_PYTEST,
-                classify_pytest(
-                    words, config_parallel=config.pytest_parallel, addopts=addopts
-                ),
-            ),
-            (KIND_PYLINT, classify_pylint(words, config_jobs=config.pylint_jobs)),
-        )
-        found.extend(
-            typ.cast("Use", {**base, "kind": kind, "state": state, "detail": why})
-            for kind, verdict in verdicts
-            if verdict is not None
-            for state, why in [verdict]
-        )
-        lane = serial_lane(words)
-        if lane is not None:
-            found.append(
-                typ.cast(
-                    "Use",
-                    {**base, "kind": KIND_SERIAL_LANE, "state": SERIAL, "detail": lane},
-                )
-            )
-    return found
+    return [
+        use for words in segments for use in _uses_of(words, where, config, addopts)
+    ]

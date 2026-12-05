@@ -25,6 +25,7 @@ from .test_parallelism_commands import (
     SERIAL,
     Config,
     Use,
+    Where,
     uses_in,
 )
 from .test_parallelism_make import distinct
@@ -68,23 +69,18 @@ def _raw_step(place: Place, run: StepRun) -> object:
     return steps[int(matched.group(1)) - 1]
 
 
-def _step_uses(
-    workflow: WorkflowFile,
-    place: Place,
-    run: StepRun,
-    combination: dict[str, object],
-    config: Config,
-    problems: list[str],
-) -> list[Use]:
-    """Return the uses in one `run` step, with its environment applied."""
-    parsed = workflow["parsed"]
-    jobs = parsed.get("jobs") if isinstance(parsed, dict) else None
-    job = jobs.get(place.label.removeprefix("job ")) if isinstance(jobs, dict) else None
-    env = _environment(parsed, job, _raw_step(place, run), combination=combination)
-    path = workflow["path"]
-    site = _site(path, place)
-    source = f"{path} {run.source}"
-    found: list[Use] = []
+class _Context(typ.NamedTuple):
+    """One workflow job or action in one matrix combination."""
+
+    workflow: WorkflowFile
+    place: Place
+    combination: dict[str, object]
+    config: Config
+    problems: list[str]
+
+
+def _segments(run: StepRun, source: str, problems: list[str]) -> list[list[str]]:
+    """Return the simple commands of *run*, recording each line it cannot read."""
     segments: list[list[str]] = []
     for line in run.lines:
         read = lex_segments(blank_references(joined(line)))
@@ -92,28 +88,41 @@ def _step_uses(
             segments.extend(read)
         elif RUNS_TESTS.search(line):
             problems.append(f"{source}: cannot read the command line {line.strip()!r}")
-    found.extend(
-        uses_in(
-            segments,
-            site=site,
-            source=source,
-            config=config,
-            addopts=env.get("PYTEST_ADDOPTS", ""),
-        )
-    )
-    found.extend(
+    return segments
+
+
+def _serial_environment(env: dict[str, str], where: Where) -> list[Use]:
+    """Return a serial lane for each thread-count variable pinned to one."""
+    return [
         {
             "kind": KIND_SERIAL_LANE,
-            "site": site,
-            "source": source,
+            "site": where.site,
+            "source": where.source,
             "command": f"env {name}=1",
             "state": SERIAL,
             "detail": f"{name}=1",
         }
         for name in _SERIAL_ENVIRONMENT
         if env.get(name) == "1"
+    ]
+
+
+def _step_uses(context: _Context, run: StepRun) -> list[Use]:
+    """Return the uses in one `run` step, with its environment applied."""
+    workflow, place = context.workflow, context.place
+    parsed = workflow["parsed"]
+    jobs = parsed.get("jobs") if isinstance(parsed, dict) else None
+    job = jobs.get(place.label.removeprefix("job ")) if isinstance(jobs, dict) else None
+    env = _environment(
+        parsed, job, _raw_step(place, run), combination=context.combination
     )
-    return found
+    where = Where(_site(workflow["path"], place), f"{workflow['path']} {run.source}")
+    segments = _segments(run, where.source, context.problems)
+    addopts = env.get("PYTEST_ADDOPTS", "")
+    return [
+        *uses_in(segments, where, context.config, addopts),
+        *_serial_environment(env, where),
+    ]
 
 
 def _place_uses(
@@ -129,10 +138,11 @@ def _place_uses(
         return []
     found: list[Use] = []
     for combination in place.combinations:
+        context = _Context(workflow, place, combination, config, problems)
         found.extend(
             use
             for run in step_runs(place, combination)
-            for use in _step_uses(workflow, place, run, combination, config, problems)
+            for use in _step_uses(context, run)
         )
     return found
 

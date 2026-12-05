@@ -46,6 +46,7 @@ _PYLINT_INI: typ.Final = (
     ("setup.cfg", ("pylint.main", "pylint.MAIN")),
     ("tox.ini", ("pylint.main", "pylint.MAIN")),
 )
+_PYLINT_KEYS: typ.Final = ("main", "MAIN", "master", "MASTER")
 _SERIAL_ATTRIBUTE: typ.Final = re.compile(
     r"#\[\s*(?:serial_test::)?(?:file_)?serial\s*(?:\((?P<key>[^)]*)\))?\s*\]"
 )
@@ -161,22 +162,22 @@ def _is_parallel_addopts(words: list[str]) -> bool:
     return verdict is not None and verdict[0] == "parallel"
 
 
-def pytest_config_parallel(checkout: pathlib.Path, problems: list[str]) -> bool:
-    """Return whether the pytest configuration sets `-n` in `addopts`."""
-    if any(
-        _is_parallel_addopts(_addopts(table.get("addopts")))
-        for table in _native_pytest_tables(checkout, problems)
-    ):
-        return True
+def _ini_parallel(checkout: pathlib.Path, problems: list[str]) -> bool:
+    """Return whether an INI-style pytest section sets `-n` in `addopts`."""
     for name, section in _PYTEST_INI:
         parser = _read_ini(checkout / name, name, problems)
-        if (
-            parser is not None
-            and parser.has_option(section, "addopts")
-            and (_is_parallel_addopts(parser.get(section, "addopts").split()))
-        ):
+        if parser is None or not parser.has_option(section, "addopts"):
+            continue
+        if _is_parallel_addopts(parser.get(section, "addopts").split()):
             return True
     return False
+
+
+def pytest_config_parallel(checkout: pathlib.Path, problems: list[str]) -> bool:
+    """Return whether the pytest configuration sets `-n` in `addopts`."""
+    tables = _native_pytest_tables(checkout, problems)
+    native = any(_is_parallel_addopts(_addopts(t.get("addopts"))) for t in tables)
+    return native or _ini_parallel(checkout, problems)
 
 
 def _jobs_set(value: object) -> bool:
@@ -185,24 +186,35 @@ def _jobs_set(value: object) -> bool:
     return verdict is not None and verdict[0] == "parallel"
 
 
-def pylint_config_jobs(checkout: pathlib.Path, problems: list[str]) -> bool:
-    """Return whether the pylint configuration sets `jobs` to 0 or above 1."""
+def _pyproject_jobs(checkout: pathlib.Path, problems: list[str]) -> bool:
+    """Return whether `[tool.pylint]` in `pyproject.toml` sets parallel `jobs`."""
     tool = mapping(_pyproject(checkout, problems).get("tool")) or {}
     pylint = mapping(tool.get("pylint")) or {}
-    for key in ("main", "MAIN", "master", "MASTER"):
-        section = mapping(pylint.get(key)) or {}
-        if "jobs" in section and _jobs_set(section["jobs"]):
-            return True
+    sections = (mapping(pylint.get(key)) or {} for key in _PYLINT_KEYS)
+    return any("jobs" in section and _jobs_set(section["jobs"]) for section in sections)
+
+
+def _section_jobs(parser: configparser.ConfigParser, sections: tuple[str, ...]) -> bool:
+    """Return whether one of *sections* of an INI file sets parallel `jobs`."""
+    return any(
+        parser.has_option(section, "jobs")
+        and _jobs_set(parser.get(section, "jobs").strip())
+        for section in sections
+    )
+
+
+def _ini_jobs(checkout: pathlib.Path, problems: list[str]) -> bool:
+    """Return whether an INI-style pylint file sets parallel `jobs`."""
     for name, sections in _PYLINT_INI:
         parser = _read_ini(checkout / name, name, problems)
-        if parser is None:
-            continue
-        for section in sections:
-            if parser.has_option(section, "jobs") and _jobs_set(
-                parser.get(section, "jobs").strip()
-            ):
-                return True
+        if parser is not None and _section_jobs(parser, sections):
+            return True
     return False
+
+
+def pylint_config_jobs(checkout: pathlib.Path, problems: list[str]) -> bool:
+    """Return whether the pylint configuration sets `jobs` to 0 or above 1."""
+    return _pyproject_jobs(checkout, problems) or _ini_jobs(checkout, problems)
 
 
 def read_config(checkout: pathlib.Path, problems: list[str]) -> Config:
@@ -225,6 +237,31 @@ def _serial_use(site: str, detail: str) -> Use:
     }
 
 
+def _nextest_document(checkout: pathlib.Path, problems: list[str]) -> dict[str, object]:
+    """Return the decoded `.config/nextest.toml`, empty when absent or unreadable."""
+    path = checkout / NEXTEST_CONFIG
+    probe = probe_file(path)
+    if probe.read_error is not None:
+        problems.append(f"{NEXTEST_CONFIG}: {probe.read_error}")
+        return {}
+    if not probe.present:
+        return {}
+    document, error = read_toml(path)
+    if error is not None:
+        problems.append(f"{NEXTEST_CONFIG}: {error}")
+        return {}
+    return dict(document)
+
+
+def _pinned(table: object, setting: str) -> list[str]:
+    """Return the names in *table* whose `setting` is one, in order."""
+    return [
+        str(name)
+        for name, value in sorted((mapping(table) or {}).items())
+        if (mapping(value) or {}).get(setting) == 1
+    ]
+
+
 def nextest_uses(checkout: pathlib.Path, problems: list[str]) -> list[Use]:
     """Return the serial test groups and profiles of `.config/nextest.toml`.
 
@@ -234,26 +271,14 @@ def nextest_uses(checkout: pathlib.Path, problems: list[str]) -> list[Use]:
         One serial lane per `max-threads = 1` test group and per profile with
         `test-threads = 1`.
     """
-    path = checkout / NEXTEST_CONFIG
-    probe = probe_file(path)
-    if probe.read_error is not None:
-        problems.append(f"{NEXTEST_CONFIG}: {probe.read_error}")
-        return []
-    if not probe.present:
-        return []
-    document, error = read_toml(path)
-    if error is not None:
-        problems.append(f"{NEXTEST_CONFIG}: {error}")
-        return []
+    document = _nextest_document(checkout, problems)
     found = [
-        _serial_use(str(name), f"test group {name} has max-threads = 1")
-        for name, value in sorted((mapping(document.get("test-groups")) or {}).items())
-        if (mapping(value) or {}).get("max-threads") == 1
+        _serial_use(name, f"test group {name} has max-threads = 1")
+        for name in _pinned(document.get("test-groups"), "max-threads")
     ]
     found.extend(
         _serial_use(f"profile.{name}", f"profile {name} has test-threads = 1")
-        for name, value in sorted((mapping(document.get("profile")) or {}).items())
-        if (mapping(value) or {}).get("test-threads") == 1
+        for name in _pinned(document.get("profile"), "test-threads")
     )
     return found
 
@@ -280,25 +305,31 @@ def _rust_files(checkout: pathlib.Path, problems: list[str]) -> list[pathlib.Pat
     return sorted(found)
 
 
-def _file_facts(relative: str, text: str) -> SerialFile | None:
-    """Return the `#[serial]` attributes of one source, or ``None`` without any."""
-    lines = text.splitlines()
+def _serial_keys(lines: list[str]) -> tuple[int, list[SerialKey]]:
+    """Return the count of unkeyed `#[serial]` and each keyed one with its reason."""
     unkeyed = 0
     keyed: list[SerialKey] = []
     for number, line in enumerate(lines, start=1):
         if line.lstrip().startswith("//"):
             continue
-        for matched in _SERIAL_ATTRIBUTE.finditer(line):
-            key = (matched.group("key") or "").strip()
-            if not key:
-                unkeyed += 1
-                continue
-            window = lines[max(0, number - 1 - _REASON_WINDOW) : number]
-            keyed.append({
-                "key": key,
-                "line": number,
-                "has_reason": any(_REASON.search(near) for near in window),
-            })
+        keys = [
+            (matched.group("key") or "").strip()
+            for matched in _SERIAL_ATTRIBUTE.finditer(line)
+        ]
+        unkeyed += keys.count("")
+        window = lines[max(0, number - 1 - _REASON_WINDOW) : number]
+        has_reason = any(_REASON.search(near) for near in window)
+        keyed.extend(
+            {"key": key, "line": number, "has_reason": has_reason}
+            for key in keys
+            if key
+        )
+    return unkeyed, keyed
+
+
+def _file_facts(relative: str, text: str) -> SerialFile | None:
+    """Return the `#[serial]` attributes of one source, or ``None`` without any."""
+    unkeyed, keyed = _serial_keys(text.splitlines())
     if not unkeyed and not keyed:
         return None
     return {"path": relative, "unkeyed": unkeyed, "keyed": keyed}

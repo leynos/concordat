@@ -24,7 +24,7 @@ import typing as typ
 from .interrogate_invocation import lex_segments
 from .make_commands import blank_references
 from .makefile_expansion import Assignments, expand_readings, joined
-from .test_parallelism_commands import RUNS_TESTS, Config, Use, uses_in
+from .test_parallelism_commands import RUNS_TESTS, Config, Use, Where, uses_in
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -65,56 +65,78 @@ def _include_lines(
     return found
 
 
-def _included(
-    checkout: pathlib.Path,
-    path: str,
-    report: MakeutilReport,
-    problems: list[str],
-) -> list[tuple[int, str, bool]]:
-    """Return the line, name and optionality of each file *report* includes."""
-    names: list[tuple[int, str, bool]] = []
-    for number, text in _include_lines(checkout, path, report):
+class Reader(typ.NamedTuple):
+    """What reading a checkout's Makefiles needs: where, how, and the problem log."""
+
+    checkout: pathlib.Path
+    root: pathlib.Path
+    inspect: MakefileInspector
+    problems: list[str]
+
+
+class _Include(typ.NamedTuple):
+    """One include directive: its line, the file it names, and if optional."""
+
+    line: int
+    name: str
+    is_optional: bool
+
+
+def _included(reader: Reader, path: str, report: MakeutilReport) -> list[_Include]:
+    """Return each file *report* includes."""
+    names: list[_Include] = []
+    for number, text in _include_lines(reader.checkout, path, report):
         matched = _INCLUDE.match(_COMMENT.sub("", text))
         if matched is None:
-            problems.append(f"{path}: cannot read the include line {text.strip()!r}")
+            reader.problems.append(
+                f"{path}: cannot read the include line {text.strip()!r}"
+            )
             continue
         is_optional = text.lstrip().startswith(("-", "s"))
         names.extend(
-            (number, name, is_optional) for name in matched.group("names").split()
+            _Include(number, name, is_optional)
+            for name in matched.group("names").split()
         )
     return names
 
 
-def _load(
-    checkout: pathlib.Path,
-    root: pathlib.Path,
-    inspect: MakefileInspector,
-    path: str,
-    problems: list[str],
-    depth: int = 0,
-) -> _Source:
+def _target_of(reader: Reader, path: str, include: _Include) -> pathlib.Path | None:
+    """Return the file *include* names, or ``None`` after recording why not."""
+    target = reader.checkout / include.name
+    if "$" in include.name or "*" in include.name or not _inside(reader.root, target):
+        reader.problems.append(f"{path}: cannot follow `include {include.name}`")
+    elif target.is_file():
+        return target
+    elif not include.is_optional:
+        reader.problems.append(f"{path}: `include {include.name}` names no file")
+    return None
+
+
+def _child(
+    reader: Reader, path: str, include: _Include, depth: int
+) -> tuple[int, _Source] | None:
+    """Return the included file as a source beneath *path*, if it can be read."""
+    target = _target_of(reader, path, include)
+    if target is None:
+        return None
+    if depth >= MAX_INCLUDE_DEPTH:
+        reader.problems.append(
+            f"{path}: `include {include.name}` is past the depth limit of "
+            f"{MAX_INCLUDE_DEPTH}, so its commands are not read"
+        )
+        return None
+    relative = target.relative_to(reader.checkout).as_posix()
+    return include.line, _load(reader, relative, depth + 1)
+
+
+def _load(reader: Reader, path: str, depth: int = 0) -> _Source:
     """Return the Makefile at *path* with every file it includes beneath it."""
-    parsed = inspect(checkout / path).report
-    children: list[tuple[int, _Source]] = []
-    for number, name, is_optional in _included(checkout, path, parsed, problems):
-        target = checkout / name
-        if "$" in name or "*" in name or not _inside(root, target):
-            problems.append(f"{path}: cannot follow `include {name}`")
-            continue
-        if not target.is_file():
-            if not is_optional:
-                problems.append(f"{path}: `include {name}` names no file")
-            continue
-        if depth >= MAX_INCLUDE_DEPTH:
-            problems.append(
-                f"{path}: `include {name}` is past the depth limit of "
-                f"{MAX_INCLUDE_DEPTH}, so its commands are not read"
-            )
-            continue
-        relative = target.relative_to(checkout).as_posix()
-        child = _load(checkout, root, inspect, relative, problems, depth + 1)
-        children.append((number, child))
-    return _Source(path, parsed, tuple(children))
+    parsed = reader.inspect(reader.checkout / path).report
+    found = (
+        _child(reader, path, include, depth)
+        for include in _included(reader, path, parsed)
+    )
+    return _Source(path, parsed, tuple(child for child in found if child is not None))
 
 
 def _flatten(source: _Source) -> list[_Source]:
@@ -162,6 +184,21 @@ def _is_conditional(variable: MakeVariable) -> bool:
     return bool(conditions) or bool(variable.get("define_block", False))
 
 
+def _assign(values: dict[str, str], unknown: set[str], variable: MakeVariable) -> None:
+    """Fold one assignment into *values*, or mark its name as having no value."""
+    name = str(variable.get("name", ""))
+    operator_ = str(variable.get("operator", "="))
+    raw = joined(str(variable.get("raw_value", ""))).replace("\\#", "#")
+    if _is_conditional(variable) or operator_ == "!=":
+        unknown.add(name)
+    elif operator_ == "?=":
+        values.setdefault(name, raw)
+    elif operator_ == "+=":
+        values[name] = f"{values[name]} {raw}".strip() if name in values else raw
+    else:
+        values[name] = raw
+
+
 def resolve_variables(variables: cabc.Iterable[MakeVariable]) -> Assignments:
     """Fold the assignments, in the order given, into one value per variable.
 
@@ -174,77 +211,48 @@ def resolve_variables(variables: cabc.Iterable[MakeVariable]) -> Assignments:
     unknown: set[str] = set()
     assigned: list[str] = []
     for variable in variables:
-        name = str(variable.get("name", ""))
-        assigned.append(name)
-        operator = str(variable.get("operator", "="))
-        raw = joined(str(variable.get("raw_value", ""))).replace("\\#", "#")
-        if _is_conditional(variable) or operator == "!=":
-            unknown.add(name)
-        elif operator == "?=":
-            values.setdefault(name, raw)
-        elif operator == "+=":
-            values[name] = f"{values[name]} {raw}".strip() if name in values else raw
-        else:
-            values[name] = raw
+        assigned.append(str(variable.get("name", "")))
+        _assign(values, unknown, variable)
     for name in unknown:
         values.pop(name, None)
     return Assignments(values, assigned)
 
 
-def _target_uses(
-    path: str,
-    report: MakeutilReport,
-    values: Assignments,
-    config: Config,
-    problems: list[str],
-) -> list[Use]:
+class _Reading(typ.NamedTuple):
+    """What turns a recipe line into uses: variable values, tool config, problems."""
+
+    values: Assignments
+    config: Config
+    problems: list[str]
+
+
+def _line_uses(text: str, where: Where, reading: _Reading) -> list[Use]:
+    """Return the uses in one recipe line, in each reading its variables allow."""
+    found: list[Use] = []
+    for expanded in expand_readings(text, reading.values):
+        segments = lex_segments(blank_references(joined(expanded.text)))
+        if segments is None:
+            message = f"{where.source}: cannot read the recipe line {text.strip()!r}"
+            if RUNS_TESTS.search(text) and message not in reading.problems:
+                reading.problems.append(message)
+            continue
+        found.extend(uses_in(segments, where, reading.config))
+    return found
+
+
+def _target_uses(source: _Source, reading: _Reading) -> list[Use]:
     """Return the uses in every recipe line of one parsed file."""
     found: list[Use] = []
-    for rule in report["rules"]:
+    for rule in source.report["rules"]:
         for recipe in rule["recipes"]:
             line = recipe["location"]["start_line"]
             for target in rule["targets"]:
-                found.extend(
-                    _line_uses(
-                        recipe["text"],
-                        f"{path}:{target}",
-                        f"{path}:{line}",
-                        values,
-                        config,
-                        problems,
-                    )
-                )
+                where = Where(f"{source.path}:{target}", f"{source.path}:{line}")
+                found.extend(_line_uses(recipe["text"], where, reading))
     return found
 
 
-def _line_uses(
-    text: str,
-    site: str,
-    source: str,
-    values: Assignments,
-    config: Config,
-    problems: list[str],
-) -> list[Use]:
-    """Return the uses in one recipe line, in each reading its variables allow."""
-    found: list[Use] = []
-    for reading in expand_readings(text, values):
-        segments = lex_segments(blank_references(joined(reading.text)))
-        if segments is None:
-            message = f"{source}: cannot read the recipe line {text.strip()!r}"
-            if RUNS_TESTS.search(text) and message not in problems:
-                problems.append(message)
-            continue
-        found.extend(uses_in(segments, site=site, source=source, config=config))
-    return found
-
-
-def makefile_uses(
-    checkout: pathlib.Path,
-    root: pathlib.Path,
-    inspect: MakefileInspector,
-    config: Config,
-    problems: list[str],
-) -> list[Use]:
+def makefile_uses(reader: Reader, config: Config) -> list[Use]:
     """Return the test and lint commands the root Makefile and its includes run.
 
     Returns
@@ -252,12 +260,12 @@ def makefile_uses(
     list[Use]
         One entry per recognised command, deduplicated.
     """
-    tree = _load(checkout, root, inspect, "Makefile", problems)
+    tree = _load(reader, "Makefile")
     values = resolve_variables(_in_make_order(tree))
-    found: list[Use] = []
-    for source in _flatten(tree):
-        found.extend(_target_uses(source.path, source.report, values, config, problems))
-    return distinct(found)
+    reading = _Reading(values, config, reader.problems)
+    return distinct([
+        use for source in _flatten(tree) for use in _target_uses(source, reading)
+    ])
 
 
 def distinct(uses: list[Use]) -> list[Use]:

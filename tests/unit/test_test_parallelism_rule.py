@@ -15,7 +15,7 @@ import pytest
 from concordat.errors import OperationalRuleError
 from concordat.rules import packages
 from concordat.rules.interrogate_invocation import lex_segments
-from concordat.rules.test_parallelism_commands import Config, uses_in
+from concordat.rules.test_parallelism_commands import Config, Where, uses_in
 from concordat.rules.test_parallelism_envelope import (
     ENVELOPE_KIND,
     build_test_parallelism_envelope,
@@ -35,7 +35,7 @@ def _states(
     """Return `(kind, state)` for each recognised use in *command*."""
     segments = lex_segments(command)
     assert segments is not None, f"the lexer must accept {command!r}"
-    uses = uses_in(segments, site="s", source="s", config=config, addopts=addopts)
+    uses = uses_in(segments, Where("s", "s"), config, addopts)
     return [(use["kind"], use["state"]) for use in uses]
 
 
