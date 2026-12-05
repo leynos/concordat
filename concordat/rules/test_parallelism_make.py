@@ -100,10 +100,16 @@ def _included(reader: Reader, path: str, report: MakeutilReport) -> list[_Includ
     return names
 
 
+def _unfollowable(reader: Reader, name: str, target: pathlib.Path) -> bool:
+    """Return whether the include of *name* cannot be followed statically."""
+    has_wildcard = "$" in name or "*" in name
+    return has_wildcard or not _inside(reader.root, target)
+
+
 def _target_of(reader: Reader, path: str, include: _Include) -> pathlib.Path | None:
     """Return the file *include* names, or ``None`` after recording why not."""
     target = reader.checkout / include.name
-    if "$" in include.name or "*" in include.name or not _inside(reader.root, target):
+    if _unfollowable(reader, include.name, target):
         reader.problems.append(f"{path}: cannot follow `include {include.name}`")
     elif target.is_file():
         return target

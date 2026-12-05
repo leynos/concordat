@@ -141,11 +141,12 @@ def _tool_index(arguments: list[str], name: str) -> int | None:
         The index of the tool's word, or ``None`` when the command is not a
         run of it.
     """
-    for index in range(len(arguments)):
-        if _runs_tool(arguments, index, name):
-            before = arguments[:index]
-            return None if _NOT_AN_INVOCATION.intersection(before) else index
-    return None
+    index = next(
+        (i for i in range(len(arguments)) if _runs_tool(arguments, i, name)), None
+    )
+    if index is None or _NOT_AN_INVOCATION.intersection(arguments[:index]):
+        return None
+    return index
 
 
 def _count_state(count: str) -> str:
@@ -309,21 +310,21 @@ def _thread_names(arguments: list[str]) -> tuple[str, ...]:
 
 def _pins_one_thread(word: str, following: str, name: str) -> str | None:
     """Return how *word* pins the flag *name* to one thread, or ``None``."""
-    if word == f"{name}=1" or (name == "-j" and word == "-j1"):
+    attached = {f"{name}=1", "-j1" if name == "-j" else ""}
+    if word in attached:
         return f"{name}=1"
     return f"{name} 1" if word == name and following == "1" else None
 
 
 def _thread_flag(arguments: list[str]) -> str | None:
     """Return the serial-thread flag *arguments* carry, or ``None``."""
-    names = _thread_names(arguments)
-    for index, word in enumerate(arguments):
-        following = arguments[index + 1] if index + 1 < len(arguments) else ""
-        for name in names:
-            found = _pins_one_thread(word, following, name)
-            if found is not None:
-                return found
-    return None
+    pairs = zip(arguments, [*arguments[1:], ""], strict=True)
+    found = (
+        _pins_one_thread(word, following, name)
+        for word, following in pairs
+        for name in _thread_names(arguments)
+    )
+    return next((flag for flag in found if flag is not None), None)
 
 
 def serial_lane(words: list[str]) -> str | None:
