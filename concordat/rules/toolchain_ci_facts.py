@@ -272,7 +272,7 @@ def _building_toolchains(step: dict[str, object], scope: _Scope) -> list[str]:
     found = [m.group("value") for m in _CARGO_NON_FMT.finditer(tight)]
     for match in _RUSTUP_USING.finditer(tight):
         found += _positional_names(match.group("args"))[:1]
-    return [name for token in found for name in _resolve(token, scope)]
+    return [name for token in found for name, _declared in _resolve(token, scope)]
 
 
 def _command_toolchains(
@@ -395,4 +395,3 @@ def ci_facts(checkout: pathlib.Path) -> CiFacts:
         "msrv_job": evidence.msrv_job,
         "reads_manifest_msrv": evidence.reads_manifest_msrv,
     }
-# weave: run 'weave explain concordat/rules/toolchain_ci_facts.py' for per-hunk detail, 'weave check' to verify your resolution

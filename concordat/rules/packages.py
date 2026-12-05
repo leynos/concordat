@@ -19,6 +19,7 @@ import pathlib
 import types
 import typing as typ
 
+
 from concordat.errors import OperationalRuleError
 
 from .codescene_coverage_envelope import (
@@ -92,12 +93,6 @@ from .prover_tooling_envelope import (
     build_prover_tooling_envelope,
 )
 from .prover_tooling_types import ProverToolingEnvelope
-from .rule_package import (
-    _resolve_rule_packages_dir as _resolve_rule_packages_dir,
-)
-from .rule_package import _rule_packages_dir as _rule_packages_dir
-from .rule_package import _validated_rule_id as _validated_rule_id
-from .rule_package import rule_manifest, rule_package_dir, rule_parameters
 from .rust_sources import has_rust_sources
 from .spelling_envelope import (
     DEFAULT_VENDORED_PATTERNS,
@@ -111,11 +106,6 @@ from .test_environment_envelope import (
 from .test_environment_envelope import (
     TestEnvironmentEnvelope,
     build_test_environment_envelope,
-)
-from .test_parallelism_envelope import ENVELOPE_KIND as TEST_PARALLELISM_ENVELOPE_KIND
-from .test_parallelism_envelope import (
-    ParallelismEnvelope,
-    build_test_parallelism_envelope,
 )
 from .toolchain_policy_envelope import (
     ENVELOPE_KIND as TOOLCHAIN_POLICY_ENVELOPE_KIND,
@@ -176,8 +166,59 @@ type RuleEnvelope = (
     | LintTablesEnvelope
     | LintCoverageEnvelope
     | WhitakerExclusionsEnvelope
-    | ParallelismEnvelope
 )
+type EnvelopeResolver = cabc.Callable[[str, pathlib.Path], RuleEnvelope]
+
+_yaml = YAML(typ="safe")
+
+
+from .rule_package import (
+    _resolve_rule_packages_dir as _resolve_rule_packages_dir,
+)
+from .rule_package import _rule_packages_dir as _rule_packages_dir
+from .rule_package import _validated_rule_id as _validated_rule_id
+from .rule_package import rule_manifest, rule_package_dir, rule_parameters
+
+"""Locate a canon lint-rule package, read its manifest, and choose its input.
+Three questions about a rule package, none of them about evaluating one: where
+its policy lives, what its manifest declares, and which policy-input envelope
+it is audited over. `runner` answers the fourth — what Conftest made of that
+envelope — and imports this module for the rest.
+The envelope choice is the part with teeth. A package reads facts of one shape
+and its policy expects that shape; hand it another and the policy does not
+degrade, it answers confidently about a document it was never written for.
+There is therefore no default, only the two routes below and a refusal.
+"""
+# The private locate helpers are re-exported: the tests reach the package tree
+# through this module, which stays the boundary they and `runner` import.
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+    from .action_pins import PinResolver
+    from .gate_scope_envelope import GateScopeEnvelope
+    from .pr_run_cancellation_envelope import PrRunCancellationEnvelope
+type RuleEnvelope = (
+    PolicyEnvelope
+    | BuildDefaultsEnvelope
+    | DevBuildEnvelope
+    | NestedCargoEnvelope
+    | MarkdownEnvelope
+    | CoverageEnvelope
+    | DependabotEnvelope
+    | DependencyFamilyEnvelope
+    | SpellingEnvelope
+    | ProvisioningEnvelope
+    | DocumentationEnvelope
+    | DuplicationGateEnvelope
+    | TestEnvironmentEnvelope
+    | ToolchainPolicyEnvelope
+    | YamlLintEnvelope
+    | ProverToolingEnvelope
+    | PrRunCancellationEnvelope
+    | GateScopeEnvelope
+    | LintTablesEnvelope
+    | LintCoverageEnvelope
+    | WhitakerExclusionsEnvelope
+    | ParallelismEnvelope
 type EnvelopeResolver = cabc.Callable[[str, pathlib.Path], RuleEnvelope]
 
 
@@ -417,7 +458,6 @@ _prover_tooling_envelope = _observed(build_prover_tooling_envelope)
 _gate_scope_envelope = _observed(build_gate_scope_envelope)
 _lint_tables_envelope = _observed(build_lint_tables_envelope)
 _lint_coverage_envelope = _observed(build_lint_coverage_envelope)
-_test_parallelism_envelope = _observed(build_test_parallelism_envelope)
 
 
 # The mapping is the complete list rather than the exceptions to a default: a
@@ -450,7 +490,6 @@ PACKAGE_ENVELOPE_BUILDERS: typ.Final = types.MappingProxyType({
     "rust-lint-tables": _lint_tables_envelope,
     "gate-lint-coverage": _lint_coverage_envelope,
     "whitaker-exclusions": build_whitaker_exclusions_envelope,
-    "test-parallelism": _test_parallelism_envelope,
 })
 
 # The same builders by the envelope kind they produce, so a package whose input
@@ -479,7 +518,6 @@ INPUT_KIND_ENVELOPE_BUILDERS: typ.Final = types.MappingProxyType({
     LINT_TABLES_ENVELOPE_KIND: _lint_tables_envelope,
     LINT_COVERAGE_ENVELOPE_KIND: _lint_coverage_envelope,
     WHITAKER_EXCLUSIONS_ENVELOPE_KIND: build_whitaker_exclusions_envelope,
-    TEST_PARALLELISM_ENVELOPE_KIND: _test_parallelism_envelope,
 })
 
 
@@ -610,3 +648,4 @@ def _build_resolving_pins(
         resolver,
         action if isinstance(action, str) else DEFAULT_MARKDOWNLINT_ACTION,
     )
+# weave: run 'weave explain concordat/rules/packages.py' for per-hunk detail, 'weave check' to verify your resolution
