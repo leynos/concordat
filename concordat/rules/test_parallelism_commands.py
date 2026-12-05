@@ -27,6 +27,8 @@ if typ.TYPE_CHECKING:
 PARALLEL: typ.Final = "parallel"
 SERIAL: typ.Final = "serial"
 UNRESOLVED: typ.Final = "unresolved"
+#: A flag that switches the xdist plugin off, whatever count follows it.
+NO_XDIST: typ.Final = "no-xdist"
 
 KIND_PYTEST: typ.Final = "pytest"
 KIND_PYLINT: typ.Final = "pylint"
@@ -202,7 +204,7 @@ def _worker_state(arguments: list[str], index: int) -> str | None:
     count = _flag_value(arguments, index, _WORKERS)
     if count is not None:
         return _count_state(count)
-    return SERIAL if _is_no_xdist(arguments, index) else None
+    return NO_XDIST if _is_no_xdist(arguments, index) else None
 
 
 def _worker_states(arguments: list[str]) -> list[str]:
@@ -214,20 +216,24 @@ def _worker_states(arguments: list[str]) -> list[str]:
 def _combine(states: cabc.Sequence[str], arguments: list[str]) -> tuple[str, str]:
     """Return the verdict and why for the flags found among *arguments*.
 
-    An explicit serial flag wins, then a parallel one. Otherwise a word the
-    expansion could not resolve might have been either, so the verdict is
-    unresolved; only a command with neither is serial.
+    Switching the plugin off wins. Otherwise the last count flag wins, as it
+    does for the tool: a later flag replaces an earlier one. A command with no
+    count flag is unresolved if a word the expansion could not resolve might
+    have held one, and serial otherwise.
 
     Returns
     -------
     tuple[str, str]
         The state and the reason for it.
     """
-    if SERIAL in states:
+    if NO_XDIST in states:
         return SERIAL, "an explicit single-worker or no-xdist flag"
-    if PARALLEL in states:
+    counts = [state for state in states if state != NO_XDIST]
+    if counts and counts[-1] == SERIAL:
+        return SERIAL, "an explicit single-worker or no-xdist flag"
+    if counts and counts[-1] == PARALLEL:
         return PARALLEL, "a worker count"
-    if UNRESOLVED in states or any(is_unresolved(word) for word in arguments):
+    if UNRESOLVED in counts or any(is_unresolved(word) for word in arguments):
         return UNRESOLVED, "a word the audit could not resolve"
     return SERIAL, "no worker count"
 
@@ -255,7 +261,9 @@ def classify_pytest(
     environment = _environment(words)
     # A command-level `PYTEST_ADDOPTS=` replaces the step's value, even empty.
     command_addopts = environment.get("PYTEST_ADDOPTS", addopts)
-    combined = [*arguments[index + 1 :], *command_addopts.split()]
+    # The environment's options come first, so a flag on the command line
+    # replaces one of theirs.
+    combined = [*command_addopts.split(), *arguments[index + 1 :]]
     state, why = _combine(_worker_states(combined), combined)
     if _config_applies(state, why, configured=config_parallel):
         return PARALLEL, "the pytest configuration's addopts"

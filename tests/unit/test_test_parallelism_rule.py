@@ -447,6 +447,23 @@ class TestReviewFixes:
         found = build_test_parallelism_envelope(tmp_path)["uses"]
         assert [use["state"] for use in found] == ["parallel"]
 
+    @pytest.mark.parametrize(
+        ("command", "addopts", "state"),
+        [
+            ("pytest -n auto", "-n 1", "parallel"),
+            ("pytest -n 1", "-n auto", "serial"),
+            ("pytest -n auto -n 1", "", "serial"),
+            ("pytest -n 1 -n auto", "", "parallel"),
+            ("pytest -n auto -p no:xdist", "", "serial"),
+            ("pytest", "-n auto", "parallel"),
+        ],
+    )
+    def test_the_last_worker_count_wins(
+        self, command: str, addopts: str, state: str
+    ) -> None:
+        """A command-line count replaces one from `PYTEST_ADDOPTS`."""
+        assert _states(command, addopts=addopts) == [("pytest", state)]
+
     def test_an_empty_argument_is_not_a_thread_cap(self) -> None:
         """A quoted empty word does not read as `-j1`."""
         assert _states("cargo nextest run ''") == []
