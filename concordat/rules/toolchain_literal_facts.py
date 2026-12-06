@@ -455,13 +455,32 @@ def _expanded_commands(
         if not _is_declared_date(shown(value))
     }
     expanded = shown(expand(program, substitutable).text)
+    arguments = words[index + 1 :]
     commands = shell_commands(expanded)
+    if _ends_a_command(expanded):
+        # `CHECK = cd crates &&` leaves the recipe's own words a command of
+        # their own rather than arguments of the last one.
+        return [*commands, arguments] if arguments else commands or None
     if not commands:
-        return None
+        return [arguments] if arguments else None
     # The arguments were parsed once already: joining them back into text
     # would re-read a quoted `;` as a separator.
-    commands[-1] = [*commands[-1], *words[index + 1 :]]
+    commands[-1] = [*commands[-1], *arguments]
     return commands
+
+
+def _ends_a_command(text: str) -> bool:
+    """Return whether *text* ends by closing the command it wrote.
+
+    An empty value does, because there is no command for arguments to join.
+
+    Returns
+    -------
+    bool
+        Whether the text ends with a shell separator, or is empty.
+    """
+    stripped = text.rstrip()
+    return not stripped or stripped[-1] in ";&|"
 
 
 def _selection_texts(

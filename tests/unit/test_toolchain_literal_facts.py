@@ -279,6 +279,33 @@ def test_a_quoted_semicolon_in_an_argument_is_not_a_command(
     assert outcome == ([], []), outcome
 
 
+def test_an_empty_command_variable_leaves_the_recipe_as_the_command(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`CHECK =` expands to nothing, so the recipe's own words run."""
+    outcome = makefile_outcome(
+        tmp_path,
+        "CHECK =\n\ntest:\n\t$(CHECK) cargo +nightly-2026-10-30 check\n",
+    )
+
+    assert outcome == (["nightly-2026-10-30"], []), outcome
+
+
+def test_a_command_variable_ending_in_a_separator_runs_the_rest(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`PREPARE = cd crates &&` leaves the recipe's words their own command."""
+    outcome = makefile_outcome(
+        tmp_path,
+        "PREPARE = cd crates &&\n"
+        "\n"
+        "test:\n"
+        "\t$(PREPARE) cargo +nightly-2026-10-30 check\n",
+    )
+
+    assert outcome == (["nightly-2026-10-30"], []), outcome
+
+
 def test_a_variable_that_expands_to_a_literal_is_reported(
     tmp_path: pathlib.Path,
 ) -> None:

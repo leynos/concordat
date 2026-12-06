@@ -273,7 +273,12 @@ def _command(package: str) -> list[str]:
         f"`python -m scripts.parabellum_sweep report --package {package} "
         f"--output docs/parabellum/{package}-survey.md`."
     )
-    return [*textwrap.wrap(command, width=80), "Do not edit by hand."]
+    return [
+        *textwrap.wrap(
+            command, width=80, break_long_words=False, break_on_hyphens=False
+        ),
+        "Do not edit by hand.",
+    ]
 
 
 def _title(package: str) -> str:
