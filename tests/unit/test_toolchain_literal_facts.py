@@ -306,6 +306,18 @@ def test_a_command_variable_ending_in_a_separator_runs_the_rest(
     assert outcome == (["nightly-2026-10-30"], []), outcome
 
 
+def test_a_comment_only_command_variable_comments_the_recipe_out(
+    tmp_path: pathlib.Path,
+) -> None:
+    r"""`CHECK = \# disabled` comments the line out, so nothing runs."""
+    outcome = makefile_outcome(
+        tmp_path,
+        "CHECK = \\# disabled\n\ntest:\n\t$(CHECK) cargo +nightly-2026-10-30 check\n",
+    )
+
+    assert outcome == ([], []), outcome
+
+
 def test_a_variable_that_expands_to_a_literal_is_reported(
     tmp_path: pathlib.Path,
 ) -> None:
