@@ -1,7 +1,9 @@
 # Operation Parabellum `rust-toolchain-policy` survey report
 
 Generated from `docs/parabellum/ledger.jsonl` by
-`python -m scripts.parabellum_sweep report`. Do not edit by hand.
+`python -m scripts.parabellum_sweep report --package rust-toolchain-policy
+--output docs/parabellum/rust-toolchain-policy-survey.md`.
+Do not edit by hand.
 
 Rule package: `rust-toolchain-policy` v0.2.0; makeutil `d33acd3ecb8d`.
 

@@ -455,8 +455,13 @@ def _expanded_commands(
         if not _is_declared_date(shown(value))
     }
     expanded = shown(expand(program, substitutable).text)
-    command = " ".join([expanded, *words[index + 1 :]]).strip()
-    return shell_commands(command) if command else None
+    commands = shell_commands(expanded)
+    if not commands:
+        return None
+    # The arguments were parsed once already: joining them back into text
+    # would re-read a quoted `;` as a separator.
+    commands[-1] = [*commands[-1], *words[index + 1 :]]
+    return commands
 
 
 def _selection_texts(

@@ -264,6 +264,21 @@ def test_a_wrapper_reference_inside_a_substitution_is_read(
     assert outcome == (["nightly-2026-10-30"], []), outcome
 
 
+def test_a_quoted_semicolon_in_an_argument_is_not_a_command(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A quoted `;` stays inside its word when the program is expanded."""
+    outcome = makefile_outcome(
+        tmp_path,
+        "CARGO = cargo\n"
+        "\n"
+        "test:\n"
+        '\t$(CARGO) "echo +nightly-2026-10-30; cargo +nightly-2026-11-05"\n',
+    )
+
+    assert outcome == ([], []), outcome
+
+
 def test_a_variable_that_expands_to_a_literal_is_reported(
     tmp_path: pathlib.Path,
 ) -> None:
