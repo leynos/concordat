@@ -460,14 +460,14 @@ def _expanded_commands(
         # An empty value leaves the recipe's own words the command to judge.
         return [arguments] if arguments else None
     commands = shell_commands(expanded)
+    if not commands:
+        # A comment-only value comments the recipe line out; its words do not
+        # run, even when the comment ends with a separator.
+        return None
     if _ends_a_command(expanded):
         # `CHECK = cd crates &&` leaves the recipe's own words a command of
         # their own rather than arguments of the last one.
         return [*commands, *([arguments] if arguments else [])]
-    if not commands:
-        # A comment-only value comments the recipe line out; its words do not
-        # run.
-        return None
     # The arguments were parsed once already: joining them back into text
     # would re-read a quoted `;` as a separator.
     commands[-1] = [*commands[-1], *arguments]

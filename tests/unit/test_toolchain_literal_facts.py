@@ -318,6 +318,18 @@ def test_a_comment_only_command_variable_comments_the_recipe_out(
     assert outcome == ([], []), outcome
 
 
+def test_a_comment_ending_in_a_separator_still_comments_the_line_out(
+    tmp_path: pathlib.Path,
+) -> None:
+    r"""`CHECK = \\# disabled;` is a comment even though it ends in `;`."""
+    outcome = makefile_outcome(
+        tmp_path,
+        "CHECK = \\# disabled;\n\ntest:\n\t$(CHECK) cargo +nightly-2026-10-30 check\n",
+    )
+
+    assert outcome == ([], []), outcome
+
+
 def test_a_variable_that_expands_to_a_literal_is_reported(
     tmp_path: pathlib.Path,
 ) -> None:
