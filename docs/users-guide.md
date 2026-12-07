@@ -1238,6 +1238,39 @@ a rationale and a review trigger; a blank field suppresses nothing, and an
 exemption never suppresses indeterminate evidence. See the
 [rule reference](../platform-standards/canon/lint-rules/pr-run-cancellation/README.md).
 
+### Auditing tool acquisition
+
+The `tool-acquisition` rule keeps CI from compiling a tool it merely consumes.
+Run it with `concordat artefact rule run tool-acquisition --repo <checkout>`.
+
+**TA-001** reports a command whose command word is `cargo install` and that
+names a tool to consume, in a workflow or composite-action `run:` body, a
+Makefile recipe or a script. A source build costs a compile on every run (two
+to four paid runner minutes for `merman-cli`), and `--locked`, `--version` and
+`--git` neither raise nor suppress the finding: an exactly versioned build
+still compiles. The finding names the location, the tool and the shared-actions
+action that replaces the command: `install-nixie` for `merman-cli`, `merman` and
+`nixie`; `install-mdtablefix`; `install-makeutil`; `install-nfpm`; and
+`install-tool` or `cargo binstall --no-confirm --locked <tool>` for any other
+tool. A handwritten `cargo binstall` of a tool that has its own action is
+reported too, because the action carries the pin, the verification and the
+cache; a generic `cargo binstall` is the sanctioned route. Whitaker's tools
+(QG-002) and the Kani and Verus installers (PT-002) belong to their own rules
+and are not reported again here. The sensor anchors on the command word, so an
+indented, chained, `if`-guarded or recipe-prefixed install is reported and an
+`echo`, a quoted argument or a comment that merely mentions it is not.
+`cargo install --path <dir>` builds the repository's own crate from the
+checkout and is exempt, as is the `.github/actions` directory of
+`leynos/shared-actions`, which implements the routes. A file that installs the
+repository's own published crate by name needs an `exemptions` entry naming the
+repository and the exact path, with a rationale and a review trigger; a blank
+field suppresses nothing, and an exemption never suppresses a surface the
+reader cannot decode, which is indeterminate, not a pass. A `--path` outside
+the checkout (absolute, home-relative or climbing out with `..`) is a consumed
+tool, not the repository's own crate. The rule ships at `warning` severity;
+`severity: error` promotes it. See the
+[rule reference](../platform-standards/canon/lint-rules/tool-acquisition/README.md).
+
 ### Auditing prover tooling
 
 The `rust-prover-tooling` rule holds a repository that uses Kani or Verus to
