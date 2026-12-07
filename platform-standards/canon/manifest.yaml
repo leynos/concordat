@@ -449,7 +449,7 @@ artifacts:
       cargo-binstall installed by a route other than setup-rust or
       install-binstall, with the repository's own crate exempt and unreadable
       surfaces indeterminate.
-    sha256: fc51b6edc6f6d21c30f0af0a518df918c6d69c7a79bc8c53bedd00158b28b840
+    sha256: 60bd1c2cd7b63c9b7bad1c5a3e99d73c636c2758faa7a77588cadbf1021e3959
   - id: lint-rule-tool-acquisition-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/tool-acquisition/rule.yaml

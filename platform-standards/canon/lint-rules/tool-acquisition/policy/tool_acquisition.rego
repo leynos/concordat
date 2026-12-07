@@ -466,6 +466,10 @@ binstall_bootstrap(step) := "`taiki-e/install-action`" if {
 	"cargo-binstall" in install_action_tools(step)
 }
 
+# `curl` or `wget`, with the arguments up to the next separator, so the target
+# must be named by the fetch itself and not by a later command on the line.
+fetch_pattern := concat("", [command_position, `(curl|wget)(\s[^;&|)]*)?`])
+
 # A command that installs it: `cargo binstall cargo-binstall` upgrades it by
 # itself (a `cargo install` of it is TA-001's, as for any other tool), and the
 # upstream installer script or a release archive may be fetched by hand.
@@ -479,8 +483,8 @@ bootstrap_commands contains [path, where, "`cargo binstall cargo-binstall`"] if 
 bootstrap_commands contains [path, where, "a downloaded installer or release archive"] if {
 	some [path, where, run] in run_bodies
 	some line in command_lines(run)
-	regex.match(concat("", [command_position, `(curl|wget)\s`]), masked(line))
-	regex.match(`install-from-binstall-release\.sh|cargo-bins/cargo-binstall`, dequoted(line))
+	some args in arguments(fetch_pattern, line)
+	regex.match(`install-from-binstall-release\.sh|cargo-bins/cargo-binstall`, args)
 }
 
 deny contains f if {

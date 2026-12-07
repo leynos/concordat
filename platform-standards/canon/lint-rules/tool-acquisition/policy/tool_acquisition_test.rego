@@ -9,22 +9,26 @@ import rego.v1
 
 parameters := {
 	"severity": "warning",
-	"exemptions": [{
-		"repository": "leynos/example",
-		"path": ".github/workflows/smoke.yml",
-		"rationale": "installs the repository's own published crate to prove the release",
-		"review_trigger": "review when the release job publishes prebuilt binaries",
-	}],
+	"exemptions": [
+		{
+			"repository": "leynos/example",
+			"path": ".github/workflows/smoke.yml",
+			"rationale": "installs the repository's own published crate to prove the release",
+			"review_trigger": "review when the release job publishes prebuilt binaries",
+		},
+	],
 }
 
 blank_review_parameters := {
 	"severity": "warning",
-	"exemptions": [{
-		"repository": "leynos/example",
-		"path": ".github/workflows/ci.yml",
-		"rationale": "a reason",
-		"review_trigger": " ",
-	}],
+	"exemptions": [
+		{
+			"repository": "leynos/example",
+			"path": ".github/workflows/ci.yml",
+			"rationale": "a reason",
+			"review_trigger": " ",
+		},
+	],
 }
 
 workflow_at(path, run) := {
@@ -140,11 +144,13 @@ test_other_cargo_commands_do_not_raise if {
 }
 
 test_a_uses_step_does_not_raise if {
-	fixture := envelope([{
-		"error": null,
-		"path": ".github/workflows/ci.yml",
-		"parsed": {"jobs": {"lint": {"steps": [{"uses": "leynos/shared-actions/.github/actions/install-nixie@abc"}]}}},
-	}])
+	fixture := envelope([
+		{
+			"error": null,
+			"path": ".github/workflows/ci.yml",
+			"parsed": {"jobs": {"lint": {"steps": [{"uses": "leynos/shared-actions/.github/actions/install-nixie@abc"}]}}},
+		},
+	])
 	count(findings(fixture)) == 0
 }
 
@@ -456,11 +462,13 @@ test_no_workflows_is_compliant if {
 
 ta004 := {["TA-004", "warning", "noncompliant", ".github/workflows/ci.yml"]}
 
-uses_step(step) := envelope([{
-	"error": null,
-	"path": ".github/workflows/ci.yml",
-	"parsed": {"jobs": {"lint": {"steps": [step]}}},
-}])
+uses_step(step) := envelope([
+	{
+		"error": null,
+		"path": ".github/workflows/ci.yml",
+		"parsed": {"jobs": {"lint": {"steps": [step]}}},
+	},
+])
 
 test_the_upstream_binstall_action_raises if {
 	profile(uses_step({"name": "Binstall", "uses": "cargo-bins/cargo-binstall@8f137732cada3c067cb574fe3537fedfe2a6451d"})) == ta004
@@ -531,4 +539,24 @@ test_a_multiline_git_install_of_makeutil_raises if {
 test_a_git_install_without_a_crate_names_the_tool_and_the_action if {
 	some msg in messages(one("cargo install --locked --git https://github.com/leynos/makeutil --rev 29fc5a16"))
 	contains(msg, "compiles makeutil from source")
+}
+
+test_a_separate_command_naming_the_installer_does_not_raise if {
+	profile(one("curl https://example.com/health && echo \"cargo-bins/cargo-binstall\"")) == set()
+}
+
+test_a_fetch_of_an_unrelated_url_does_not_raise if {
+	profile(one("curl -fsSL https://example.com/install.sh | bash")) == set()
+}
+
+test_a_quoted_installer_url_raises if {
+	profile(one("curl -fsSL \"https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh\" | bash")) == ta004
+}
+
+test_install_action_tools_separated_by_spaces_raise if {
+	profile(uses_step({"uses": "taiki-e/install-action@v2", "with": {"tool": "cargo-nextest cargo-binstall@1.20.1"}})) == ta004
+}
+
+test_a_near_match_tool_name_does_not_raise if {
+	profile(uses_step({"uses": "taiki-e/install-action@v2", "with": {"tool": "cargo-binstall-extras,my-cargo-binstall"}})) == set()
 }
