@@ -400,6 +400,112 @@ deny contains f if {
 	f := finding("TA-001", "noncompliant", path, msg)
 }
 
+# -- TA-004: cargo-binstall installed by a route other than the shared actions ----
+
+# cargo-binstall is installed once, checksum-verified, by `setup-rust` or
+# `install-binstall`; `install-nixie`, `install-mdtablefix`, `install-whitaker`
+# and the prover installer (`rust-prover-tools`) bring it with them. A
+# hand-rolled step is a second pin, with no digest check and no shared cache.
+binstall_route := sprintf(
+	"use `uses: %s/%s/setup-rust@<pin>` or `uses: %s/%s/install-binstall@<pin>`, which install one checksum-verified cargo-binstall; a job that uses `install-nixie`, `install-mdtablefix`, `install-whitaker` or the prover installer (`rust-prover-tools`) already has it",
+	[action_repository, action_directory, action_repository, action_directory],
+)
+
+# Every step with its place, so `uses:` and `with:` can be read beside `run:`.
+steps_of contains [path, where, step] if {
+	some workflow in input.workflows
+	parsed := workflow_parsed(workflow)
+	path := workflow_path(workflow)
+	jobs := object.get(parsed, "jobs", {})
+	is_object(jobs)
+	some job_id, job in jobs
+	is_object(job)
+	steps := object.get(job, "steps", [])
+	is_array(steps)
+	some index, step in steps
+	is_object(step)
+	where := sprintf("job %s step %s", [printable(job_id), step_name(step, index)])
+}
+
+steps_of contains [path, where, step] if {
+	some action in input.actions
+	parsed := workflow_parsed(action)
+	path := workflow_path(action)
+	runs := object.get(parsed, "runs", {})
+	is_object(runs)
+	steps := object.get(runs, "steps", [])
+	is_array(steps)
+	some index, step in steps
+	is_object(step)
+	where := sprintf("step %s", [step_name(step, index)])
+}
+
+# The tools a `taiki-e/install-action` step names: a comma, space or newline
+# separated list, each entry optionally `@version`.
+install_action_tools(step) := [tool |
+	inputs := object.get(step, "with", {})
+	is_object(inputs)
+	list := object.get(inputs, "tool", "")
+	is_string(list)
+	some entry in regex.split(`[\s,]+`, list)
+	entry != ""
+	tool := split(entry, "@")[0]
+]
+
+# The route a step takes to cargo-binstall, when it is not a shared action.
+binstall_bootstrap(step) := "the `cargo-bins/cargo-binstall` action" if {
+	uses := object.get(step, "uses", null)
+	is_string(uses)
+	regex.match(`^cargo-bins/cargo-binstall(@|/|$)`, uses)
+}
+
+binstall_bootstrap(step) := "`taiki-e/install-action`" if {
+	uses := object.get(step, "uses", null)
+	is_string(uses)
+	regex.match(`^taiki-e/install-action(@|/|$)`, uses)
+	"cargo-binstall" in install_action_tools(step)
+}
+
+# A command that installs it: `cargo binstall cargo-binstall` upgrades it by
+# itself (a `cargo install` of it is TA-001's, as for any other tool), and the
+# upstream installer script or a release archive may be fetched by hand.
+bootstrap_commands contains [path, where, "`cargo binstall cargo-binstall`"] if {
+	some [path, where, run] in run_bodies
+	some line in command_lines(run)
+	some args in arguments(binstall_pattern, line)
+	"cargo-binstall" in crates(args)
+}
+
+bootstrap_commands contains [path, where, "a downloaded installer or release archive"] if {
+	some [path, where, run] in run_bodies
+	some line in command_lines(run)
+	regex.match(concat("", [command_position, `(curl|wget)\s`]), masked(line))
+	regex.match(`install-from-binstall-release\.sh|cargo-bins/cargo-binstall`, dequoted(line))
+}
+
+deny contains f if {
+	envelope_ok
+	some [path, where, step] in steps_of
+	audited(path)
+	route := binstall_bootstrap(step)
+	msg := sprintf(
+		"%s installs cargo-binstall through %s; %s",
+		[location(path, where), route, binstall_route],
+	)
+	f := finding("TA-004", "noncompliant", path, msg)
+}
+
+deny contains f if {
+	envelope_ok
+	some [path, where, route] in bootstrap_commands
+	audited(path)
+	msg := sprintf(
+		"%s installs cargo-binstall through %s; %s",
+		[location(path, where), route, binstall_route],
+	)
+	f := finding("TA-004", "noncompliant", path, msg)
+}
+
 # -- TA-001: evidence the reader could not establish -----------------------------
 
 # Every reason a surface cannot be read as steps and commands. Each is a

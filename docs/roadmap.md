@@ -883,6 +883,11 @@ the Section 2.1.2 format.
   raises, an `echo` of the text and `cargo install --path .` raise nothing, and
   re-anchoring the sensor at column zero or dropping quote masking fails the
   Rego suite. TA-002 and TA-003 remain open in the item below.
+- [x] Ship TA-004 in `tool-acquisition` (DF12-124): a step that installs
+  `cargo-binstall` by `cargo-bins/cargo-binstall`, `taiki-e/install-action`,
+  `cargo binstall cargo-binstall` or a fetched installer is reported, naming
+  `setup-rust` and `install-binstall` as the routes. Acceptance: the shared
+  actions raise nothing, and the Rego suite covers each reported route.
 - [ ] Ship the tool-acquisition rule packages (TA-001 to TA-003), per
   [RFC 0001](rfcs/rfc-0001-binary-only-tool-installation-in-ci.md): a
   continuous integration job never builds a tool it merely consumes; a release

@@ -18,7 +18,13 @@ description: >-
   `rust-prover-tooling`) are left to their own rules, so no route is reported
   twice. `cargo install --path <dir>` builds the repository's own crate from
   the checkout and is exempt, as is the action repository's own
-  `.github/actions` directory. `--locked`, `--version` and `--git` do not
+  `.github/actions` directory. TA-004 reports a step that installs
+  cargo-binstall by hand (`cargo-bins/cargo-binstall`, `taiki-e/install-action`
+  with `cargo-binstall` in its `tool` list, `cargo binstall cargo-binstall`, or
+  the upstream installer fetched with `curl` or `wget`) and names `setup-rust`
+  and `install-binstall` as the routes; `install-nixie`, `install-mdtablefix`,
+  `install-whitaker` and the prover installer carry it already. `--locked`,
+  `--version` and `--git` do not
   suppress a finding, because an exactly versioned source build still costs a
   compile. The sensor anchors on the command word, so an echoed or quoted
   mention is not a finding and an indented, chained or recipe-prefixed install

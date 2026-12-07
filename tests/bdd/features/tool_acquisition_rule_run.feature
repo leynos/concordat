@@ -36,6 +36,11 @@ Feature: Tool acquisition rule run
     When I audit the checkout for tool acquisition
     Then the audit output reports "TA-001" "install-nixie"
 
+  Scenario: cargo-binstall installed by a third-party action names install-binstall
+    Given a workflow that installs cargo-binstall through taiki-e/install-action
+    When I audit the checkout for tool acquisition
+    Then the audit output reports "TA-004" "install-binstall"
+
   Scenario: a Whitaker tool is left to the Whitaker rule
     Given a workflow that runs cargo install cargo-dylint
     When I audit the checkout for tool acquisition

@@ -5,8 +5,8 @@ The audit is read-only. It evaluates a `policy-input/whitaker-provisioning`
 envelope (the decoded workflows and composite actions, and the Makefiles and
 scripts as text, which this rule shares with `whitaker-provisioning`) built by
 `concordat artefact rule run`. The rule implements TA-001 of
-[RFC 0001](../../../../docs/rfcs/rfc-0001-binary-only-tool-installation-in-ci.md);
-TA-002 and TA-003 are not part of this package.
+[RFC 0001](../../../../docs/rfcs/rfc-0001-binary-only-tool-installation-in-ci.md)
+and TA-004; TA-002 and TA-003 are not part of this package.
 
 ## Why
 
@@ -44,6 +44,32 @@ install, one chained with `&&`, `;` or `|`, one after `then`, `do` or `else`, a
 continued line, a recipe prefixed with `@`, `-` or `+`, and one behind
 `NAME=value`, `sudo` or `env` prefixes. It does not read an `echo` of the text,
 a quoted argument, or a comment.
+
+## TA-004
+
+A step that installs `cargo-binstall` by a route other than the shared actions:
+`uses: cargo-bins/cargo-binstall`, `uses: taiki-e/install-action` with
+`cargo-binstall` in its `tool` list (a comma, space or newline separated list,
+with or without `@version`), `cargo binstall cargo-binstall`, or the upstream
+installer script or a release archive fetched with `curl` or `wget`. Each is a
+second pin of the same tool, with no digest check and no shared cache. The
+finding names the two sanctioned routes, `setup-rust` and `install-binstall` in
+shared-actions, which install one checksum-verified `cargo-binstall`.
+
+Four tool routes bring `cargo-binstall` with them, so a job that uses one needs
+no separate step:
+
+| Tools                                | Route                                    |
+| ------------------------------------ | ---------------------------------------- |
+| `merman-cli`, `nixie`                | `install-nixie`                          |
+| `mdtablefix`                         | `install-mdtablefix`                     |
+| `whitaker-installer`, `cargo-dylint` | `install-whitaker` (reported by QG-002)  |
+| Kani and Verus                       | `rust-prover-tools` (reported by PT-002) |
+
+A `cargo install cargo-binstall` is reported by TA-001 as a compile of a
+consumed tool. Using `cargo binstall <tool>` once `cargo-binstall` is present
+is the sanctioned route and is not reported. The action repository's own
+`.github/actions` directory is not audited, as for TA-001.
 
 ## Left to other rules
 
