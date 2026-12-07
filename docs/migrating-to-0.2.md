@@ -26,13 +26,14 @@ findings to zero:
 - **RT-027**: name no dated nightly in a workflow other than the pinned one. A
   date reached through a `${{ env.NAME }}` entry is deliberately separate and
   is not compared with the pin.
-- **RT-028**: spell no dated nightly out in a workflow or the root `Makefile`;
-  read the channel from `rust-toolchain.toml` instead, as a step output or a
-  parsed variable. A pin that is deliberately separate is declared by binding
-  the date to a name (a `Makefile` variable assigned the date itself and used as
-  `$(NAME)`, or a workflow `env` entry a command reaches as
-  `${{ env.NAME }}`). This clause is a warning by default; the rule's
-  `literal_severity` parameter promotes it to `error`.
+- **RT-028**: where the root `rust-toolchain.toml` pins a channel, spell no
+  dated nightly out in a workflow or the root `Makefile`; read the channel from
+  that file instead, as a step output or a parsed variable. Without a root pin
+  the clause is silent, and RT-022 reports the missing pin. A pin that is
+  deliberately separate is declared by binding the date to a name (a `Makefile`
+  variable assigned the date itself and used as `$(NAME)`, or a workflow `env`
+  entry a command reaches as `${{ env.NAME }}`). This clause is a warning by
+  default; the rule's `literal_severity` parameter promotes it to `error`.
 
 ## A nightly that cannot move
 
