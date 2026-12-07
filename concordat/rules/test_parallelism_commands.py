@@ -213,27 +213,41 @@ def _worker_states(arguments: list[str]) -> list[str]:
     return [state for state in states if state is not None]
 
 
+_EXPLICIT_SERIAL = (SERIAL, "an explicit single-worker or no-xdist flag")
+_EXPLICIT_COUNT = {SERIAL: _EXPLICIT_SERIAL, PARALLEL: (PARALLEL, "a worker count")}
+
+
+def _explicit_verdict(states: cabc.Sequence[str]) -> tuple[str, str] | None:
+    """Return the verdict the flags settle on their own, or ``None``.
+
+    Switching the plugin off wins. Otherwise the last count flag wins, as it
+    does for the tool: a later flag replaces an earlier one.
+
+    Returns
+    -------
+    tuple[str, str] | None
+        The state and the reason, or ``None`` if the flags settle nothing.
+    """
+    if NO_XDIST in states:
+        return _EXPLICIT_SERIAL
+    return _EXPLICIT_COUNT.get(states[-1]) if states else None
+
+
 def _combine(states: cabc.Sequence[str], arguments: list[str]) -> tuple[str, str]:
     """Return the verdict and why for the flags found among *arguments*.
 
-    Switching the plugin off wins. Otherwise the last count flag wins, as it
-    does for the tool: a later flag replaces an earlier one. A command with no
-    count flag is unresolved if a word the expansion could not resolve might
-    have held one, and serial otherwise.
+    A command whose flags settle nothing is unresolved if a word the expansion
+    could not resolve might have held a count flag, and serial otherwise.
 
     Returns
     -------
     tuple[str, str]
         The state and the reason for it.
     """
-    if NO_XDIST in states:
-        return SERIAL, "an explicit single-worker or no-xdist flag"
-    counts = [state for state in states if state != NO_XDIST]
-    if counts and counts[-1] == SERIAL:
-        return SERIAL, "an explicit single-worker or no-xdist flag"
-    if counts and counts[-1] == PARALLEL:
-        return PARALLEL, "a worker count"
-    if UNRESOLVED in counts or any(is_unresolved(word) for word in arguments):
+    verdict = _explicit_verdict(states)
+    if verdict is not None:
+        return verdict
+    if UNRESOLVED in states or any(is_unresolved(word) for word in arguments):
         return UNRESOLVED, "a word the audit could not resolve"
     return SERIAL, "no worker count"
 
