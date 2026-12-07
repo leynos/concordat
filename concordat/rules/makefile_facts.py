@@ -83,6 +83,7 @@ class MakeVariable(typ.TypedDict, total=False):
 
     name: str
     operator: str
+    location: MakeLocation
 
 
 class MakeInclude(typ.TypedDict, total=False):

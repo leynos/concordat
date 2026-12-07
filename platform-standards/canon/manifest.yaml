@@ -381,6 +381,20 @@ artifacts:
     description: >-
       Rule package manifest for the whitaker-exclusions audit.
     sha256: e267f1b2c5c1e9824ac718540c0369cceab080d66f364e33c08b5427a87cf1b1
+  - id: lint-rule-test-parallelism
+    type: opa-policy
+    path: platform-standards/canon/lint-rules/test-parallelism/policy/test_parallelism.rego
+    description: >-
+      Audit-only TP-001 to TP-005 policy holding pytest to xdist workers, Rust
+      tests to more than one thread, `#[serial]` to a key and a reason, and
+      pylint to `--jobs`, unless a named exemption says what the run shares.
+    sha256: d909b8d95dd8a0a006f075e7a8655ce31b1c26ae0f3a3342d25ca8c715807795
+  - id: lint-rule-test-parallelism-manifest
+    type: lint-config
+    path: platform-standards/canon/lint-rules/test-parallelism/rule.yaml
+    description: >-
+      Rule package manifest for the test-parallelism audit.
+    sha256: 1b7627a7c4781299bf849c9270950818b7b3f0f1f15e9b557fc8edc839272237
   - id: lint-rule-rust-lint-tables
     type: opa-policy
     path: platform-standards/canon/lint-rules/rust-lint-tables/policy/rust_lint_tables.rego

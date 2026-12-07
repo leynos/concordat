@@ -1729,6 +1729,34 @@ report does not cover exclusions kept there. The rule ships at `warning`
 severity. See the
 [rule reference](../platform-standards/canon/lint-rules/whitaker-exclusions/README.md).
 
+### Auditing test parallelism
+
+The `test-parallelism` package audits that tests and linters run in parallel:
+
+```shell
+concordat artefact rule run test-parallelism --repo /path/to/checkout
+```
+
+- **TP-001**: a `pytest` run has no xdist workers. Add `-n auto` (or the
+  repository's `PYTEST_XDIST_ARGS`), or set `addopts = "-n auto"`.
+- **TP-002**: a Rust test run is pinned to one thread (`--test-threads=1`,
+  `NEXTEST_TEST_THREADS=1`, a nextest test group with `max-threads = 1`).
+  Remove the cap, or name an exemption with the shared resource.
+- **TP-003**: `#[serial]` has no key, or a keyed `#[serial(name)]` has no
+  `stays serial because ...` comment within three lines above it. An unkeyed
+  attribute cannot be exempted.
+- **TP-004**: a `pylint` run has no `--jobs`. Pass `--jobs 0` or set `jobs = 0`.
+- **TP-005** (indeterminate): a file, include or matrix the audit could not
+  read. A command with a word the audit could not resolve is indeterminate
+  under its own id.
+
+Name an exemption in the `exemptions` parameter with the `repository`, the
+`site` (`Makefile:<target>`, `<workflow path>:<job>`,
+`.config/nextest.toml:<group>`, or for TP-003 the source path or
+`serial(<key>)`) and a `reason` naming what the run shares. A blank reason
+voids the entry. The rule ships at `warning` severity. See the
+[rule reference](../platform-standards/canon/lint-rules/test-parallelism/README.md).
+
 ### Auditing Rust lint tables
 
 The `rust-lint-tables` package audits that every Cargo package a repository
