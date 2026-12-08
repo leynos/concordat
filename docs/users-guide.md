@@ -358,9 +358,9 @@ concordat artefact rule run rust-toolchain-policy --repo /path/to/checkout
 It requires that:
 
 - `rust-toolchain.toml` (at the root, or beside a governed Rust surface such as
-  `rust/` when the root has none) pins the channel exactly, as a release such as
-  `1.93.1` or a dated nightly such as `nightly-2026-09-20`, never `stable` or
-  `nightly` (RT-022);
+  `rust/` when the root file is absent) pins the channel exactly, as a release
+  such as `1.93.1` or a dated nightly such as `nightly-2026-09-20`, never
+  `stable` or `nightly` (RT-022);
 - a pinned nightly is at most `window_days` old, 56 by default (RT-023);
 - `.github/dependabot.yml` has a `rust-toolchain` entry on the pin's directory
   with a daily or weekly interval (RT-024);
@@ -373,10 +373,10 @@ It requires that:
   `TOOLCHAIN` assigned the exact nightly and used only as the `+toolchain`
   override of `fmt`);
 - where the repository pins its channel (the root `rust-toolchain.toml`, or
-  one beside a governed Rust surface when the root has none), no workflow or
-  root `Makefile` restates a dated nightly literal instead of reading the pin
-  (RT-028, a warning by default); with no pin the clause is silent and RT-022
-  reports it.
+  one beside a governed Rust surface when the root file is absent), no workflow
+  or root `Makefile` restates a dated nightly literal instead of reading the
+  pin (RT-028, a warning by default); with no pin the clause is silent and
+  RT-022 reports it.
 
 RT-028 exists because a restated date drifts as soon as Dependabot moves the
 pin: `ci.yml` adding a component to `nightly-2026-10-30` while the pin is

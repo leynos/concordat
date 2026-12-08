@@ -66,13 +66,13 @@ still is.
 ## RT-028
 
 Where the repository pins its channel — the root `rust-toolchain.toml`, or one
-beside a governed Rust surface when the root has none — no workflow or root
-`Makefile` restates a dated nightly literal; with no pin the clause is silent
-and RT-022 reports the missing pin. A date spelled out in the file drifts as
-soon as Dependabot's update is merged, and in a nightly-pinned repository such
-an update can land daily or weekly, so the rule reports every restated date —
-including one that is correct today, because that is what makes the drift
-silent tomorrow. `ci.yml` adding the Cranelift component to
+beside a governed Rust surface when the root file is absent — no workflow or
+root `Makefile` restates a dated nightly literal; with no pin the clause is
+silent and RT-022 reports the missing pin. A date spelled out in the file
+drifts as soon as Dependabot's update is merged, and in a nightly-pinned
+repository such an update can land daily or weekly, so the rule reports every
+restated date — including one that is correct today, because that is what makes
+the drift silent tomorrow. `ci.yml` adding the Cranelift component to
 `nightly-2026-10-30` while the pin was `nightly-2026-11-05`, and `release.yml`
 naming the nightly twice, are the two shapes this clause exists for.
 
@@ -126,9 +126,9 @@ RT-026 and RT-027 still apply.
 
 - Workspace members the `.concordat` file does not declare as Rust surfaces.
 - Local actions under `.github/actions`. A toolchain file below the root counts
-  only as the pin when the root has none: it is then the file beside a governed
-  Rust surface (`rust/rust-toolchain.toml` for `rust/Cargo.toml`), and RT-024
-  looks for the Dependabot entry on that directory.
+  only as the pin when the root file is absent: it is then the file beside a
+  governed Rust surface (`rust/rust-toolchain.toml` for `rust/Cargo.toml`), and
+  RT-024 looks for the Dependabot entry on that directory.
 - Makefiles below the root. RT-028 reads the root `Makefile` only, which is the
   one the repository's own recipes run from.
 - Whether a Dependabot bump pull request has merged: the audit reads the
