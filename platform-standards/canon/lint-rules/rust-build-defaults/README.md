@@ -233,6 +233,14 @@ makes only those clauses indeterminate; the others still run. See
   `applicability.rust_sources` to false, so no clause and not AP-001 is
   reported. `rust-makefile-baseline` and `rust-dev-build-footprint` read it the
   same way.
+- **Not applicable (no governed surface)**: a checkout whose `.rs` files are
+  strays (fixtures, test data) is not a Rust repository either. With no
+  declared surface, no root `Cargo.toml` and no `Cargo.toml` that a Makefile or
+  workflow builds (outside fixture, template, evidence and sample trees), the
+  boundary sets `applicability.rust_sources` to false as above. A gated
+  non-root manifest, such as a Python project's `rust_extension/Cargo.toml`,
+  keeps the checkout in scope, and AP-001 asks for a declaration. See
+  `rust_gating.py`.
 - **EN-001** (error, indeterminate): the envelope has an unknown schema
   version or kind, or `cargo`/`cargo.surfaces` has an invalid shape.
 

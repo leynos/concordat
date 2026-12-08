@@ -98,6 +98,7 @@ from .prover_tooling_envelope import (
     build_prover_tooling_envelope,
 )
 from .prover_tooling_types import ProverToolingEnvelope
+from .rust_gating import has_governed_surface
 from .rust_sources import has_rust_sources
 from .spelling_envelope import (
     DEFAULT_VENDORED_PATTERNS,
@@ -378,7 +379,7 @@ def _makefile_envelope(
         The `policy-input/rust-makefile-baseline` document for *checkout*.
     """
     envelope = build_envelope(checkout, inspect=inspect_makefile_observed)
-    if not has_rust_sources(checkout):
+    if not (has_rust_sources(checkout) and has_governed_surface(checkout, envelope)):
         _mark_no_rust_sources(envelope)
     return envelope
 
@@ -436,7 +437,7 @@ def _build_defaults_envelope(
     # The builder never reads a clock; BD-006 ages a recorded measurement
     # against the date the audit ran, so this boundary supplies it.
     envelope["evaluated_on"] = today_provider().isoformat()
-    if not has_rust_sources(checkout):
+    if not (has_rust_sources(checkout) and has_governed_surface(checkout, envelope)):
         _mark_no_rust_sources(envelope)
     return envelope
 
