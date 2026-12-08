@@ -68,13 +68,13 @@ still is.
 Where the repository pins its channel — the root `rust-toolchain.toml`, or one
 beside a governed Rust surface when the root has none — no workflow or root
 `Makefile` restates a dated nightly literal; with no pin the clause is silent
-and RT-022 reports the missing pin. A date spelled out in the file drifts the
-moment Dependabot moves the pin, and in a nightly-pinned repository it moves
-daily, so the rule reports every restated date — including one that is correct
-today, because that is what makes the drift silent tomorrow. `ci.yml` adding
-the Cranelift component to `nightly-2026-10-30` while the pin was
-`nightly-2026-11-05`, and `release.yml` naming the nightly twice, are the two
-shapes this clause exists for.
+and RT-022 reports the missing pin. A date spelled out in the file drifts as
+soon as Dependabot's update is merged, and in a nightly-pinned repository such
+an update can land daily or weekly, so the rule reports every restated date —
+including one that is correct today, because that is what makes the drift
+silent tomorrow. `ci.yml` adding the Cranelift component to
+`nightly-2026-10-30` while the pin was `nightly-2026-11-05`, and `release.yml`
+naming the nightly twice, are the two shapes this clause exists for.
 
 The reader parses rather than matching lines: a workflow is walked as a decoded
 document, so a nightly in a comment or a step's name is not CI using it, and a

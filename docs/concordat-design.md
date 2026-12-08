@@ -2340,9 +2340,10 @@ The literals come from the same decoded walk as RT-027, plus `makeutil`'s
 report of the root `Makefile`; the reader parses rather than matching whole
 lines, so a reformat does not change the verdict, and each recipe is expanded
 through the single assignments so a date reached through one variable from
-another is reported at its value. The clause applies only where the root
-`rust-toolchain.toml` pins a channel: without one there is no pin for a literal
-to bypass, so RT-028 is silent and RT-022 reports the missing pin.
+another is reported at its value. The clause applies only where the repository
+pins a channel — the root `rust-toolchain.toml`, or one beside a governed Rust
+surface when the root has none. With no pin there is nothing for a literal to
+bypass, so RT-028 is silent and RT-022 reports the missing pin.
 
 A literal is declared deliberately separate when it is bound to a name where it
 is written: a `Makefile` variable assigned the date itself and used as
