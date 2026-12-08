@@ -372,10 +372,11 @@ It requires that:
   one the root Makefile reserves for `cargo fmt` (a variable ending in
   `TOOLCHAIN` assigned the exact nightly and used only as the `+toolchain`
   override of `fmt`);
-- where the root `rust-toolchain.toml` pins a channel, no workflow or root
-  `Makefile` restates a dated nightly literal instead of reading the pin
-  (RT-028, a warning by default); without a root pin the clause is silent and
-  RT-022 reports it.
+- where the repository pins its channel (the root `rust-toolchain.toml`, or
+  one beside a governed Rust surface when the root has none), no workflow or
+  root `Makefile` restates a dated nightly literal instead of reading the pin
+  (RT-028, a warning by default); with no pin the clause is silent and RT-022
+  reports it.
 
 RT-028 exists because a restated date drifts as soon as Dependabot moves the
 pin: `ci.yml` adding a component to `nightly-2026-10-30` while the pin is
