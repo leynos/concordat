@@ -63,6 +63,13 @@ _BINSTALL_MERMAN: typ.Final = """\
         run: cargo binstall --no-confirm merman-cli@0.7.0
 """
 
+_TAIKI_BINSTALL: typ.Final = """\
+      - name: Install cargo-binstall
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-binstall@1.20.1
+"""
+
 _CARGO_DYLINT: typ.Final = """\
       - name: Install Dylint
         run: cargo install --locked cargo-dylint
@@ -126,6 +133,12 @@ def given_makefile_recipe(acquisition_checkout: pathlib.Path) -> None:
 def given_binstall_merman(acquisition_checkout: pathlib.Path) -> None:
     """Write a hand-rolled prebuilt install of a tool with its own action."""
     _write_steps(acquisition_checkout, _BINSTALL_MERMAN)
+
+
+@given("a workflow that installs cargo-binstall through taiki-e/install-action")
+def given_taiki_binstall(acquisition_checkout: pathlib.Path) -> None:
+    """Write a hand-rolled cargo-binstall install through a third-party action."""
+    _write_steps(acquisition_checkout, _TAIKI_BINSTALL)
 
 
 @given("a workflow that runs cargo install cargo-dylint")

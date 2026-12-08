@@ -1959,6 +1959,7 @@ the dependency-pin actionability checks.
 | TA-001       | No continuous integration job builds a tool it merely consumes from source. The shipped sensor reports a `cargo install` command that names a tool, in a workflow, composite action, Makefile or script, and a handwritten `cargo binstall` of a tool that has its own shared-actions action; the repository's own crate (`--path`) is exempt, and Whitaker's tools and the provers are left to QG-002 and PT-002.                                                                                                                                                                                                                  | Toolchain Baseline              | Conftest (`tool-acquisition`)                                       | warning              | 4                        |
 | TA-002       | A release archive is verified by a digest computed from the downloaded bytes and compared with the publisher's sidecar before those bytes are executed or extracted.                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Toolchain Baseline              | OPA/Conftest + workflow envelope                                    | error                | 4                        |
 | TA-003       | Every tool pin is a full commit SHA or an exact version, never a branch, a bare tag, or an unpinned Git acquisition.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Toolchain Baseline              | OPA/Conftest + workflow envelope + canon pin data                   | error                | 4                        |
+| TA-004       | cargo-binstall is installed only by `setup-rust` or `install-binstall`, never by a hand-rolled step (the upstream action, `taiki-e/install-action`, `cargo binstall cargo-binstall` or a fetched installer).                                                                                                                                                                                                                                                                                                                                                                                                                        | Toolchain Baseline              | Conftest (`tool-acquisition`)                                       | warning              | 4                        |
 
 #### 3.1.1 Quality-gate integrity: sensors and actuators
 
@@ -3411,8 +3412,12 @@ because the action carries the pin, verification and cache, while a generic
 `cargo binstall` stays the sanctioned route. The package does not read the
 other spellings RFC 0001 lists for TA-001 (`cargo build -p`, `pip install git+`,
 `uvx --from`, `go install`, `npm install` of a git specifier). TA-002 and
-TA-003 remain proposed. The rule ships at `warning` severity as a survey; the
-`severity` parameter promotes it.
+TA-003 remain proposed. The same package ships TA-004, which reports
+`cargo-binstall` installed by any route other than `setup-rust` or
+`install-binstall` (the upstream action, `taiki-e/install-action`,
+`cargo binstall cargo-binstall`, or a fetched installer), because each such
+step is a second pin without the shared digest check and cache. The rule ships
+at `warning` severity as a survey; the `severity` parameter promotes it.
 
 ##### Whitaker exclusions
 

@@ -457,17 +457,19 @@ artifacts:
     path: >-
       platform-standards/canon/lint-rules/tool-acquisition/policy/tool_acquisition.rego
     description: >-
-      Audit-only TA-001 policy reporting a `cargo install` command that compiles
-      a consumed tool, in a workflow, composite action, Makefile or script, and
-      naming the shared-actions action that replaces it, with the repository's
-      own crate exempt and unreadable surfaces indeterminate.
-    sha256: 749badb59e47e77d077b3aca7d2335777b2fce40767edd776da2ccdc0a8d3b20
+      Audit-only TA-001 and TA-004 policy reporting a `cargo install` command
+      that compiles a consumed tool, in a workflow, composite action, Makefile
+      or script, and naming the shared-actions action that replaces it, and
+      cargo-binstall installed by a route other than setup-rust or
+      install-binstall, with the repository's own crate exempt and unreadable
+      surfaces indeterminate.
+    sha256: 60bd1c2cd7b63c9b7bad1c5a3e99d73c636c2758faa7a77588cadbf1021e3959
   - id: lint-rule-tool-acquisition-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/tool-acquisition/rule.yaml
     description: >-
       Rule package manifest for the tool-acquisition audit.
-    sha256: d2e13089feb7819f1c237f387bed1d0cc749bc84b5eb964a43c272fd26828ed7
+    sha256: 42b202a0bbda889980496f782e7ae93211850c6076513c954c2f72f63731c295
   - id: lint-rule-dependabot-update-shape
     type: opa-policy
     path: >-
