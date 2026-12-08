@@ -32,6 +32,7 @@ from .dependabot_envelope import build_dependabot_envelope
 from .envelope import DEFAULT_EXCEPTION_DOCUMENTS
 from .exception_docs import DocumentScan, find_exception_sections
 from .fs_probe import probe_file
+from .nested_cargo import origin_slug
 from .rust_surfaces import resolve_rust_surfaces
 from .toolchain import (
     CHANNEL_VERSION,
@@ -360,7 +361,7 @@ def build_toolchain_policy_envelope(
     return {
         "schema_version": ENVELOPE_SCHEMA_VERSION,
         "kind": ENVELOPE_KIND,
-        "repository": {"path": str(checkout), "name": None},
+        "repository": {"path": str(checkout), "name": origin_slug(checkout)},
         "applicable": bool(resolution.surfaces),
         "evaluated_on": today.isoformat(),
         "toolchain": toolchain,

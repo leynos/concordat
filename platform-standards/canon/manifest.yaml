@@ -492,13 +492,13 @@ artifacts:
       Audit-only RT-022 to RT-027 policy holding the Rust toolchain to an exact
       pin, a fresh nightly, a Dependabot entry that moves it, and a declared
       MSRV that CI exercises.
-    sha256: 0f3daff04d861f3bdcb5beb7f315cebb2ae606e03513423a465cfe439e8441c3
+    sha256: ab8e008ff907a8eee3efcac2bab5a6eeaac0127124940b6b60006f9dec28a775
   - id: lint-rule-rust-toolchain-policy-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/rust-toolchain-policy/rule.yaml
     description: >
       Rule package manifest for the Rust toolchain policy.
-    sha256: 77545aef6911c6fefc09b872f4a50c8e479f02ab6fd3133a55bce914669a6e3a
+    sha256: 458e6cd27b50f1cd11eeb6c4bbf1375cb23adecaf19315e79ed803b52e32e6da
   - id: lint-rule-spelling-config-baseline
     type: opa-policy
     path: >-
