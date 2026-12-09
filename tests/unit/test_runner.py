@@ -15,7 +15,7 @@ import typing as typ
 import pytest
 
 from concordat.errors import OperationalRuleError
-from concordat.rules import packages, runner
+from concordat.rules import packages, rule_package, runner
 from concordat.rules.runner import run_rule
 from tests.unit.conftest_batch_support import invoke_conftest_batch
 from tests.unit.rule_test_support import (
@@ -569,6 +569,7 @@ class TestRulePackagesDirIsLazy:
         # it keep working, but the resolver cache and any patched attribute
         # would otherwise persist into whatever runs next in this worker.
         yield
+        importlib.reload(rule_package)
         importlib.reload(packages)
         importlib.reload(runner)
         packages._rule_packages_dir.cache_clear()
@@ -588,18 +589,19 @@ class TestRulePackagesDirIsLazy:
         functions, so a patch on the module would be discarded before the
         module body ran and the test could not fail.
 
-        `packages` is reloaded as well as `runner`, and first. The lookup now
-        lives there, and reloading `runner` alone reuses the already-imported
-        `packages`, so its module body never runs again and an eager lookup
-        added to it would go unseen.
+        `rule_package` holds the lookup now, so it is reloaded first, with
+        the patch in place: an eager lookup added to its module body would
+        otherwise have run at the initial import. `packages` and `runner`
+        are reloaded after it so they bind the reloaded helpers.
         """
         files = mocker.patch("importlib.resources.files", autospec=True)
         packages._rule_packages_dir.cache_clear()
 
+        importlib.reload(rule_package)
         importlib.reload(packages)
         importlib.reload(runner)
 
-        for module in (packages, runner):
+        for module in (rule_package, packages, runner):
             assert not hasattr(module, "RULE_PACKAGES_DIR"), (
                 f"an eagerly resolved constant in {module.__name__} resolves "
                 "the tree at import"
@@ -613,7 +615,7 @@ class TestRulePackagesDirIsLazy:
         """`_rule_package_dir` resolves the tree, and caches the result."""
         real_root = packages._resolve_rule_packages_dir()
         resolve = mocker.patch.object(
-            packages,
+            rule_package,
             "_resolve_rule_packages_dir",
             autospec=True,
             return_value=real_root,

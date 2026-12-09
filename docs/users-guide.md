@@ -349,7 +349,7 @@ A Makefile with a gate that 0.3.2 could not prove can now be compliant, or
 noncompliant where the proof shows no recipe runs the gate.
 
 `rust-toolchain-policy` audits the Rust toolchain a repository builds with
-(RT-022 to RT-027; see [Migrating to 0.2](migrating-to-0.2.md) for adopting it):
+(RT-022 to RT-028; see [Migrating to 0.2](migrating-to-0.2.md) for adopting it):
 
 ```shell
 concordat artefact rule run rust-toolchain-policy --repo /path/to/checkout
@@ -358,9 +358,9 @@ concordat artefact rule run rust-toolchain-policy --repo /path/to/checkout
 It requires that:
 
 - `rust-toolchain.toml` (at the root, or beside a governed Rust surface such as
-  `rust/` when the root has none) pins the channel exactly, as a release such as
-  `1.93.1` or a dated nightly such as `nightly-2026-09-20`, never `stable` or
-  `nightly` (RT-022);
+  `rust/` when the root file is absent) pins the channel exactly, as a release
+  such as `1.93.1` or a dated nightly such as `nightly-2026-09-20`, never
+  `stable` or `nightly` (RT-022);
 - a pinned nightly is at most `window_days` old, 56 by default (RT-023);
 - `.github/dependabot.yml` has a `rust-toolchain` entry on the pin's directory
   with a daily or weekly interval (RT-024);
@@ -371,12 +371,29 @@ It requires that:
 - no workflow names a dated nightly other than the pinned one (RT-027), except
   one the root Makefile reserves for `cargo fmt` (a variable ending in
   `TOOLCHAIN` assigned the exact nightly and used only as the `+toolchain`
-  override of `fmt`).
+  override of `fmt`);
+- where the repository pins its channel (the root `rust-toolchain.toml`, or
+  one beside a governed Rust surface when the root file is absent), no workflow
+  or root `Makefile` restates a dated nightly literal instead of reading the
+  pin (RT-028, a warning by default); with no pin the clause is silent and
+  RT-022 reports it.
+
+RT-028 exists because a restated date drifts as soon as Dependabot moves the
+pin: `ci.yml` adding a component to `nightly-2026-10-30` while the pin is
+`nightly-2026-11-05` installs the component on a toolchain the build never
+uses. Read the channel from `rust-toolchain.toml` instead, as a step output or
+a parsed variable. A pin that is deliberately separate is declared by binding
+the date to a name: a Makefile variable assigned the date itself and used as
+`$(NAME)`, or a workflow `env` entry a step reaches as
+`${{ env.DEV_FAST_TOOLCHAIN }}`. RT-027 treats that reference the same way, so
+a declared fast toolchain does not compete with the pin. A date reached through
+one variable from another, or written inline, is still reported. Severity is the
+`literal_severity` parameter; promote it to `error` once the estate is clear.
 
 A repository whose nightly cannot move records that in
 `docs/developers-guide.md` under a heading containing "Toolchain policy",
-naming the pinned channel in the section. That exempts RT-023, RT-024 and
-RT-025 while the section names the current pin. A repository with no Cargo
+naming the pinned channel in the section. That exempts RT-023, RT-024, RT-025
+and RT-028 while the section names the current pin. A repository with no Cargo
 manifest is outside the rule. Workspace members are judged where `.concordat`
 declares them as Rust surfaces.
 
