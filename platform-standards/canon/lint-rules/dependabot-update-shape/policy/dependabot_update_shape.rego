@@ -8,6 +8,14 @@
 # repository with no configuration is compliant: this rule judges the shape of
 # a configuration, not its presence. A configuration that cannot be decoded is
 # indeterminate rather than clean.
+#
+# Private repositories may run weekly instead of daily. The exception is
+# opt-in by name: a repository registered in `private_repositories` with a
+# non-blank rationale and review trigger accepts the `private_cadence`
+# intervals, and a `weekly` entry there may name the configured weekday. The
+# catch-all, narrow-group, action-coverage and Cargo clauses do not relax for
+# a private repository. Every other checkout, including one whose identity or
+# parameters are absent or malformed, keeps the daily rule.
 package canon.lint_rules.dependabot_update_shape
 
 import rego.v1
@@ -97,6 +105,139 @@ entries contains index if {
 
 # -- Cadence ------------------------------------------------------------------
 
+# Tunables reach the policy through `data.parameters`. Everything here fails
+# closed: an absent, non-object or malformed parameter is read as the narrowest
+# answer, so a checkout the rule cannot identify or configure keeps the daily
+# rule rather than gaining an exception by accident.
+parameters := data.parameters if is_object(data.parameters)
+
+parameters := {} if not is_object(data.parameters)
+
+# The manifest schema is not applied when its defaults are injected. Reject an
+# unknown top-level key here, so a `weekly_day` placed beside `private_cadence`
+# cannot silently drop the weekday check.
+parameter_keys := {"private_cadence", "private_repositories"}
+
+parameters_have_only_known_keys if {
+  every key in object.keys(parameters) {
+    key in parameter_keys
+  }
+}
+
+private_cadence := value if {
+  value := object.get(parameters, "private_cadence", null)
+  is_object(value)
+}
+
+private_cadence := {} if {
+  not is_object(object.get(parameters, "private_cadence", null))
+}
+
+private_repositories := value if {
+  value := object.get(parameters, "private_repositories", null)
+  is_array(value)
+}
+
+private_repositories := [] if {
+  not is_array(object.get(parameters, "private_repositories", null))
+}
+
+# The repository identity comes from the checkout's `origin` remote. A missing,
+# blank or non-string name cannot match a record.
+repository_name := name if {
+  is_object(input.repository)
+  name := object.get(input.repository, "name", null)
+  is_string(name)
+  trim_space(name) != ""
+}
+
+registry_record_keys := {"repository", "rationale", "review_trigger"}
+
+# The schema rejects unknown or blank record fields; the policy is the last
+# gate, so an unrecognized field makes the record untrustworthy rather than
+# ignored.
+record_is_well_formed(record) if {
+  is_object(record)
+  every key in object.keys(record) {
+    key in registry_record_keys
+  }
+  is_string(record.repository)
+  trim_space(record.repository) != ""
+  is_string(record.rationale)
+  trim_space(record.rationale) != ""
+  is_string(record.review_trigger)
+  trim_space(record.review_trigger) != ""
+}
+
+# A malformed element anywhere in the registry falls back to the daily rule;
+# a partly valid registry is still a malformed parameter set.
+private_repositories_well_formed if {
+  every record in private_repositories {
+    record_is_well_formed(record)
+  }
+}
+
+# A registered repository is private by contract. The registry is the only
+# visibility evidence the audit has.
+is_private_repository if {
+  private_repositories_well_formed
+  some record in private_repositories
+  lower(record.repository) == lower(repository_name)
+}
+
+default accepted_intervals := ["daily"]
+
+accepted_intervals := intervals if {
+  is_private_repository
+  private_cadence_well_formed
+  intervals := object.get(private_cadence, "accepted_intervals", null)
+  is_array(intervals)
+  count(intervals) > 0
+  every interval in intervals {
+    is_string(interval)
+    trim_space(interval) != ""
+  }
+}
+
+weekly_day_declared if "weekly_day" in object.keys(private_cadence)
+
+# The manifest schema is not applied when its defaults are injected, so the
+# policy is the last gate. An unknown key is a misspelling the schema would
+# reject, and ignoring it would silently drop the weekday check.
+private_cadence_keys := {"accepted_intervals", "weekly_day"}
+
+private_cadence_has_only_known_keys if {
+  every key in object.keys(private_cadence) {
+    key in private_cadence_keys
+  }
+}
+
+# An absent weekday disables the check below, so a `weekly` entry may omit
+# `schedule.day`. A present but non-string or blank one makes the configured
+# cadence itself untrustworthy, so it falls back to the daily rule instead of
+# silently accepting a weekly entry on any day.
+private_cadence_well_formed if {
+  parameters_have_only_known_keys
+  private_cadence_has_only_known_keys
+  not weekly_day_declared
+}
+
+private_cadence_well_formed if {
+  parameters_have_only_known_keys
+  private_cadence_has_only_known_keys
+  weekly_day_declared
+  is_string(private_cadence.weekly_day)
+  trim_space(private_cadence.weekly_day) != ""
+}
+
+weekly_day := day if {
+  is_private_repository
+  weekly_day_declared
+  day := private_cadence.weekly_day
+  is_string(day)
+  trim_space(day) != ""
+}
+
 interval(entry) := value if {
   schedule := object.get(entry, "schedule", null)
   is_object(schedule)
@@ -109,34 +250,72 @@ interval(entry) := null if {
 }
 
 # An entry that joins a defined multi-ecosystem group runs on the group's
-# schedule, so the group's cadence is the one judged, whatever the entry sets.
-effective_interval(index) := interval(updates[index]) if {
+# schedule, so the group's schedule is the one judged, whatever the entry sets.
+effective_schedule(index) := schedule if {
   not inherits_schedule(index)
+  schedule := object.get(updates[index], "schedule", null)
+  is_object(schedule)
 }
 
-effective_interval(index) := group_interval(index) if {
+effective_schedule(index) := schedule if {
   inherits_schedule(index)
+  schedule := object.get(multi_groups[updates[index]["multi-ecosystem-group"]], "schedule", null)
+  is_object(schedule)
+}
+
+effective_schedule(index) := null if {
+  not inherits_schedule(index)
+  schedule := object.get(updates[index], "schedule", null)
+  not is_object(schedule)
+}
+
+effective_schedule(index) := null if {
+  inherits_schedule(index)
+  not is_object(object.get(multi_groups[updates[index]["multi-ecosystem-group"]], "schedule", null))
 }
 
 inherits_schedule(index) if group_entry(index)
 
-group_interval(index) := value if {
-  schedule := object.get(multi_groups[updates[index]["multi-ecosystem-group"]], "schedule", null)
+effective_interval(index) := value if {
+  schedule := effective_schedule(index)
   is_object(schedule)
   value := object.get(schedule, "interval", null)
 }
 
-group_interval(index) := null if {
-  not is_object(object.get(multi_groups[updates[index]["multi-ecosystem-group"]], "schedule", null))
+effective_interval(index) := null if not is_object(effective_schedule(index))
+
+schedule_day(index) := value if {
+  schedule := effective_schedule(index)
+  is_object(schedule)
+  value := object.get(schedule, "day", null)
 }
+
+schedule_day(index) := null if not is_object(effective_schedule(index))
+
+# An omitted `day` lets Dependabot choose; an explicitly null or non-string
+# one is present, so it must still be the configured weekday.
+schedule_day_declared(index) if {
+  schedule := effective_schedule(index)
+  is_object(schedule)
+  "day" in object.keys(schedule)
+}
+
+interval_is_accepted(value) if {
+  some accepted in accepted_intervals
+  value == accepted
+}
+
+accepted_summary := concat(" or ", accepted_intervals)
+
+accepted_list := concat(", ", accepted_intervals)
 
 deny contains finding("noncompliant", config_path, msg) if {
   envelope_ok
   some index in entries
   not group_entry(index)
   value := effective_interval(index)
-  value != "daily"
-  msg := sprintf("%s schedule.interval is %s, not daily", [entry_label(index), interval_text(value)])
+  not interval_is_accepted(value)
+  msg := cadence_message(index, value)
 }
 
 # A group entry is judged on the group's schedule, so the finding names the
@@ -146,16 +325,71 @@ deny contains finding("noncompliant", config_path, msg) if {
   some index in entries
   group_entry(index)
   value := effective_interval(index)
-  value != "daily"
-  msg := sprintf(
-    "%s joins multi-ecosystem group %q, whose schedule.interval is %s, not daily",
-    [entry_label(index), updates[index]["multi-ecosystem-group"], interval_text(value)],
-  )
+  not interval_is_accepted(value)
+  msg := group_cadence_message(index, value)
+}
+
+# A public repository keeps the estate-wide daily rule and the message the
+# estate already reports. A registered private repository may accept another
+# cadence, so its finding names the repository and the intervals in force.
+cadence_message(index, value) := sprintf("%s schedule.interval is %s, not daily", [entry_label(index), interval_text(value)]) if {
+  not is_private_repository
+}
+
+cadence_message(index, value) := sprintf("%s schedule.interval is %s, not %s; private repository %s accepts %s", [entry_label(index), interval_text(value), accepted_summary, repository_name, accepted_list]) if {
+  is_private_repository
+}
+
+group_cadence_message(index, value) := sprintf(
+  "%s joins multi-ecosystem group %q, whose schedule.interval is %s, not daily",
+  [entry_label(index), updates[index]["multi-ecosystem-group"], interval_text(value)],
+) if {
+  not is_private_repository
+}
+
+group_cadence_message(index, value) := sprintf(
+  "%s joins multi-ecosystem group %q, whose schedule.interval is %s, not %s; private repository %s accepts %s",
+  [entry_label(index), updates[index]["multi-ecosystem-group"], interval_text(value), accepted_summary, repository_name, accepted_list],
+) if {
+  is_private_repository
 }
 
 interval_text(null) := "missing"
 
 interval_text(value) := sprintf("%v", [value]) if value != null
+
+# A private `weekly` entry may name a weekday, and when it does it must be the
+# configured one. Omitting `day` lets Dependabot choose, which the exception
+# accepts; naming a different day silently runs on a cadence the registry did
+# not approve. A group entry takes its weekday from the group's schedule, just
+# as it takes the interval.
+matches_weekly_day(value) if {
+  is_string(value)
+  lower(value) == lower(weekly_day)
+}
+
+deny contains finding("noncompliant", config_path, msg) if {
+  envelope_ok
+  some index in entries
+  is_private_repository
+  effective_interval(index) == "weekly"
+  schedule_day_declared(index)
+  value := schedule_day(index)
+  weekly_day
+  not matches_weekly_day(value)
+  msg := day_message(index, value)
+}
+
+day_message(index, value) := sprintf("%s schedule.day is %s, not %s", [entry_label(index), interval_text(value), weekly_day]) if {
+  not group_entry(index)
+}
+
+day_message(index, value) := sprintf(
+  "%s joins multi-ecosystem group %q, whose schedule.day is %s, not %s",
+  [entry_label(index), updates[index]["multi-ecosystem-group"], interval_text(value), weekly_day],
+) if {
+  group_entry(index)
+}
 
 # -- Groups ---------------------------------------------------------------------
 

@@ -20,6 +20,7 @@ from .dependency_family_envelope import (
     DependencyFamilyEnvelope,
     build_dependency_family_envelope,
 )
+from .nested_cargo import origin_slug
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -55,17 +56,20 @@ def dependabot_envelope(
     checkout: pathlib.Path,
     _parameters: cabc.Mapping[str, object] | None = None,
 ) -> DependabotEnvelope:
-    """Build the DB-005 Dependabot envelope, ignoring the manifest parameters.
+    """Build the DB-005 Dependabot envelope with the checkout's identity.
 
-    DB-005 declares no tunables: the update shape is estate policy rather
-    than something a repository may configure.
+    The policy reads its private-cadence tunables from `data.parameters`, so
+    the builder supplies only the repository identity: the `origin` slug lets
+    the registry name a private repository, and a checkout without one keeps
+    the daily rule. The parameters argument stays unused here because the
+    policy reads them directly.
 
     Returns
     -------
     DependabotEnvelope
         The `policy-input/dependabot-update-shape` document for *checkout*.
     """
-    return build_dependabot_envelope(checkout)
+    return build_dependabot_envelope(checkout, repository_name=origin_slug(checkout))
 
 
 def dependency_family_envelope(
