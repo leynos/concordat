@@ -49,6 +49,7 @@ from .dependency_family_facts import (
     text,
 )
 from .dependency_family_resolution import (
+    CargoScope,
     Resolution,
     parse_cargo_version,
     resolve_cargo,
@@ -540,9 +541,11 @@ def _cargo_resolutions(
             document,
             lock_name,
             {key[0]: key[1]},
-            manifest_name=text(package.get("name")),
-            manifest_version=parse_cargo_version(package.get("version")),
-            members=context.member_names,
+            CargoScope(
+                text(package.get("name")),
+                parse_cargo_version(package.get("version")),
+                context.member_names,
+            ),
         )[key[0]]
         for key in sorted(keys)
     }
