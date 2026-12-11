@@ -31,61 +31,63 @@ configuration from a repository that needs none:
 - a `cargo` spawn counts only with a **compiling subcommand** (`build`,
   `check`, `test`, `run`, `package`, `clippy`, `doc`, `install`, `publish`,
   `bench`, `miri`, `nextest`, `llvm-cov`, `rustdoc`, `rustc`) among **the same
-  command's** arguments, read from the spawn to the next constructor
-  (`Command::new`, however its `::` is spaced) or the next function, and only
-  before that command's first launch on the path being read: a launch written
-  in a block of its own ends the arguments of the branch that holds it, not
-  those of the path that skips it, while a later launch of a reused `Command`
-  on the path that ran the first is missed, so an empty audit is no proof that
-  the test starts no compiler. Arguments are read with comments blanked and
-  string contents kept, so a flag in a comment is not an argument while a `//`
-  in a string does not hide the rest of the line; each argument and launch is
-  attributed to the receiver it is called on, so `other.arg("build")` and
-  `command.env("P", other.output())` are not this command's, and a receiver
-  reached through a field or a path is declined however much whitespace sits
-  around the separator (`holder . command`, `support::command`). A name called
-  as a namespace is declined in the same way (`command::factory()`), because
-  the path root is a type or module rather than the binding, while a single
-  colon is a field initializer, so `Settings { status: command }` still passes
-  the command as a value. A bare `Command` receiver is a name like any other,
-  so only a `Command` reached through `::` is the constructor's namespace, and
-  a path before it (`std::process::Command::new(..)`) is part of the type
-  rather than another value: `fn probe(Command: &mut Command)` makes
-  `Command.arg(..)` that parameter's call, not the command being built, while
+  command's** arguments, read from the spawn to the next constructor at the
+  window's own depth (`Command::new`, however its `::` is spaced; one written
+  inside the command's argument is that argument's value) or the next function,
+  and only before that command's first launch on the path being read: a launch
+  written in a block of its own ends the arguments of the branch that holds it,
+  not those of the path that skips it, while a later launch of a reused
+  `Command` on the path that ran the first is missed, so an empty audit is no
+  proof that the test starts no compiler. Arguments are read with comments
+  blanked and string contents kept, so a flag in a comment is not an argument
+  while a `//` in a string does not hide the rest of the line; each argument
+  and launch is attributed to the receiver it is called on, so
+  `other.arg("build")` and `command.env("P", other.output())` are not this
+  command's, and a receiver reached through a field or a path is declined
+  however much whitespace sits around the separator (`holder . command`,
+  `support::command`). A name called as a namespace is declined in the same way
+  (`command::factory()`), because the path root is a type or module rather than
+  the binding, while a single colon is a field initializer, so
+  `Settings { status: command }` still passes the command as a value. A bare
+  `Command` receiver is a name like any other, so only a `Command` reached
+  through `::` is the constructor's namespace, and a path before it
+  (`std::process::Command::new(..)`) is part of the type rather than another
+  value: `fn probe(Command: &mut Command)` makes `Command.arg(..)` that
+  parameter's call, not the command being built, while
   `let mut Command = Command::new(..)` makes `Command.arg(..)` the binding's
   own call. A `let` binding is read when its constructor starts on the next
   line, because the name ends at the `=`, and the name is found in the masked
   source, so a comment between the `=` and the constructor is whitespace as
   Rust treats it. A launch may be spaced on either side of its dot or before
   its parenthesis (`command . status ()`). A `CARGO` lookup passed to the
-  constructor (`Command::new(env::var_os("CARGO").unwrap())`) is that
-  constructor's argument rather than a window of its own, so the chain's `.arg`
-  and `.status` calls are still read. A command bound to a name and handed to a
-  helper defined once in the same file is also read against that helper's body,
-  even when the call spans lines; only statements on the parameter that
-  receives the command count, so another command built in the helper does not
-  contribute. A statement that builds another command keeps its other operands:
-  only that constructor's own chain is dropped, so a use of the parameter
-  beside it still counts and the caller's launch compiles. A call whose own
-  arguments contain a `return` or `?` may leave the caller before the callee is
-  entered, so its helper is not read at that call. Those statements are read at
-  the call site with every use of the parameter taken to be the caller's
-  binding, so a launch on either side ends the arguments in the order they run,
-  and a version flag added through a renamed parameter still probes the
-  caller's command. A helper read that stops inside a block is closed before it
-  is spliced, so a block the helper leaves open cannot hide a later
-  unconditional flag, and a spliced fragment with no call on the command keeps
-  its braces in the order they were written, with the `else` between them, so
-  the arms still pair rather than reading as code that runs one after the
-  other, and a `return` stays inside the block it was written in, because after
-  that block it would end every path. A call that is the `return`'s own
-  expression (`return target.arg("--help")`, or the same call parenthesized)
-  runs before control leaves, so it is not guarded with the tail: the
-  expression ends only at a `;` at its own level or at a closer that ends a
-  bracket opened before the `return`. A block-level `return` also marks the
-  statements after it as the code of the path that skipped it; when the helper
-  is spliced, that tail is wrapped in a block of its own and the keyword is
-  blanked in the masked form, so the caller's own statements after the call
+  constructor (`Command::new(env::var_os("CARGO").unwrap())`, with or without
+  whitespace around the lookup's `::`) is that constructor's argument rather
+  than a window of its own, so the chain's `.arg` and `.status` calls are still
+  read. A command bound to a name and handed to a helper defined once in the
+  same file is also read against that helper's body, even when the call spans
+  lines; only statements on the parameter that receives the command count, so
+  another command built in the helper does not contribute. A statement that
+  builds another command keeps its other operands: only that constructor's own
+  chain is dropped, so a use of the parameter beside it still counts and the
+  caller's launch compiles. A call whose own arguments contain a `return` or
+  `?` may leave the caller before the callee is entered, so its helper is not
+  read at that call. Those statements are read at the call site with every use
+  of the parameter taken to be the caller's binding, so a launch on either side
+  ends the arguments in the order they run, and a version flag added through a
+  renamed parameter still probes the caller's command. A helper read that stops
+  inside a block is closed before it is spliced, so a block the helper leaves
+  open cannot hide a later unconditional flag, and a spliced fragment with no
+  call on the command keeps its braces in the order they were written, with the
+  `else` between them, so the arms still pair rather than reading as code that
+  runs one after the other, and a `return` stays inside the block it was
+  written in, because after that block it would end every path. A call that is
+  the `return`'s own expression (`return target.arg("--help")`, or the same
+  call parenthesized) runs before control leaves, so it is not guarded with the
+  tail: the expression ends only at a `;` at its own level or at a closer that
+  ends a bracket opened before the `return`. A block-level `return` also marks
+  the statements after it as the code of the path that skipped it; when the
+  helper is spliced, that tail is wrapped in a block of its own and the keyword
+  is blanked in the masked form, so the caller's own statements after the call
   stay in the run the early-return path reached. A `return` with no block open
   before it in its statement ends every path through the helper, so the
   statements after it are dropped rather than guarded: nothing after an
@@ -114,23 +116,29 @@ configuration from a repository that needs none:
   (`}{`), a closure parameter in any position such as
   `|_: (), configure: fn(&mut Command)|`, a name bound by a `match` arm's
   pattern such as `match callback { configure => configure(&mut command) }`,
-  which hides it through the whole arm expression, so a later arm's call is not
-  hidden by an earlier arm's binding while a call after an earlier call in the
-  same arm has closed (`configure => noop() + configure(..)`) still reaches the
-  bound value, and through the arm's guard as well, because the pattern is in
-  scope there (`configure if { configure(&mut command); false } => ..`), a
-  `const` or `static` item of that name, mutable or not, in the caller's block
-  or a block enclosing it (an item is in scope for its whole block, even before
-  its declaration, while a `let` counts only from the end of its own statement
-  and only while its block is open at the call, so a call in its initializer
+  which hides it through the whole arm expression, including past a struct
+  literal in it (`Value { n: 0 }.n + configure(&mut command)`), while a block
+  scrutinee (`match { hook() } { .. }`) is skipped to the arm list after it, so
+  a later arm's call is not hidden by an earlier arm's binding while a call
+  after an earlier call in the same arm has closed
+  (`configure => noop() + configure(..)`) still reaches the bound value, and
+  through the arm's guard as well, because the pattern is in scope there
+  (`configure if { configure(&mut command); false } => ..`), a `const` or
+  `static` item of that name, mutable or not, in the caller's block or a block
+  enclosing it (an item is in scope for its whole block, even before its
+  declaration, while a `let` counts only from the end of its own statement and
+  only while its block is open at the call, so a call in its initializer
   (`let configure = configure(command);`) still reaches the free function, one
   declared in an inner block that has closed is out of scope, and a sibling
   block's item is not in scope at the call; an `if let` or `while let` binds
   only inside the block it guards, so a call after that block reaches the free
-  function again), and a borrowed binding such as `let ref configure = ..`), a
-  call written as a path or method (`support::configure(..)`, however it is
-  spaced around the separator), a name a `use` item could import, or a helper
-  that reassigns the parameter (an assignment reached through a separator,
+  function again, and an initializer that is itself a block
+  (`if let Some(configure) = { hook() } { .. }`) is skipped to its guard while
+  a call written inside it runs before the binding and stays the free
+  function's), and a borrowed binding such as `let ref configure = ..`), a call
+  written as a path or method (`support::configure(..)`, however it is spaced
+  around the separator), a name a `use` item could import, or a helper that
+  reassigns the parameter (an assignment reached through a separator,
   `holder.target = ..`, moves that field rather than the parameter and ends
   nothing). The parameters read are those of the innermost function whose body
   holds the call, so a function item declared inside the caller is not mistaken
@@ -186,16 +194,17 @@ configuration from a repository that needs none:
   does not is the only path, while two arms that reach the launch promote
   neither. A `;` inside a block argument of the command's own call does not end
   the statement, so `command.arg({ let flag = "--quiet"; flag }).status()`
-  keeps its launch. Every run of a `rustc` command that launches must be a
-  probe, while any run of a cargo command that compiles is enough. A command
-  must reach a launch inside its read to count at all, for `cargo` and `rustc`
-  alike: a command that is built and given words but never run starts no child
-  process, a `rustc` command with no launch at all is not a probe, and a launch
-  beyond the read is declined rather than guessed at. A later declaration of
-  the command's name shadows it inside that block only, whether the declaration
-  writes the name after `let` or binds it in a destructuring pattern
-  (`let (mut command,) = (other,)`); the initializer is read first, because it
-  runs before the new value is bound
+  keeps its launch; a `;` inside square brackets is an array repeat
+  (`[value; count]`) rather than a statement end. Every run of a `rustc`
+  command that launches must be a probe, while any run of a cargo command that
+  compiles is enough. A command must reach a launch inside its read to count at
+  all, for `cargo` and `rustc` alike: a command that is built and given words
+  but never run starts no child process, a `rustc` command with no launch at
+  all is not a probe, and a launch beyond the read is declined rather than
+  guessed at. A later declaration of the command's name shadows it inside that
+  block only, whether the declaration writes the name after `let` or binds it
+  in a destructuring pattern (`let (mut command,) = (other,)`); the initializer
+  is read first, because it runs before the new value is bound
   (`let command = command.arg("build").status().unwrap();`), while an
   assignment to it ends the read wherever it sits, because the block that ran
   it may have been entered; a closure parameter's scope is the closure itself,

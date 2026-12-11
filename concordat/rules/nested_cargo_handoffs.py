@@ -100,7 +100,10 @@ from .nested_cargo_shadows import (
     shadowed,
 )
 from .nested_cargo_syntax import (
+    _RETURN,
+    _blanked_return,
     _body_span,
+    _next_at_depth_zero,
     _parameter_at,
     _returns_unconditionally,
     closure_pairs,
@@ -110,8 +113,6 @@ from .rust_source import scan_balanced
 
 # A call behind `&&` or `||` does not run on every path to the launch.
 SHORT_CIRCUIT: typ.Final = re.compile(r"&&|\|\|")
-# A `return` ends the path it sits on, so a call after it is conditional.
-_RETURN: typ.Final = re.compile(r"\breturn\b")
 # An argument that returns or propagates an error may leave the caller before
 # the call is entered, so the callee's statements are not the call site's.
 _DIVERGING: typ.Final = re.compile(r"\breturn\b|\?")
@@ -373,20 +374,6 @@ def _receiver_statements(
     unclosed = sum(piece.count("{") - piece.count("}") for piece in guarded)
     closers = "}" * max(unclosed, 0)
     return Window(";\n".join([*pieces, closers]), ";\n".join([*guarded, closers]))
-
-
-def _blanked_return(masked: str) -> str:
-    """Return *masked* with the `return` keyword replaced by spaces.
-
-    The blanked text keeps its length, so an offset taken from it still names
-    the same character in the text as written.
-
-    Returns
-    -------
-    str
-        The text with every `return` blanked.
-    """
-    return _RETURN.sub(lambda found: " " * len(found[0]), masked)
 
 
 def _returning_tail(
@@ -709,8 +696,10 @@ def command_window(
     """Return the statements of the command built at *start*, up to a likely end.
 
     A command's arguments follow its construction, so the window runs to the
-    next `Command::new` (another command) or the next function item, whichever
-    comes first. Both boundaries are found in the masked source, so a
+    next constructor at its own depth (another command) or the next function
+    item, whichever comes first; a constructor inside the command's own
+    argument (`command.arg(Command::new("git")..)`) is that argument's value
+    and does not end the window. Both boundaries are found in the masked source, so a
     `Command::new(` inside a string is data and does not end the window early.
     The binding is read there too, because a comment between the `=` and the
     constructor is whitespace to Rust and must not hide the name whose helper
@@ -730,11 +719,12 @@ def command_window(
     """
     tail = masked[start + 1 :]
     ends = [len(tail)]
-    ends.extend(
-        found.start()
-        for found in (COMMAND_NEW.search(tail), FUNCTION_BOUNDARY.search(tail))
-        if found is not None
-    )
+    following = _next_at_depth_zero(masked, start + 1, COMMAND_NEW)
+    if following is not None:
+        ends.append(following.start() - (start + 1))
+    function = FUNCTION_BOUNDARY.search(tail)
+    if function is not None:
+        ends.append(function.start())
     length = 1 + min(ends)
     window = text[start : start + length]
     masked_window = masked[start : start + length]

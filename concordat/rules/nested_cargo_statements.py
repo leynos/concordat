@@ -70,6 +70,7 @@ from __future__ import annotations
 import re
 import typing as typ
 
+from .nested_cargo_commands import _constructor_chain
 from .nested_cargo_handoffs import SHORT_CIRCUIT, Window, _bound_name
 from .nested_cargo_receivers import (
     call_chains,
@@ -368,6 +369,25 @@ class _StatementRead:
         # start hides the text it covers here.
         read_masked = self._masked[self._offset : at]
         read_window = self._read_window
+        if self._offset > 0:
+            # A command built after the binding statement is another command's
+            # (`command.arg(Command::new("git").status())`). Its chain is
+            # blanked in both the statement and the window it is read from, so
+            # its calls and launches are not taken for the command's while the
+            # statement's other operands keep their place. The binding
+            # statement's own constructor stays readable.
+            chain = _constructor_chain(read_masked)
+            if chain is not None:
+                begin, stop = chain
+                read_masked = (
+                    read_masked[:begin] + " " * (stop - begin) + read_masked[stop:]
+                )
+                window_masked = (
+                    self._masked[: self._offset + begin]
+                    + " " * (stop - begin)
+                    + self._masked[self._offset + stop :]
+                )
+                read_window = Window(self._read_window.text, window_masked)
         # The blanked text is what the statement's braces mean: a closure's
         # body is deferred work, so its braces neither open nor close a block
         # the launch can run in. Counting them would leave the block open for
@@ -642,7 +662,9 @@ def _statement_ends(masked: str) -> typ.Iterator[int]:
     not end the statement, because the chain continues after the block closes
     (`command.arg({ let flag = "--quiet"; flag }).status()`). Ending there
     would leave the rest of the chain with no receiver, and so lose the launch
-    and the run it begins. Every other `;` ends a statement, whether or not it
+    and the run it begins. A `;` inside square brackets is an array repeat
+    (`[value; count]`), not a statement boundary, so the chain that follows it
+    keeps its receiver. Every other `;` ends a statement, whether or not it
     sits inside parentheses, so a spliced helper's body splits as it would on
     its own.
 
@@ -654,19 +676,23 @@ def _statement_ends(masked: str) -> typ.Iterator[int]:
     argument_parens = {found.end() - 1 for found in _ARGUMENT_CALL.finditer(masked)}
     enclosing: list[bool] = []
     blocks = 0
+    squares = 0
     for at, char in enumerate(masked):
         if char == "(":
             enclosing.append(at in argument_parens)
         elif char == "[":
+            squares += 1
             enclosing.append(False)
         elif char in ")]":
+            if char == "]":
+                squares = max(squares - 1, 0)
             if enclosing:
                 enclosing.pop()
         elif char == "{":
             blocks += 1
         elif char == "}":
             blocks = max(blocks - 1, 0)
-        elif char == ";" and not (blocks and any(enclosing)):
+        elif char == ";" and not squares and not (blocks and any(enclosing)):
             yield at
 
 

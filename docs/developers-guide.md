@@ -838,33 +838,34 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
   statements through `nested_cargo_statements`, which decides which statements
   are the command's, follows an `else` arm from the `if` beside it (inline as
   well as across statements) so a word given in every arm covers both paths,
-  keeps a `;` inside a block argument of the command's own call from ending the
-  statement, blanks every closure's own span because its body is deferred work
-  whether it names a parameter or captures the command, so a call beside it is
-  still the caller's (finding the spans once in the window and blanking them
-  there, so a `;` inside the body still splits the statement without the rest
-  of the body coming back; an expression-bodied closure ends at its own `;`,
-  while a turbofish's commas separate types rather than statements, a
-  comparison in a const block of a return type is an operator rather than a
-  generic, and a shift inside a turbofish's type argument closes the array's
-  generic rather than the turbofish; a header's closing pipe is found outside
-  every bracket, so a grouped or-pattern's inner pipes stay inside it, a `?`
-  ends its operand so `ready()? || { .. }` is a boolean operator, and an
-  untyped block body continues through the calls written after its brace while
-  a typed body ends at the brace), with the closure's braces leaving no block
-  open so a launch beside it is at the outer depth, and narrows a chain of
-  returning arms to the one arm that does not return, wherever in the chain it
-  sits, so an arm is not promoted merely because the arm beside it returns,
-  while an `else if` supplies a condition of its own and an arm after it is not
-  the only path for that reason. The run model those readings feed lives in
-  `nested_cargo_runs`: where each run begins, which blocks surround each word,
-  how a statement that opens a branch is split so its condition is shared, and
-  whether a closing brace reaches the launched block or an inner one (an `else`
-  beside the launched block begins the next run; one that closes an inner `if`
-  the launch is not in does not), with a statement that begins by closing a
-  block read at the depth it is reached at, and a branch the statement opens
-  keeping the blocks the launch was reached with, so an arm the statement
-  closed before the branch is not open at it. It finds the statements through
+  keeps a `;` inside a block argument of the command's own call, or inside an
+  array repeat (`[value; count]`), from ending the statement, blanks every
+  closure's own span because its body is deferred work whether it names a
+  parameter or captures the command, so a call beside it is still the caller's
+  (finding the spans once in the window and blanking them there, so a `;`
+  inside the body still splits the statement without the rest of the body
+  coming back; an expression-bodied closure ends at its own `;`, while a
+  turbofish's commas separate types rather than statements, a comparison in a
+  const block of a return type is an operator rather than a generic, and a
+  shift inside a turbofish's type argument closes the array's generic rather
+  than the turbofish; a header's closing pipe is found outside every bracket,
+  so a grouped or-pattern's inner pipes stay inside it, a `?` ends its operand
+  so `ready()? || { .. }` is a boolean operator, and an untyped block body
+  continues through the calls written after its brace while a typed body ends
+  at the brace), with the closure's braces leaving no block open so a launch
+  beside it is at the outer depth, and narrows a chain of returning arms to the
+  one arm that does not return, wherever in the chain it sits, so an arm is not
+  promoted merely because the arm beside it returns, while an `else if`
+  supplies a condition of its own and an arm after it is not the only path for
+  that reason. The run model those readings feed lives in `nested_cargo_runs`:
+  where each run begins, which blocks surround each word, how a statement that
+  opens a branch is split so its condition is shared, and whether a closing
+  brace reaches the launched block or an inner one (an `else` beside the
+  launched block begins the next run; one that closes an inner `if` the launch
+  is not in does not), with a statement that begins by closing a block read at
+  the depth it is reached at, and a branch the statement opens keeping the
+  blocks the launch was reached with, so an arm the statement closed before the
+  branch is not open at it. It finds the statements through
   `nested_cargo_handoffs` (windows and helper bodies, a spliced fragment
   keeping the `else` between its braces and a `return` inside the block it was
   written in, its tail guarded so the caller's continuation stays on the
@@ -876,24 +877,25 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
   semicolon keeps the launch chained on its statement, a binding found in the
   masked source so a comment between the `=` and the constructor is whitespace,
   the caller's window ending at a spaced constructor (`Command :: new(`) as at
-  an unspaced one while a helper's statement that builds another command is
-  keeps only its other operands, a helper's loop pattern that rebinds its
-  receiving parameter declined because the loop's uses belong to another
-  command, an assignment to that parameter ending the read while one reached
-  through a separator (`holder.target = ..`) moves the field and ends nothing,
-  a call whose own argument returns or propagates an error declined because the
-  caller may leave before the callee is entered, and a helper defined `async`
-  declined because its body runs when awaited rather than at the call), asks
-  `nested_cargo_shadows` whether the name written at the call is the free
-  function (the file's function items indexed once, so the innermost enclosing
-  function is found for the caller's own parameters rather than the latest `fn`
-  declared, an item beginning on the previous line or a name beginning on the
-  next one (`fn` then `run(..)`), a helper naming the caller's binding, a
-  helper name bound by a tuple or struct parameter pattern, a constructor
-  pattern in a `let` (`let Hook(configure) = ..`), a name bound by a `for`
-  loop's pattern (which hides it inside the loop's own body only, not in the
-  iterator expression's own block, and the body is found even when no
-  whitespace separates the iterator's closing brace from its opening one), a
+  an unspaced one, and only at one written at the window's own depth rather
+  than inside the command's argument while a helper's statement that builds
+  another command is keeps only its other operands, a helper's loop pattern
+  that rebinds its receiving parameter declined because the loop's uses belong
+  to another command, an assignment to that parameter ending the read while one
+  reached through a separator (`holder.target = ..`) moves the field and ends
+  nothing, a call whose own argument returns or propagates an error declined
+  because the caller may leave before the callee is entered, and a helper
+  defined `async` declined because its body runs when awaited rather than at
+  the call), asks `nested_cargo_shadows` whether the name written at the call
+  is the free function (the file's function items indexed once, so the
+  innermost enclosing function is found for the caller's own parameters rather
+  than the latest `fn` declared, an item beginning on the previous line or a
+  name beginning on the next one (`fn` then `run(..)`), a helper naming the
+  caller's binding, a helper name bound by a tuple or struct parameter pattern,
+  a constructor pattern in a `let` (`let Hook(configure) = ..`), a name bound
+  by a `for` loop's pattern (which hides it inside the loop's own body only,
+  not in the iterator expression's own block, and the body is found even when
+  no whitespace separates the iterator's closing brace from its opening one), a
   closure parameter in any position, one rebound by a closure's `|..|` list,
   one bound by a `match` arm's pattern (inside that arm's expression and guard
   only, so a later arm's call is not hidden by an earlier binding while a call

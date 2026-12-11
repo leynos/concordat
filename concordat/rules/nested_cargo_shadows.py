@@ -58,6 +58,10 @@ from .rust_source import scan_balanced
 # parentheses, so only a comma at the arm's own level ends one. The guard is
 # what makes the pattern's bindings visible to the call written in it.
 _ARM_TOKENS: typ.Final = re.compile(r"=>|\bif\b|[()\[\]{},]")
+# The arm's arrow, possibly followed by whitespace, directly before a brace.
+# Only that brace opens the arm's body; a struct literal's brace closes an
+# inner expression and leaves the arm's binding in scope.
+_ARROW_TAIL: typ.Final = re.compile(r"=>\s*$")
 
 # A following item is another scope, so a name's arguments end there. Rust
 # writes a function's qualifiers before `fn` in any of several orders, so
@@ -145,7 +149,9 @@ def _arm_pattern_binds(segment: str, name: str) -> bool:
     with that arm. The pattern is the text between the arm's start and its
     `=>`, where an arm at the match's own level ends at a comma, and an arm
     whose body is a block also ends at the block's closing brace, because Rust
-    lets that comma be left out. Only an arrow outside brackets starts an arm
+    lets that comma be left out; only a brace written directly after the arrow
+    opens that body, while a struct literal's brace leaves the binding in
+    scope. Only an arrow outside brackets starts an arm
     body; an arrow deeper in one belongs to a match the body holds. A closing
     bracket that is not a block's brace does not end the arm: the binding is in
     scope for the whole expression, so `configure => noop() + configure(..)`
@@ -162,6 +168,7 @@ def _arm_pattern_binds(segment: str, name: str) -> bool:
     """
     bound = re.compile(rf"\b{re.escape(name)}\b")
     depth = 0
+    body_depth = 0
     pattern_start = 0
     binds = False
     in_body = False
@@ -170,10 +177,20 @@ def _arm_pattern_binds(segment: str, name: str) -> bool:
         mark = found.group()
         if mark in "([{":
             depth += 1
+            if (
+                mark == "{"
+                and in_body
+                and _ARROW_TAIL.search(segment, 0, found.start()) is not None
+            ):
+                # Only a brace written directly after the arm's arrow opens the
+                # arm body; a struct literal (`Value { n: 0 }`) closes an inner
+                # expression and leaves the binding in scope.
+                body_depth = depth
         elif mark in ")]}":
             depth = max(depth - 1, 0)
-            if mark == "}" and depth == 0 and in_body:
+            if mark == "}" and depth == 0 and in_body and body_depth:
                 in_body = False
+                body_depth = 0
                 pattern_start = found.end()
         elif depth:
             continue
@@ -211,7 +228,9 @@ def _opens_a_match(masked: str, base: int, brace: int) -> bool:
     A `match` keyword's own item is the first brace or `;` at its level, so the
     body brace is confirmed by reading the scrutinee from the keyword to it:
     `match (a, b) { .. }` holds brackets before its body, and each is matched
-    rather than mistaken for the boundary.
+    rather than mistaken for the boundary. A scrutinee that is itself a block
+    (`match { hook() } { .. }`) is skipped whole, so the arm list is the brace
+    after it rather than the scrutinee's own brace.
 
     Returns
     -------
@@ -219,10 +238,18 @@ def _opens_a_match(masked: str, base: int, brace: int) -> bool:
         True when a `match` written between *base* and *brace* opens the block
         at *brace*.
     """
-    return any(
-        top_level_item(masked, found.end()) == (brace, "{")
-        for found in _MATCH.finditer(masked, base, brace)
-    )
+    for found in _MATCH.finditer(masked, base, brace):
+        item = top_level_item(masked, found.end())
+        if item is None:
+            continue
+        index, char = item
+        if char == "{" and index != brace:
+            close = scan_balanced(masked, index)
+            if close is not None:
+                item = top_level_item(masked, close)
+        if item == (brace, "{"):
+            return True
+    return False
 
 
 def match_arm_binds(masked: str, name: str, start: int, at: int) -> bool:
@@ -310,10 +337,12 @@ def _guarded_block(masked: str, after: int, start: int, at: int) -> int | None:
     """Return the block an `if let` or `while let` after *after* guards at *at*.
 
     The block is the first brace written outside the initializer's own
-    brackets. A guard whose block has closed before the call does not hold it,
-    so the call after the guard reaches whatever the name meant before it. An
-    initializer that writes a block of its own (`match y { .. }`) makes the
-    guard unreadable, and the call is then read as the free function.
+    brackets. An initializer that is itself a block
+    (`if let Some(configure) = { hook() } { .. }`) is skipped, because the
+    brace that follows it is the guard; a call written inside the initializer
+    still runs before the binding and stays the free function's. A guard whose
+    block has closed before the call does not hold it, so the call after the
+    guard reaches whatever the name meant before it.
 
     Returns
     -------
@@ -330,6 +359,10 @@ def _guarded_block(masked: str, after: int, start: int, at: int) -> int | None:
         elif char in ")]":
             depth = max(depth - 1, 0)
         elif char == "{" and depth == 0:
+            close = scan_balanced(masked, index)
+            if close is not None and _followed_by_a_brace(masked, close):
+                index = close
+                continue
             return index if index in open_at else None
         index += 1
     return None

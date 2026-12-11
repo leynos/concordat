@@ -1230,14 +1230,17 @@ def grouped_config(filter_expression: str) -> str:
 
     The filter is serialised as a TOML basic string, so a backslash in the
     filter (`\)`, which the filter parser reads as data) survives the
-    configuration instead of being rejected as an unknown escape.
+    configuration instead of being rejected as an unknown escape. Non-ASCII
+    text is written as itself: JSON's surrogate escapes are not valid TOML.
 
     Returns
     -------
     str
         The configuration text with the filter in place of `binary(ui)`.
     """
-    return CLEAN.replace('"binary(ui)"', json.dumps(filter_expression))
+    return CLEAN.replace(
+        '"binary(ui)"', json.dumps(filter_expression, ensure_ascii=False)
+    )
 
 
 @pytest.mark.parametrize(
@@ -1251,6 +1254,7 @@ def grouped_config(filter_expression: str) -> str:
         ("binary(extra_ui)", {"NC-005"}),
         ("test(/^compiles_more($|::)/)", {"NC-005"}),
         ("package(ui)", {"NC-005"}),
+        ("test(=case_🚀) | binary(ui)", set()),
     ],
 )
 def test_a_name_counts_only_as_a_whole_word_inside_a_predicate(
@@ -4137,7 +4141,7 @@ ASYNC_HELPER = (
     "}\n"
     "fn run() {\n"
     '    let mut command = Command::new("rustc");\n'
-    "    let _future = configure(&mut command);\n"
+    "    drop(configure(&mut command));\n"
     '    command.arg("input.rs");\n'
     "    command.status().unwrap();\n"
     "}\n"
@@ -5019,6 +5023,24 @@ SPACED_CONSTRUCTOR_IN_AN_ARGUMENT = (
 )
 
 
+SPACED_CONSTRUCTOR_BEFORE_A_LAUNCH = SPACED_CONSTRUCTOR_IN_AN_ARGUMENT.replace(
+    "    );\n}", "    );\n    command.status().unwrap();\n}"
+)
+
+
+def test_a_spaced_constructor_inside_an_argument_keeps_the_outer_launch(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Cargo's own launch after the argument still compiles its build."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(
+        tmp_path,
+        "tests/common/mod.rs",
+        SPACED_CONSTRUCTOR_BEFORE_A_LAUNCH,
+    )
+    assert ids(tmp_path) == {"NC-004"}
+
+
 def test_a_spaced_constructor_ends_the_command_window(
     tmp_path: pathlib.Path,
 ) -> None:
@@ -5130,6 +5152,134 @@ def test_a_two_argument_helper_call_is_spliced_after_the_call() -> None:
     assert call in window.text
     inserted = window.text.index('command.arg("build")')
     assert inserted > window.text.index(call)
+
+
+IF_LET_BLOCK_INITIALIZER = (
+    "use std::process::Command;\n"
+    "fn configure(command: &mut Command) {\n"
+    '    command.arg("build").status().unwrap();\n'
+    "}\n"
+    "fn hook() -> Option<fn(&mut Command)> { None }\n"
+    "fn build_test_binary() {\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    "    if let Some(configure) = { hook() } {\n"
+    "        configure(&mut command);\n"
+    "    }\n"
+    "}\n"
+)
+
+
+def test_a_block_initializer_still_opens_the_guard(tmp_path: pathlib.Path) -> None:
+    """The arm binds `configure`, so the call reaches the callback, not a helper."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", IF_LET_BLOCK_INITIALIZER)
+    assert ids(tmp_path) == set()
+
+
+IF_LET_CALL_IN_THE_INITIALIZER = (
+    "use std::process::Command;\n"
+    "fn configure(command: &mut Command) {\n"
+    '    command.arg("build").status().unwrap();\n'
+    "}\n"
+    "fn build_test_binary() {\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    "    if let Some(flag) = { configure(&mut command); None } {\n"
+    "        let _ = flag;\n"
+    "    }\n"
+    "}\n"
+)
+
+
+def test_a_call_in_the_initializer_is_still_the_free_function(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The initializer runs before the binding, so the helper's build counts."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", IF_LET_CALL_IN_THE_INITIALIZER)
+    assert ids(tmp_path) == {"NC-004"}
+
+
+MATCH_BLOCK_SCRUTINEE = (
+    "use std::process::Command;\n"
+    "fn configure(command: &mut Command) {\n"
+    '    command.arg("build").status().unwrap();\n'
+    "}\n"
+    "fn hook() -> fn(&mut Command) { configure }\n"
+    "fn build_test_binary() {\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    "    let _ = match { hook() } {\n"
+    "        configure => configure(&mut command),\n"
+    "    };\n"
+    "    command.status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_a_block_scrutinee_still_opens_the_arm_list(tmp_path: pathlib.Path) -> None:
+    """The arm binds `configure`, so its call is the callback's, not a helper's."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", MATCH_BLOCK_SCRUTINEE)
+    assert ids(tmp_path) == set()
+
+
+STRUCT_LITERAL_IN_THE_ARM = (
+    "use std::process::Command;\n"
+    "struct Value { n: usize }\n"
+    "fn configure(command: &mut Command) -> usize {\n"
+    '    command.arg("build").status().unwrap();\n'
+    "    0\n"
+    "}\n"
+    "fn build_test_binary(callback: fn(&mut Command) -> usize) {\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    "    let _ = match callback {\n"
+    "        configure => Value { n: 0 }.n + configure(&mut command),\n"
+    "    };\n"
+    "    command.status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_a_struct_literal_does_not_end_the_arm(tmp_path: pathlib.Path) -> None:
+    """The arm binding holds past `Value { .. }`, so the call is the callback's."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", STRUCT_LITERAL_IN_THE_ARM)
+    assert ids(tmp_path) == set()
+
+
+SPACED_CARGO_LOOKUP = (
+    "use std::process::Command;\n"
+    "fn build_test_binary() {\n"
+    '    let mut command = Command::new(std::env :: var_os("CARGO").unwrap());\n'
+    '    command.arg("build").status().unwrap();\n'
+    "}\n"
+)
+
+
+def test_a_spaced_cargo_lookup_is_still_the_constructor_argument(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Rust allows whitespace around `::`, so the wrapped lookup still spawns."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", SPACED_CARGO_LOOKUP)
+    assert ids(tmp_path) == {"NC-004"}
+
+
+ARRAY_REPEAT_BEFORE_THE_ARGUMENT = (
+    "use std::process::Command;\n"
+    "fn build_test_binary(n: usize) {\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    '    command.args(vec!["-q"; n]).arg("build").status().unwrap();\n'
+    "}\n"
+)
+
+
+def test_an_array_repeat_semicolon_does_not_split_the_chain(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`[value; count]` is one expression, so the launch after it is the command's."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", ARRAY_REPEAT_BEFORE_THE_ARGUMENT)
+    assert ids(tmp_path) == {"NC-004"}
 
 
 TRY_OPERAND_BEFORE_A_BLOCK = (

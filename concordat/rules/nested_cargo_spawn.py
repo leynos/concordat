@@ -108,8 +108,8 @@ SKIPPED_DIRECTORIES: typ.Final = frozenset({
 # `.status` calls, and the compile would go unread.
 CARGO_SPAWN: typ.Final = re.compile(
     r'Command::new\(\s*(?:"cargo"|&?cargo(?:_binary|_path|_exe)?\b|env!\("CARGO"\)'
-    r'|(?:[A-Za-z_]\w*\s*::\s*)*env::var(?:_os)?\(\s*"CARGO"\s*\))'
-    r"|env!\(\"CARGO\"\)|env::var(?:_os)?\(\s*\"CARGO\"\s*\)"
+    r'|(?:[A-Za-z_]\w*\s*::\s*)*env\s*::\s*var(?:_os)?\(\s*"CARGO"\s*\))'
+    r"|env!\(\"CARGO\"\)|env\s*::\s*var(?:_os)?\(\s*\"CARGO\"\s*\)"
 )
 RUSTC_SPAWN: typ.Final = re.compile(
     r'Command::new\(\s*(?:"rustc"|&?\w*rustc\w*\b|env!\("RUSTC"\))'

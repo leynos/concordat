@@ -170,6 +170,10 @@ def top_level_item(masked: str, start: int) -> tuple[int, str] | None:
     return None
 
 
+# A `return` ends the path it sits on, so a call after it is conditional.
+_RETURN: typ.Final = re.compile(r"\breturn\b")
+
+
 def _returns_unconditionally(piece: str, at: int) -> bool:
     """Report whether the `return` at *at* runs on every path through *piece*.
 
@@ -190,6 +194,51 @@ def _returns_unconditionally(piece: str, at: int) -> bool:
         elif char in ")]}":
             depth -= 1
     return depth == 0
+
+
+def _next_at_depth_zero(
+    masked: str, start: int, pattern: re.Pattern[str]
+) -> re.Match[str] | None:
+    """Return the first match of *pattern* written outside every bracket.
+
+    A constructor nested inside the command's own argument
+    (`command.arg(Command::new("git")..)`) is that argument's value, not a new
+    command, so the window must not end there. Only a match at the window's own
+    bracket depth begins another command.
+
+    Returns
+    -------
+    re.Match[str] | None
+        The first match at depth zero, or None when none is written.
+    """
+    depth = 0
+    index = start
+    while index < len(masked):
+        if depth == 0:
+            found = pattern.match(masked, index)
+            if found is not None:
+                return found
+        char = masked[index]
+        if char in "([{":
+            depth += 1
+        elif char in ")]}":
+            depth = max(depth - 1, 0)
+        index += 1
+    return None
+
+
+def _blanked_return(masked: str) -> str:
+    """Return *masked* with the `return` keyword replaced by spaces.
+
+    The blanked text keeps its length, so an offset taken from it still names
+    the same character in the text as written.
+
+    Returns
+    -------
+    str
+        The text with every `return` blanked.
+    """
+    return _RETURN.sub(lambda found: " " * len(found[0]), masked)
 
 
 def _parameter_open(masked: str, start: int) -> int | None:
