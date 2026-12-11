@@ -5189,8 +5189,11 @@ IF_LET_CALL_IN_THE_INITIALIZER = (
     "}\n"
     "fn build_test_binary() {\n"
     '    let mut command = Command::new(env!("CARGO"));\n'
-    "    if let Some(flag) = { configure(&mut command); None } {\n"
-    "        let _ = flag;\n"
+    "    if let Some(configure) = {\n"
+    "        configure(&mut command);\n"
+    "        None::<fn(&mut Command)>\n"
+    "    } {\n"
+    "        drop(configure);\n"
     "    }\n"
     "}\n"
 )
@@ -5210,7 +5213,8 @@ MATCH_BLOCK_SCRUTINEE = (
     "fn configure(command: &mut Command) {\n"
     '    command.arg("build").status().unwrap();\n'
     "}\n"
-    "fn hook() -> fn(&mut Command) { configure }\n"
+    "fn other(_: &mut Command) {}\n"
+    "fn hook() -> fn(&mut Command) { other }\n"
     "fn build_test_binary() {\n"
     '    let mut command = Command::new(env!("CARGO"));\n'
     "    let _ = match { hook() } {\n"
