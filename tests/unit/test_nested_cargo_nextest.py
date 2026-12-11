@@ -5037,13 +5037,13 @@ SPACED_CONSTRUCTOR_IN_A_HELPER = (
 )
 
 
-def test_a_spaced_constructor_ends_the_helper_read(
+def test_a_spaced_constructor_is_passed_over_in_the_helper(
     tmp_path: pathlib.Path,
 ) -> None:
-    """The helper's later `build` is not spliced into the caller's command."""
+    """Git is another command's, but the later argument still reaches Cargo."""
     put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
     put(tmp_path, "tests/common/mod.rs", SPACED_CONSTRUCTOR_IN_A_HELPER)
-    assert ids(tmp_path) == set()
+    assert ids(tmp_path) == {"NC-004"}
 
 
 TRY_OPERAND_BEFORE_A_BLOCK = (

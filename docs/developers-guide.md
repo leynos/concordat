@@ -875,8 +875,9 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
   runs, statements split at a `;` only at depth zero so a block argument's
   semicolon keeps the launch chained on its statement, a binding found in the
   masked source so a comment between the `=` and the constructor is whitespace,
-  the window ending at a spaced constructor (`Command :: new(`) as at an
-  unspaced one, a helper's loop pattern that rebinds its receiving parameter
+  the caller's window ending at a spaced constructor (`Command :: new(`) as at
+  an unspaced one while a helper's statement that builds another command is
+  passed over, a helper's loop pattern that rebinds its receiving parameter
   declined because the loop's uses belong to another command, an assignment to
   that parameter ending the read while one reached through a separator
   (`holder.target = ..`) moves the field and ends nothing, a call whose own

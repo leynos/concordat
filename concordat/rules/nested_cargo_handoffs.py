@@ -41,7 +41,9 @@ helper loop whose pattern rebinds the receiving parameter
 the read ends at the loop. An assignment to the parameter itself ends the read,
 because later statements no longer see the caller's command, while an
 assignment reached through a separator (`holder.target = ..`) moves that field
-and ends nothing. A call whose own arguments contain a `return` or `?` may
+and ends nothing. A statement that builds another command is passed over
+rather than ending the read, since it does not rebind the parameter. A call
+whose own arguments contain a `return` or `?` may
 leave the caller before the callee is entered, so its helper body is not read
 at that call. A helper declared `async` is declined as well,
 because its body runs only when the future is polled and not where the call is
@@ -257,11 +259,10 @@ def _rebinds_the_parameter(
 ) -> bool:
     """Report whether *statement* stops the parameter denoting the command.
 
-    Another command built in the helper, a declaration of the name, or a
-    closure header that binds it gives the name a new meaning, and an
-    assignment moves the value. Only an assignment to the parameter itself
-    moves it; one reached through a separator (`holder.target = ..`) moves
-    that field instead, so it ends nothing.
+    A declaration of the name or a closure header that binds it gives the name
+    a new meaning, and an assignment moves the value. Only an assignment to the
+    parameter itself moves it; one reached through a separator
+    (`holder.target = ..`) moves that field instead, so it ends nothing.
 
     Returns
     -------
@@ -273,7 +274,7 @@ def _rebinds_the_parameter(
         rf"|\blet\b[^=;]*\b{name}\b"
         rf"|\|\s*(?:mut\s+)?{name}\s*(?:\||:)"
     )
-    if COMMAND_NEW.search(statement) or shadow.search(statement):
+    if shadow.search(statement):
         return True
     if _closure_shadows(statement, parameter, own):
         return True
@@ -297,9 +298,11 @@ def _receiver_statements(
     Every statement's braces are kept, in place, because a later statement's
     block depth decides whether its probe flag is unconditional; a statement
     that follows the closing brace of a block keeps that brace in front of it.
-    A later declaration of the parameter's name, a reassignment of it, or
-    another command built in the helper, means the name no longer denotes the
-    caller's command, so nothing after that statement is read. An assignment
+    A later declaration of the parameter's name or a reassignment of it means
+    the name no longer denotes the caller's command, so nothing after that
+    statement is read. A statement that builds another command is passed over
+    instead, because it rebinds nothing: the statements after it still use the
+    caller's command. An assignment
     reached through a separator (`holder.target = ..`) moves that field rather
     than the parameter, so it ends nothing. A loop whose pattern binds the
     parameter (`for (target,) in [(other,)] { .. }`) rebinds it to the loop's
@@ -354,6 +357,11 @@ def _receiver_statements(
             masked, statement, own, start, parameter, offset
         ) or _rebinds_the_parameter(statement, parameter, name, own):
             break
+        # A command built in the helper is not the caller's, but it does not
+        # rebind the parameter either, so only its own statement is passed
+        # over: the statements after it still use the caller's command.
+        if COMMAND_NEW.search(statement):
+            continue
         piece, masked_piece = _receiver_piece(
             text, statement, own, parameter, receiver, offset
         )
