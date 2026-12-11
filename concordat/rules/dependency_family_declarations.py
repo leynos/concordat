@@ -202,8 +202,8 @@ class DeclarationScope(typ.NamedTuple):
 
 def _resolve_surfaces(
     checkout: pathlib.Path, problems: list[str]
-) -> list[dict[str, object]] | None:
-    """Return the resolver's Cargo surfaces, or record why it refused."""
+) -> tuple[list[dict[str, object]], bool] | None:
+    """Return the resolver's Cargo surfaces and whether they were declared."""
     try:
         resolution = resolve_rust_surfaces(checkout)
     except OperationalRuleError as error:

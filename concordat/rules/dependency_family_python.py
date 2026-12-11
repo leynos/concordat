@@ -184,8 +184,8 @@ def _project_declarations(
         )
         for match, section, extra in valid
     ]
-    project = _ProjectFact(manifest, directory, ecosystem)
-    return declarations, _monitoring(config, project, directories)
+    fact = _ProjectFact(manifest, directory, ecosystem)
+    return declarations, _monitoring(config, fact, directories)
 
 
 def _directories(directory: str, workspace_root: str | None) -> list[str]:
