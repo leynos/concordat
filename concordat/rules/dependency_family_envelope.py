@@ -200,38 +200,61 @@ def _member(raw: object, problems: list[str], label: str) -> dict[str, str] | No
     return {"package": package, "ecosystem": ecosystem}
 
 
-def _relationship(
-    raw: object, problems: list[str], seen: set[str]
-) -> dict[str, object] | None:
-    """Return one validated relationship, or None with the reason recorded."""
-    table = mapping(raw)
-    identifier = _text((table or {}).get("id"))
-    kind = _text((table or {}).get("kind"))
-    owner = _text((table or {}).get("owner"))
-    raw_provenance = (table or {}).get("provenance")
-    provenance = (
-        [raw_provenance]
-        if _text(raw_provenance) is not None
-        else _strings(raw_provenance)
-    )
-    if table is None or identifier is None or kind is None:
-        problems.append("a relationship in the data file needs an id and a kind")
-        return None
+def _identity_problem(identifier: str, kind: str, seen: set[str]) -> str | None:
+    """Return why a relationship identity cannot be used, or None."""
     if identifier in seen:
-        problems.append(f"the relationship data repeats the id {identifier}")
-        return None
+        return f"the relationship data repeats the id {identifier}"
     if kind not in RELATIONSHIP_KINDS:
-        problems.append(
+        return (
             f"relationship {identifier} has the unknown kind {kind!r}; "
             f"expected one of {', '.join(sorted(RELATIONSHIP_KINDS))}"
         )
-        return None
-    members = [
+    return None
+
+
+def _descendants(
+    table: dict[str, object], identifier: str, problems: list[str]
+) -> list[dict[str, object]]:
+    """Return the relationship's readable members."""
+    return [
         member
         for entry in sequence(table.get("members")) or []
         if (member := _member(entry, problems, f"relationship {identifier}"))
         is not None
     ]
+
+
+def _identity(table: dict[str, object]) -> tuple[str, str] | None:
+    """Return a relationship's id and kind, when both are text."""
+    identifier = _text(table.get("id"))
+    kind = _text(table.get("kind"))
+    if identifier is None or kind is None:
+        return None
+    return identifier, kind
+
+
+def _provenance(table: dict[str, object]) -> list[str]:
+    """Return a relationship's provenance as one or more strings."""
+    raw = table.get("provenance")
+    return [raw] if _text(raw) is not None else _strings(raw)
+
+
+def _header(
+    raw: object, problems: list[str], seen: set[str]
+) -> dict[str, object] | None:
+    """Return a relationship's required fields, or record why they are unusable."""
+    table = mapping(raw)
+    if table is None or (found := _identity(table)) is None:
+        problems.append("a relationship in the data file needs an id and a kind")
+        return None
+    identifier, kind = found
+    owner = _text(table.get("owner"))
+    provenance = _provenance(table)
+    problem = _identity_problem(identifier, kind, seen)
+    if problem is not None:
+        problems.append(problem)
+        return None
+    members = _descendants(table, identifier, problems)
     if len(members) < 2:
         problems.append(f"relationship {identifier} needs at least two members")
         return None
@@ -239,13 +262,20 @@ def _relationship(
         problems.append(f"relationship {identifier} needs an owner and provenance")
         return None
     seen.add(identifier)
-    validated: dict[str, object] = {
+    return {
         "id": identifier,
         "kind": kind,
         "members": members,
         "owner": owner,
         "provenance": provenance,
     }
+
+
+def _details(
+    validated: dict[str, object], table: dict[str, object], problems: list[str]
+) -> dict[str, object] | None:
+    """Return the optional relationship fields, or None when one is unusable."""
+    identifier = str(validated["id"])
     relation = _text(table.get("relation"))
     if relation is not None:
         validated["relation"] = relation
@@ -259,20 +289,31 @@ def _relationship(
     if migrations:
         validated["migrations"] = migrations
     fixed_from = mapping(table.get("fixed_from"))
-    if fixed_from is not None:
-        fixed_package = _text(fixed_from.get("package"))
-        fixed_version = _text(fixed_from.get("version"))
-        if fixed_package is None or fixed_version is None:
-            problems.append(
-                f"relationship {identifier} has a fixed_from without a package "
-                "and a version"
-            )
-            return None
-        validated["fixed_from"] = {
-            "package": fixed_package,
-            "version": fixed_version,
-        }
+    if fixed_from is None:
+        return validated
+    fixed_package = _text(fixed_from.get("package"))
+    fixed_version = _text(fixed_from.get("version"))
+    if fixed_package is None or fixed_version is None:
+        problems.append(
+            f"relationship {identifier} has a fixed_from without a package "
+            "and a version"
+        )
+        return None
+    validated["fixed_from"] = {
+        "package": fixed_package,
+        "version": fixed_version,
+    }
     return validated
+
+
+def _relationship(
+    raw: object, problems: list[str], seen: set[str]
+) -> dict[str, object] | None:
+    """Return one validated relationship, or None with the reason recorded."""
+    validated = _header(raw, problems, seen)
+    if validated is None:
+        return None
+    return _details(validated, mapping(raw) or {}, problems)
 
 
 def _load_relationships(
@@ -313,6 +354,21 @@ def _load_relationships(
     ]
 
 
+def _exception_texts(
+    table: dict[str, object], problems: list[str]
+) -> tuple[str, str, str] | None:
+    """Return an exception's three required texts, or report the gap."""
+    texts = [table.get(name) for name in _EXCEPTION_FIELDS]
+    if not all(isinstance(text, str) and text.strip() for text in texts):
+        problems.append(
+            "a dependencies.family_exceptions entry in .concordat needs a "
+            "relationship, a rationale and a review_trigger"
+        )
+        return None
+    relationship, rationale, review_trigger = (str(text).strip() for text in texts)
+    return relationship, rationale, review_trigger
+
+
 def _exception_from(
     item: object, relationships: cabc.Collection[str], problems: list[str]
 ) -> RelationshipException | None:
@@ -324,14 +380,10 @@ def _exception_from(
         The exception with its relationship, rationale and review trigger.
     """
     table = mapping(item) or {}
-    texts = [table.get(name) for name in _EXCEPTION_FIELDS]
-    if not all(isinstance(text, str) and text.strip() for text in texts):
-        problems.append(
-            "a dependencies.family_exceptions entry in .concordat needs a "
-            "relationship, a rationale and a review_trigger"
-        )
+    texts = _exception_texts(table, problems)
+    if texts is None:
         return None
-    relationship, rationale, review_trigger = (str(text).strip() for text in texts)
+    relationship, rationale, review_trigger = texts
     if relationship not in relationships:
         problems.append(
             f"a dependencies.family_exceptions entry names the unknown "
@@ -405,6 +457,34 @@ def _family_exceptions(section: dict[str, object], problems: list[str]) -> list[
     return listed or []
 
 
+def _list_section(
+    section: dict[str, object], key: str, problems: list[str]
+) -> list[object] | None:
+    """Return one `.concordat` list, or report a container of another shape."""
+    raw = section.get(key)
+    listed = sequence(raw)
+    if raw is not None and listed is None:
+        problems.append(f"dependencies.{key} in .concordat is not a list")
+        return None
+    return listed or []
+
+
+def _contract_identifier(
+    item: object,
+    relationships: cabc.Collection[str],
+    problems: list[str],
+) -> str | None:
+    """Return one contracted relationship id, or report why it is unusable."""
+    identifier = _text(item)
+    if identifier is None or identifier not in relationships:
+        problems.append(
+            "dependencies.family_contracts in .concordat names the unknown "
+            f"relationship {item!r}"
+        )
+        return None
+    return identifier
+
+
 def _family_contracts(
     section: dict[str, object],
     relationships: cabc.Collection[str],
@@ -421,59 +501,59 @@ def _family_contracts(
     list[str]
         The known relationship identifiers, in declaration order.
     """
-    raw = section.get("family_contracts")
-    listed = sequence(raw)
-    if raw is not None and listed is None:
-        problems.append("dependencies.family_contracts in .concordat is not a list")
-        return []
+    listed = _list_section(section, "family_contracts", problems)
     found: list[str] = []
     for item in listed or []:
-        identifier = _text(item)
-        if identifier is None or identifier not in relationships:
-            problems.append(
-                "dependencies.family_contracts in .concordat names the unknown "
-                f"relationship {item!r}"
-            )
-            continue
-        if identifier not in found:
+        identifier = _contract_identifier(item, relationships, problems)
+        if identifier is not None and identifier not in found:
             found.append(identifier)
     return found
+
+
+def _unsafe_path(path: str | None) -> bool:
+    """Return whether an unmonitored path is missing or leaves the checkout."""
+    if path is None or path.startswith("/"):
+        return True
+    return ".." in pathlib.PurePosixPath(path).parts
+
+
+def _unmonitored_problem(problems: list[str]) -> None:
+    """Report one unusable unmonitored-manifest entry."""
+    problems.append(
+        "a dependencies.unmonitored_manifests entry in .concordat needs a "
+        "repository-relative path, a rationale and a review_trigger"
+    )
+
+
+def _unmonitored_entry(item: object, problems: list[str]) -> UnmonitoredManifest | None:
+    """Return one unmonitored manifest, or report why it is unusable."""
+    table = mapping(item) or {}
+    path = _text(table.get("path"))
+    rationale = _text(table.get("rationale"))
+    review_trigger = _text(table.get("review_trigger"))
+    if _unsafe_path(path) or rationale is None:
+        _unmonitored_problem(problems)
+        return None
+    if review_trigger is None:
+        _unmonitored_problem(problems)
+        return None
+    return {
+        "path": path,
+        "rationale": rationale,
+        "review_trigger": review_trigger,
+    }
 
 
 def _unmonitored(
     section: dict[str, object], problems: list[str]
 ) -> list[UnmonitoredManifest]:
     """Return manifests the repository has placed outside the audit."""
-    raw = section.get("unmonitored_manifests")
-    listed = sequence(raw)
-    if raw is not None and listed is None:
-        problems.append(
-            "dependencies.unmonitored_manifests in .concordat is not a list"
-        )
-        return []
-    found: list[UnmonitoredManifest] = []
-    for item in listed or []:
-        table = mapping(item) or {}
-        path = _text(table.get("path"))
-        rationale = _text(table.get("rationale"))
-        review_trigger = _text(table.get("review_trigger"))
-        unsafe = (
-            path is None
-            or path.startswith("/")
-            or ".." in pathlib.PurePosixPath(path).parts
-        )
-        if unsafe or rationale is None or review_trigger is None:
-            problems.append(
-                "a dependencies.unmonitored_manifests entry in .concordat needs a "
-                "repository-relative path, a rationale and a review_trigger"
-            )
-            continue
-        found.append({
-            "path": path,
-            "rationale": rationale,
-            "review_trigger": review_trigger,
-        })
-    return found
+    listed = _list_section(section, "unmonitored_manifests", problems)
+    return [
+        fact
+        for item in listed or []
+        if (fact := _unmonitored_entry(item, problems)) is not None
+    ]
 
 
 def _git_directory(checkout: pathlib.Path) -> tuple[pathlib.Path | None, str | None]:
@@ -501,6 +581,16 @@ def _common_git_directory(gitdir: pathlib.Path) -> pathlib.Path:
     return (gitdir / pointer).resolve()
 
 
+def _packed_sha(line: str, ref: str) -> str | None:
+    """Return the SHA a `packed-refs` line records for *ref*, if it matches."""
+    if line.startswith(("#", "^")):
+        return None
+    parts = line.split()
+    if len(parts) != 2 or parts[1] != ref:
+        return None
+    return parts[0] if _SHA.match(parts[0]) else None
+
+
 def _packed_ref(common: pathlib.Path, ref: str) -> str | None:
     """Return a ref's SHA from `packed-refs`, when it is recorded there."""
     try:
@@ -508,12 +598,26 @@ def _packed_ref(common: pathlib.Path, ref: str) -> str | None:
     except (OSError, UnicodeDecodeError):
         return None
     for line in lines:
-        if line.startswith(("#", "^")):
-            continue
-        parts = line.split()
-        if len(parts) == 2 and parts[1] == ref and _SHA.match(parts[0]):
-            return parts[0]
+        sha = _packed_sha(line, ref)
+        if sha is not None:
+            return sha
     return None
+
+
+def _head(gitdir: pathlib.Path) -> tuple[str | None, str | None]:
+    """Return the checkout's HEAD content, or the reason it cannot be read."""
+    try:
+        return (gitdir / "HEAD").read_text(encoding="utf-8").strip(), None
+    except (OSError, UnicodeDecodeError) as error:
+        return None, f"cannot read HEAD: {error}"
+
+
+def _ref_sha(common: pathlib.Path, ref: str) -> str:
+    """Return the SHA a loose ref or packed ref records, or the empty string."""
+    try:
+        return (common / ref).read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
+        return _packed_ref(common, ref) or ""
 
 
 def _revision(
@@ -531,41 +635,107 @@ def _revision(
     gitdir, reason = _git_directory(checkout)
     if gitdir is None:
         return None, None, reason
-    try:
-        head = (gitdir / "HEAD").read_text(encoding="utf-8").strip()
-    except (OSError, UnicodeDecodeError) as error:
-        return None, None, f"cannot read HEAD: {error}"
+    head, error = _head(gitdir)
+    if head is None:
+        return None, None, error
     if _SHA.match(head):
         return head, None, None
     if not head.startswith("ref:"):
         return None, None, f"HEAD is neither a SHA nor a ref: {head!r}"
     ref = head.split(":", 1)[1].strip()
-    common = _common_git_directory(gitdir)
-    try:
-        sha = (common / ref).read_text(encoding="utf-8").strip()
-    except (OSError, UnicodeDecodeError):
-        sha = _packed_ref(common, ref) or ""
+    sha = _ref_sha(_common_git_directory(gitdir), ref)
     if _SHA.match(sha):
         return sha, ref, None
     return None, ref, f"{ref} does not name a revision"
+
+
+def _relationship_packages(relationship: dict[str, object]) -> set[str]:
+    """Return one relationship's member package names."""
+    return {
+        package
+        for member in sequence(relationship.get("members")) or []
+        if isinstance(package := (mapping(member) or {}).get("package"), str)
+    }
 
 
 def _member_package_index(
     relationships: cabc.Sequence[dict[str, object]],
 ) -> dict[str, set[str]]:
     """Return each relationship's member package names."""
-    index: dict[str, set[str]] = {}
-    for relationship in relationships:
-        identifier = relationship.get("id")
-        members = sequence(relationship.get("members")) or []
-        packages: set[str] = set()
-        for member in members:
-            package = (mapping(member) or {}).get("package")
-            if isinstance(package, str):
-                packages.add(package)
-        if isinstance(identifier, str):
-            index[identifier] = packages
-    return index
+    return {
+        str(identifier): _relationship_packages(relationship)
+        for relationship in relationships
+        if isinstance(identifier := relationship.get("id"), str)
+    }
+
+
+def _member_names(
+    relationships: cabc.Sequence[dict[str, object]],
+    ecosystems: cabc.Collection[str],
+) -> set[str]:
+    """Return the member package names in *ecosystems*."""
+    return {
+        str(member["package"])
+        for relationship in relationships
+        for member in typ.cast("list[dict[str, str]]", relationship["members"])
+        if member["ecosystem"] in ecosystems
+    }
+
+
+class EnvelopeContext(typ.NamedTuple):
+    """The checkout, Dependabot configuration and problem list in force."""
+
+    checkout: pathlib.Path
+    config: ConfigFile | None
+    problems: list[str]
+
+
+def _collected_facts(
+    context: EnvelopeContext,
+    section: dict[str, object],
+    relationships: cabc.Sequence[dict[str, object]],
+) -> tuple[list[Declaration], list[Monitoring]]:
+    """Return every Cargo and Python declaration and monitoring fact."""
+    unmonitored = _unmonitored(section, context.problems)
+    scope = DeclarationScope(
+        _member_names(relationships, {"cargo"}),
+        [fact["path"] for fact in unmonitored],
+    )
+    declarations, monitoring = cargo_declarations(
+        context.checkout, context.config, context.problems, scope
+    )
+    python_edges, python_monitoring = python_declarations(
+        context.checkout,
+        context.config,
+        context.problems,
+        _member_names(relationships, {"pip", "uv"}),
+    )
+    return declarations + python_edges, monitoring + python_monitoring
+
+
+def _exceptions(
+    section: dict[str, object],
+    identifiers: cabc.Collection[str],
+    problems: list[str],
+) -> list[RelationshipException]:
+    """Return the valid recorded exceptions."""
+    return [
+        exception
+        for item in _family_exceptions(section, problems)
+        if (exception := _exception_from(item, identifiers, problems)) is not None
+    ]
+
+
+def _repository(checkout: pathlib.Path) -> RepositoryFacts:
+    """Return the audited checkout's identity facts."""
+    revision, ref, revision_reason = _revision(checkout)
+    return {
+        "path": ".",
+        "name": None,
+        "revision": revision,
+        "ref": ref,
+        "revision_reason": revision_reason,
+    }
 
 
 def build_dependency_family_envelope(
@@ -591,54 +761,21 @@ def build_dependency_family_envelope(
     config = build_dependabot_envelope(checkout)["config"]
     version, relationships = _load_relationships(problems)
     identifiers = [str(relationship["id"]) for relationship in relationships]
-    cargo_members = {
-        str(member["package"])
-        for relationship in relationships
-        for member in typ.cast("list[dict[str, str]]", relationship["members"])
-        if member["ecosystem"] == "cargo"
-    }
-    python_members = {
-        str(member["package"])
-        for relationship in relationships
-        for member in typ.cast("list[dict[str, str]]", relationship["members"])
-        if member["ecosystem"] in {"pip", "uv"}
-    }
     concordat = _read_concordat(checkout / ".concordat", problems)
     section = _dependencies_section(concordat, problems)
-    unmonitored = _unmonitored(section, problems)
-    declarations, monitoring = cargo_declarations(
-        checkout,
-        config,
-        problems,
-        DeclarationScope(cargo_members, [fact["path"] for fact in unmonitored]),
-    )
-    python_edges, python_monitoring = python_declarations(
-        checkout, config, problems, python_members
-    )
-    declarations += python_edges
-    monitoring += python_monitoring
-    revision, ref, revision_reason = _revision(checkout)
+    context = EnvelopeContext(checkout, config, problems)
+    declarations, monitoring = _collected_facts(context, section, relationships)
     return {
         "schema_version": ENVELOPE_SCHEMA_VERSION,
         "kind": ENVELOPE_KIND,
-        "repository": {
-            "path": ".",
-            "name": None,
-            "revision": revision,
-            "ref": ref,
-            "revision_reason": revision_reason,
-        },
+        "repository": _repository(checkout),
         "relationships_version": version,
         "relationships": relationships,
         "family_contracts": _family_contracts(section, identifiers, problems),
         "declarations": declarations,
         "monitoring": monitoring,
         "config": config,
-        "exceptions": [
-            exception
-            for item in _family_exceptions(section, problems)
-            if (exception := _exception_from(item, identifiers, problems)) is not None
-        ],
+        "exceptions": _exceptions(section, identifiers, problems),
         "protected_bounds": protected_bounds(
             section,
             declarations,
@@ -646,6 +783,6 @@ def build_dependency_family_envelope(
             problems,
         ),
         "derived_inputs": derived_inputs(checkout, section, declarations, problems),
-        "unmonitored_manifests": unmonitored,
+        "unmonitored_manifests": _unmonitored(section, problems),
         "problems": problems,
     }
