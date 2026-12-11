@@ -25,18 +25,24 @@ captures the command (`|| command.arg("build")`); the handoff reader declines a
 helper call written inside such a body for the same reason; and a closure's own
 parameter of the command's name hides the name only inside that span. A `|`
 that follows an operand is bitwise or rather than a header, so
-`a | command.arg("build") | b` holds no closure; an `async` qualifier stands
-where an expression begins even though it ends in a letter, so `async || { .. }`
-is a header just as `move ||` is. A return type before the
-body is part of the closure, so the body begins after the type rather than at
-its first comma, and the `>` of a function-pointer return inside that type
-closes no generic. A const block in the type (`Flag<{ 1 < 2 }>`) holds a
-comparison rather than a generic opener, so the body is still found after it,
-and a turbofish's type arguments are matched by bracket kind, so the `>` of a
-shift in an array length (`consume::<[u8; 4 >> 1]>(..)`) closes no generic and
-the call stays in the body. A rejected header resumes at its own opening pipe,
-so the first pipe of a later `||` header is not consumed as a closing
-delimiter.
+`a | command.arg("build") | b` holds no closure, and a `?` ends its operand, so
+`ready()? || { .. }` is a boolean operator rather than a header; an `async`
+qualifier stands where an expression begins even though it ends in a letter, so
+`async || { .. }` is a header just as `move ||` is. A header's closing pipe is
+found outside every bracket, so a grouped or-pattern's inner pipes
+(`|(Slot::Left(x) | Slot::Right(x)): Slot|`) stay inside the header. A return
+type before the body is part of the closure, so the body begins after the type
+rather than at its first comma, and the `>` of a function-pointer return inside
+that type closes no generic. A const block in the type (`Flag<{ 1 < 2 }>`)
+holds a comparison rather than a generic opener, so the body is still found
+after it, and a turbofish's type arguments are matched by bracket kind, so the
+`>` of a shift in an array length (`consume::<[u8; 4 >> 1]>(..)`) closes no
+generic and the call stays in the body. An untyped block body continues
+through the calls written after its brace (`|| { .. }.status()`), because a
+postfix call is still the closure's expression, while a typed body ends at the
+brace, since no call can follow a return type. A rejected header resumes at its
+own opening pipe, so the first pipe of a later `||` header is not consumed as a
+closing delimiter.
 """
 
 from __future__ import annotations
@@ -46,9 +52,22 @@ import typing as typ
 
 from .rust_source import scan_balanced
 
-# A closure's parameter list, from its opening `|` to its closing one. Rust
-# permits `move |..|`, and the list may name a parameter anywhere within it.
-CLOSURE_HEADER: typ.Final = re.compile(r"(?:\bmove\s+)?\|(?P<params>[^|]*)\|")
+# A closure's opening pipe. Rust permits `move |..|`, and the parameter list
+# may hold a grouped or-pattern whose inner pipes are not the header's end
+# (`|(Slot::Left(x) | Slot::Right(x)): Slot|`), so the closing pipe is found by
+# scanning to the next one outside every bracket rather than by matching the
+# next `|` wherever it falls.
+CLOSURE_OPEN: typ.Final = re.compile(r"(?:\bmove\s+)?\|")
+
+
+class ClosureHeader(typ.NamedTuple):
+    """A closure header, from its opening pipe through its closing one."""
+
+    start: int
+    end: int
+    params: str
+
+
 # A `self` receiver makes the parameter the command reaches ambiguous, so a
 # helper's own list is declined rather than guessed. A caller's list is still
 # read past it, because a later parameter can shadow a helper name.
@@ -370,10 +389,10 @@ def parameter_names(masked: str, start: int) -> list[str]:
 
 
 # An expression can end in an operand before a `|`: a name, a call, an index,
-# a literal. A closure's opening pipe instead stands where an expression
-# begins, so the operator chains that merely look like `|..|` are told apart by
-# what precedes them.
-_OPERAND_END: typ.Final = frozenset(")]}\"'")
+# a literal, a `?` that propagates an error. A closure's opening pipe instead
+# stands where an expression begins, so the operator chains that merely look
+# like `|..|` (`ready()? || { .. }`) are told apart by what precedes them.
+_OPERAND_END: typ.Final = frozenset(")]}\"'?")
 
 
 def _opens_a_closure(masked: str, found: re.Match[str]) -> bool:
@@ -418,8 +437,8 @@ def _opens_a_closure(masked: str, found: re.Match[str]) -> bool:
 _RETURN_TYPE_CLOSERS: typ.Final = {"(": ")", "[": "]", "<": ">"}
 
 
-def _body_start(masked: str, after: int) -> int:
-    """Return the offset where the body written after *after* begins.
+def _body_start(masked: str, after: int) -> tuple[int, bool]:
+    """Return where the body written after *after* begins, and whether typed.
 
     The body may be preceded by a return type (`|x: u32| -> Result<(), ()> { .. }`),
     whose commas and parentheses are part of the signature: reading the body as
@@ -436,14 +455,17 @@ def _body_start(masked: str, after: int) -> int:
 
     Returns
     -------
-    int
-        The offset of the first character of the body.
+    tuple[int, bool]
+        The offset of the first character of the body, and whether the closure
+        declares a return type. A typed closure's block is its whole body; an
+        untyped one's block is an expression that further operations can
+        follow (`|| { 0 }.max(1)`).
     """
     index = after
     while index < len(masked) and masked[index].isspace():
         index += 1
     if not masked.startswith("->", index):
-        return index
+        return index, False
     index += 2
     openers: list[str] = []
     while index < len(masked):
@@ -478,7 +500,7 @@ def _body_start(masked: str, after: int) -> int:
         index += 1
     while index < len(masked) and masked[index].isspace():
         index += 1
-    return index
+    return index, True
 
 
 def closure_end(masked: str, after: int) -> int:
@@ -487,23 +509,46 @@ def closure_end(masked: str, after: int) -> int:
     *after* is the offset just past the header's closing `|`. A block body is
     its matched brace pair, so a `,` inside it does not end the closure; an
     expression body ends at the first `,`, `)`, `]`, `}` or `;` outside the
-    body's own brackets. A return type written before the body is part of the
-    closure and not of its expression. A turbofish's type arguments
-    (`consume::<u8, u16>(..)`) are part of the call, so their commas separate
-    types rather than statements and do not end the body. The arguments are
-    matched by bracket kind, so the `>` of a shift in an array length
-    (`consume::<[u8; 4 >> 1]>(..)`) closes no generic and the call stays in
-    the body.
+    body's own brackets. An untyped closure's block is an expression like any
+    other, so a call, index or `?` written after it (`|| { 0 }.max(1)`) stays
+    in the body; a typed closure's block is the whole body, and what follows
+    belongs to the closure value. A return type written before the body is
+    part of the closure and not of its expression. A turbofish's type
+    arguments (`consume::<u8, u16>(..)`) are part of the call, so their commas
+    separate types rather than statements and do not end the body. The
+    arguments are matched by bracket kind, so the `>` of a shift in an array
+    length (`consume::<[u8; 4 >> 1]>(..)`) closes no generic and the call
+    stays in the body.
 
     Returns
     -------
     int
         The offset just past the body, or the end of *masked* when it has none.
     """
-    index = _body_start(masked, after)
+    index, typed = _body_start(masked, after)
     if index < len(masked) and masked[index] == "{":
         close = scan_balanced(masked, index)
-        return len(masked) if close is None else close
+        if close is None:
+            return len(masked)
+        if typed:
+            return close
+        index = close
+    return _expression_end(masked, index)
+
+
+def _expression_end(masked: str, index: int) -> int:
+    """Return the offset where the expression beginning at *index* ends.
+
+    The expression ends at the first `,`, `;` or unmatched closer outside its
+    own brackets, so a postfix call on a block (`{ 0 }.max(1)`) is read whole.
+    A turbofish's type arguments are part of the call, so their commas
+    separate types rather than statements.
+
+    Returns
+    -------
+    int
+        The offset just past the expression.
+    """
     depth = 0
     generics: list[str] = []
     while index < len(masked):
@@ -546,39 +591,102 @@ def closure_end(masked: str, after: int) -> int:
     return index
 
 
+def _header_close(masked: str, after: int, stop: int) -> int | None:
+    """Return the offset of the pipe that closes a header opened before *after*.
+
+    *after* is the offset just past the opening pipe. A parameter may carry a
+    grouped or-pattern (`|(Slot::Left(x) | Slot::Right(x)): Slot|`) whose inner
+    pipes are not the header's end, so the list is read by bracket depth: only
+    a `|` outside every `(`, `[` or `{` closes it, and one inside a generic
+    type (`Option<A>`) sits inside the type rather than in the parameter list.
+
+    Returns
+    -------
+    int | None
+        The closing pipe's offset, or ``None`` when the header is not closed
+        before *stop*.
+    """
+    openers: list[str] = []
+    index = after
+    while index < stop:
+        char = masked[index]
+        if char in "([{":
+            openers.append(_RETURN_TYPE_CLOSERS.get(char, "}"))
+        elif char in ")]}":
+            # A closer that matches nothing open (`Foo<u8>)`) leaves the list
+            # unread, because nothing after it can be trusted.
+            if char not in openers:
+                return None
+            while openers.pop() != char:
+                pass
+        elif char == "|" and not openers:
+            return index
+        index += 1
+    return None
+
+
 def _closure_headers(
     masked: str, start: int = 0, end: int | None = None
-) -> typ.Iterator[re.Match[str]]:
-    """Yield each `|..|` in *masked* that really opens a closure.
+) -> typ.Iterator[ClosureHeader]:
+    """Yield each header in *masked* that really opens a closure.
 
-    A bitwise chain can make the header pattern pair one `|` with the first
-    pipe of a later `||` header (`a | b; let f = || ..`), consuming the pipe
-    that really opens the closure. A rejected single-pipe match therefore
-    resumes at its own opening pipe rather than after it, so the second pipe
-    of the `||` is read as a header's opener. A rejected `||` match resumes
-    after both its pipes, because resuming on the second would pair it with
-    the next single `|` and swallow the source between them. Bitwise
-    expressions are rejected as before.
+    A bitwise chain can make an opening pipe pair with the first pipe of a
+    later `||` header (`a | b; let f = || ..`), consuming the pipe that really
+    opens the closure. A rejected single-pipe match therefore resumes just
+    after its own opening pipe, so the second pipe of the `||` is read as a
+    header's opener. A rejected `||` resumes after both its pipes, because
+    resuming on the second would pair it with the next single `|` and swallow
+    the source between them. Bitwise expressions are rejected as before.
 
     *start* and *end* bound the scan, so a caller asking about one offset does
     not read the headers after it.
 
     Yields
     ------
-    re.Match[str]
+    ClosureHeader
         Each header that opens a closure, in source order.
     """
     stop = len(masked) if end is None else min(end, len(masked))
     index = start
     while True:
-        header = CLOSURE_HEADER.search(masked, index, stop)
-        if header is None:
+        opened = CLOSURE_OPEN.search(masked, index, stop)
+        if opened is None:
             return
-        if _opens_a_closure(masked, header):
-            yield header
-            index = header.end()
-        else:
-            index = header.start() + (2 if header.group().startswith("||") else 1)
+        opening = opened.end() - 1
+        if not _opens_a_closure(masked, opened):
+            index = opening + (2 if masked.startswith("||", opening) else 1)
+            continue
+        close = _header_close(masked, opened.end(), stop)
+        if close is None:
+            return
+        yield ClosureHeader(opened.start(), close + 1, masked[opened.end() : close])
+        index = close + 1
+
+
+def closure_pairs(masked: str) -> typ.Iterator[ClosureHeader]:
+    """Yield every pipe pair in *masked*, whether or not it opens a closure.
+
+    A caller asking only whether a name appears in some `|..|` list (`|mut
+    target|`) must not overlook a list that `_opens_a_closure` rejects: a
+    closure whose header follows a `)` or a name's `_` is still a header for
+    the purpose of binding a name. The pair's close is found by depth, so a
+    grouped or-pattern's inner pipes do not end it.
+
+    Yields
+    ------
+    ClosureHeader
+        Each pipe pair, in source order.
+    """
+    index = 0
+    while True:
+        opened = CLOSURE_OPEN.search(masked, index)
+        if opened is None:
+            return
+        close = _header_close(masked, opened.end(), len(masked))
+        if close is None:
+            return
+        yield ClosureHeader(opened.start(), close + 1, masked[opened.end() : close])
+        index = close + 1
 
 
 def closure_spans(masked: str) -> list[tuple[int, int]]:
@@ -595,7 +703,7 @@ def closure_spans(masked: str) -> list[tuple[int, int]]:
         The half-open spans of each closure, in source order.
     """
     return [
-        (header.start(), closure_end(masked, header.end()))
+        (header.start, closure_end(masked, header.end))
         for header in _closure_headers(masked)
     ]
 
@@ -613,6 +721,6 @@ def inside_closure(masked: str, start: int, at: int) -> bool:
         True when a closure's header and body hold *at*.
     """
     return any(
-        closure_end(masked, header.end()) > at
+        closure_end(masked, header.end) > at
         for header in _closure_headers(masked, start, at)
     )

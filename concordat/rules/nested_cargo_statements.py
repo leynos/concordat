@@ -13,7 +13,10 @@ before it may skip it: the path that skips the launch continues, and the next
 statement begins a run of its own. The operator skips only its right operand,
 so a comma at the operator's own level
 (`(first || second, command.arg(..).status())`) puts the launch in another
-operand, which runs either way, and the read ends there. A launch inside a
+operand, which runs either way, and the read ends there. An operator whose
+expression has already ended before the launch is passed over rather than
+ending the question, because an outer one still governs it
+(`a && (b || c, command.arg(..).status())`). A launch inside a
 block ends only that branch, and a `return` inside a block ends its path, so
 the command is read once for each path it runs on.
 
@@ -42,8 +45,8 @@ are deferred work as well, so a blanked brace neither opens nor closes a block
 around the statements that follow: a launch beside the closure's remainder in a
 later statement is at the caller's own depth and ends the read
 (`let _ = (|| { noop(); }, command.arg(..).status());`). The window's closures
-are located once and each statement takes its share of them, so reading a
-statement does not rescan the text before it.
+are located and blanked once, so reading a statement does not rescan the text
+before it.
 
 The identity of the open braces pairs an `else` arm with the `if` arm beside
 it -- inline (`let _ = if c { .. } else { .. };`) as well as across statements
@@ -84,6 +87,7 @@ from .nested_cargo_runs import (
     _starts_a_run,
     _track,
 )
+from .nested_cargo_shadows import _loop_body_open
 from .nested_cargo_syntax import closure_spans
 from .nested_cargo_words import _ARGUMENT_CALL
 
@@ -94,6 +98,9 @@ _ELSE: typ.Final = re.compile(r"\}\s*else\b")
 # A `return` ends the path it sits on, so what follows a returning block runs
 # only when the return was skipped.
 _RETURN: typ.Final = re.compile(r"\breturn\b")
+# The `in` that ends a loop's pattern, so the body's brace can be found after
+# it: the brace is where the pattern's binding begins.
+_FOR_IN: typ.Final = re.compile(r"\bin\b")
 
 
 def _owns_statement(masked: str, start: int, end: int, name: str | None) -> bool:
@@ -118,14 +125,17 @@ def _rebinding(name: str | None) -> re.Pattern[str] | None:
     A `let`, a loop variable or a plain assignment to the command's name gives
     it a new value: the caller's command is no longer what the name denotes. A
     destructuring pattern binds the name without writing `let name`
-    (`let (mut cmd,) = (other,)`), so it is read as the declaration it is. A
-    binding that borrows the value (`let ref command = ..`) denotes the
-    borrowed value, so it moves the name in the same way. A declaration only
-    moves the name inside the block that declares it, while an assignment moves
-    it for everything that follows, wherever it sits, because the block it runs
-    in may have been entered. The assignment is therefore kept in its own
-    group, which is how the reader tells the two apart. An unbound command has
-    no name to move.
+    (`let (mut cmd,) = (other,)`), so it is read as the declaration it is, and
+    a loop's pattern is read the same way
+    (`for (mut command,) in [(other,)]`). A binding that borrows the value
+    (`let ref command = ..`) denotes the borrowed value, so it moves the name
+    in the same way. A declaration only moves the name inside the block that
+    declares it, a loop's binding only inside the loop body, while an
+    assignment moves it for everything that follows, wherever it sits, because
+    the block it runs in may have been entered. The declaration and the loop
+    are therefore kept in their own groups, which is how the reader tells them
+    from the assignment that ends its read. An unbound command has no name to
+    move.
 
     A closure's own parameter is not read here: it shadows the name only
     inside the closure body, and :meth:`_StatementRead.feed` blanks that span
@@ -146,7 +156,12 @@ def _rebinding(name: str | None) -> re.Pattern[str] | None:
     binding = r"(?:(?:ref\s+)?mut\s+|ref\s+)?"
     return re.compile(
         rf"\blet\s+{binding}{identifier}\b"
-        rf"|\bfor\s+{binding}{identifier}\b"
+        # A loop's own pattern binds the name only inside the loop body, so it
+        # is grouped apart from the declarations that shadow their whole block.
+        # The pattern may destructure the value without writing the plain form
+        # (`for (mut command,) in [(other,)]`), and it runs to the `in`.
+        rf"|\bfor\s+(?P<loop>{binding}{identifier}\b"
+        rf"|[^;{{}}]*?\b{identifier}\b[^;{{}}]*?\bin\b)"
         # A destructuring pattern binds the name without writing `let name`.
         # The pattern runs to the `=`, so an initializer call on the name is
         # not read as a binding.
@@ -207,29 +222,6 @@ def _entry_depth(masked_statement: str, start_depth: int) -> int:
     return depth
 
 
-def _clip_spans(
-    spans: list[tuple[int, int]], start: int, stop: int
-) -> list[tuple[int, int]]:
-    """Return the part of each span that lies in ``[start, stop)``, rebased.
-
-    A span that begins before the statement and ends inside it hides the
-    statement's opening text; a span that begins in the statement and ends
-    after it hides the rest of the statement, because the closure is not
-    finished. A span wholly outside the statement is dropped.
-
-    Returns
-    -------
-    list[tuple[int, int]]
-        The rebased spans that lie inside the statement, in source order.
-    """
-    hidden: list[tuple[int, int]] = []
-    for begin, end in spans:
-        if end <= start or begin >= stop:
-            continue
-        hidden.append((max(begin, start) - start, min(end, stop) - start))
-    return hidden
-
-
 def _blank_spans(masked: str, spans: list[tuple[int, int]]) -> str:
     """Return *masked* with every span in *spans* replaced by spaces.
 
@@ -271,31 +263,35 @@ def _may_skip(masked: str, start: int, launch: int) -> bool:
     comma separates the tuple's elements) or at a closer that ends an
     expression the operator sat inside (`(first || second) && launch`). Either
     means the launch is in another operand, which runs whether or not the
-    operator short-circuits. The last operator before the launch is the one
-    that governs it.
+    operator short-circuits. The nearest operator before the launch is read
+    first, and an operator whose expression has ended before the launch is
+    passed over: an outer operator still encloses the launch
+    (`a && (b || c, launch)` may skip it when `a` is false).
 
     Returns
     -------
     bool
-        True when the nearest preceding short circuit still has the launch in
-        its right operand.
+        True when a preceding short circuit still has the launch in its right
+        operand.
     """
-    governing: re.Match[str] | None = None
-    for found in SHORT_CIRCUIT.finditer(masked, start, launch):
-        governing = found
-    if governing is None:
-        return False
-    depth = 0
-    for char in masked[governing.end() : launch]:
-        if char in "([{":
-            depth += 1
-        elif char in ")]}":
-            depth -= 1
-            if depth < 0:
-                return False
-        elif char == "," and depth == 0:
-            return False
-    return True
+    operators = list(SHORT_CIRCUIT.finditer(masked, start, launch))
+    for governing in reversed(operators):
+        depth = 0
+        scoped = True
+        for char in masked[governing.end() : launch]:
+            if char in "([{":
+                depth += 1
+            elif char in ")]}":
+                depth -= 1
+                if depth < 0:
+                    scoped = False
+                    break
+            elif char == "," and depth == 0:
+                scoped = False
+                break
+        if scoped:
+            return True
+    return False
 
 
 class _StatementRead:
@@ -324,13 +320,13 @@ class _StatementRead:
         self._window = window
         self._name = name
         self._rebinding = _rebinding(name)
-        # Every closure in the window, scanned once: a statement's share of
-        # them is a clip, so reading a statement does not rescan the text
-        # before it. None when no name is bound, because no statement is then
-        # read for ownership and a closure hides nothing.
-        self._spans: list[tuple[int, int]] | None = (
-            closure_spans(window.masked) if name is not None else None
-        )
+        # Every closure in the window, blanked once: each statement then reads
+        # its own slice of the blanked text, so reading a statement does not
+        # rescan the text before it. No span is computed when no name is bound,
+        # because no statement is then read for ownership.
+        spans = closure_spans(window.masked) if name is not None else []
+        self._masked = _blank_spans(window.masked, spans)
+        self._read_window = Window(window.text, self._masked)
         self._statements: list[Statement] = []
         self._starts: list[tuple[int, int, int | None]] = [(0, 0, None)]
         self._shadows: list[int] = []
@@ -362,29 +358,16 @@ class _StatementRead:
         bool
             False once the read has stopped, so the caller can leave the loop.
         """
-        masked_statement = self._window.masked[self._offset : at]
         # A closure's body runs only when the closure is called, and its own
         # parameter names its value rather than the caller's command. A call
         # beside the closure in the same statement is still the caller's, so
         # the closure's header and body are blanked rather than the whole
-        # statement being declined. The spans are taken from the whole window,
-        # since a `;` inside the body ends the statement and leaves the rest
-        # of the body in a later one; a span that crosses the statement's
+        # statement being declined. The blanking is taken from the whole
+        # window, since a `;` inside the body ends the statement and leaves the
+        # rest of the body in a later one; a span that crosses the statement's
         # start hides the text it covers here.
-        scopes = (
-            [] if self._spans is None else _clip_spans(self._spans, self._offset, at)
-        )
-        read_masked = _blank_spans(masked_statement, scopes)
-        read_window = (
-            self._window
-            if not scopes
-            else Window(
-                self._window.text,
-                self._window.masked[: self._offset]
-                + read_masked
-                + self._window.masked[at:],
-            )
-        )
+        read_masked = self._masked[self._offset : at]
+        read_window = self._read_window
         # The blanked text is what the statement's braces mean: a closure's
         # body is deferred work, so its braces neither open nor close a block
         # the launch can run in. Counting them would leave the block open for
@@ -400,13 +383,28 @@ class _StatementRead:
             if self._offset > 0 and self._rebinding is not None
             else None
         )
+        loop_at = self._loop_body_at(moved, read_masked)
         returned = _RETURN.search(read_masked)
         # A declaration's initializer runs before the new binding exists, so a
         # call written there is still the caller's command's and is read before
-        # the name is shadowed.
-        self._attribute(read_masked, start_depth, blocks, read_window)
+        # the name is shadowed. A loop's pattern binds the name only inside the
+        # body, so only the iterator expression before the body's brace is
+        # read.
+        self._attribute(read_masked, start_depth, blocks, read_window, loop_at)
         if moved is not None:
-            if self._depth == 0 or moved.group("assign") is not None:
+            if moved.group("loop") is not None:
+                # A loop's binding ends with its body, so the shadow is
+                # recorded at the depth inside the body and dropped when the
+                # body's brace closes. A body whose brace is not in the
+                # statement cannot be placed, so the rest of the read is
+                # declined rather than guessed.
+                if loop_at is None:
+                    self.stopped = True
+                else:
+                    self._shadows.append(
+                        _depth_at(read_masked, loop_at, start_depth) + 1
+                    )
+            elif self._depth == 0 or moved.group("assign") is not None:
                 self.stopped = True
             else:
                 self._shadows.append(self._depth)
@@ -425,6 +423,34 @@ class _StatementRead:
             self._shadows.pop()
         self._offset = at + 1
         return not self.stopped
+
+    def _loop_body_at(
+        self, moved: re.Match[str] | None, masked_statement: str
+    ) -> int | None:
+        """Return the offset in the statement of a loop body's opening brace.
+
+        *moved* is the statement's rebinding; only a loop's rebinding is scoped
+        to a body. The body is found in the window rather than the statement
+        because the statement usually ends at a `;` inside the body, and the
+        brace that begins it is what places the binding. A body whose brace
+        lies beyond the statement is reported as None, because its depth cannot
+        be placed from the statement alone.
+
+        Returns
+        -------
+        int | None
+            The brace's offset within the statement, or None when the statement
+            holds no loop body.
+        """
+        if moved is None or moved.group("loop") is None:
+            return None
+        inside = _FOR_IN.search(masked_statement, moved.start())
+        if inside is None:
+            return None
+        brace = _loop_body_open(self._masked, self._offset + inside.end())
+        if brace is None or brace >= self._offset + len(masked_statement):
+            return None
+        return brace - self._offset
 
     def _note_else(self, masked_statement: str, blocks: tuple[int, ...]) -> None:
         """Record the `else` arms a statement holds, wherever they are written.
@@ -466,11 +492,14 @@ class _StatementRead:
         start_depth: int,
         blocks: tuple[int, ...],
         read_window: Window,
+        length: int | None = None,
     ) -> None:
         """Keep the statement if it is the command's, and begin its run.
 
         *read_window* is the window as the statement should be read, with any
-        closure that binds the command's name blanked out of it.
+        closure that binds the command's name blanked out of it. *length*
+        bounds the text the command can be read from, for a loop statement
+        whose body belongs to the loop's own binding rather than the caller's.
         """
         # A statement that begins by closing a block is no longer inside the
         # shadow that block declared, so the shadow ends before the statement
@@ -478,7 +507,7 @@ class _StatementRead:
         # the depth the statement ends at is not used.
         _end_shadows(self._shadows, masked_statement, start_depth)
         offset = self._offset
-        end = offset + len(masked_statement)
+        end = offset + (len(masked_statement) if length is None else length)
         owned = not self._shadows and (
             offset == 0 or _owns_statement(read_window.masked, offset, end, self._name)
         )

@@ -16,9 +16,11 @@ ends with the arm's body, and it reaches the arm's guard too, because the
 pattern is in scope there (`configure if configure(..) => ..`). A loop's
 pattern binds inside the loop's body, and the iterator before it may itself be
 a block (`for configure in { hooks } { .. }`), which is the expression rather
-than the body. The readers here locate the arms and the blocks that
-hold a call, because both questions are answered by the same brace walk: which
-blocks enclose the call, and which of them is a match.
+than the body, even when no whitespace separates the iterator's closing brace
+from the body's opening one. The readers here locate the arms and the blocks
+that hold a call, because both questions are answered by the same brace walk:
+which blocks enclose the call, and which of them is a match; a brace that
+merely holds the call in an `if` or a loop is not an arm.
 
 Blocks are identified by the offset of their opening brace rather than by their
 depth, so two sibling blocks at the same depth are told apart. A sibling block
@@ -197,6 +199,32 @@ def _arm_pattern_binds(segment: str, name: str) -> bool:
     return binds if (in_body or in_guard) else False
 
 
+# Only a `match` writes arms, so only the brace it opens holds patterns. An
+# `if` beside the call (`if flag {}`) would otherwise be read as an arm guard
+# whose condition is a pattern.
+_MATCH: typ.Final = re.compile(r"\bmatch\b")
+
+
+def _opens_a_match(masked: str, base: int, brace: int) -> bool:
+    """Report whether the brace at *brace* opens a `match` body.
+
+    A `match` keyword's own item is the first brace or `;` at its level, so the
+    body brace is confirmed by reading the scrutinee from the keyword to it:
+    `match (a, b) { .. }` holds brackets before its body, and each is matched
+    rather than mistaken for the boundary.
+
+    Returns
+    -------
+    bool
+        True when a `match` written between *base* and *brace* opens the block
+        at *brace*.
+    """
+    return any(
+        top_level_item(masked, found.end()) == (brace, "{")
+        for found in _MATCH.finditer(masked, base, brace)
+    )
+
+
 def match_arm_binds(masked: str, name: str, start: int, at: int) -> bool:
     """Report whether the match arm holding *at* binds *name*.
 
@@ -205,7 +233,9 @@ def match_arm_binds(masked: str, name: str, start: int, at: int) -> bool:
     `match callback { configure => configure(&mut command) }` calls the
     callback. The blocks open at the call are read from the innermost out,
     because the arm's body may be a block of its own: the match brace is the
-    one whose text holds the arm's `=>`.
+    one whose text holds the arm's `=>`. Only a brace confirmed to open a
+    `match` body is read, because an ordinary `if` condition is not an arm's
+    guard and its names are not bindings.
 
     Returns
     -------
@@ -214,7 +244,9 @@ def match_arm_binds(masked: str, name: str, start: int, at: int) -> bool:
     """
     blocks = open_braces(masked, start, at)
     return any(
-        _arm_pattern_binds(masked[brace + 1 : at], name) for brace in reversed(blocks)
+        _arm_pattern_binds(masked[brace + 1 : at], name)
+        for brace in reversed(blocks)
+        if _opens_a_match(masked, start, brace)
     )
 
 
@@ -399,25 +431,45 @@ def _let_binds(masked: str, name: str, start: int, at: int) -> bool:
 def _loop_body(masked: str, after: int, at: int) -> int | None:
     """Return the opening brace of the loop body that holds *at*.
 
-    The body follows the loop's `in` and iterator expression, and that
-    expression may hold a block of its own in a closure
-    (`for x in items.map(|i| { i }) {}`). Brackets are tracked so such a block
-    is not mistaken for the body; the body is the first brace written outside
-    them. The expression may itself be a block (`for x in { hooks } { .. }`),
-    so a brace written immediately after `in` is read as the expression's when
-    another brace follows the block it opens; otherwise it is the body. A body
-    that closes before the call leaves the call outside every loop, so a block
-    written after the loop is not read as its body.
+    A body that closes before the call leaves the call outside every loop, so
+    a block written after the loop is not read as its body.
 
     Returns
     -------
     int | None
         The body's opening brace, or None when it does not hold *at*.
     """
+    brace = _loop_body_open(masked, after)
+    if brace is None:
+        return None
+    close = scan_balanced(masked, brace)
+    return brace if close is not None and close > at else None
+
+
+def _loop_body_open(masked: str, after: int) -> int | None:
+    """Return the opening brace of the loop body written after *after*.
+
+    *after* is the offset just past the loop's `in`. The body follows the
+    iterator expression, and that expression may hold a block of its own in a
+    closure (`for x in items.map(|i| { i }) {}`). Brackets are tracked so such
+    a block is not mistaken for the body; the body is the first brace written
+    outside them. The expression may itself be a block
+    (`for x in { hooks } { .. }`), so a brace written immediately after `in` is
+    read as the expression's when another brace follows the block it opens;
+    otherwise it is the body. The body's own close is not required, because a
+    reader that stops at a `;` inside the body still needs the brace to know
+    where the loop's binding begins.
+
+    Returns
+    -------
+    int | None
+        The body's opening brace, or None when no body follows *after*.
+    """
     depth = 0
     index = after
     previous = after
-    while index < len(masked) and index <= at:
+    skipped = False
+    while index < len(masked):
         char = masked[index]
         if char in "([":
             depth += 1
@@ -428,13 +480,15 @@ def _loop_body(masked: str, after: int, at: int) -> int | None:
             if close is None:
                 return None
             immediately = not masked[previous:index].strip()
-            if immediately and _followed_by_a_brace(masked, close):
+            if not skipped and immediately and _followed_by_a_brace(masked, close):
                 # The block is the iterator expression, not the body: the
-                # body's brace follows it.
-                index = close + 1
+                # body's brace follows it, and the next depth-zero brace is the
+                # body even when a block follows that one too.
+                skipped = True
+                index = close
                 previous = index
                 continue
-            return index if close > at else None
+            return index
         index += 1
     return None
 
@@ -442,13 +496,16 @@ def _loop_body(masked: str, after: int, at: int) -> int | None:
 def _followed_by_a_brace(masked: str, close: int) -> bool:
     """Report whether the next character after *close* is a brace.
 
+    *close* is the offset just past the block's closing brace, so the scan
+    starts at the character after it.
+
     Returns
     -------
     bool
-        True when only whitespace separates the closing brace at *close* from
-        an opening brace.
+        True when only whitespace separates the closing brace from an opening
+        brace.
     """
-    index = close + 1
+    index = close
     while index < len(masked) and masked[index].isspace():
         index += 1
     return index < len(masked) and masked[index] == "{"
@@ -504,11 +561,11 @@ def _closure_binds(masked: str, start: int, at: int, name: str) -> bool:
     """
     bound = re.compile(rf"\b{re.escape(name)}\b")
     for header in _closure_headers(masked, start, at):
-        if closure_end(masked, header.end()) <= at:
+        if closure_end(masked, header.end) <= at:
             continue
         if any(
             bound.search(_binding_pattern(part)) is not None
-            for part in _split_parameters(header["params"])
+            for part in _split_parameters(header.params)
         ):
             return True
     return False

@@ -29,7 +29,7 @@ from concordat.rules.nested_cargo_receivers import (
 )
 from concordat.rules.nested_cargo_runs import Statement, _record_statement
 from concordat.rules.nested_cargo_shadows import file_index
-from concordat.rules.nested_cargo_statements import _clip_spans, own_statements
+from concordat.rules.nested_cargo_statements import _blank_spans, own_statements
 from concordat.rules.nested_cargo_syntax import closure_spans
 from concordat.rules.rust_source import mask_literals
 
@@ -3658,10 +3658,13 @@ def test_a_closure_body_keeps_hiding_across_its_own_semicolon(
 def test_closure_hiding_reads_the_text_before_the_statement() -> None:
     """A statement after a body's `;` is hidden by the header before it."""
     source = 'let f = |command: &mut Command| { command.arg("x");\ncommand.status(); };'
-    begin = source.index("command.status")
-    stop = source.index(";", begin)
-    ((start, end),) = _clip_spans(closure_spans(source[:stop]), begin, stop)
-    assert (start, end) == (0, stop - begin)
+    masked = mask_literals(source)
+    begin = masked.index("command.status")
+    stop = masked.index(";", begin)
+    ((start, end),) = closure_spans(masked)
+    assert start < begin < stop <= end
+    assert masked[begin:stop].strip() != ""
+    assert _blank_spans(masked, closure_spans(masked))[begin:stop].strip() == ""
 
 
 HELP_BESIDE_A_CONDITIONAL_SUBCOMMAND = (
@@ -4761,7 +4764,7 @@ def test_a_short_circuit_in_another_operand_does_not_skip_the_launch(
 
 PARENTHESISED_RETURN_EXPRESSION = (
     "use std::process::Command;\n"
-    "fn probe(command: &mut Command) {\n"
+    "fn probe(command: &mut Command) -> &mut Command {\n"
     '    return (command.arg("--help"));\n'
     "}\n"
     "fn run() {\n"
@@ -4779,3 +4782,357 @@ def test_a_parenthesised_return_expression_stays_unconditional(
     put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
     put(tmp_path, "tests/common/mod.rs", PARENTHESISED_RETURN_EXPRESSION)
     assert ids(tmp_path) == set()
+
+
+def test_the_window_closures_are_blanked_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Each statement takes its share of one mask, not one of its own."""
+    source = (
+        'let mut command = Command::new(env!("CARGO"));\n'
+        'command.arg("--version");\n'
+        'command.arg("--help");\n'
+        "command.status();\n"
+    )
+    masked = mask_literals(source)
+    calls: list[str] = []
+    original = statement_reader._blank_spans
+
+    def counting(text: str, spans: list[tuple[int, int]]) -> str:
+        """Record one mask and delegate to the real helper."""
+        calls.append(text)
+        return original(text, spans)
+
+    monkeypatch.setattr(statement_reader, "_blank_spans", counting)
+    own_statements(masked, masked.index("Command::new"), Window(source, masked))
+    assert len(calls) == 1
+
+
+LOOP_BINDING_REBINDS_THE_COMMAND = (
+    "use std::process::Command;\n"
+    "fn build_test_binary(other: Command) {{\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    "    for {pattern} in {iterator} {{\n"
+    '        command.arg("build").status().unwrap();\n'
+    "    }}\n"
+    "}}\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("pattern", "iterator"),
+    [
+        ("(mut command,)", "[(other,)]"),
+        ("mut command", "[other]"),
+    ],
+)
+def test_a_loop_binding_shadows_only_in_the_loop_body(
+    tmp_path: pathlib.Path, pattern: str, iterator: str
+) -> None:
+    """The loop launches `other`, so the outer command never compiles."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(
+        tmp_path,
+        "tests/common/mod.rs",
+        LOOP_BINDING_REBINDS_THE_COMMAND.format(
+            pattern=pattern,
+            iterator=iterator,
+        ),
+    )
+    assert ids(tmp_path) == set()
+
+
+HELPER_RETURNS_BEFORE_BUILDING = (
+    "use std::process::Command;\n"
+    "fn add_build(command: &mut Command) {\n"
+    "    return;\n"
+    '    command.arg("build").status().unwrap();\n'
+    "}\n"
+    "fn build_test_binary() {\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    "    add_build(&mut command);\n"
+    "}\n"
+)
+
+
+def test_a_launch_after_an_unconditional_return_is_unreachable(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The helper returns before its build, so the caller launches nothing."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", HELPER_RETURNS_BEFORE_BUILDING)
+    assert ids(tmp_path) == set()
+
+
+FIELD_ASSIGNMENT_BEFORE_A_HELPER_BUILD = (
+    "use std::process::Command;\n"
+    "struct Holder { target: i32 }\n"
+    "fn add_build(target: &mut Command, holder: &mut Holder, value: i32) {\n"
+    "    holder.target = value;\n"
+    '    target.arg("build").status().unwrap();\n'
+    "}\n"
+    "fn build_test_binary() {\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    "    let mut holder = Holder { target: 0 };\n"
+    "    add_build(&mut command, &mut holder, 1);\n"
+    "}\n"
+)
+
+
+def test_a_field_assignment_does_not_end_the_helper_read(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`holder.target` is another value, so the helper's build still counts."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", FIELD_ASSIGNMENT_BEFORE_A_HELPER_BUILD)
+    assert ids(tmp_path) == {"NC-004"}
+
+
+ENCLOSING_SHORT_CIRCUIT_AROUND_A_LAUNCH = (
+    "use std::process::Command;\n"
+    "fn build_test_binary(a: bool, b: bool, c: bool) {\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    '    let _ = (a && (b || c, command.arg("metadata").status().is_ok()).1);\n'
+    '    command.arg("build").status().unwrap();\n'
+    "}\n"
+)
+
+
+def test_an_enclosing_short_circuit_still_skips_the_launch(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A false `a` skips the metadata run, so the later `build` is the first."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", ENCLOSING_SHORT_CIRCUIT_AROUND_A_LAUNCH)
+    assert ids(tmp_path) == {"NC-004"}
+
+
+COMMENTED_BINDING_WITH_A_NOOP_HELPER = (
+    "use std::process::Command;\n"
+    "fn probe_version() {\n"
+    '    let mut command = /* fixture */ Command::new("rustc");\n'
+    "    noop(&mut command);\n"
+    '    command.arg("input.rs").status().unwrap();\n'
+    "}\n"
+    "fn noop(_command: &mut Command) {}\n"
+)
+
+
+def test_a_comment_bound_command_is_read_even_with_a_noop_helper(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The bindings are read the same way, so the compile is still reported."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", COMMENTED_BINDING_WITH_A_NOOP_HELPER)
+    assert ids(tmp_path) == {"NC-004"}
+
+
+DIVERGING_HELPER_ARGUMENT = (
+    "use std::process::Command;\n"
+    "fn configure(command: &mut Command, done: ()) {\n"
+    "    let _ = done;\n"
+    '    command.arg("build").status().unwrap();\n'
+    "}\n"
+    "fn build_test_binary() {\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    "    configure(&mut command, return);\n"
+    "}\n"
+)
+
+
+def test_a_diverging_helper_argument_is_not_evaluated(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`return` diverges before the call, so the helper's build never runs."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", DIVERGING_HELPER_ARGUMENT)
+    assert ids(tmp_path) == set()
+
+
+UNIT_HELPER_ARGUMENT = DIVERGING_HELPER_ARGUMENT.replace(
+    "configure(&mut command, return);", "configure(&mut command, ());"
+)
+
+
+def test_a_unit_helper_argument_still_allows_the_handoff(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A normal argument runs the helper, so the caller's command compiles."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", UNIT_HELPER_ARGUMENT)
+    assert ids(tmp_path) == {"NC-004"}
+
+
+UNSPACED_LOOP_BODY_AFTER_A_BLOCK_ITERATOR = BLOCK_VALUED_LOOP_ITERATOR.replace(
+    "] } {", "] }{"
+)
+
+
+def test_an_unspaced_loop_body_after_a_block_iterator(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A body written against the iterator's brace is still the body."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(
+        tmp_path,
+        "tests/common/mod.rs",
+        UNSPACED_LOOP_BODY_AFTER_A_BLOCK_ITERATOR,
+    )
+    assert ids(tmp_path) == set()
+
+
+ORDINARY_IF_BEFORE_THE_COMMAND = (
+    "use std::process::Command;\n"
+    "fn configure(command: &mut Command) {\n"
+    '    command.arg("build").status().unwrap();\n'
+    "}\n"
+    "fn build_test_binary(other: fn(&mut Command), flag: bool) {\n"
+    "    configure(other);\n"
+    "    if flag {}\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    "    configure(&mut command);\n"
+    "}\n"
+)
+
+
+def test_an_ordinary_if_is_not_a_match_arm(tmp_path: pathlib.Path) -> None:
+    """Only a `match` body binds arm patterns, so the handoff still happens."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", ORDINARY_IF_BEFORE_THE_COMMAND)
+    assert ids(tmp_path) == {"NC-004"}
+
+
+SPACED_CONSTRUCTOR_IN_AN_ARGUMENT = (
+    "use std::process::Command;\n"
+    "fn build_test_binary() {\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    '    command.arg("build").arg(\n'
+    '        Command :: new ("git")'
+    '.arg("status").status().unwrap().to_string(),\n'
+    "    );\n"
+    "}\n"
+)
+
+
+def test_a_spaced_constructor_ends_the_command_window(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Git's launch is not the Cargo command's, so nothing compiles."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", SPACED_CONSTRUCTOR_IN_AN_ARGUMENT)
+    assert ids(tmp_path) == set()
+
+
+SPACED_CONSTRUCTOR_IN_A_HELPER = (
+    "use std::process::Command;\n"
+    "fn add_build(command: &mut Command) {\n"
+    '    Command :: new ("git").status().unwrap();\n'
+    '    command.arg("build");\n'
+    "}\n"
+    "fn build_test_binary() {\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    "    add_build(&mut command);\n"
+    "    command.status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_a_spaced_constructor_ends_the_helper_read(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The helper's later `build` is not spliced into the caller's command."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", SPACED_CONSTRUCTOR_IN_A_HELPER)
+    assert ids(tmp_path) == set()
+
+
+TRY_OPERAND_BEFORE_A_BLOCK = (
+    "use std::process::Command;\n"
+    "fn ready() -> Result<bool, Box<dyn std::error::Error>> { Ok(false) }\n"
+    "fn build_test_binary() -> Result<(), Box<dyn std::error::Error>> {\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    '    let _ = ready()? || { command.arg("build").status()?.success() };\n'
+    "    Ok(())\n"
+    "}\n"
+)
+
+
+def test_a_try_operand_before_a_boolean_operator_is_not_a_closure(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`?` ends the operand, so the block's launch is not deferred."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", TRY_OPERAND_BEFORE_A_BLOCK)
+    assert ids(tmp_path) == {"NC-004"}
+
+
+OR_PATTERN_IN_A_CLOSURE_HEADER = (
+    "use std::process::Command;\n"
+    "enum Slot { Left(i32), Right(i32) }\n"
+    "fn build_test_binary(slot: Slot) {\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    "    let run = |(Slot::Left(x) | Slot::Right(x)): Slot| {\n"
+    '        command.arg("build").status().unwrap();\n'
+    "        x\n"
+    "    };\n"
+    "    drop(run);\n"
+    "}\n"
+)
+
+
+def test_a_grouped_or_pattern_closes_at_the_header_pipe() -> None:
+    """An alternative inside a grouped parameter is not the header's end."""
+    source = (
+        "let run = |(Slot::Left(x) | Slot::Right(x)): Slot| {\n"
+        '    command.arg("build").status().unwrap();\n'
+        "    x\n"
+        "};\n"
+    )
+    launch = source.index("command.arg")
+    assert any(start < launch < stop for start, stop in closure_spans(source))
+
+
+def test_a_grouped_or_pattern_closure_defers_its_launch(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The deferred body holds the launch, so the caller's command is unused."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", OR_PATTERN_IN_A_CLOSURE_HEADER)
+    assert ids(tmp_path) == set()
+
+
+POSTFIX_CALL_ON_A_CLOSURE_BLOCK = (
+    "use std::process::Command;\n"
+    "fn build_test_binary() {\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    "    let deferred = || { 0_i32 }.max("
+    '{ command.arg("build").status().unwrap(); 0 });\n'
+    "    drop(deferred);\n"
+    "}\n"
+)
+
+
+def test_an_untyped_closure_body_continues_through_a_postfix_call() -> None:
+    """`.max(..)` is part of the deferred expression, so its block defers too."""
+    source = (
+        "let deferred = || { 0_i32 }.max("
+        '{ command.arg("build").status().unwrap(); 0 });'
+    )
+    launch = source.index("command.arg")
+    assert any(start < launch < stop for start, stop in closure_spans(source))
+
+
+def test_a_postfix_call_on_a_closure_block_defers_its_launch(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The whole expression body is deferred, so the command is never run."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", POSTFIX_CALL_ON_A_CLOSURE_BLOCK)
+    assert ids(tmp_path) == set()
+
+
+def test_a_typed_closure_body_still_ends_at_its_block() -> None:
+    """A declared return type takes only a block body, not a later call."""
+    source = 'let deferred = || -> i32 { 0 };\ncommand.arg("build").status().unwrap();'
+    launch = source.index("command.arg")
+    assert not any(start < launch < stop for start, stop in closure_spans(source))

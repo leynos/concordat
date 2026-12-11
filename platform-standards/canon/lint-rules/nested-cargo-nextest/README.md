@@ -31,27 +31,27 @@ configuration from a repository that needs none:
 - a `cargo` spawn counts only with a **compiling subcommand** (`build`,
   `check`, `test`, `run`, `package`, `clippy`, `doc`, `install`, `publish`,
   `bench`, `miri`, `nextest`, `llvm-cov`, `rustdoc`, `rustc`) among **the same
-  command's** arguments, read from the spawn to the next `Command::new` or the
-  next function, and only before that command's first launch on the path being
-  read: a launch written in a block of its own ends the arguments of the branch
-  that holds it, not those of the path that skips it, while a later launch of a
-  reused `Command` on the path that ran the first is missed, so an empty audit
-  is no proof that the test starts no compiler. Arguments are read with
-  comments blanked and string contents kept, so a flag in a comment is not an
-  argument while a `//` in a string does not hide the rest of the line; each
-  argument and launch is attributed to the receiver it is called on, so
-  `other.arg("build")` and `command.env("P", other.output())` are not this
-  command's, and a receiver reached through a field or a path is declined
-  however much whitespace sits around the separator (`holder . command`,
-  `support::command`). A name called as a namespace is declined in the same way
-  (`command::factory()`), because the path root is a type or module rather than
-  the binding, while a single colon is a field initializer, so
-  `Settings { status: command }` still passes the command as a value. A bare
-  `Command` receiver is a name like any other, so only a `Command` reached
-  through `::` is the constructor's namespace, and a path before it
-  (`std::process::Command::new(..)`) is part of the type rather than another
-  value: `fn probe(Command: &mut Command)` makes `Command.arg(..)` that
-  parameter's call, not the command being built, while
+  command's** arguments, read from the spawn to the next constructor
+  (`Command::new`, however its `::` is spaced) or the next function, and only
+  before that command's first launch on the path being read: a launch written
+  in a block of its own ends the arguments of the branch that holds it, not
+  those of the path that skips it, while a later launch of a reused `Command`
+  on the path that ran the first is missed, so an empty audit is no proof that
+  the test starts no compiler. Arguments are read with comments blanked and
+  string contents kept, so a flag in a comment is not an argument while a `//`
+  in a string does not hide the rest of the line; each argument and launch is
+  attributed to the receiver it is called on, so `other.arg("build")` and
+  `command.env("P", other.output())` are not this command's, and a receiver
+  reached through a field or a path is declined however much whitespace sits
+  around the separator (`holder . command`, `support::command`). A name called
+  as a namespace is declined in the same way (`command::factory()`), because
+  the path root is a type or module rather than the binding, while a single
+  colon is a field initializer, so `Settings { status: command }` still passes
+  the command as a value. A bare `Command` receiver is a name like any other,
+  so only a `Command` reached through `::` is the constructor's namespace, and
+  a path before it (`std::process::Command::new(..)`) is part of the type
+  rather than another value: `fn probe(Command: &mut Command)` makes
+  `Command.arg(..)` that parameter's call, not the command being built, while
   `let mut Command = Command::new(..)` makes `Command.arg(..)` the binding's
   own call. A `let` binding is read when its constructor starts on the next
   line, because the name ends at the `=`, and the name is found in the masked
@@ -64,7 +64,9 @@ configuration from a repository that needs none:
   helper defined once in the same file is also read against that helper's body,
   even when the call spans lines; only statements on the parameter that
   receives the command count, so another command built in the helper does not
-  contribute. Those statements are read at the call site with every use of the
+  contribute. A call whose own arguments contain a `return` or `?` may leave
+  the caller before the callee is entered, so its helper is not read at that
+  call. Those statements are read at the call site with every use of the
   parameter taken to be the caller's binding, so a launch on either side ends
   the arguments in the order they run, and a version flag added through a
   renamed parameter still probes the caller's command. A helper read that stops
@@ -81,8 +83,11 @@ configuration from a repository that needs none:
   the statements after it as the code of the path that skipped it; when the
   helper is spliced, that tail is wrapped in a block of its own and the keyword
   is blanked in the masked form, so the caller's own statements after the call
-  stay in the run the early-return path reached. The helper's statements are
-  split at a `;` only at bracket depth zero, so a `;` inside a block argument
+  stay in the run the early-return path reached. A `return` with no block open
+  before it in its statement ends every path through the helper, so the
+  statements after it are dropped rather than guarded: nothing after an
+  unconditional return runs. The helper's statements are split at a `;` only at
+  bracket depth zero, so a `;` inside a block argument
   (`target.arg({ let flag = "--quiet"; flag }).status()`) keeps the launch
   chained after it on the same statement. A parameter list is split on its own
   commas, so a struct pattern
@@ -101,19 +106,20 @@ configuration from a repository that needs none:
   hides it inside the loop's own body only, not in a block written after the
   loop, a loop whose iterator is itself a block
   (`for configure in { hooks } { .. }`), which hides it in the body that
-  follows the iterator's block rather than in that block, a closure parameter
-  in any position such as `|_: (), configure: fn(&mut Command)|`, a name bound
-  by a `match` arm's pattern such as
-  `match callback { configure => configure(&mut command) }`, which hides it
-  through the whole arm expression, so a later arm's call is not hidden by an
-  earlier arm's binding while a call after an earlier call in the same arm has
-  closed (`configure => noop() + configure(..)`) still reaches the bound value,
-  and through the arm's guard as well, because the pattern is in scope there
-  (`configure if { configure(&mut command); false } => ..`), a `const` or
-  `static` item of that name, mutable or not, in the caller's block or a block
-  enclosing it (an item is in scope for its whole block, even before its
-  declaration, while a `let` counts only from the end of its own statement and
-  only while its block is open at the call, so a call in its initializer
+  follows the iterator's block rather than in that block, even when no
+  whitespace separates the iterator's closing brace from the body's opening one
+  (`}{`), a closure parameter in any position such as
+  `|_: (), configure: fn(&mut Command)|`, a name bound by a `match` arm's
+  pattern such as `match callback { configure => configure(&mut command) }`,
+  which hides it through the whole arm expression, so a later arm's call is not
+  hidden by an earlier arm's binding while a call after an earlier call in the
+  same arm has closed (`configure => noop() + configure(..)`) still reaches the
+  bound value, and through the arm's guard as well, because the pattern is in
+  scope there (`configure if { configure(&mut command); false } => ..`), a
+  `const` or `static` item of that name, mutable or not, in the caller's block
+  or a block enclosing it (an item is in scope for its whole block, even before
+  its declaration, while a `let` counts only from the end of its own statement
+  and only while its block is open at the call, so a call in its initializer
   (`let configure = configure(command);`) still reaches the free function, one
   declared in an inner block that has closed is out of scope, and a sibling
   block's item is not in scope at the call; an `if let` or `while let` binds
@@ -121,17 +127,18 @@ configuration from a repository that needs none:
   function again), and a borrowed binding such as `let ref configure = ..`), a
   call written as a path or method (`support::configure(..)`, however it is
   spaced around the separator), a name a `use` item could import, or a helper
-  that reassigns the parameter. The parameters read are those of the innermost
-  function whose body holds the call, so a function item declared inside the
-  caller is not mistaken for its scope. The scan does not resolve imports, and a
-  `use` may name an inline module in the same file
-  (`use self::support::configure`) as easily as a helper in another file, so an
-  imported name is declined either way; a glob import (`use support::*`,
-  `use support::{*}`) spells no name but could bring any in, so it declines
-  every handoff in the file. A helper whose body names the caller's binding is
-  declined too: rewriting its receiving parameter to that name would make the
-  helper's own uses of it read as the caller's. So is a helper whose receiving
-  parameter a closure rebinds in its own `|..|` list
+  that reassigns the parameter (an assignment reached through a separator,
+  `holder.target = ..`, moves that field rather than the parameter and ends
+  nothing). The parameters read are those of the innermost function whose body
+  holds the call, so a function item declared inside the caller is not mistaken
+  for its scope. The scan does not resolve imports, and a `use` may name an
+  inline module in the same file (`use self::support::configure`) as easily as
+  a helper in another file, so an imported name is declined either way; a glob
+  import (`use support::*`, `use support::{*}`) spells no name but could bring
+  any in, so it declines every handoff in the file. A helper whose body names
+  the caller's binding is declined too: rewriting its receiving parameter to
+  that name would make the helper's own uses of it read as the caller's. So is
+  a helper whose receiving parameter a closure rebinds in its own `|..|` list
   (`|_: (), target: &mut Command| target.arg(..)`), because that `target` is
   the closure's argument, not the command the helper was given. A loop pattern
   that rebinds the receiving parameter (`for (target,) in [(other,)] { .. }`)
@@ -156,7 +163,10 @@ configuration from a repository that needs none:
   operator governs the launch only while the launch is in its right operand: a
   comma at the operator's own level
   (`(first || second, command.arg(..).status())`) puts the launch in another
-  operand, which runs either way, so the read ends there. A launch inside a
+  operand, which runs either way, so the read ends there. The nearest operator
+  is not the only one asked: one whose expression has ended before the launch
+  is passed over, and an outer operator that still holds the launch makes it
+  skippable (`a && (b || c, command.arg(..).status())`). A launch inside a
   block ends only that branch, so the statements after the block and the `else`
   arm beside it are the first arguments of the next run, while an `else` that
   closes an inner `if` the launch is not in is code after the run. A `return`
@@ -200,14 +210,21 @@ configuration from a repository that needs none:
   or captures the command (`let deferred = || command.arg("build").status();`),
   and an `async` qualifier before the pipes opens a header just as `move` does,
   and so does a `return` or `break` that introduces the expression, so a launch
-  inside it is not the caller's either. A closure's expression body runs to its
-  `;`, but the commas of a call's type arguments (`consume::<u8, u16>(..)`)
-  separate types rather than statements and do not end it, and a shift in an
-  array return type (`-> [u8; 4 >> 1]`) does not close the type before its
-  body; a shift in a turbofish's array length (`consume::<[u8; 4 >> 1]>(..)`)
-  closes no type argument, and a comparison in a const block of a return type
+  inside it is not the caller's either. A header's closing pipe is found
+  outside every bracket, so a grouped or-pattern's inner pipes
+  (`|(Slot::Left(x) | Slot::Right(x)): Slot|`) stay inside it, and a `?` ends
+  its operand, so `ready()? || { .. }` is a boolean operator rather than a
+  header. A closure's expression body runs to its `;`, but the commas of a
+  call's type arguments (`consume::<u8, u16>(..)`) separate types rather than
+  statements and do not end it, and a shift in an array return type
+  (`-> [u8; 4 >> 1]`) does not close the type before its body; a shift in a
+  turbofish's array length (`consume::<[u8; 4 >> 1]>(..)`) closes no type
+  argument, and a comparison in a const block of a return type
   (`|| -> Flag<{ 1 < 2 }> { Flag }`) opens no generic, so the body is still
-  found; a launch written after a closure that has ended is the caller's own. A
+  found; a launch written after a closure that has ended is the caller's own.
+  An untyped block body ends only after the calls written past its brace
+  (`|| { .. }.status()`), so a launch there is still the closure's, while a
+  typed body ends at the brace because no call can follow a return type. A
   statement that begins by closing a block (`} command.arg("-v")`) is read at
   the depth it is reached at, so its argument is on every path that reaches it
   rather than only inside the block it leaves. The subcommand is the first

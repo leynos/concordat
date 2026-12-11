@@ -1,7 +1,8 @@
 """Read which statements and helper bodies add to one command.
 
 A command's arguments are not always written beside its construction. They
-follow it to the next `Command::new` or the next function item, and a command
+follow it to the next constructor (`Command::new`, however its `::` is spaced)
+or the next function item, and a command
 bound to a name and handed to a helper is also read against that helper's
 body. This module finds that window, resolves each handoff, and splices the
 helper's statements in at the call site so a launch in either place ends the
@@ -37,7 +38,12 @@ the whole arm expression, so a closed call earlier in it
 (`configure => noop() + configure(&mut command)`) does not end the arm. A
 helper loop whose pattern rebinds the receiving parameter
 (`for (target,) in [(other,)] { .. }`) makes its body another command's too, so
-the read ends at the loop. A helper declared `async` is declined as well,
+the read ends at the loop. An assignment to the parameter itself ends the read,
+because later statements no longer see the caller's command, while an
+assignment reached through a separator (`holder.target = ..`) moves that field
+and ends nothing. A call whose own arguments contain a `return` or `?` may
+leave the caller before the callee is entered, so its helper body is not read
+at that call. A helper declared `async` is declined as well,
 because its body runs only when the future is polled and not where the call is
 written; so is an `async ||` closure header, which defers its body just as
 `move ||` does. A `let` binding is read even
@@ -47,11 +53,14 @@ comment between the `=` and the constructor is whitespace to the reader as well.
 The parameters read are those of the innermost
 function whose body holds the call, so a function item declared inside the
 caller is not mistaken for its scope. A `return` in a helper is kept where it is
-written, and the statements after it are wrapped in a block of their own and
-have the keyword blanked, because they run only when the return was skipped; a
-call that is the return's own expression (`return target.arg("--help")`, and
-the same call parenthesised) runs before control leaves, so the return
-statement itself stays unconditional and only what follows it is guarded. The
+written. One inside a block ends only that path, so the statements after it are
+wrapped in a block of their own and have the keyword blanked, because they run
+only when the return was skipped; one with no block open before it in its
+statement ends every path, so the statements after it are dropped rather than
+guarded, since nothing after an unconditional return runs. A call that is the
+return's own expression (`return target.arg("--help")`, and the same call
+parenthesised) runs before control leaves, so the return statement itself stays
+unconditional and only what follows it is guarded. The
 expression ends only at a `;` at its own level or at a closer that ends a
 bracket opened before the `return`, so brackets around the call do not make it
 a statement after the return. A return moved after its block would end
@@ -77,6 +86,7 @@ import bisect
 import re
 import typing as typ
 
+from .nested_cargo_commands import COMMAND_NEW
 from .nested_cargo_receivers import LAUNCH, reaches_through
 from .nested_cargo_shadows import (
     FUNCTION_BOUNDARY,
@@ -87,18 +97,20 @@ from .nested_cargo_shadows import (
     shadowed,
 )
 from .nested_cargo_syntax import (
-    CLOSURE_HEADER,
     _body_span,
     _parameter_at,
+    closure_pairs,
     inside_closure,
 )
+from .rust_source import scan_balanced
 
 # A call behind `&&` or `||` does not run on every path to the launch.
 SHORT_CIRCUIT: typ.Final = re.compile(r"&&|\|\|")
 # A `return` ends the path it sits on, so a call after it is conditional.
 _RETURN: typ.Final = re.compile(r"\breturn\b")
-# A new command's arguments belong to it, not to the one before it.
-COMMAND_NEW: typ.Final = re.compile(r"Command::new\(")
+# An argument that returns or propagates an error may leave the caller before
+# the call is entered, so the callee's statements are not the call site's.
+_DIVERGING: typ.Final = re.compile(r"\breturn\b|\?")
 # The braces of a statement with no call on the command, the `else` (with the
 # `if` that qualifies it) written between them, and any `return`. Keeping them
 # in the order they were written is what tells a spliced reader which arm a
@@ -176,8 +188,8 @@ def _closure_shadows(statement: str, name: str, own: re.Pattern[str]) -> bool:
     found = own.search(statement)
     limit = len(statement) if found is None else found.start()
     return any(
-        re.search(rf"\b{re.escape(name)}\b", header["params"]) is not None
-        for header in CLOSURE_HEADER.finditer(statement[:limit])
+        re.search(rf"\b{re.escape(name)}\b", header.params) is not None
+        for header in closure_pairs(statement[:limit])
     )
 
 
@@ -240,6 +252,35 @@ def _statements(masked: str, start: int, end: int) -> typ.Iterator[tuple[int, st
         yield opening, masked[opening:end]
 
 
+def _rebinds_the_parameter(
+    statement: str, parameter: str, name: str, own: re.Pattern[str]
+) -> bool:
+    """Report whether *statement* stops the parameter denoting the command.
+
+    Another command built in the helper, a declaration of the name, or a
+    closure header that binds it gives the name a new meaning, and an
+    assignment moves the value. Only an assignment to the parameter itself
+    moves it; one reached through a separator (`holder.target = ..`) moves
+    that field instead, so it ends nothing.
+
+    Returns
+    -------
+    bool
+        True when the statements after *statement* are not the command's.
+    """
+    shadow = re.compile(
+        rf"\bfor\b[^;]*?\b{name}\b[^;]*?\bin\b"
+        rf"|\blet\b[^=;]*\b{name}\b"
+        rf"|\|\s*(?:mut\s+)?{name}\s*(?:\||:)"
+    )
+    if COMMAND_NEW.search(statement) or shadow.search(statement):
+        return True
+    if _closure_shadows(statement, parameter, own):
+        return True
+    moved = re.search(rf"{name}\s*=(?!=)", statement)
+    return moved is not None and not reaches_through(statement, moved.start())
+
+
 def _receiver_statements(
     text: str, masked: str, span: tuple[int, int], parameter: str, receiver: str
 ) -> Window:
@@ -258,11 +299,13 @@ def _receiver_statements(
     that follows the closing brace of a block keeps that brace in front of it.
     A later declaration of the parameter's name, a reassignment of it, or
     another command built in the helper, means the name no longer denotes the
-    caller's command, so nothing after that statement is read. A loop whose
-    pattern binds the parameter (`for (target,) in [(other,)] { .. }`) rebinds
-    it to the loop's element, so its body's calls are not the caller's either
-    and the read ends at the loop. That declines a helper the scan cannot
-    attribute, which can miss compiler work rather than invent it.
+    caller's command, so nothing after that statement is read. An assignment
+    reached through a separator (`holder.target = ..`) moves that field rather
+    than the parameter, so it ends nothing. A loop whose pattern binds the
+    parameter (`for (target,) in [(other,)] { .. }`) rebinds it to the loop's
+    element, so its body's calls are not the caller's either and the read ends
+    at the loop. That declines a helper the scan cannot attribute, which can
+    miss compiler work rather than invent it.
 
     A flag behind a short circuit
     (`query && command.arg("--version").get_args().next().is_some()`) is not on
@@ -304,21 +347,12 @@ def _receiver_statements(
         return Window("", "")
     name = _identifier(re.escape(parameter))
     own = re.compile(rf"{name}\s*\.")
-    shadow = re.compile(
-        rf"\bfor\b[^;]*?\b{name}\b[^;]*?\bin\b"
-        rf"|\blet\b[^=;]*\b{name}\b"
-        rf"|{name}\s*=(?!=)"
-        rf"|\|\s*(?:mut\s+)?{name}\s*(?:\||:)"
-    )
     pieces: list[str] = []
     masked_pieces: list[str] = []
     for offset, statement in _statements(masked, start, end):
-        if (
-            _hidden_use(masked, statement, own, start, parameter, offset)
-            or COMMAND_NEW.search(statement)
-            or shadow.search(statement)
-            or _closure_shadows(statement, parameter, own)
-        ):
+        if _hidden_use(
+            masked, statement, own, start, parameter, offset
+        ) or _rebinds_the_parameter(statement, parameter, name, own):
             break
         piece, masked_piece = _receiver_piece(
             text, statement, own, parameter, receiver, offset
@@ -350,6 +384,28 @@ def _blanked_return(masked: str) -> str:
     return _RETURN.sub(lambda found: " " * len(found[0]), masked)
 
 
+def _returns_unconditionally(piece: str, at: int) -> bool:
+    """Report whether the `return` at *at* runs on every path through *piece*.
+
+    Each piece is split at the helper body's own depth, so its brackets balance
+    and a `return` with none opened before it in the piece sits at the helper's
+    top level. A `return` inside a block (`if flag { return; }`) ends only that
+    path, so it leaves the statements after the block reachable.
+
+    Returns
+    -------
+    bool
+        True when no bracket opened before the `return` still holds it.
+    """
+    depth = 0
+    for char in piece[:at]:
+        if char in "([{":
+            depth += 1
+        elif char in ")]}":
+            depth -= 1
+    return depth == 0
+
+
 def _returning_tail(
     pieces: list[str], masked_pieces: list[str]
 ) -> tuple[list[str], list[str]]:
@@ -366,19 +422,26 @@ def _returning_tail(
     is not made conditional by the return that follows it. The caller's
     statements after the call stay in the run they belong to. The wrapper
     braces are added to both forms at the same offsets, so a literal in a
-    guarded statement is still read from the text it was written in. A
-    top-level `return` is guarded the same way; its tail is unreachable, so
-    reading it as a path costs nothing.
+    guarded statement is still read from the text it was written in. A `return`
+    with no block open before it in its piece ends every path through the
+    helper, so the statements after it are dropped rather than guarded: nothing
+    after an unconditional return runs.
 
     Returns
     -------
     tuple[list[str], list[str]]
         The statements as written and masked, with the returning path's tail in
-        a block of its own.
+        a block of its own, or dropped when it is unreachable.
     """
     for index, piece in enumerate(masked_pieces):
-        if _RETURN.search(piece) is None:
+        returned = _RETURN.search(piece)
+        if returned is None:
             continue
+        if _returns_unconditionally(piece, returned.start()):
+            return [*pieces[: index + 1]], [
+                *masked_pieces[:index],
+                _blanked_return(piece),
+            ]
         tail = [_blanked_return(rest) for rest in masked_pieces[index + 1 :]]
         if not tail:
             return [*pieces[: index + 1]], [
@@ -574,7 +637,10 @@ def _callee_bodies(
     in another file is not seen, which errs towards not demanding
     configuration, and a call written as a path (`support::configure(..)`) or a
     method (`self.configure(..)`) names something else, so it is not read as
-    this file's free function.
+    this file's free function. An argument that returns or propagates an error
+    (`configure(&mut command, return)`, `configure(&mut command, ready()?)`)
+    may leave the caller before the call is entered, so the call is declined
+    and the helper's statements are not read.
 
     Returns
     -------
@@ -586,7 +652,8 @@ def _callee_bodies(
     # out a separator that touches the name; :func:`reaches_through` finds one
     # that sits a few spaces before it.
     passed = re.compile(
-        rf"(?<![.:\w])(?P<callee>\w+)\s*\(\s*(?:(?P<before>[^()]*),\s*)?"
+        rf"(?<![.:\w])(?P<callee>\w+)\s*(?P<open>\(\s*)"
+        rf"(?:(?P<before>[^()]*),\s*)?"
         rf"(?<![.:\w])(?:&(?:mut\s+)?)?{re.escape(name)}\s*[,)]"
     )
     bodies: list[tuple[int, Window]] = []
@@ -599,6 +666,11 @@ def _callee_bodies(
         # the command until `deferred` runs, which the scan does not follow.
         at = base + call.start()
         if inside_closure(masked, enclosing_start(masked, at, index), at):
+            continue
+        arguments = scan_balanced(window, call.start("open"))
+        if arguments is None or _DIVERGING.search(
+            window, call.start("open"), arguments
+        ):
             continue
         body = _callee_arguments(text, masked, closers, call, name, base, index)
         if body is not None:
