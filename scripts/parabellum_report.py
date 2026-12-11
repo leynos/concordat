@@ -64,7 +64,7 @@ def _records_for_package(ledger: Ledger, package: str) -> Ledger:
     return [record for record in ledger if record["rule_package"] == package]
 
 
-def _versions(records: dict[str, LedgerRecord], package: str) -> str:
+def _versions(records: cabc.Mapping[str, LedgerRecord], package: str) -> str:
     """Return the package version or versions the rendered records carry.
 
     The ledger is append-only, so a report can cover records written by more
@@ -92,7 +92,7 @@ def _versions(records: dict[str, LedgerRecord], package: str) -> str:
     return ", ".join(f"v{version}" for version in versions)
 
 
-def _makeutil_revisions(records: dict[str, LedgerRecord]) -> str:
+def _makeutil_revisions(records: cabc.Mapping[str, LedgerRecord]) -> str:
     """Return the `makeutil` revisions the rendered records were read with.
 
     The same append-only reasoning as `_versions`: an audit stamped by another
@@ -210,7 +210,9 @@ class _RuleTally:
         return self.noncompliant | self.indeterminate_only
 
 
-def _tally_rules(latest: dict[str, LedgerRecord]) -> dict[str, _RuleTally]:
+def _tally_rules(
+    latest: cabc.Mapping[str, LedgerRecord],
+) -> dict[str, _RuleTally]:
     """Count distinct repositories per rule, ignoring compliant evidence."""
     tallies: dict[str, _RuleTally] = {}
     for repository, record in latest.items():
