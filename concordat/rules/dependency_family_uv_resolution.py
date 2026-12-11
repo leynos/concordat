@@ -34,17 +34,17 @@ def _uv_project_path(value: str) -> str:
 
     A source path is relative to the workspace root, and the root itself may be
     written as `"."`, `""` or with a leading `./`. Normalising first, and
-    mapping the root markers to the empty string, keeps the root distinct from
-    a member path that merely starts or ends with a dot.
+    mapping the root markers to `"."`, keeps the root distinct from a member
+    path that merely starts or ends with a dot.
 
     Returns
     -------
     str
-        The normalised relative path, with the root as the empty string.
+        The normalised relative path, with the root as `"."`.
     """
     normalised = posixpath.normpath(value)
     if normalised in {".", "/"}:
-        return ""
+        return "."
     return normalised.strip("/")
 
 
@@ -87,7 +87,7 @@ def _uv_root(
 ) -> tuple[dict[str, object] | None, str | None]:
     """Return the uv lock's root project entry, or why it is absent."""
     for entry in locked:
-        if _uv_project(entry) == "":
+        if _uv_project(entry) == ".":
             return entry, None
     return None, "uv.lock has no root project entry"
 
