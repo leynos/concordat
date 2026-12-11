@@ -449,19 +449,18 @@ A relationship applies only where the repository declares every member:
   `fixed_from`, the release after which its incompatibility ended: a
   declaration of that member whose requirement floor or locked version is at or
   above it needs no ceiling, while an unknown version is not enough. A
-  multi-ecosystem group counts only
-  when its whole chain holds: each member's entry names a group the file
-  defines under `multi-ecosystem-groups`, the entry's `patterns` take the
-  member, and all members name the same group. Dependabot then raises one pull
-  request for the group, so one CI run sees the tuple; it does not choose
-  compatible versions. The same shared group also takes a family together
-  (DF-001 and DF-003). Dependabot builds one job per entry, and an entry that
-  joins a group runs only that group, over the dependencies its `patterns`
-  take, so the rule reads the first entry covering a directory that actually
-  processes each package: a group entry for what its `patterns` take, otherwise
-  the first entry that does not ignore it. An ecosystem that needs the rest of
-  its dependencies updated keeps a second, plain entry beside the group entry,
-  ignoring the group's members;
+  multi-ecosystem group counts only when its whole chain holds: each member's
+  entry names a group the file defines under `multi-ecosystem-groups`, the
+  entry's `patterns` take the member, and all members name the same group.
+  Dependabot then raises one pull request for the group, so one CI run sees the
+  tuple; it does not choose compatible versions. The same shared group also
+  takes a family together (DF-001 and DF-003). Dependabot builds one job per
+  entry, and an entry that joins a group runs only that group, over the
+  dependencies its `patterns` take, so the rule reads the first entry covering
+  a directory that actually processes each package: a group entry for what its
+  `patterns` take, otherwise the first entry that does not ignore it. An
+  ecosystem that needs the rest of its dependencies updated keeps a second,
+  plain entry beside the group entry, ignoring the group's members;
 - a type identity must resolve to one version in the lock, and to the version
   the declaration names (DF-007). The lock must also record an edge from one
   member to another: two packages that are only siblings under the same project
