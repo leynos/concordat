@@ -10,6 +10,8 @@ from __future__ import annotations
 import typing as typ
 
 from concordat.rules.dependency_family_resolution import (
+    CargoScope,
+    PythonScope,
     package_id,
     parse_cargo_version,
     resolve_cargo,
@@ -42,9 +44,7 @@ def test_a_package_is_resolved_to_the_one_entry_its_requirement_admits() -> None
         _LOCK,
         "Cargo.lock",
         {"serde-pyobject": "0.8.0"},
-        manifest_name="demo",
-        manifest_version="0.1.0",
-        members={"pyo3", "serde-pyobject"},
+        CargoScope("demo", "0.1.0", {"pyo3", "serde-pyobject"}),
     )
 
     bridge = resolved["serde-pyobject"]
@@ -63,9 +63,7 @@ def test_an_ambiguous_package_is_not_silently_chosen() -> None:
         _LOCK,
         "Cargo.lock",
         {"serde-pyobject": "*"},
-        manifest_name=None,
-        manifest_version=None,
-        members={"serde-pyobject"},
+        CargoScope(None, None, {"serde-pyobject"}),
     )
 
     assert resolved["serde-pyobject"]["package_id"] is None
@@ -103,9 +101,7 @@ def test_the_owner_edge_selects_between_identical_versions() -> None:
         lock,
         "Cargo.lock",
         {"serde-pyobject": "0.9.0"},
-        manifest_name="demo",
-        manifest_version="0.1.0",
-        members={"serde-pyobject"},
+        CargoScope("demo", "0.1.0", {"serde-pyobject"}),
     )["serde-pyobject"]
 
     assert resolved["reason"] is None
@@ -120,9 +116,7 @@ def test_a_package_absent_from_the_lock_says_so() -> None:
         _LOCK,
         "Cargo.lock",
         {"sha2": "0.10.0"},
-        manifest_name="demo",
-        manifest_version="0.1.0",
-        members={"sha2"},
+        CargoScope("demo", "0.1.0", {"sha2"}),
     )
 
     assert resolved["sha2"]["versions"] == []
@@ -152,9 +146,7 @@ def test_a_virtual_workspace_links_members_through_the_resolved_entry() -> None:
         lock,
         "Cargo.lock",
         {"pyo3": "0.28.3", "pyo3-build-config": "0.28.3"},
-        manifest_name="native",
-        manifest_version="0.1.0",
-        members={"pyo3", "pyo3-build-config"},
+        CargoScope("native", "0.1.0", {"pyo3", "pyo3-build-config"}),
     )
 
     assert resolved["pyo3"]["member_edges"]["pyo3-build-config"] == [
@@ -184,7 +176,7 @@ def test_python_names_are_resolved_in_their_normalised_form() -> None:
         document,
         "uv.lock",
         {"typing-extensions": ">=4,<5"},
-        members={"typing-extensions"},
+        PythonScope({"typing-extensions"}),
     )
 
     assert resolved["typing-extensions"]["package_id"] == "typing-extensions 4.12.0"
@@ -221,9 +213,7 @@ def test_a_stale_single_locked_version_is_not_resolved() -> None:
         lock,
         "Cargo.lock",
         {"foo": "2.0.0"},
-        manifest_name="demo",
-        manifest_version="0.1.0",
-        members={"foo"},
+        CargoScope("demo", "0.1.0", {"foo"}),
     )["foo"]
 
     assert resolved["package_id"] is None
@@ -264,7 +254,7 @@ def test_a_uv_identity_and_edge_keep_the_entry_source() -> None:
         document,
         "uv.lock",
         {"foo": "==1.0.0"},
-        members={"foo"},
+        PythonScope({"foo"}),
     )["foo"]
 
     identity = "foo 1.0.0 (registry=https://example.test/simple)"

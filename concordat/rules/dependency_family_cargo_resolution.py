@@ -1,0 +1,365 @@
+"""Resolve a Cargo declaration to the exact entry its lock records.
+
+A relationship between crates is a statement about resolved identities. The
+declaring package's own lock edge tells the audit which entry it actually
+builds when a name appears more than once, but a stale edge never overrides
+the declared range, and a single locked version the declaration excludes is
+unresolved rather than silently adopted.
+"""
+
+from __future__ import annotations
+
+import re
+import typing as typ
+
+from .dependency_family_coverage import sequence
+from .dependency_family_resolution_facts import (
+    Resolution,
+    entries,
+    entry_name,
+    entry_version,
+    merge_edges,
+    package_id,
+    preferred_candidates,
+    requirement_holds,
+    unresolved,
+)
+from .dependency_family_versions import satisfies
+
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+
+_CARGO_EDGE: typ.Final = re.compile(
+    r"^(?P<name>\S+)(?:\s+(?P<version>\S+))?(?:\s+\((?P<source>.*)\))?$"
+)
+
+
+class CargoScope(typ.NamedTuple):
+    """The manifest identity and relationship members a Cargo lock is read for."""
+
+    manifest_name: str | None
+    manifest_version: str | None
+    members: cabc.Collection[str]
+
+
+def _holds(requirement: str | None, entry: dict[str, object]) -> bool | None:
+    """Return whether *entry* satisfies *requirement*, or None when unknown."""
+    return requirement_holds(requirement, entry_version(entry), "cargo")
+
+
+def _validated_candidate(
+    entry: dict[str, object], name: str, requirement: str | None
+) -> tuple[dict[str, object] | None, str | None]:
+    """Return *entry* unless the lock's version contradicts the declaration.
+
+    A stale lock can hold one entry that the manifest's requirement excludes.
+    Resolving that version would let a later update classification describe a
+    package the manifest does not actually build, so the identity is reported
+    as unknown instead. A requirement this module cannot evaluate stays
+    unknown rather than becoming a rejection.
+
+    Returns
+    -------
+    tuple[dict[str, object] | None, str | None]
+        The entry and None, or None and the reason it was rejected.
+    """
+    if _holds(requirement, entry) is False:
+        return None, (
+            f"{name} {entry_version(entry)} in the lock does not satisfy {requirement}"
+        )
+    return entry, None
+
+
+def _candidates(locked: list[dict[str, object]], name: str) -> list[dict[str, object]]:
+    """Return the locked entries carrying *name*."""
+    return [entry for entry in locked if entry_name(entry) == name]
+
+
+def _cargo_admits(requirement: str | None, entry: dict[str, object]) -> bool:
+    """Return whether the declaration admits *entry* (an unknown stays admitted)."""
+    return _holds(requirement, entry) is not False
+
+
+def _matching_cargo(
+    candidates: list[dict[str, object]], requirement: str
+) -> list[dict[str, object]]:
+    """Return the candidates whose version satisfies *requirement*."""
+    return [
+        entry
+        for entry in candidates
+        if (version := entry_version(entry)) is not None
+        and satisfies(requirement, version, "cargo") is True
+    ]
+
+
+def _unique_entry(
+    locked: list[dict[str, object]],
+    name: str,
+    requirement: str | None,
+    preferred: cabc.Sequence[dict[str, object]] = (),
+) -> tuple[dict[str, object] | None, str | None]:
+    """Return the one entry for *name* that satisfies *requirement*, or why not.
+
+    Parameters
+    ----------
+    locked:
+        The lock's package entries.
+    name:
+        The declared package name.
+    requirement:
+        The declared requirement, used to reject a stale singleton as well as
+        to narrow several locked versions.
+    preferred:
+        The entries the declaring package's own lock edges name. When several
+        entries share a name, the one the manifest actually depends on wins,
+        provided the declaration still admits it; a stale owner edge never
+        overrides the declaration.
+
+    Returns
+    -------
+    tuple[dict[str, object] | None, str | None]
+        The entry and None, or None and the reason the identity is unknown.
+    """
+    candidates = _candidates(locked, name)
+    if not candidates:
+        return None, f"{name} is not in the lock"
+    if len(candidates) == 1:
+        return _validated_candidate(candidates[0], name, requirement)
+    found = _preferred_entry(candidates, preferred, requirement)
+    if found is not None:
+        return found, None
+    found = _specifier_entry(candidates, requirement)
+    if found is not None:
+        return found, None
+    return None, f"{name} has more than one locked version"
+
+
+def _preferred_entry(
+    candidates: list[dict[str, object]],
+    preferred: cabc.Sequence[dict[str, object]],
+    requirement: str | None,
+) -> dict[str, object] | None:
+    """Return the one preferred candidate the declaration admits, if any."""
+    identified = [
+        entry
+        for entry in preferred_candidates(candidates, preferred)
+        if _cargo_admits(requirement, entry)
+    ]
+    return identified[0] if len(identified) == 1 else None
+
+
+def _specifier_entry(
+    candidates: list[dict[str, object]], requirement: str | None
+) -> dict[str, object] | None:
+    """Return the one candidate the requirement selects, if it can."""
+    if not requirement:
+        return None
+    matching = _matching_cargo(candidates, requirement)
+    return matching[0] if len(matching) == 1 else None
+
+
+def _owner_targets(
+    owner: dict[str, object] | None,
+    locked: list[dict[str, object]],
+    name: str,
+) -> list[dict[str, object]]:
+    """Return the entries the lock's own edges from *owner* name for *name*.
+
+    A lock can hold one name and version from two sources. The manifest's edge
+    records which source it depends on, so it distinguishes entries the
+    version alone cannot.
+
+    Returns
+    -------
+    list[dict[str, object]]
+        The entries those edges name, in dependency order.
+    """
+    if owner is None:
+        return []
+    return _owner_entries(owner, locked, name)
+
+
+def _owner_entries(
+    owner: dict[str, object], locked: list[dict[str, object]], name: str
+) -> list[dict[str, object]]:
+    """Return the distinct entries the owner's edges name for *name*."""
+    found: list[dict[str, object]] = []
+    for text in sequence(owner.get("dependencies")) or []:
+        entry = _owner_entry(text, locked, name)
+        if entry is not None and entry not in found:
+            found.append(entry)
+    return found
+
+
+def _owner_entry(
+    text: object, locked: list[dict[str, object]], name: str
+) -> dict[str, object] | None:
+    """Return the entry one owner edge names, when it names *name*."""
+    if not isinstance(text, str):
+        return None
+    entry = _cargo_edge(text, locked)
+    if entry is None or entry_name(entry) != name:
+        return None
+    return entry
+
+
+def _cargo_edge_matches(
+    entry: dict[str, object], name: str, version: str | None, source: str | None
+) -> bool:
+    """Return whether a Cargo lock entry satisfies one dependency edge."""
+    if entry_name(entry) != name:
+        return False
+    if version is not None and entry_version(entry) != version:
+        return False
+    if source is not None:
+        return entry.get("source") == source
+    return True
+
+
+def _cargo_edge(text: str, locked: list[dict[str, object]]) -> dict[str, object] | None:
+    """Return the package entry one Cargo lock dependency edge names."""
+    match = _CARGO_EDGE.match(text.strip())
+    if match is None:
+        return None
+    name = match.group("name")
+    wanted_version = match.group("version")
+    wanted_source = match.group("source")
+    for entry in locked:
+        if _cargo_edge_matches(entry, name, wanted_version, wanted_source):
+            return entry
+    return None
+
+
+def _edge_identity(
+    text: object, locked: list[dict[str, object]], members: set[str]
+) -> tuple[str, str] | None:
+    """Return the member name and identity one Cargo lock edge records."""
+    if not isinstance(text, str):
+        return None
+    entry = _cargo_edge(text, locked)
+    if entry is None:
+        return None
+    name = entry_name(entry)
+    version = entry_version(entry)
+    if name is None or version is None:
+        return None
+    if name not in members:
+        return None
+    return name, package_id(name, version, entry.get("source"))
+
+
+def _member_edges(
+    owner: dict[str, object] | None,
+    locked: list[dict[str, object]],
+    members: cabc.Collection[str],
+) -> dict[str, list[str]]:
+    """Return the resolved edges to each catalog member package.
+
+    A member with no edge, or an edge the lock gives no entry for, maps to an
+    empty list: the relationship then cannot be established from this lock.
+
+    Returns
+    -------
+    dict[str, list[str]]
+        Each member's locked identities as another package records them.
+    """
+    if owner is None:
+        return {member: [] for member in sorted(set(members))}
+    found = _collect_edges(owner, locked, set(members))
+    return {member: sorted(set(ids)) for member, ids in found.items()}
+
+
+def _collect_edges(
+    owner: dict[str, object], locked: list[dict[str, object]], members: set[str]
+) -> dict[str, list[str]]:
+    """Return each member's identities as the owner's edges record them."""
+    found: dict[str, list[str]] = {member: [] for member in sorted(members)}
+    for text in sequence(owner.get("dependencies")) or []:
+        identity = _edge_identity(text, locked, members)
+        if identity is not None:
+            found[identity[0]].append(identity[1])
+    return found
+
+
+def _owner_matches(entry: dict[str, object], name: str, version: str | None) -> bool:
+    """Return whether a lock entry is the manifest's own package."""
+    if entry_name(entry) != name:
+        return False
+    return version is None or entry_version(entry) == version
+
+
+def _owner(
+    locked: list[dict[str, object]],
+    manifest_name: str | None,
+    manifest_version: str | None,
+) -> tuple[dict[str, object] | None, str | None]:
+    """Return the lock entry for the manifest's own package, or why not."""
+    if manifest_name is None:
+        return None, "the manifest does not name a package"
+    matches = [
+        entry
+        for entry in locked
+        if _owner_matches(entry, manifest_name, manifest_version)
+    ]
+    if len(matches) == 1:
+        return matches[0], None
+    if len(matches) > 1:
+        return None, f"{manifest_name} has more than one locked version"
+    return None, f"{manifest_name} is not in the lock"
+
+
+def resolve_cargo(
+    document: dict[str, object],
+    lock: str,
+    requirements: cabc.Mapping[str, str],
+    scope: CargoScope,
+) -> dict[str, Resolution]:
+    """Return each declared package's locked identity and the owner's edges.
+
+    Parameters
+    ----------
+    document:
+        The decoded `Cargo.lock`.
+    lock:
+        The lock path relative to the checkout, recorded as evidence.
+    requirements:
+        Declared package name to requirement, used to disambiguate a package
+        the lock records at more than one version.
+    scope:
+        The reading manifest's package identity and the members whose edges
+        are recorded.
+
+    Returns
+    -------
+    dict[str, Resolution]
+        One resolution per declared package. `member_edges` records the edge
+        from the declaring package to the package being resolved, plus the
+        resolved entry's own edges to the other members. Edges to unrelated
+        siblings are not repeated: two members that merely coexist in one
+        manifest do not show that either links the other.
+    """
+    locked = entries(document)
+    owner, _ = _owner(locked, scope.manifest_name, scope.manifest_version)
+    results: dict[str, Resolution] = {}
+    for name, requirement in requirements.items():
+        preferred = _owner_targets(owner, locked, name)
+        entry, reason = _unique_entry(locked, name, requirement, preferred)
+        if entry is None:
+            results[name] = {
+                **unresolved(reason or f"{name} is not in the lock", lock),
+                "member_edges": merge_edges(scope.members),
+            }
+            continue
+        version = entry_version(entry) or ""
+        results[name] = {
+            "versions": [version],
+            "lock": lock,
+            "reason": None,
+            "package_id": package_id(name, version, entry.get("source")),
+            "member_edges": merge_edges(
+                scope.members,
+                _member_edges(owner, locked, {name}),
+                _member_edges(entry, locked, scope.members),
+            ),
+        }
+    return results
