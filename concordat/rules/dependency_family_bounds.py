@@ -22,6 +22,7 @@ if typ.TYPE_CHECKING:
 
 UNKNOWN_STATUS: typ.Final = "unknown"
 
+_BOUND_LABEL: typ.Final = "a dependencies.protected_bounds entry"
 _BOUND_FIELDS: typ.Final = (
     "relationship",
     "package",
@@ -47,6 +48,33 @@ class ProtectedBound(typ.TypedDict):
     review_trigger: str
 
 
+def _matching_declarations(
+    declarations: cabc.Sequence[Declaration], package: str, manifest: str | None
+) -> list[Declaration]:
+    """Return the declarations of *package* the bound covers."""
+    return [
+        declaration
+        for declaration in declarations
+        if declaration["package"] == package
+        and (manifest is None or declaration["manifest"] == manifest)
+    ]
+
+
+def _single_requirement(matches: cabc.Sequence[Declaration]) -> str | None:
+    """Return the one requirement the matches state, or None when they differ.
+
+    Two declarations of the same package under one relationship leave no single
+    requirement to compare, so the bound is indeterminate.
+
+    Returns
+    -------
+    str | None
+        The requirement, or None when the matches disagree.
+    """
+    requirements = sorted({declaration["requirement"] for declaration in matches})
+    return requirements[0] if len(requirements) == 1 else None
+
+
 def _bound_status(
     table: dict[str, object],
     package: str,
@@ -54,34 +82,27 @@ def _bound_status(
     declarations: cabc.Sequence[Declaration],
 ) -> tuple[str | None, str]:
     """Return the declaration's current requirement and the bound's status."""
-    manifest = text(table.get("manifest"))
-    matches = [
-        declaration
-        for declaration in declarations
-        if declaration["package"] == package
-        and (manifest is None or declaration["manifest"] == manifest)
-    ]
-    requirements = sorted({declaration["requirement"] for declaration in matches})
-    # Two declarations of the same package under one relationship leave no
-    # single requirement to compare, so the bound is indeterminate.
-    if len(requirements) != 1:
+    matches = _matching_declarations(
+        declarations, package, text(table.get("manifest"))
+    )
+    current = _single_requirement(matches)
+    if current is None:
         return None, UNKNOWN_STATUS
-    current = requirements[0]
-    if upper_bound(bound, matches[0]["ecosystem"]) is None:
+    ecosystem = matches[0]["ecosystem"]
+    if upper_bound(bound, ecosystem) is None:
         return current, UNKNOWN_STATUS
-    return current, bound_status(bound, current, matches[0]["ecosystem"])
+    return current, bound_status(bound, current, ecosystem)
 
 
 def _scope_problem(
     relationship: str,
     package: str,
-    relationship_ids: cabc.Collection[str],
     member_packages: cabc.Mapping[str, set[str]],
 ) -> str | None:
     """Return why the bound names no declared scope, or None when it does."""
-    if relationship not in relationship_ids:
+    if relationship not in member_packages:
         return f"names the unknown relationship {relationship}"
-    if package not in member_packages.get(relationship, set()):
+    if package not in member_packages[relationship]:
         return f"names {package}, which is not a member of {relationship}"
     return None
 
@@ -89,24 +110,22 @@ def _scope_problem(
 def _protected_bound(
     raw: object,
     declarations: cabc.Sequence[Declaration],
-    relationship_ids: cabc.Collection[str],
     member_packages: cabc.Mapping[str, set[str]],
     problems: list[str],
-    label: str,
 ) -> ProtectedBound | None:
     """Return one valid protected bound, or record why it is unusable."""
     table = mapping(raw)
     fields = required_text(table, _BOUND_FIELDS)
     if table is None or fields is None:
         problems.append(
-            f"{label} in .concordat needs relationship, package, bound, "
+            f"{_BOUND_LABEL} in .concordat needs relationship, package, bound, "
             "rationale and review_trigger"
         )
         return None
     relationship, package, bound, rationale, review_trigger = fields
-    problem = _scope_problem(relationship, package, relationship_ids, member_packages)
+    problem = _scope_problem(relationship, package, member_packages)
     if problem is not None:
-        problems.append(f"{label} {problem}")
+        problems.append(f"{_BOUND_LABEL} {problem}")
         return None
     current, status = _bound_status(table, package, bound, declarations)
     return {
@@ -125,7 +144,6 @@ def _protected_bound(
 def protected_bounds(
     section: dict[str, object],
     declarations: cabc.Sequence[Declaration],
-    relationship_ids: cabc.Collection[str],
     member_packages: cabc.Mapping[str, set[str]],
     problems: list[str],
 ) -> list[ProtectedBound]:
@@ -137,7 +155,6 @@ def protected_bounds(
         The valid declarations. A malformed one contributes a problem and no
         fact, so the policy cannot read it as held.
     """
-    label = "a dependencies.protected_bounds entry"
     return [
         fact
         for raw in contract_list(section, "protected_bounds", problems)
@@ -145,10 +162,8 @@ def protected_bounds(
             fact := _protected_bound(
                 raw,
                 declarations,
-                relationship_ids,
                 member_packages,
                 problems,
-                label,
             )
         )
         is not None

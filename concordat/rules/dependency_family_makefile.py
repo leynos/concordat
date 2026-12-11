@@ -88,6 +88,15 @@ def _missing_assignment(
     }
 
 
+class RecipeQuery(typ.NamedTuple):
+    """The Makefile, tool and target one recipe selector asks about."""
+
+    path: str
+    tool: str
+    target: str | None
+    values: Assignments
+
+
 def _rule_selected(rule: dict[str, object], target: str | None) -> bool:
     """Return whether *rule* is the one the selector names, if any."""
     return target is None or target in rule["targets"]
@@ -106,26 +115,30 @@ def _segment_versions(
     return found
 
 
+def _recipe_values(
+    recipe: dict[str, object], query: RecipeQuery
+) -> tuple[list[tuple[str, str]], bool]:
+    """Return one recipe's occurrences and whether it failed to expand."""
+    expansion = expand(str(recipe["text"]), query.values)
+    line = shown(blank_references(expansion.text))
+    where = f"{query.path}:{recipe['location']['start_line']}"
+    found = _segment_versions(lex_segments(line) or [], query.tool, where)
+    return found, not expansion.is_resolved
+
+
 def recipe_occurrences(
-    facts: MakefileFacts,
-    path: str,
-    tool: str,
-    target: str | None,
-    values: Assignments,
+    facts: MakefileFacts, query: RecipeQuery
 ) -> tuple[list[tuple[str, str]], bool]:
     """Return the tool's version occurrences and whether one failed to expand."""
     occurrences: list[tuple[str, str]] = []
     unresolved = False
     for rule in facts.report["rules"]:
-        if not _rule_selected(rule, target):
+        if not _rule_selected(rule, query.target):
             continue
         for recipe in rule["recipes"]:
-            expansion = expand(recipe["text"], values)
-            if not expansion.is_resolved:
-                unresolved = True
-            line = shown(blank_references(expansion.text))
-            where = f"{path}:{recipe['location']['start_line']}"
-            occurrences.extend(_segment_versions(lex_segments(line) or [], tool, where))
+            found, failed = _recipe_values(recipe, query)
+            occurrences.extend(found)
+            unresolved = unresolved or failed
     return occurrences, unresolved
 
 
@@ -133,15 +146,19 @@ def makefile_recipe(checkout: pathlib.Path, table: dict[str, object]) -> Selecto
     """Resolve a tool's version as a recipe command states it."""
     path = text(table.get("path")) or "Makefile"
     tool = text(table.get("tool"))
-    target = text(table.get("target"))
     selector = selector_base("makefile-recipe", path)
     if tool is None:
         return {**selector, "reason": "the selector names no tool"}
     facts, error = _makefile_facts(checkout, path)
     if facts is None:
         return {**selector, "status": UNRESOLVED, "reason": error}
-    values = single_assignments(facts.report["variables"])
-    occurrences, unresolved = recipe_occurrences(facts, path, tool, target, values)
+    query = RecipeQuery(
+        path,
+        tool,
+        text(table.get("target")),
+        single_assignments(facts.report["variables"]),
+    )
+    occurrences, unresolved = recipe_occurrences(facts, query)
     resolved = single_value(selector, occurrences)
     if unresolved and resolved["status"] == RESOLVED:
         return {

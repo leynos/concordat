@@ -127,24 +127,25 @@ def _requirement_matches(canonical: Canonical, value: str) -> bool | None:
     return satisfies(requirement, value, ecosystem)
 
 
-def canonical_fact(
-    kind: str,
-    selector: Selector,
-    *,
-    requirement: str | None = None,
-    ecosystem: str | None = None,
-    location: str | None = None,
-    reason: str | None = None,
-) -> Canonical:
-    """Return a canonical fact carrying one resolved selector's value."""
+def canonical_from_selector(kind: str, selector: Selector) -> Canonical:
+    """Return a canonical fact carrying one resolved selector's value.
+
+    The action readers compare SHAs, which carry no requirement or ecosystem,
+    so the fact names only the value, its status and where it was read.
+
+    Returns
+    -------
+    Canonical
+        The fact, carrying the selector's status and location.
+    """
     return {
         "kind": kind,
         "value": selector["value"],
-        "requirement": requirement,
-        "ecosystem": ecosystem,
+        "requirement": None,
+        "ecosystem": None,
         "status": selector["status"],
-        "location": selector["location"] or location,
-        "reason": selector["reason"] if reason is None else reason,
+        "location": selector["location"],
+        "reason": selector["reason"],
     }
 
 

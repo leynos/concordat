@@ -75,7 +75,6 @@ def test_a_bound_fact_names_its_package_without_a_rego_keyword() -> None:
     found = protected_bounds(
         {"protected_bounds": [_bound("<0.29")]},
         [_declaration("pyo3", ">=0.28,<0.29")],
-        _RELATIONSHIPS.keys(),
         _RELATIONSHIPS,
         [],
     )
@@ -90,7 +89,6 @@ def test_a_bound_still_stated_by_the_declaration_is_held() -> None:
     found = protected_bounds(
         {"protected_bounds": [_bound("<0.29")]},
         [_declaration("pyo3", ">=0.28,<0.29")],
-        _RELATIONSHIPS.keys(),
         _RELATIONSHIPS,
         problems,
     )
@@ -105,7 +103,6 @@ def test_a_ceiling_the_declaration_has_moved_past_is_relaxed() -> None:
     found = protected_bounds(
         {"protected_bounds": [_bound("<0.29")]},
         [_declaration("pyo3", "0.29.1")],
-        _RELATIONSHIPS.keys(),
         _RELATIONSHIPS,
         [],
     )
@@ -118,7 +115,6 @@ def test_a_declaration_with_no_ceiling_is_open() -> None:
     found = protected_bounds(
         {"protected_bounds": [_bound("<0.29")]},
         [_declaration("pyo3", ">=0.28")],
-        _RELATIONSHIPS.keys(),
         _RELATIONSHIPS,
         [],
     )
@@ -131,7 +127,6 @@ def test_a_bound_this_audit_cannot_parse_is_unknown() -> None:
     found = protected_bounds(
         {"protected_bounds": [_bound("latest")]},
         [_declaration("pyo3", "0.28.3")],
-        _RELATIONSHIPS.keys(),
         _RELATIONSHIPS,
         [],
     )
@@ -145,7 +140,6 @@ def test_a_bound_on_a_non_member_is_a_problem_and_no_fact() -> None:
     found = protected_bounds(
         {"protected_bounds": [_bound("<0.29", package="serde-pyobject")]},
         [_declaration("serde-pyobject", "0.8.0")],
-        _RELATIONSHIPS.keys(),
         _RELATIONSHIPS,
         problems,
     )
@@ -288,7 +282,6 @@ def test_a_mapping_protected_bounds_section_is_a_problem() -> None:
     found = protected_bounds(
         {"protected_bounds": {"bound": "<0.29"}},
         [_declaration("pyo3", ">=0.28")],
-        _RELATIONSHIPS.keys(),
         _RELATIONSHIPS,
         problems,
     )
