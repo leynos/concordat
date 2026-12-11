@@ -67,9 +67,9 @@ Both slugs are lower-cased before the comparison, so a checkout of
 mixed-case record matches a lower-case checkout. The `origin` remote is
 unauthenticated configuration: a checkout can name any slug, so a registry
 match is the operator's assertion about the repository, not proof of identity
-or current visibility. A record registers the repository only when both its
-rationale and its review trigger are non-blank; a record nobody must revisit is
-not a record.
+or current visibility. A record registers the repository only when it has
+exactly `repository`, `rationale`, and `review_trigger`, with both text fields
+non-blank; a record nobody must revisit is not a record.
 
 A registered repository accepts every interval in `accepted_intervals`. A
 `weekly` entry that declares `schedule.day` must name `weekly_day`, compared
@@ -88,11 +88,12 @@ The exception fails closed. Any of the following keeps the daily rule:
 - no `origin` remote, so the identity is `None`;
 - a blank, non-string or unregistered name (after lower-casing, an
   unregistered name still has no record);
-- a registry record with a blank `rationale` or `review_trigger`;
-- absent, non-object or malformed parameters, including an
-  `accepted_intervals` value that is not a non-empty array of non-blank
-  strings, an unknown key in `private_cadence`, and a `weekly_day` that is
-  present but not a non-blank string.
+- a registry record with a blank `rationale` or `review_trigger`, or with an
+  unknown key;
+- absent, non-object or malformed parameters, including an unknown top-level
+  parameter key, an unknown key in `private_cadence`, an `accepted_intervals`
+  value that is not a non-empty array of non-blank strings, and a `weekly_day`
+  that is present but not a non-blank string.
 
 In each case `accepted_intervals` falls back to `["daily"]`. The audit does not
 observe repository visibility. The registry is the only evidence it has, so a
