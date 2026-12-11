@@ -1912,7 +1912,7 @@ the dependency-pin actionability checks.
 | DB-004       | Lockfile-wide dependency audits do not gate Dependabot pull requests, and a scheduled audit workflow exists to cover the gap.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Quality-Gate Integrity          | OPA/Conftest                                                        | warning              | 4                        |
 | DB-005       | Every Dependabot `updates` entry runs daily and ends with one catch-all group (`patterns: ["*"]`, `update-types: [minor, patch]`), any earlier group being narrower than `*`; `github-actions` entries cover `/` and every local action under `.github/actions`; cargo `versioning-strategy` is `auto` or `lockfile-only`.                                                                                                                                                                                                                                                                                                          | Quality-Gate Integrity          | OPA/Conftest (`dependabot-update-shape`)                            | error                | 4                        |
 | DF-001       | A recorded family or type-identity relationship (for example `pyo3` with `pyo3-build-config`) is taken together by one narrow Dependabot group ahead of the catch-all, matched on the published package names; report-only.                                                                                                                                                                                                                                                                                                                                                                                                         | Quality-Gate Integrity          | OPA/Conftest (`dependency-family-contracts`)                        | error                | 4                        |
-| DF-002       | A recorded tuple of independently versioned packages (for example maturin with PyO3) has an upper bound or an `ignore` rule on a member, every member in one defined multi-ecosystem Dependabot group, or a requirement floor or locked version at or above the relationship's recorded `fixed_from` release; an exact pin is not protection; report-only.                                                                                                                                                                                                                                                                             | Quality-Gate Integrity          | OPA/Conftest (`dependency-family-contracts`)                        | error                | 4                        |
+| DF-002       | A recorded tuple of independently versioned packages (for example maturin with PyO3) has an upper bound or an `ignore` rule on a member, every member in one defined multi-ecosystem Dependabot group, or a requirement floor or locked version at or above the relationship's recorded `fixed_from` release; an exact pin is not protection; report-only.                                                                                                                                                                                                                                                                          | Quality-Gate Integrity          | OPA/Conftest (`dependency-family-contracts`)                        | error                | 4                        |
 | DF-003       | A narrow group that matches every member of a recorded family is not shadowed by an earlier group; report-only.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Quality-Gate Integrity          | OPA/Conftest (`dependency-family-contracts`)                        | error                | 4                        |
 | DF-004       | A value recorded in `.concordat` as a copy of a canonical input (a Makefile variable or recipe, a workflow environment value, an action input or ref) matches that input; drift without a reviewed override is reported; report-only.                                                                                                                                                                                                                                                                                                                                                                                               | Quality-Gate Integrity          | OPA/Conftest (`dependency-family-contracts`)                        | error                | 4                        |
 | DF-005       | A compatibility bound documented in `.concordat` is still held by the declaration, and a relaxed bound carries recorded migration evidence; report-only.                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Quality-Gate Integrity          | OPA/Conftest (`dependency-family-contracts`)                        | error                | 4                        |
@@ -2291,38 +2291,37 @@ shared group takes a family together, DF-001). A relationship may record
 `fixed_from`, the release of one member after which its incompatibility ended:
 a declaration of that member whose requirement floor or locked version is at or
 above it is protected without a ceiling, while an unknown version is never
-enough. Dependabot builds one job per
-entry and an entry that joins a group runs only that group, so the collector
-reads, among the entries covering a directory, the first that processes each
-package: a group entry for what its `patterns` take, otherwise one that does
-not ignore it; a tool pin and its generated inputs are compared directly, so a
-copied value that drifts is DF-004, and a documented compatibility bound a
-declaration no longer holds is DF-005, which makes a behavioural migration
-reviewable rather than inferred. Type identity is checked against the lock:
-members whose exchanged type resolves at more than one identity, or whose
-declaration resolves to a different identity from the one the lock links, are
-DF-007. The recorded edges are the declaring package's own edge to the package
-being resolved plus the resolved entry's own edges to the other members; an
-owner edge to a sibling is not repeated, because two packages that merely
-coexist under one project do not show that either links the other, so a type
-identity the lock connects only that way is DF-006 rather than compliant.
-DF-008 requires each Python and Cargo surface to be monitored by its native
-ecosystem without duplicate `pip` and `uv` coverage, and DF-009 requires a
-SHA-pinned action to be among the reviewed pins recorded in `.concordat`. The
-envelope builder collects the facts outside policy evaluation: declarations
-from every governed Cargo surface (reusing the nested surface resolver) and
-every `pyproject.toml`, each with its section, target, optionality, published
-package identity (a renamed dependency resolves to the name Dependabot
-matches), requirement, locked versions, and the covering `updates` entry,
-first-matching group, `ignore` rule and the multi-ecosystem group the entry
-joins for the package (named only when the file defines the group and the
-entry's `patterns` take the package). Each `pyproject.toml` is read against the
-`uv.lock` that governs it: its own, or the root of the `[tool.uv.workspace]`
-that lists it as a member, whose entry for the member owns the edges its
-declarations carry. A lock left beside a member is stale, exactly as a
-`Cargo.lock` beside a workspace member is, and the workspace root's lock
-governs. A project with no lock is `pip`. `[build-system].requires` is
-collected beside runtime, optional and group requirements, because a build
+enough. Dependabot builds one job per entry and an entry that joins a group
+runs only that group, so the collector reads, among the entries covering a
+directory, the first that processes each package: a group entry for what its
+`patterns` take, otherwise one that does not ignore it; a tool pin and its
+generated inputs are compared directly, so a copied value that drifts is
+DF-004, and a documented compatibility bound a declaration no longer holds is
+DF-005, which makes a behavioural migration reviewable rather than inferred.
+Type identity is checked against the lock: members whose exchanged type
+resolves at more than one identity, or whose declaration resolves to a
+different identity from the one the lock links, are DF-007. The recorded edges
+are the declaring package's own edge to the package being resolved plus the
+resolved entry's own edges to the other members; an owner edge to a sibling is
+not repeated, because two packages that merely coexist under one project do not
+show that either links the other, so a type identity the lock connects only
+that way is DF-006 rather than compliant. DF-008 requires each Python and Cargo
+surface to be monitored by its native ecosystem without duplicate `pip` and
+`uv` coverage, and DF-009 requires a SHA-pinned action to be among the reviewed
+pins recorded in `.concordat`. The envelope builder collects the facts outside
+policy evaluation: declarations from every governed Cargo surface (reusing the
+nested surface resolver) and every `pyproject.toml`, each with its section,
+target, optionality, published package identity (a renamed dependency resolves
+to the name Dependabot matches), requirement, locked versions, and the covering
+`updates` entry, first-matching group, `ignore` rule and the multi-ecosystem
+group the entry joins for the package (named only when the file defines the
+group and the entry's `patterns` take the package). Each `pyproject.toml` is
+read against the `uv.lock` that governs it: its own, or the root of the
+`[tool.uv.workspace]` that lists it as a member, whose entry for the member
+owns the edges its declarations carry. A lock left beside a member is stale,
+exactly as a `Cargo.lock` beside a workspace member is, and the workspace
+root's lock governs. A project with no lock is `pip`. `[build-system].requires`
+is collected beside runtime, optional and group requirements, because a build
 backend such as maturin drifts from PyO3 like any other declaration, and a
 package declared more than once with different specifiers, such as a
 marker-specific requirement per Python version, resolves each specifier
