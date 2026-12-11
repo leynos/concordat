@@ -18,10 +18,9 @@ from concordat.rules.dependency_family_envelope import (
     ENVELOPE_KIND,
     ENVELOPE_SCHEMA_VERSION,
     DependencyFamilyEnvelope,
-    Resolved,
-    _lowest_known,
     build_dependency_family_envelope,
 )
+from concordat.rules.dependency_family_versions import known_floor
 
 if typ.TYPE_CHECKING:
     import pathlib
@@ -245,9 +244,7 @@ def test_the_lowest_known_version_comes_from_a_floor_or_the_lock(
     requirement: str, locked: list[str], expected: str | None
 ) -> None:
     """A ceiling or an unreadable version never counts as a known floor."""
-    resolved = Resolved(versions=locked, lock="uv.lock", reason=None)
-
-    assert _lowest_known(requirement, resolved) == expected
+    assert known_floor(requirement, locked) == expected
 
 
 def test_a_uv_lock_makes_the_python_ecosystem_uv(layout: pathlib.Path) -> None:

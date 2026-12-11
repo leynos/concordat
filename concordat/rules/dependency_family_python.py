@@ -33,6 +33,7 @@ from .dependency_family_facts import (
     text,
 )
 from .dependency_family_resolution import Resolution, resolve_python
+from .dependency_family_versions import known_floor
 from .fs_probe import probe_file
 
 if typ.TYPE_CHECKING:
@@ -338,6 +339,7 @@ def _python_declaration(
         "requirement": spec,
         "requirement_kind": kind,
         "upper_bounded": bounded,
+        "lowest_known": known_floor(spec, resolved["versions"]),
         "resolved": resolved,
         "coverage": coverage(
             config,

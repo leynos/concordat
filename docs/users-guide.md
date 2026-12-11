@@ -445,7 +445,11 @@ A relationship applies only where the repository declares every member:
   because nothing can move;
 - independently versioned packages (for example maturin with PyO3) need an upper
   bound or an `ignore` rule on a member, or every member in one multi-ecosystem
-  group (DF-002); an exact pin is not one. A multi-ecosystem group counts only
+  group (DF-002); an exact pin is not one. A relationship may record
+  `fixed_from`, the release after which its incompatibility ended: a
+  declaration of that member whose requirement floor or locked version is at or
+  above it needs no ceiling, while an unknown version is not enough. A
+  multi-ecosystem group counts only
   when its whole chain holds: each member's entry names a group the file
   defines under `multi-ecosystem-groups`, the entry's `patterns` take the
   member, and all members name the same group. Dependabot then raises one pull

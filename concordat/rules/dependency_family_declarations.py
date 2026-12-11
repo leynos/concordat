@@ -47,6 +47,7 @@ from .dependency_family_resolution import (
     parse_cargo_version,
     resolve_cargo,
 )
+from .dependency_family_versions import known_floor
 from .dependency_family_workspaces import inherited_tables
 from .fs_probe import probe_file
 from .nested_cargo import rooted_member_directories
@@ -515,6 +516,7 @@ class _CargoEdge(typ.NamedTuple):
     resolved: Resolution
     kind: str
     bounded: bool
+    lowest_known: str | None
     optional: bool
     features: list[str]
     default_features: bool
@@ -542,6 +544,7 @@ def _cargo_edge(
         resolved=resolved,
         kind=kind,
         bounded=bounded,
+        lowest_known=known_floor(requirement, resolved["versions"]),
         optional=optional,
         features=features,
         default_features=default_features,
@@ -584,6 +587,7 @@ def _cargo_declaration(
         "requirement": edge.requirement,
         "requirement_kind": edge.kind,
         "upper_bounded": edge.bounded,
+        "lowest_known": edge.lowest_known,
         "resolved": edge.resolved,
         "coverage": coverage(
             config,
