@@ -38,7 +38,11 @@ from .dependency_family_facts import (
     strings,
     text,
 )
-from .dependency_family_resolution import Resolution, resolve_python
+from .dependency_family_resolution import (
+    PythonScope,
+    Resolution,
+    resolve_python,
+)
 from .dependency_family_versions import known_floor
 from .fs_probe import probe_file
 
@@ -303,8 +307,7 @@ def _resolutions(
             document,
             lock_name,
             {key[0]: key[1]},
-            members=member_names,
-            owner=owner,
+            PythonScope(member_names, owner),
         )[key[0]]
         for key in keys
     }
