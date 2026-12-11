@@ -170,6 +170,28 @@ def top_level_item(masked: str, start: int) -> tuple[int, str] | None:
     return None
 
 
+def _returns_unconditionally(piece: str, at: int) -> bool:
+    """Report whether the `return` at *at* runs on every path through *piece*.
+
+    Each piece is split at the helper body's own depth, so its brackets balance
+    and a `return` with none opened before it in the piece sits at the helper's
+    top level. A `return` inside a block (`if flag { return; }`) ends only that
+    path, so it leaves the statements after the block reachable.
+
+    Returns
+    -------
+    bool
+        True when no bracket opened before the `return` still holds it.
+    """
+    depth = 0
+    for char in piece[:at]:
+        if char in "([{":
+            depth += 1
+        elif char in ")]}":
+            depth -= 1
+    return depth == 0
+
+
 def _parameter_open(masked: str, start: int) -> int | None:
     """Return the offset of the `(` that opens a parameter list after *start*.
 

@@ -17,7 +17,11 @@ import pytest
 
 from concordat.rules import nested_cargo_statements as statement_reader
 from concordat.rules import packages, runner
-from concordat.rules.nested_cargo_handoffs import Window
+from concordat.rules.nested_cargo_handoffs import (
+    Window,
+    _returning_tail,
+    command_window,
+)
 from concordat.rules.nested_cargo_nextest_envelope import (
     _predicate_arguments,
     build_nested_cargo_nextest_envelope,
@@ -29,6 +33,7 @@ from concordat.rules.nested_cargo_receivers import (
 )
 from concordat.rules.nested_cargo_runs import Statement, _record_statement
 from concordat.rules.nested_cargo_shadows import file_index
+from concordat.rules.nested_cargo_source import brace_pairs
 from concordat.rules.nested_cargo_statements import _blank_spans, own_statements
 from concordat.rules.nested_cargo_syntax import closure_spans
 from concordat.rules.rust_source import mask_literals
@@ -5044,6 +5049,45 @@ def test_a_spaced_constructor_is_passed_over_in_the_helper(
     put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
     put(tmp_path, "tests/common/mod.rs", SPACED_CONSTRUCTOR_IN_A_HELPER)
     assert ids(tmp_path) == {"NC-004"}
+
+
+CONSTRUCTOR_BESIDE_THE_ARGUMENT = (
+    "use std::process::Command;\n"
+    "fn add_build(command: &mut Command) {\n"
+    '    let _ = (Command::new("echo"), command.arg("build"));\n'
+    "}\n"
+    "fn build_test_binary() {\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    "    add_build(&mut command);\n"
+    "    command.status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_a_constructor_beside_the_argument_leaves_it_in_place(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Both tuple operands run, so the helper's argument still reaches Cargo."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", CONSTRUCTOR_BESIDE_THE_ARGUMENT)
+    assert ids(tmp_path) == {"NC-004"}
+
+
+def test_another_receivers_launch_does_not_skip_the_tail_guard() -> None:
+    """`other.output()` is not the command's launch, so the tail is guarded."""
+    pieces = [
+        'command.env("X", other.output().unwrap().status.to_string());',
+        "if skip() { return; }",
+        'command.arg("-V");',
+    ]
+    masked = [
+        'command.env(" ", other.output().unwrap().status.to_string());',
+        "if skip() { return; }",
+        'command.arg("  ");',
+    ]
+    text, guarded = _returning_tail(list(pieces), list(masked), "command")
+    assert text[-1].startswith("{") and text[-1].endswith("}")
+    assert guarded[-1].startswith("{") and guarded[-1].endswith("}")
 
 
 TRY_OPERAND_BEFORE_A_BLOCK = (

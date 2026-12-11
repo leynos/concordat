@@ -95,6 +95,39 @@ _LET_BINDING: typ.Final = re.compile(
     r"\blet\s+(?:mut\s+)?(?P<name>[A-Za-z_]\w*)\s*(?::[^=;]*)?=\s*"
     r"(?:::)?\s*(?:[A-Za-z_]\w*\s*::\s*)*$"
 )
+# A call written after a constructor's own parenthesis belongs to the
+# constructor's chain (`.arg(..)`, `.status()`). Whitespace may sit around the
+# dot and before the argument list.
+_POSTFIX_CALL: typ.Final = re.compile(r"\s*\.\s*[A-Za-z_]\w*\s*\(")
+
+
+def _constructor_chain(masked: str) -> tuple[int, int] | None:
+    """Return the span of the first constructor in *masked* and its calls.
+
+    A helper statement may build another command beside a use of the receiving
+    parameter (`let _ = (Command::new("echo"), target.arg("build"));`). That
+    command and the calls posted to it are not statements about the caller's
+    command, but the rest of the statement still is, so the chain is dropped
+    while the statement keeps its other operands in order.
+
+    Returns
+    -------
+    tuple[int, int] | None
+        The chain's start and exclusive end, or None when no constructor is
+        written or its parenthesis never closes.
+    """
+    found = COMMAND_NEW.search(masked)
+    if found is None:
+        return None
+    close = scan_balanced(masked, found.end() - 1)
+    if close is None:
+        return None
+    while (call := _POSTFIX_CALL.match(masked, close)) is not None:
+        ended = scan_balanced(masked, call.end() - 1)
+        if ended is None:
+            break
+        close = ended
+    return found.start(), close
 
 
 def _rebinding(name: str) -> re.Pattern[str]:

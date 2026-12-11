@@ -877,13 +877,13 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
   masked source so a comment between the `=` and the constructor is whitespace,
   the caller's window ending at a spaced constructor (`Command :: new(`) as at
   an unspaced one while a helper's statement that builds another command is
-  passed over, a helper's loop pattern that rebinds its receiving parameter
-  declined because the loop's uses belong to another command, an assignment to
-  that parameter ending the read while one reached through a separator
-  (`holder.target = ..`) moves the field and ends nothing, a call whose own
-  argument returns or propagates an error declined because the caller may leave
-  before the callee is entered, and a helper defined `async` declined because
-  its body runs when awaited rather than at the call), asks
+  keeps only its other operands, a helper's loop pattern that rebinds its
+  receiving parameter declined because the loop's uses belong to another
+  command, an assignment to that parameter ending the read while one reached
+  through a separator (`holder.target = ..`) moves the field and ends nothing,
+  a call whose own argument returns or propagates an error declined because the
+  caller may leave before the callee is entered, and a helper defined `async`
+  declined because its body runs when awaited rather than at the call), asks
   `nested_cargo_shadows` whether the name written at the call is the free
   function (the file's function items indexed once, so the innermost enclosing
   function is found for the caller's own parameters rather than the latest `fn`

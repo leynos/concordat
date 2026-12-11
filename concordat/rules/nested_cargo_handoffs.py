@@ -41,8 +41,9 @@ helper loop whose pattern rebinds the receiving parameter
 the read ends at the loop. An assignment to the parameter itself ends the read,
 because later statements no longer see the caller's command, while an
 assignment reached through a separator (`holder.target = ..`) moves that field
-and ends nothing. A statement that builds another command is passed over
-rather than ending the read, since it does not rebind the parameter. A call
+and ends nothing. A statement that builds another command keeps its other
+operands: the constructor's chain is dropped and a use of the parameter beside
+it is still read. A call
 whose own arguments contain a `return` or `?` may
 leave the caller before the callee is entered, so its helper body is not read
 at that call. A helper declared `async` is declined as well,
@@ -88,8 +89,8 @@ import bisect
 import re
 import typing as typ
 
-from .nested_cargo_commands import COMMAND_NEW
-from .nested_cargo_receivers import LAUNCH, reaches_through
+from .nested_cargo_commands import COMMAND_NEW, _constructor_chain
+from .nested_cargo_receivers import launch_at, reaches_through
 from .nested_cargo_shadows import (
     FUNCTION_BOUNDARY,
     FileIndex,
@@ -101,6 +102,7 @@ from .nested_cargo_shadows import (
 from .nested_cargo_syntax import (
     _body_span,
     _parameter_at,
+    _returns_unconditionally,
     closure_pairs,
     inside_closure,
 )
@@ -300,9 +302,9 @@ def _receiver_statements(
     that follows the closing brace of a block keeps that brace in front of it.
     A later declaration of the parameter's name or a reassignment of it means
     the name no longer denotes the caller's command, so nothing after that
-    statement is read. A statement that builds another command is passed over
-    instead, because it rebinds nothing: the statements after it still use the
-    caller's command. An assignment
+    statement is read. A statement that builds another command keeps its other
+    operands: the constructor's own chain is dropped, and a use of the
+    parameter beside it is still read. An assignment
     reached through a separator (`holder.target = ..`) moves that field rather
     than the parameter, so it ends nothing. A loop whose pattern binds the
     parameter (`for (target,) in [(other,)] { .. }`) rebinds it to the loop's
@@ -357,19 +359,14 @@ def _receiver_statements(
             masked, statement, own, start, parameter, offset
         ) or _rebinds_the_parameter(statement, parameter, name, own):
             break
-        # A command built in the helper is not the caller's, but it does not
-        # rebind the parameter either, so only its own statement is passed
-        # over: the statements after it still use the caller's command.
-        if COMMAND_NEW.search(statement):
-            continue
-        piece, masked_piece = _receiver_piece(
-            text, statement, own, parameter, receiver, offset
+        piece, masked_piece = _receiver_statement(
+            text, offset, statement, own, parameter, receiver
         )
         pieces.append(piece)
         masked_pieces.append(masked_piece)
     if not pieces:
         return Window("", "")
-    pieces, guarded = _returning_tail(pieces, masked_pieces)
+    pieces, guarded = _returning_tail(pieces, masked_pieces, receiver)
     # The read may stop inside a block the helper still holds open (a
     # `Command::new` in the block ends it), so the window is closed before it
     # is spliced, and the caller's own depth resumes after the call.
@@ -392,30 +389,8 @@ def _blanked_return(masked: str) -> str:
     return _RETURN.sub(lambda found: " " * len(found[0]), masked)
 
 
-def _returns_unconditionally(piece: str, at: int) -> bool:
-    """Report whether the `return` at *at* runs on every path through *piece*.
-
-    Each piece is split at the helper body's own depth, so its brackets balance
-    and a `return` with none opened before it in the piece sits at the helper's
-    top level. A `return` inside a block (`if flag { return; }`) ends only that
-    path, so it leaves the statements after the block reachable.
-
-    Returns
-    -------
-    bool
-        True when no bracket opened before the `return` still holds it.
-    """
-    depth = 0
-    for char in piece[:at]:
-        if char in "([{":
-            depth += 1
-        elif char in ")]}":
-            depth -= 1
-    return depth == 0
-
-
 def _returning_tail(
-    pieces: list[str], masked_pieces: list[str]
+    pieces: list[str], masked_pieces: list[str], name: str
 ) -> tuple[list[str], list[str]]:
     """Make a helper's statements after a `return` conditional for the caller.
 
@@ -433,7 +408,9 @@ def _returning_tail(
     guarded statement is still read from the text it was written in. A `return`
     with no block open before it in its piece ends every path through the
     helper, so the statements after it are dropped rather than guarded: nothing
-    after an unconditional return runs.
+    after an unconditional return runs. A launch is the command's own only
+    when it is made on *name*, so a call on another receiver
+    (`other.output()`) does not change the guard.
 
     Returns
     -------
@@ -457,12 +434,17 @@ def _returning_tail(
                 _blanked_return(piece),
             ]
         text_tail = list(pieces[index + 1 :])
-        # The guard ends at the helper's last statement, so a launch earlier on
-        # the returning path would sit in a block the guard's opening brace
-        # changes the identity of; the caller's continuation after the call
-        # would then be lost to that launch's path. Such a helper keeps the
-        # reader's own block boundary and only has the keyword blanked.
-        if not any(LAUNCH.search(before) for before in masked_pieces[: index + 1]):
+        # The guard ends at the helper's last statement, so a launch the
+        # command itself makes earlier on the returning path would sit in a
+        # block the guard's opening brace changes the identity of; the caller's
+        # continuation after the call would then be lost to that launch's path.
+        # A launch on another receiver (`other.output()`) is not the command's
+        # and does not stand in the way. Such a helper keeps the reader's own
+        # block boundary and only has the keyword blanked.
+        if not any(
+            launch_at(before, 0, len(before), name) is not None
+            for before in masked_pieces[: index + 1]
+        ):
             text_tail[0] = "{" + text_tail[0]
             tail[0] = "{" + tail[0]
             text_tail[-1] += "}"
@@ -474,13 +456,41 @@ def _returning_tail(
     return pieces, masked_pieces
 
 
-def _receiver_piece(
+def _receiver_statement(
     text: str,
+    offset: int,
     statement: str,
     own: re.Pattern[str],
     parameter: str,
     receiver: str,
-    offset: int,
+) -> tuple[str, str]:
+    """Return one helper statement's piece, without another command's chain.
+
+    The statement is taken as written and masked, so a literal stays readable
+    while its structure comes from the mask. A constructor written beside a use
+    of the parameter is another command's, so its own chain is dropped from
+    both forms while the rest of the statement keeps its order.
+
+    Returns
+    -------
+    tuple[str, str]
+        The statement as written and its masked twin, ready for the caller.
+    """
+    raw = text[offset : offset + len(statement)]
+    chain = _constructor_chain(statement)
+    if chain is not None:
+        begin, stop = chain
+        raw = raw[:begin] + raw[stop:]
+        statement = statement[:begin] + statement[stop:]
+    return _receiver_piece(raw, statement, own, parameter, receiver)
+
+
+def _receiver_piece(
+    raw: str,
+    statement: str,
+    own: re.Pattern[str],
+    parameter: str,
+    receiver: str,
 ) -> tuple[str, str]:
     """Return one helper statement as written and masked, for the caller.
 
@@ -513,7 +523,7 @@ def _receiver_piece(
         # unconditional.
         marker = "".join(token[0] for token in _BRACES_AND_ARMS.finditer(statement))
         return marker, marker
-    piece = text[offset : offset + len(statement)]
+    piece = raw
     masked_piece = statement
     if receiver != parameter:
         # The uses are found in the masked statement and spliced into both
@@ -682,7 +692,10 @@ def _callee_bodies(
             continue
         body = _callee_arguments(text, masked, closers, call, name, base, index)
         if body is not None:
-            bodies.append((call.end(), body))
+            # The call's own parenthesis ends after every argument, not after
+            # the one that carries the command, so the helper's statements are
+            # spliced after the whole call rather than inside its argument list.
+            bodies.append((arguments, body))
     return bodies
 
 

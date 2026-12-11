@@ -3163,17 +3163,17 @@ and handed to a helper defined once in the same file is also read against that
 helper's body, because the helper adds the arguments. The call may span lines,
 and only statements on the parameter that receives the command count, so
 another command built in the helper does not contribute. A statement that
-builds another command is passed over rather than ending the read, so the
-helper's later argument on the parameter still counts and the caller's launch
-compiles. A call whose own arguments contain a `return` or `?` may leave the
-caller before the callee is entered, so its helper is not read at that call.
-Those statements are read at the call site with every use of the parameter's
-name taken to be the caller's binding, so a launch in the helper or the caller
-ends the arguments in the order they run, and a version flag added through a
-renamed parameter still probes the caller's command. A helper read that stops
-inside a block is closed before it is spliced, so a block the helper leaves
-open cannot hide a later unconditional flag, and a spliced fragment with no
-call on the command keeps its braces in the order they were written, with the
+builds another command keeps its other operands: only that constructor's own
+chain is dropped, so a use of the parameter beside it still counts and the
+caller's launch compiles. A call whose own arguments contain a `return` or `?`
+may leave the caller before the callee is entered, so its helper is not read at
+that call. Those statements are read at the call site with every use of the
+parameter's name taken to be the caller's binding, so a launch in the helper or
+the caller ends the arguments in the order they run, and a version flag added
+through a renamed parameter still probes the caller's command. A helper read
+that stops inside a block is closed before it is spliced, so a block the helper
+leaves open cannot hide a later unconditional flag, and a spliced fragment with
+no call on the command keeps its braces in the order they were written, with the
 `else` between them, so the arms still pair rather than reading as code that
 runs one after the other, and a `return` stays inside the block it was written
 in, because moved after that block it would end every path. A call that is the
