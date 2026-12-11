@@ -1,9 +1,11 @@
 # Operation Parabellum `dependency-family-contracts` survey report
 
 Generated from `docs/parabellum/dependency-family-pilot/ledger.jsonl` by
-`python -m scripts.parabellum_sweep report`. Do not edit by hand.
+`python -m scripts.parabellum_sweep report --package dependency-family-contracts
+--output docs/parabellum/dependency-family-contracts-survey.md`.
+Do not edit by hand.
 
-Rule package: `dependency-family-contracts` v0.4.0; makeutil `d33acd3ecb8d`.
+Rule package: `dependency-family-contracts` v0.4.1; makeutil `d33acd3ecb8d`.
 
 ## Summary
 
@@ -30,8 +32,8 @@ Table 1: Latest verdict and findings per estate repository.
 
 Table 2: Distinct repositories with blocking evidence per rule.
 
-| Rule   | Severity | Noncompliant repositories | Indeterminate-only repositories | Would fail |
-| ------ | -------- | ------------------------- | ------------------------------- | ---------- |
-| DF-002 | error    | 2                         | 0                               | 2          |
-| DF-006 | error    | 0                         | 1                               | 1          |
-| DF-008 | error    | 2                         | 0                               | 2          |
+| Rule   | Severity | Noncompliant repositories | Indeterminate-only repositories | Would fail at error |
+| ------ | -------- | ------------------------- | ------------------------------- | ------------------- |
+| DF-002 | error    | 2                         | 0                               | 2                   |
+| DF-006 | error    | 0                         | 1                               | 1                   |
+| DF-008 | error    | 2                         | 0                               | 2                   |

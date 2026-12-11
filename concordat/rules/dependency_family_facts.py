@@ -64,6 +64,7 @@ class Declaration(typ.TypedDict):
     requirement: str
     requirement_kind: str
     upper_bounded: bool
+    lowest_known: str | None
     resolved: Resolution
     coverage: Coverage
 
