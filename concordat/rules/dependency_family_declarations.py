@@ -27,6 +27,7 @@ from .dependency_family_coverage import (
     mapping,
 )
 from .dependency_family_discovery import (
+    ProblemQuery,
     cargo_tables,
     inherited_workspace,
     loose_manifest,
@@ -209,10 +210,12 @@ def _cargo_surfaces(
         ungoverned_problems(
             checkout,
             ungoverned,
-            members,
-            governed_table,
-            unmonitored,
-            report_unreadable=not resolution.declared,
+            ProblemQuery(
+                members,
+                governed_table,
+                unmonitored,
+                not resolution.declared,
+            ),
         )
     )
     return surfaces + _member_surfaces(checkout, listed, documents, problems), documents
