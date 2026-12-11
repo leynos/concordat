@@ -69,16 +69,22 @@ def _member_directories(
         Checkout-relative directories that exist.
     """
     base = checkout / root
+    listed = patterns if isinstance(patterns, list) else []
     found: set[pathlib.PurePosixPath] = set()
-    for pattern in patterns if isinstance(patterns, list) else []:
-        if not _is_contained_glob(pattern):
-            continue
-        found.update(
-            pathlib.PurePosixPath(match.relative_to(checkout).as_posix())
-            for match in base.glob(pattern)
-            if match.is_dir()
-        )
+    for pattern in filter(_is_contained_glob, listed):
+        found |= _glob_directories(checkout, base, pattern)
     return found
+
+
+def _glob_directories(
+    checkout: pathlib.Path, base: pathlib.Path, pattern: str
+) -> set[pathlib.PurePosixPath]:
+    """Return the checkout-relative directories one contained glob names."""
+    return {
+        pathlib.PurePosixPath(match.relative_to(checkout).as_posix())
+        for match in base.glob(pattern)
+        if match.is_dir()
+    }
 
 
 def passes_through_link(
@@ -109,14 +115,26 @@ def _listed_members(
     root = pathlib.PurePosixPath(str(surface["path"])).parent
     excluded = _member_directories(checkout, root, workspace.get("exclude"))
     listed = _member_directories(checkout, root, workspace.get("members")) - excluded
-    manifests = {directory: directory / "Cargo.toml" for directory in listed}
     return [
-        checkout / manifest
-        for directory, manifest in manifests.items()
-        if manifest.as_posix() not in governed
-        and not passes_through_link(checkout, directory)
-        and (checkout / manifest).is_file()
+        manifest
+        for directory in listed
+        if (manifest := _listed_manifest(checkout, directory, governed)) is not None
     ]
+
+
+def _listed_manifest(
+    checkout: pathlib.Path,
+    directory: pathlib.PurePosixPath,
+    governed: set[str],
+) -> pathlib.Path | None:
+    """Return one listed member's manifest, or None when it is not read."""
+    relative = directory / "Cargo.toml"
+    if relative.as_posix() in governed:
+        return None
+    if passes_through_link(checkout, directory):
+        return None
+    manifest = checkout / relative
+    return manifest if manifest.is_file() else None
 
 
 def workspace_member_manifests(
@@ -188,13 +206,26 @@ def inherited_workspace(
         The workspace dependency table a member of *manifest* inherits from.
     """
     for directory in manifest.parents:
-        workspace = mapping(
-            (documents.get(directory / "Cargo.toml") or {}).get("workspace")
-        )
-        listed = mapping((workspace or {}).get("dependencies"))
+        listed = _workspace_dependencies(directory, documents)
         if listed is not None:
             return {**(fallback or {}), **listed}
     return fallback or {}
+
+
+def _workspace_dependencies(
+    directory: pathlib.PurePosixPath,
+    documents: dict[pathlib.PurePosixPath, dict[str, object]],
+) -> dict[str, object] | None:
+    """Return one directory's `[workspace.dependencies]` table, if it defines one."""
+    workspace = mapping(
+        (documents.get(directory / "Cargo.toml") or {}).get("workspace")
+    )
+    return mapping((workspace or {}).get("dependencies"))
+
+
+def _text_list(value: object) -> list[str]:
+    """Return a list's items as text, in order."""
+    return [str(item) for item in sequence(value) or []]
 
 
 def workspace_info(document: dict[str, object]) -> WorkspaceInfo | None:
@@ -203,8 +234,8 @@ def workspace_info(document: dict[str, object]) -> WorkspaceInfo | None:
     if workspace is None:
         return None
     return {
-        "members": [str(item) for item in sequence(workspace.get("members")) or []],
-        "exclude": [str(item) for item in sequence(workspace.get("exclude")) or []],
+        "members": _text_list(workspace.get("members")),
+        "exclude": _text_list(workspace.get("exclude")),
     }
 
 
@@ -264,29 +295,46 @@ def _declared_packages(
     defined = {
         published_name(key, value, {}) for key, value in (workspace or {}).items()
     }
-    used = {
+    return defined | _used_names(parsed, inherited)
+
+
+def _used_names(parsed: dict[str, object], inherited: dict[str, object]) -> set[str]:
+    """Return the published names a manifest's dependency tables use."""
+    return {
         published_name(key, value, inherited)
         for _, _, table in cargo_tables(parsed)
         for key, value in table.items()
     }
-    return defined | used
+
+
+class ProblemQuery(typ.NamedTuple):
+    """The relationship and declaration facts an ungoverned manifest is judged by."""
+
+    members: cabc.Collection[str]
+    governed: dict[str, object]
+    unmonitored: cabc.Collection[str]
+    report_unreadable: bool
+
+
+class _LoadedManifest(typ.NamedTuple):
+    """One nested manifest's relative path and decoded content or error."""
+
+    path: pathlib.PurePosixPath
+    document: dict[str, object]
+    error: str | None
 
 
 def ungoverned_problems(
     checkout: pathlib.Path,
     nested: list[pathlib.Path],
-    members: cabc.Collection[str],
-    governed: dict[str, object],
-    unmonitored: cabc.Collection[str] = (),
-    *,
-    report_unreadable: bool = True,
+    query: ProblemQuery,
 ) -> list[str]:
     """Return the problems posed by nested manifests no declared surface governs.
 
     A manifest that cannot be read or decoded is a problem, since nothing can
-    be said about what it declares, unless *report_unreadable* is false. One
-    that decodes is a problem only when it declares, or defines for its
-    workspace, a package some recorded relationship names: otherwise no
+    be said about what it declares, unless the query's `report_unreadable` is
+    false. One that decodes is a problem only when it declares, or defines for
+    its workspace, a package some recorded relationship names: otherwise no
     relationship could apply to it and its absence from the audit hides
     nothing. A manifest the repository has listed under
     `dependencies.unmonitored_manifests` is deliberately outside the audit and
@@ -297,38 +345,47 @@ def ungoverned_problems(
     list[str]
         One sentence per manifest that matters.
     """
-    unmonitored_paths = set(unmonitored)
-    loaded = {
-        pathlib.PurePosixPath(path.relative_to(checkout).as_posix()): loose_manifest(
-            path
+    loaded = [
+        _LoadedManifest(
+            pathlib.PurePosixPath(path.relative_to(checkout).as_posix()),
+            *loose_manifest(path),
         )
         for path in nested
-    }
-    documents = {path: doc for path, (doc, error) in loaded.items() if error is None}
-    found: list[str] = []
-    for path, (doc, error) in sorted(loaded.items()):
-        if str(path) in unmonitored_paths:
-            continue
-        outside = f"{path} is a Cargo manifest outside the governed Rust surfaces"
-        if error is not None:
-            # With declared surfaces, an unreadable manifest the declaration
-            # excludes is not probed: the workspace reader owns the ancestors a
-            # member actually depends on, and it reports those it cannot use.
-            # Without declared surfaces the root is the only audited surface,
-            # so an unreadable nested manifest may still hide a relationship.
-            if report_unreadable:
-                found.append(f"{outside} and cannot be read: {error}")
-            continue
-        related = sorted(
-            _declared_packages(doc, inherited_workspace(path, documents, governed))
-            & set(members)
-        )
-        if related:
-            found.append(
-                f"{outside} and declares {', '.join(related)}; "
-                "declare language.rust.surfaces in .concordat to read it"
-            )
-    return found
+    ]
+    documents = {item.path: item.document for item in loaded if item.error is None}
+    return [
+        problem
+        for item in sorted(loaded, key=lambda entry: entry.path)
+        if (problem := _manifest_problem(item, documents, query)) is not None
+    ]
+
+
+def _manifest_problem(
+    item: _LoadedManifest,
+    documents: dict[pathlib.PurePosixPath, dict[str, object]],
+    query: ProblemQuery,
+) -> str | None:
+    """Return why one nested manifest matters, or None when it does not."""
+    if str(item.path) in set(query.unmonitored):
+        return None
+    outside = f"{item.path} is a Cargo manifest outside the governed Rust surfaces"
+    if item.error is not None:
+        # With declared surfaces, an unreadable manifest the declaration
+        # excludes is not probed: the workspace reader owns the ancestors a
+        # member actually depends on, and it reports those it cannot use.
+        # Without declared surfaces the root is the only audited surface, so an
+        # unreadable nested manifest may still hide a relationship.
+        if not query.report_unreadable:
+            return None
+        return f"{outside} and cannot be read: {item.error}"
+    inherited = inherited_workspace(item.path, documents, query.governed)
+    related = sorted(_declared_packages(item.document, inherited) & set(query.members))
+    if not related:
+        return None
+    return (
+        f"{outside} and declares {', '.join(related)}; "
+        "declare language.rust.surfaces in .concordat to read it"
+    )
 
 
 def published_name(key: str, value: object, inherited: dict[str, object]) -> str:
@@ -375,24 +432,36 @@ def walk_files(
     list[pathlib.Path]
         The discovered files, sorted.
     """
+    found: list[pathlib.Path] = []
+    onerror = _unreadable_reporter(checkout, problems, label)
+    for directory, subdirectories, files in os.walk(checkout, onerror=onerror):
+        subdirectories[:] = _visible_directories(subdirectories)
+        found.extend(pathlib.Path(directory) / name for name in files)
+    return sorted(found)
+
+
+def _unreadable_reporter(
+    checkout: pathlib.Path, problems: list[str], label: str | None
+) -> cabc.Callable[[OSError], None]:
+    """Return a walk error callback that records each unlistable directory once."""
 
     def unreadable(error: OSError) -> None:
-        """Record an unlistable directory as a problem once, and keep walking."""
         where = pathlib.Path(error.filename or ".").relative_to(checkout).as_posix()
         looking_for = f" for {label}" if label is not None else ""
         message = f"cannot scan {where}{looking_for}: {error.strerror}"
         if message not in problems:
             problems.append(message)
 
-    found: list[pathlib.Path] = []
-    for directory, subdirectories, files in os.walk(checkout, onerror=unreadable):
-        subdirectories[:] = [
-            entry
-            for entry in subdirectories
-            if not entry.startswith(".") and entry not in _SKIPPED_DIRECTORIES
-        ]
-        found.extend(pathlib.Path(directory) / name for name in files)
-    return sorted(found)
+    return unreadable
+
+
+def _visible_directories(directories: cabc.Iterable[str]) -> list[str]:
+    """Return the directories a walk may enter."""
+    return [
+        entry
+        for entry in directories
+        if not entry.startswith(".") and entry not in _SKIPPED_DIRECTORIES
+    ]
 
 
 def nested_files(
