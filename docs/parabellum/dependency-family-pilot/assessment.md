@@ -25,17 +25,17 @@ head, so the result can be reproduced after the branches move.
 
 ## Results
 
-| Consumer       | Verdict      | Findings                                                                                     |
-| -------------- | ------------ | -------------------------------------------------------------------------------------------- |
+| Consumer       | Verdict      | Findings                                                                                                                          |
+| -------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------- |
 | cuprum         | noncompliant | DF-002: no `maturin-pyo3` member is protected in every declaration by a bound, an `ignore` rule or a breaking-class `ignore` rule |
-| femtologging   | noncompliant | DF-008: no native `uv` entry; DF-006: `maturin-pyo3` and `pytest-pytest-bdd` are unjudgeable                                            |
+| femtologging   | noncompliant | DF-008: no native `uv` entry; DF-006: `maturin-pyo3` and `pytest-pytest-bdd` are unjudgeable                                      |
 | tei-rapporteur | noncompliant | DF-002: no `maturin-pyo3` member is protected in every declaration by a bound, an `ignore` rule or a breaking-class `ignore` rule |
-| netsuke        | noncompliant | DF-008: no native `pip` entry                                                                                                           |
+| netsuke        | noncompliant | DF-008: no native `pip` entry                                                                                                     |
 
 The v0.4.1 run, which includes the rebased #456 floor evidence, reproduces
 these verdicts at the same pinned revisions: the collector corrections changed
-how facts are established, not which relationship these four repositories
-leave unprotected.
+how facts are established, not which relationship these four repositories leave
+unprotected.
 
 ## Hypothesis assessment
 

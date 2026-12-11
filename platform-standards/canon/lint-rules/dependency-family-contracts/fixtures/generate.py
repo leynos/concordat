@@ -225,6 +225,8 @@ def pytest_bdd_checkout(spec: str, *, lock: str | None = None) -> dict[str, str]
     if lock is not None:
         files["uv.lock"] = PYTEST_BDD_LOCK.format(version=lock)
     return files
+
+
 PYLINT_PYPROJECT = """\
 [project]
 name = "demo"
