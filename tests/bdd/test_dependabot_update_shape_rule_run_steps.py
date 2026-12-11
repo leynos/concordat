@@ -103,6 +103,20 @@ def _origin(checkout: pathlib.Path, slug: str) -> None:
     repository.remotes.create("origin", f"git@github.com:{slug}.git")
 
 
+def _weekly_checkout(checkout: pathlib.Path, *, slug: str, update_types: str) -> None:
+    """Write a weekly checkout whose origin names *slug*."""
+    _origin(checkout, slug)
+    _write_checkout(
+        checkout,
+        _config(
+            interval="weekly",
+            update_types=update_types,
+            directories=_COVERED,
+            day=_MONDAY,
+        ),
+    )
+
+
 @given("a checkout with no Dependabot configuration")
 def given_no_configuration(dependabot_checkout: pathlib.Path) -> None:
     """Leave the checkout without `.github/dependabot.yml`."""
@@ -144,46 +158,23 @@ def given_unreadable_configuration(dependabot_checkout: pathlib.Path) -> None:
 @given("a checkout registered as the private repository with weekly Monday entries")
 def given_registered_private_weekly(dependabot_checkout: pathlib.Path) -> None:
     """Write the shipped exception: registered, weekly, and naming Monday."""
-    _origin(dependabot_checkout, _PRIVATE_REPOSITORY)
-    _write_checkout(
-        dependabot_checkout,
-        _config(
-            interval="weekly",
-            update_types=_UPDATE_TYPES,
-            directories=_COVERED,
-            day=_MONDAY,
-        ),
+    _weekly_checkout(
+        dependabot_checkout, slug=_PRIVATE_REPOSITORY, update_types=_UPDATE_TYPES
     )
 
 
 @given("a checkout whose origin is another repository with a weekly configuration")
 def given_unregistered_weekly(dependabot_checkout: pathlib.Path) -> None:
     """Write the same cadence under an identity the registry does not name."""
-    _origin(dependabot_checkout, _OTHER_REPOSITORY)
-    _write_checkout(
-        dependabot_checkout,
-        _config(
-            interval="weekly",
-            update_types=_UPDATE_TYPES,
-            directories=_COVERED,
-            day=_MONDAY,
-        ),
+    _weekly_checkout(
+        dependabot_checkout, slug=_OTHER_REPOSITORY, update_types=_UPDATE_TYPES
     )
 
 
 @given(_PRIVATE_WILDCARD_STEP)
 def given_registered_private_wildcard(dependabot_checkout: pathlib.Path) -> None:
     """Write the private cadence with a catch-all that also takes majors."""
-    _origin(dependabot_checkout, _PRIVATE_REPOSITORY)
-    _write_checkout(
-        dependabot_checkout,
-        _config(
-            interval="weekly",
-            update_types="",
-            directories=_COVERED,
-            day=_MONDAY,
-        ),
-    )
+    _weekly_checkout(dependabot_checkout, slug=_PRIVATE_REPOSITORY, update_types="")
 
 
 @when("I audit the checkout for its Dependabot update shape")
