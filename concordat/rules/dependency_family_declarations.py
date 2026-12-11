@@ -129,6 +129,45 @@ def _cargo_lock(
     return checkout / (owner.strip("/") or ".") / "Cargo.lock"
 
 
+def _loose_documents(
+    checkout: pathlib.Path, problems: list[str]
+) -> dict[pathlib.PurePosixPath, dict[str, object]]:
+    """Return every nested Cargo manifest that decodes, by relative path."""
+    documents: dict[pathlib.PurePosixPath, dict[str, object]] = {}
+    for nested in nested_files(checkout, "Cargo.toml", problems):
+        relative = pathlib.PurePosixPath(nested.relative_to(checkout).as_posix())
+        document, error = loose_manifest(nested)
+        if error is None:
+            documents[relative] = document
+    return documents
+
+
+def _root_document(
+    checkout: pathlib.Path,
+) -> tuple[pathlib.PurePosixPath, dict[str, object]] | None:
+    """Return the checkout root's decoded manifest, when it has one."""
+    root = checkout / "Cargo.toml"
+    if not probe_file(root).present:
+        return None
+    document, error = loose_manifest(root)
+    if error is not None:
+        return None
+    return pathlib.PurePosixPath("Cargo.toml"), document
+
+
+def _surface_documents(
+    surfaces: list[dict[str, object]],
+) -> dict[pathlib.PurePosixPath, dict[str, object]]:
+    """Return each governed surface's decoded document, by relative path."""
+    found: dict[pathlib.PurePosixPath, dict[str, object]] = {}
+    for surface in surfaces:
+        document = mapping(surface.get("parsed"))
+        if document is not None:
+            path = pathlib.PurePosixPath(str(surface["path"]))
+            found[path] = document
+    return found
+
+
 def _workspace_documents(
     checkout: pathlib.Path,
     surfaces: list[dict[str, object]],
@@ -145,30 +184,69 @@ def _workspace_documents(
     dict[pathlib.PurePosixPath, dict[str, object]]
         Each manifest's decoded document, by checkout-relative path.
     """
-    documents: dict[pathlib.PurePosixPath, dict[str, object]] = {}
-    for nested in nested_files(checkout, "Cargo.toml", problems):
-        relative = pathlib.PurePosixPath(nested.relative_to(checkout).as_posix())
-        document, error = loose_manifest(nested)
-        if error is None:
-            documents[relative] = document
+    documents = _loose_documents(checkout, problems)
     root = pathlib.PurePosixPath("Cargo.toml")
-    if root not in documents and probe_file(checkout / "Cargo.toml").present:
-        document, error = loose_manifest(checkout / "Cargo.toml")
-        if error is None:
-            documents[root] = document
-    for surface in surfaces:
-        path = pathlib.PurePosixPath(str(surface["path"]))
-        document = mapping(surface.get("parsed"))
-        if document is not None:
-            documents[path] = document
+    if root not in documents and (loaded := _root_document(checkout)) is not None:
+        documents[loaded[0]] = loaded[1]
+    documents.update(_surface_documents(surfaces))
     return documents
+
+
+class DeclarationScope(typ.NamedTuple):
+    """The relationship members and deliberate exclusions a declaration reads."""
+
+    members: cabc.Collection[str]
+    unmonitored: cabc.Collection[str]
+
+
+def _resolve_surfaces(
+    checkout: pathlib.Path, problems: list[str]
+) -> list[dict[str, object]] | None:
+    """Return the resolver's Cargo surfaces, or record why it refused."""
+    try:
+        resolution = resolve_rust_surfaces(checkout)
+    except OperationalRuleError as error:
+        detail = str(error).replace(str(checkout), ".")
+        problems.append(f"the Rust surfaces could not be resolved: {detail}")
+        return None
+    return [dict(surface) for surface in resolution.surfaces], resolution.declared
+
+
+def _root_must_be_named(
+    checkout: pathlib.Path, governed: set[str], listed: list[pathlib.Path]
+) -> bool:
+    """Return whether the checkout root manifest must join the candidate scan."""
+    root = checkout / "Cargo.toml"
+    if "Cargo.toml" in governed or root in listed:
+        return False
+    return probe_file(root).present
+
+
+def _ungoverned_candidates(
+    checkout: pathlib.Path,
+    governed: set[str],
+    listed: list[pathlib.Path],
+    problems: list[str],
+) -> list[pathlib.Path]:
+    """Return the manifests no declared surface and no workspace claims."""
+    candidates = nested_files(checkout, "Cargo.toml", problems)
+    # `nested_files` excludes the checkout root, so a declaration that governs
+    # only a subdirectory would otherwise leave a root manifest unread: it too
+    # must be named when it declares a package a relationship names.
+    if _root_must_be_named(checkout, governed, listed):
+        candidates.append(checkout / "Cargo.toml")
+    return [
+        manifest
+        for manifest in candidates
+        if manifest.relative_to(checkout).as_posix() not in governed
+        and manifest not in listed
+    ]
 
 
 def _cargo_surfaces(
     checkout: pathlib.Path,
     problems: list[str],
-    members: cabc.Collection[str],
-    unmonitored: cabc.Collection[str],
+    scope: DeclarationScope,
 ) -> tuple[list[dict[str, object]], dict[pathlib.PurePosixPath, dict[str, object]]]:
     """Return the governed Cargo surfaces and their workspace documents.
 
@@ -182,43 +260,29 @@ def _cargo_surfaces(
     tuple[list[dict[str, object]], dict[pathlib.PurePosixPath, dict[str, object]]]
         The governed surfaces and the documents a workspace lookup needs.
     """
-    try:
-        resolution = resolve_rust_surfaces(checkout)
-    except OperationalRuleError as error:
-        detail = str(error).replace(str(checkout), ".")
-        problems.append(f"the Rust surfaces could not be resolved: {detail}")
+    resolved = _resolve_surfaces(checkout, problems)
+    if resolved is None:
         return [], {}
-    surfaces = [dict(surface) for surface in resolution.surfaces]
+    surfaces, declared = resolved
     documents = _workspace_documents(checkout, surfaces, problems)
     listed = workspace_member_manifests(checkout, surfaces)
     governed = {str(surface["path"]) for surface in surfaces}
-    candidates = nested_files(checkout, "Cargo.toml", problems)
-    root = checkout / "Cargo.toml"
-    # `nested_files` excludes the checkout root, so a declaration that governs
-    # only a subdirectory would otherwise leave a root manifest unread: it too
-    # must be named when it declares a package a relationship names.
-    if probe_file(root).present and "Cargo.toml" not in governed and root not in listed:
-        candidates.append(root)
-    ungoverned = [
-        manifest
-        for manifest in candidates
-        if manifest.relative_to(checkout).as_posix() not in governed
-        and manifest not in listed
-    ]
+    ungoverned = _ungoverned_candidates(checkout, governed, listed, problems)
     governed_table = inherited_workspace(pathlib.PurePosixPath("Cargo.toml"), documents)
     problems.extend(
         ungoverned_problems(
             checkout,
             ungoverned,
             ProblemQuery(
-                members,
+                scope.members,
                 governed_table,
-                unmonitored,
-                not resolution.declared,
+                scope.unmonitored,
+                not declared,
             ),
         )
     )
-    return surfaces + _member_surfaces(checkout, listed, documents, problems), documents
+    members = _member_surfaces(checkout, listed, documents, problems)
+    return surfaces + members, documents
 
 
 def _member_surfaces(
@@ -346,17 +410,17 @@ def cargo_declarations(
     checkout: pathlib.Path,
     config: ConfigFile | None,
     problems: list[str],
-    member_names: cabc.Collection[str],
-    unmonitored: cabc.Collection[str],
+    scope: DeclarationScope,
 ) -> tuple[list[Declaration], list[Monitoring]]:
     """Return every dependency edge and monitoring fact of the Cargo surfaces."""
-    surfaces, documents = _cargo_surfaces(checkout, problems, member_names, unmonitored)
+    surfaces, documents = _cargo_surfaces(checkout, problems, scope)
     # Membership feeds both the lock a manifest resolves against and the
     # Dependabot entry that covers it, so it is resolved once for the run.
     membership = _membership_by_root(checkout, documents)
     # The workspace reader resolves inheritance against the nearest workspace,
     # honouring `package.workspace`, and refuses a root it cannot reach safely.
     inherited_by_path = inherited_tables(checkout, surfaces, problems)
+    context = SurfaceContext(checkout, config, membership, scope.members)
     declarations: list[Declaration] = []
     monitoring: list[Monitoring] = []
     for surface in sorted(surfaces, key=lambda item: str(item["path"])):
@@ -380,15 +444,7 @@ def cargo_declarations(
                 "duplicate": False,
             })
         declarations.extend(
-            _surface_declarations(
-                checkout,
-                (manifest, parsed),
-                inherited,
-                config,
-                membership,
-                member_names,
-                problems,
-            )
+            _surface_declarations(context, (manifest, parsed), inherited, problems)
         )
     return declarations, monitoring
 
@@ -446,13 +502,20 @@ def _requirements_by_package(
     return requirements
 
 
+class SurfaceContext(typ.NamedTuple):
+    """The checkout and configuration one Cargo surface is read against."""
+
+    checkout: pathlib.Path
+    config: ConfigFile | None
+    membership: dict[pathlib.PurePosixPath, set[pathlib.Path]]
+    member_names: cabc.Collection[str]
+
+
 def _cargo_resolutions(
-    checkout: pathlib.Path,
+    context: SurfaceContext,
     manifest: str,
     parsed: dict[str, object],
-    membership: dict[pathlib.PurePosixPath, set[pathlib.Path]],
     requirements: dict[str, set[str]],
-    member_names: cabc.Collection[str],
 ) -> dict[tuple[str, str], Resolution]:
     """Return the locked identity behind each distinct requirement of a manifest.
 
@@ -461,7 +524,7 @@ def _cargo_resolutions(
     dict[tuple[str, str], Resolution]
         The resolution keyed by published package name and declared requirement.
     """
-    lock = _cargo_lock(checkout, manifest, parsed, membership)
+    lock = _cargo_lock(context.checkout, manifest, parsed, context.membership)
     keys = {
         (package, requirement)
         for package, declared in requirements.items()
@@ -471,7 +534,7 @@ def _cargo_resolutions(
     if reason is not None:
         return {key: no_resolution(reason, None) for key in keys}
     package = mapping(parsed.get("package")) or {}
-    lock_name = lock.relative_to(checkout).as_posix()
+    lock_name = lock.relative_to(context.checkout).as_posix()
     return {
         key: resolve_cargo(
             document,
@@ -479,35 +542,39 @@ def _cargo_resolutions(
             {key[0]: key[1]},
             manifest_name=text(package.get("name")),
             manifest_version=parse_cargo_version(package.get("version")),
-            members=member_names,
+            members=context.member_names,
         )[key[0]]
         for key in sorted(keys)
     }
 
 
+class CargoEntry(typ.NamedTuple):
+    """One Cargo dependency table entry with its section and target."""
+
+    section: str
+    target: str | None
+    key: str
+    value: object
+    inherited: dict[str, object]
+
+
 def _surface_declarations(
-    checkout: pathlib.Path,
+    context: SurfaceContext,
     surface: tuple[str, dict[str, object]],
     inherited: dict[str, object],
-    config: ConfigFile | None,
-    membership: dict[pathlib.PurePosixPath, set[pathlib.Path]],
-    member_names: cabc.Collection[str],
     problems: list[str],
 ) -> list[Declaration]:
     """Return every dependency edge of one parsed Cargo manifest."""
     manifest, parsed = surface
     table_rows = cargo_tables(parsed)
     requirements = _requirements_by_package(manifest, table_rows, inherited, problems)
-    resolutions = _cargo_resolutions(
-        checkout, manifest, parsed, membership, requirements, member_names
-    )
+    resolutions = _cargo_resolutions(context, manifest, parsed, requirements)
     return [
         _cargo_declaration(
-            checkout,
+            context,
             manifest,
-            (section, target),
-            (key, value, inherited),
-            (config, resolutions, membership),
+            CargoEntry(section, target, key, value, inherited),
+            resolutions,
         )
         for section, target, table in table_rows
         for key, value in table.items()
@@ -561,20 +628,14 @@ def _cargo_edge(
 
 
 def _cargo_declaration(
-    checkout: pathlib.Path,
+    context: SurfaceContext,
     manifest: str,
-    where: tuple[str, str | None],
-    entry: tuple[str, object, dict[str, object]],
-    evidence: tuple[
-        ConfigFile | None,
-        dict[tuple[str, str], Resolution],
-        dict[pathlib.PurePosixPath, set[pathlib.Path]],
-    ],
+    entry: CargoEntry,
+    resolutions: dict[tuple[str, str], Resolution],
 ) -> Declaration:
     """Return one Cargo dependency edge as a declaration fact."""
-    section, target = where
-    key, value, inherited = entry
-    config, resolutions, membership = evidence
+    section, target = entry.section, entry.target
+    key, value, inherited = entry.key, entry.value, entry.inherited
     edge = _cargo_edge(key, value, inherited, resolutions)
     return {
         "manifest": manifest,
@@ -598,9 +659,9 @@ def _cargo_declaration(
         "lowest_known": edge.lowest_known,
         "resolved": edge.resolved,
         "coverage": coverage(
-            config,
+            context.config,
             "cargo",
-            _cargo_directories(checkout, manifest, membership),
+            _cargo_directories(context.checkout, manifest, context.membership),
             Target(edge.package, edge.version),
         ),
     }
