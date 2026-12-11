@@ -309,9 +309,13 @@ class TestReportCommandPackageFlag:
         seen: list[str] = []
 
         def fake_render(
-            _ledger_path: pathlib.Path, package: str = sweep.RULE_PACKAGE
+            ledger_path: pathlib.Path,
+            package: str = sweep.RULE_PACKAGE,
+            *,
+            source: str | None = None,
         ) -> str:
             """Record the package the renderer is asked for and return a stub."""
+            assert source == ledger_path.as_posix()
             seen.append(package)
             return "report\n"
 
@@ -337,9 +341,13 @@ class TestReportCommandPackageFlag:
         seen: list[str] = []
 
         def fake_render(
-            _ledger_path: pathlib.Path, package: str = sweep.RULE_PACKAGE
+            ledger_path: pathlib.Path,
+            package: str = sweep.RULE_PACKAGE,
+            *,
+            source: str | None = None,
         ) -> str:
             """Record the package the renderer is asked for and return a stub."""
+            assert source == ledger_path.as_posix()
             seen.append(package)
             return "report\n"
 
@@ -374,7 +382,10 @@ class TestReportCommandPackageFlag:
         rendered: list[pathlib.Path] = []
 
         def fake_render(
-            _ledger_path: pathlib.Path, package: str = sweep.RULE_PACKAGE
+            _ledger_path: pathlib.Path,
+            package: str = sweep.RULE_PACKAGE,
+            *,
+            source: str | None = None,
         ) -> str:
             """Record the ledger path if the renderer runs, returning a stub."""
             rendered.append(_ledger_path)
@@ -409,9 +420,13 @@ class TestReportCommandPackageFlag:
         rendered: list[str] = []
 
         def fake_render(
-            _ledger_path: pathlib.Path, package: str = sweep.RULE_PACKAGE
+            ledger_path: pathlib.Path,
+            package: str = sweep.RULE_PACKAGE,
+            *,
+            source: str | None = None,
         ) -> str:
             """Record the package the renderer is asked for and return a stub."""
+            assert source == ledger_path.as_posix()
             rendered.append(package)
             return "baseline\n"
 

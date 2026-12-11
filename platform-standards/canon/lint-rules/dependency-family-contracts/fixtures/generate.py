@@ -162,7 +162,14 @@ def with_files(files: dict[str, str], **overrides: str | None) -> dict[str, str]
     return merged
 
 
-SERDE_LOCK = LOCK + '\n[[package]]\nname = "serde-pyobject"\nversion = "0.8.0"\n'
+# serde-pyobject converts PyO3 types, so the lock records the provider-origin
+# edge that evidences the type boundary; the demo project's edges alone would
+# only show coexistence.
+SERDE_LOCK = (
+    LOCK
+    + '\n[[package]]\nname = "serde-pyobject"\nversion = "0.8.0"\n'
+    + 'dependencies = ["pyo3 0.28.3"]\n'
+)
 UV_LOCK = """\
 version = 1
 revision = 1
@@ -250,11 +257,18 @@ dependencies = ["ortho_config", "fluent-bundle"]
 [[package]]
 name = "ortho_config"
 version = "0.9.0"
+dependencies = ["fluent-bundle 0.16.0"]
 
 [[package]]
 name = "fluent-bundle"
 version = "0.16.0"
 """
+
+# The same packages recorded only as siblings of the demo project: no member
+# records an edge to the other, so the lock shows coexistence, not a boundary.
+NETSUKE_COEXIST_LOCK = NETSUKE_LOCK.replace(
+    'dependencies = ["fluent-bundle 0.16.0"]\n\n', "", 1
+)
 FLUENT_GROUP = """\
       fluent:
         patterns: ['ortho_config', 'fluent-bundle']
@@ -487,6 +501,7 @@ version = "0.28.3"
 [[package]]
 name = "serde-pyobject"
 version = "0.8.0"
+dependencies = ["pyo3 0.28.3"]
 
 [[package]]
 name = "serde-pyobject"
@@ -616,6 +631,18 @@ SCENARIOS: dict[str, dict[str, str]] = {
         + UV_ENTRY
         + CATCH_ALL,
     },
+    # Every member is held back for its breaking class, so nothing can drift
+    # apart and the family is not reported.
+    "maturin_family_all_ignored": {
+        **base(),
+        "pyproject.toml": MATURIN_PYPROJECT.format(spec="==1.13.3"),
+        "uv.lock": UV_LOCK,
+        ".github/dependabot.yml": dependabot(
+            NARROW_FAMILY + CATCH_ALL, extra=IGNORE_FAMILY
+        )
+        + UV_ENTRY
+        + CATCH_ALL,
+    },
     "maturin_bounded": {
         **base(),
         "pyproject.toml": MATURIN_PYPROJECT.format(spec=">=1.13.3,<2.0.0"),
@@ -698,6 +725,13 @@ SCENARIOS: dict[str, dict[str, str]] = {
     "fluent_grouped": {
         "Cargo.toml": NETSUKE_CARGO,
         "Cargo.lock": NETSUKE_LOCK,
+        ".github/dependabot.yml": dependabot(FLUENT_GROUP + CATCH_ALL),
+    },
+    # The lock lists both packages only as siblings of the demo project and
+    # records no edge between them: the type boundary cannot be judged.
+    "fluent_coexist_only": {
+        "Cargo.toml": NETSUKE_CARGO,
+        "Cargo.lock": NETSUKE_COEXIST_LOCK,
         ".github/dependabot.yml": dependabot(FLUENT_GROUP + CATCH_ALL),
     },
     "fluent_split": {
@@ -816,7 +850,7 @@ SCENARIOS: dict[str, dict[str, str]] = {
         ".concordat": DERIVED_EQUAL,
         "Makefile": MAKEFILE.format(pyo3="0.28.3", maturin="1.14.0"),
         ".github/dependabot.yml": dependabot(
-            NARROW_FAMILY + CATCH_ALL, extra=SERDE_IGNORE.format(name="pyo3")
+            NARROW_FAMILY + CATCH_ALL, extra=IGNORE_FAMILY
         )
         + UV_ENTRY
         + CATCH_ALL,

@@ -246,3 +246,39 @@ def test_a_malformed_member_entry_is_ignored_not_fatal(
     envelope = build_dependency_family_envelope(repository)
 
     assert "native/Cargo.toml" in {d["manifest"] for d in envelope["declarations"]}
+
+
+def test_an_implicit_path_dependency_member_uses_the_owning_workspace(
+    repository: pathlib.Path,
+) -> None:
+    """Cargo makes a member's path dependency a member, so the root governs it."""
+    _write(
+        repository,
+        ".concordat",
+        "language:\n  rust:\n    surfaces:\n      - path: tools/helper/Cargo.toml\n",
+    )
+    _write(repository, "Cargo.toml", _workspace('["native"]'))
+    _write(
+        repository,
+        "native/Cargo.toml",
+        _member(dependencies='helper = { path = "../tools/helper" }'),
+    )
+    _write(repository, "tools/helper/Cargo.toml", _member(name="helper"))
+    _write(
+        repository,
+        "Cargo.lock",
+        'version = 4\n\n[[package]]\nname = "helper"\nversion = "0.1.0"\n'
+        'dependencies = ["pyo3 0.28.3"]\n\n'
+        '[[package]]\nname = "pyo3"\nversion = "0.28.3"\n',
+    )
+
+    envelope = build_dependency_family_envelope(repository)
+    declared = next(
+        d
+        for d in envelope["declarations"]
+        if d["manifest"] == "tools/helper/Cargo.toml"
+    )
+
+    assert declared["resolved"]["lock"] == "Cargo.lock"
+    assert declared["resolved"]["package_id"] == "pyo3 0.28.3"
+    assert declared["coverage"]["entry"] is not None

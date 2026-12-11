@@ -325,10 +325,11 @@ def _exception_from(
         )
         return None
     manifest = table.get("manifest")
-    if manifest is not None and _text(manifest) is None:
+    if "manifest" in table and _text(manifest) is None:
         # A present but unusable manifest is not the same as an omitted one:
         # treating it as unscoped would widen the exception to every manifest
-        # in the relationship, which the repository did not record.
+        # in the relationship, which the repository did not record. An explicit
+        # `manifest: null` is present, and is rejected for the same reason.
         problems.append(
             "a dependencies.family_exceptions entry has a manifest that is not text"
         )

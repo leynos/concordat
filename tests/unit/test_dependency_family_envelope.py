@@ -888,3 +888,23 @@ def test_an_exception_with_a_non_text_manifest_is_dropped(
 
     assert envelope["exceptions"] == []
     assert "manifest that is not text" in " ".join(envelope["problems"])
+
+
+def test_an_exception_with_an_explicit_null_manifest_is_dropped(
+    layout: pathlib.Path,
+) -> None:
+    """`manifest: null` records a scope, so it is refused like other non-text."""
+    _write(
+        layout,
+        ".concordat",
+        _SURFACES + "dependencies:\n  family_exceptions:\n"
+        "    - relationship: pyo3-build-config-family\n"
+        "      manifest: null\n"
+        "      rationale: older generation\n"
+        "      review_trigger: PyO3 0.30\n",
+    )
+
+    envelope = build_dependency_family_envelope(layout)
+
+    assert envelope["exceptions"] == []
+    assert "manifest that is not text" in " ".join(envelope["problems"])

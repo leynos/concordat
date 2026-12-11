@@ -65,9 +65,16 @@ test_renamed_bridge_grouped_by_alias if {
   ids(findings) == {"DF-001"}
 }
 
-# An ignore rule on a member protects an independently versioned tuple.
+# An ignore rule on a member protects an independently versioned tuple, but
+# it also holds that member back while its family partner can still update.
 test_maturin_pyo3_ignored if {
   findings := policy.deny with input as data.fixtures.maturin_pyo3_ignored
+  ids(findings) == {"DF-001"}
+}
+
+# With every member held back for its breaking class nothing can drift apart.
+test_maturin_family_all_ignored if {
+  findings := policy.deny with input as data.fixtures.maturin_family_all_ignored
   count(findings) == 0
 }
 
@@ -100,6 +107,13 @@ test_pylint_catch_all if {
 test_fluent_grouped if {
   findings := policy.deny with input as data.fixtures.fluent_grouped
   count(findings) == 0
+}
+
+# Sibling edges show the packages coexist; only a provider-origin edge links
+# them through the type boundary.
+test_fluent_coexist_only if {
+  findings := policy.deny with input as data.fixtures.fluent_coexist_only
+  profile(findings) == {["DF-006", "indeterminate"]}
 }
 
 test_fluent_split if {

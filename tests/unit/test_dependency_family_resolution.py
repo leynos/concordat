@@ -51,25 +51,66 @@ def test_a_package_is_resolved_to_the_one_entry_its_requirement_admits() -> None
     assert bridge["package_id"] == "serde-pyobject 0.8.0"
     assert bridge["reason"] is None
     # The owner links the 0.9.0 entry, so the declaration's direct identity is
-    # not the one the rest of the workspace was built against.
+    # not the one the rest of the workspace was built against. The owner also
+    # depends on pyo3, but that is coexistence, not a link from this package.
     assert bridge["member_edges"]["serde-pyobject"] == ["serde-pyobject 0.9.0"]
-    assert bridge["member_edges"]["pyo3"] == ["pyo3 0.28.3"]
+    assert bridge["member_edges"]["pyo3"] == []
 
 
 def test_an_ambiguous_package_is_not_silently_chosen() -> None:
-    """When two entries both satisfy, the identity is unknown with a reason."""
+    """Without an owning edge, two admitted entries make the identity unknown."""
     resolved = resolve_cargo(
         _LOCK,
         "Cargo.lock",
         {"serde-pyobject": "*"},
-        manifest_name="demo",
-        manifest_version="0.1.0",
+        manifest_name=None,
+        manifest_version=None,
         members={"serde-pyobject"},
     )
 
     assert resolved["serde-pyobject"]["package_id"] is None
     assert resolved["serde-pyobject"]["reason"] == (
         "serde-pyobject has more than one locked version"
+    )
+
+
+def test_the_owner_edge_selects_between_identical_versions() -> None:
+    """An owning edge distinguishes entries the version alone cannot."""
+    lock: dict[str, object] = {
+        "version": 4,
+        "package": [
+            {
+                "name": "demo",
+                "version": "0.1.0",
+                "dependencies": [
+                    "serde-pyobject 0.9.0 (registry+https://example.test/index)"
+                ],
+            },
+            {
+                "name": "serde-pyobject",
+                "version": "0.9.0",
+                "source": "registry+https://example.test/index",
+            },
+            {
+                "name": "serde-pyobject",
+                "version": "0.9.0",
+                "source": "registry+https://other.test/index",
+            },
+        ],
+    }
+
+    resolved = resolve_cargo(
+        lock,
+        "Cargo.lock",
+        {"serde-pyobject": "0.9.0"},
+        manifest_name="demo",
+        manifest_version="0.1.0",
+        members={"serde-pyobject"},
+    )["serde-pyobject"]
+
+    assert resolved["reason"] is None
+    assert resolved["package_id"] == (
+        "serde-pyobject 0.9.0 (registry+https://example.test/index)"
     )
 
 
@@ -88,8 +129,8 @@ def test_a_package_absent_from_the_lock_says_so() -> None:
     assert resolved["sha2"]["reason"] == "sha2 is not in the lock"
 
 
-def test_a_virtual_workspace_still_links_its_members() -> None:
-    """The member's own entry supplies the edges when no root package exists."""
+def test_a_virtual_workspace_links_members_through_the_resolved_entry() -> None:
+    """The resolved entry's own edges, not a sibling edge, link two members."""
     lock: dict[str, object] = {
         "version": 4,
         "package": [
@@ -98,7 +139,11 @@ def test_a_virtual_workspace_still_links_its_members() -> None:
                 "version": "0.1.0",
                 "dependencies": ["pyo3", "pyo3-build-config"],
             },
-            {"name": "pyo3", "version": "0.28.3"},
+            {
+                "name": "pyo3",
+                "version": "0.28.3",
+                "dependencies": ["pyo3-build-config 0.28.3"],
+            },
             {"name": "pyo3-build-config", "version": "0.28.3"},
         ],
     }
@@ -115,6 +160,9 @@ def test_a_virtual_workspace_still_links_its_members() -> None:
     assert resolved["pyo3"]["member_edges"]["pyo3-build-config"] == [
         "pyo3-build-config 0.28.3"
     ]
+    # The owner depends on both, but that only shows coexistence: the
+    # declaration of pyo3-build-config records no link to pyo3.
+    assert resolved["pyo3-build-config"]["member_edges"]["pyo3"] == []
 
 
 def test_python_names_are_resolved_in_their_normalised_form() -> None:
@@ -157,3 +205,69 @@ def test_a_manifest_version_must_be_parseable_to_resolve_the_owner() -> None:
     """A workspace placeholder such as `version.workspace = true` is not usable."""
     assert parse_cargo_version("0.1.0") == "0.1.0"
     assert parse_cargo_version({"workspace": True}) is None
+
+
+def test_a_stale_single_locked_version_is_not_resolved() -> None:
+    """A lone lock entry the declaration excludes is a stale lock, not a match."""
+    lock: dict[str, object] = {
+        "version": 4,
+        "package": [
+            {"name": "demo", "version": "0.1.0", "dependencies": ["foo 1.0.0"]},
+            {"name": "foo", "version": "1.0.0"},
+        ],
+    }
+
+    resolved = resolve_cargo(
+        lock,
+        "Cargo.lock",
+        {"foo": "2.0.0"},
+        manifest_name="demo",
+        manifest_version="0.1.0",
+        members={"foo"},
+    )["foo"]
+
+    assert resolved["package_id"] is None
+    assert resolved["reason"] == "foo 1.0.0 in the lock does not satisfy 2.0.0"
+
+
+def test_a_uv_identity_and_edge_keep_the_entry_source() -> None:
+    """Two URLs may serve one name and version; the owner's edge picks its own."""
+    document: dict[str, object] = {
+        "version": 1,
+        "package": [
+            {
+                "name": "demo",
+                "version": "0.1.0",
+                "source": {"virtual": "."},
+                "dependencies": [
+                    {
+                        "name": "foo",
+                        "version": "1.0.0",
+                        "source": {"registry": "https://example.test/simple"},
+                    }
+                ],
+            },
+            {
+                "name": "foo",
+                "version": "1.0.0",
+                "source": {"registry": "https://example.test/simple"},
+            },
+            {
+                "name": "foo",
+                "version": "1.0.0",
+                "source": {"registry": "https://other.test/simple"},
+            },
+        ],
+    }
+
+    resolved = resolve_python(
+        document,
+        "uv.lock",
+        {"foo": "==1.0.0"},
+        members={"foo"},
+    )["foo"]
+
+    identity = "foo 1.0.0 (registry=https://example.test/simple)"
+    assert resolved["reason"] is None
+    assert resolved["package_id"] == identity
+    assert resolved["member_edges"]["foo"] == [identity]

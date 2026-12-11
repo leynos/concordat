@@ -4,8 +4,8 @@ Report-only audit of four pinned consumers against the
 `dependency-family-contracts` rule package. No consumer configuration was
 written and no scheduled or estate-wide CI was dispatched.
 
-- Date: 2026-11-19.
-- Rule package: `dependency-family-contracts` v0.3.0.
+- Date: 2026-12-11.
+- Rule package: `dependency-family-contracts` v0.4.0.
 - Relationship data:
   `platform-standards/canon/data/dependency-families.yaml`, SHA-256
   `530fd6e2d52a6047fe85cd9a7405aff4d39d59ee1e39c5274e7684628abde1a4`.
@@ -27,10 +27,14 @@ head, so the result can be reproduced after the branches move.
 
 | Consumer       | Verdict      | Findings                                                                                     |
 | -------------- | ------------ | -------------------------------------------------------------------------------------------- |
-| cuprum         | noncompliant | DF-002: `maturin-pyo3` has no upper bound and no breaking-class `ignore` rule on any member  |
-| femtologging   | noncompliant | DF-008: no native `uv` entry; DF-006: `maturin-pyo3` and `pytest-pytest-bdd` are unjudgeable |
-| tei-rapporteur | noncompliant | DF-002: `maturin-pyo3` has no upper bound and no breaking-class `ignore` rule on any member  |
-| netsuke        | noncompliant | DF-008: no native `pip` entry                                                                |
+| cuprum         | noncompliant | DF-002: no `maturin-pyo3` member is protected in every declaration by a bound, an `ignore` rule or a breaking-class `ignore` rule |
+| femtologging   | noncompliant | DF-008: no native `uv` entry; DF-006: `maturin-pyo3` and `pytest-pytest-bdd` are unjudgeable                                            |
+| tei-rapporteur | noncompliant | DF-002: no `maturin-pyo3` member is protected in every declaration by a bound, an `ignore` rule or a breaking-class `ignore` rule |
+| netsuke        | noncompliant | DF-008: no native `pip` entry                                                                                                           |
+
+The v0.4.0 run reproduces these verdicts at the same pinned revisions: the
+collector corrections changed how facts are established, not which relationship
+these four repositories leave unprotected.
 
 ## Hypothesis assessment
 
@@ -72,7 +76,10 @@ head, so the result can be reproduced after the branches move.
   through the governing workspace reaches them: cuprum's edges now yield DF-002
   rather than DF-006, and netsuke's fixtures no longer produce a
   missing-evidence finding. Nested members of a governed workspace do not
-  escape.
+  escape. Cargo also makes an in-tree path dependency of a member a member
+  without a `members` glob; ownership is read with Cargo's own rules, so such a
+  crate resolves against the workspace lock and is covered by the root's
+  Dependabot entry.
 - A nested manifest outside every declared surface and outside every governed
   workspace still escapes, and is reported as DF-006 rather than passing; the
   generator fixtures exercise that boundary along with renamed (`pyo3-serde` to
