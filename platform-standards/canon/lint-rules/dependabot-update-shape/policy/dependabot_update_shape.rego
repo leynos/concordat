@@ -153,28 +153,36 @@ repository_name := name if {
 
 registry_record_keys := {"repository", "rationale", "review_trigger"}
 
-# The schema rejects unknown record keys; the policy is the last gate, so an
-# unrecognized field makes the record untrustworthy rather than ignored.
-record_has_only_known_keys(record) if {
+# The schema rejects unknown or blank record fields; the policy is the last
+# gate, so an unrecognized field makes the record untrustworthy rather than
+# ignored.
+record_is_well_formed(record) if {
   is_object(record)
   every key in object.keys(record) {
     key in registry_record_keys
   }
-}
-
-# A registered repository is private by contract. The registry is the only
-# visibility evidence the audit has, so a record must carry both the rationale
-# that justifies the exception and the trigger that sends it back for review.
-is_private_repository if {
-  some record in private_repositories
-  is_object(record)
-  record_has_only_known_keys(record)
   is_string(record.repository)
-  lower(record.repository) == lower(repository_name)
+  trim_space(record.repository) != ""
   is_string(record.rationale)
   trim_space(record.rationale) != ""
   is_string(record.review_trigger)
   trim_space(record.review_trigger) != ""
+}
+
+# A malformed element anywhere in the registry falls back to the daily rule;
+# a partly valid registry is still a malformed parameter set.
+private_repositories_well_formed if {
+  every record in private_repositories {
+    record_is_well_formed(record)
+  }
+}
+
+# A registered repository is private by contract. The registry is the only
+# visibility evidence the audit has.
+is_private_repository if {
+  private_repositories_well_formed
+  some record in private_repositories
+  lower(record.repository) == lower(repository_name)
 }
 
 default accepted_intervals := ["daily"]

@@ -71,9 +71,10 @@ parameters:
           Repositories permitted the private cadence. Each record names the
           repository (`owner/name`, matched lower-cased against the checkout's
           `origin` remote), the billing or runner reason for the exception,
-          and the trigger that sends it back for review. A record with a blank
-          rationale or review trigger, or with an unknown key, registers
-          nothing, so the checkout keeps the daily rule.
+          and the trigger that sends it back for review. A malformed element
+          anywhere in the registry — a non-object entry, an unknown key, or a
+          blank field — registers nothing, so the checkout keeps the daily
+          rule.
   defaults:
     private_cadence:
       accepted_intervals:

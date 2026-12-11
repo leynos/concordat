@@ -563,3 +563,16 @@ test_unknown_registry_record_key_registers_nothing if {
     ["noncompliant", ".github/dependabot.yml", "updates[0] (cargo) schedule.interval is weekly, not daily"],
   }
 }
+
+# A malformed element anywhere in the registry makes the whole set malformed;
+# a valid matching record beside it grants nothing.
+test_malformed_registry_entry_keeps_the_daily_rule if {
+  parameters := {
+    "private_cadence": {"accepted_intervals": ["daily", "weekly"], "weekly_day": "monday"},
+    "private_repositories": [shipped_parameters.private_repositories[0], null],
+  }
+  findings := policy.deny with input as data.fixtures.private_weekly_monday with data.parameters as parameters
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (cargo) schedule.interval is weekly, not daily"],
+  }
+}
