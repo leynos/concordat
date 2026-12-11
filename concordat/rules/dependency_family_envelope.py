@@ -534,7 +534,10 @@ def _unmonitored_entry(item: object, problems: list[str]) -> UnmonitoredManifest
     path = _text(table.get("path"))
     rationale = _text(table.get("rationale"))
     review_trigger = _text(table.get("review_trigger"))
-    if path is None or rationale is None or review_trigger is None:
+    if path is None or rationale is None:
+        _unmonitored_problem(problems)
+        return None
+    if review_trigger is None:
         _unmonitored_problem(problems)
         return None
     if _unsafe_path(path):
