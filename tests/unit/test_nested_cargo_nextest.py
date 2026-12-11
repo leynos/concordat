@@ -5086,8 +5086,50 @@ def test_another_receivers_launch_does_not_skip_the_tail_guard() -> None:
         'command.arg("  ");',
     ]
     text, guarded = _returning_tail(list(pieces), list(masked), "command")
-    assert text[-1].startswith("{") and text[-1].endswith("}")
-    assert guarded[-1].startswith("{") and guarded[-1].endswith("}")
+    assert text[-1].startswith("{")
+    assert text[-1].endswith("}")
+    assert guarded[-1].startswith("{")
+    assert guarded[-1].endswith("}")
+
+
+RANGE_BEFORE_THE_ARGUMENT = (
+    "use std::process::Command;\n"
+    "fn build_test_binary() {\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    '    let _ = 0..command.arg("build").get_args().len();\n'
+    "    command.status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_a_range_is_not_a_field_separator(tmp_path: pathlib.Path) -> None:
+    """`0..command` leaves the command a plain receiver, so the build counts."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", RANGE_BEFORE_THE_ARGUMENT)
+    assert ids(tmp_path) == {"NC-004"}
+
+
+def test_a_two_argument_helper_call_is_spliced_after_the_call() -> None:
+    """The helper's statements follow the call, not its first argument."""
+    source = (
+        "fn configure(command: &mut Command, enabled: bool) {\n"
+        '    if enabled { command.arg("build"); }\n'
+        "}\n"
+        "fn run() {\n"
+        '    let mut command = Command::new("cargo");\n'
+        "    configure(&mut command, true);\n"
+        "    command.status().unwrap();\n"
+        "}\n"
+    )
+    masked = mask_literals(source)
+    start = masked.index("Command::new")
+    window = command_window(
+        source, masked, dict(brace_pairs(masked)), start, file_index(masked)
+    )
+    call = "configure(&mut command, true);"
+    assert call in window.text
+    inserted = window.text.index('command.arg("build")')
+    assert inserted > window.text.index(call)
 
 
 TRY_OPERAND_BEFORE_A_BLOCK = (

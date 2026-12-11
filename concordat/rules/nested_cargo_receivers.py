@@ -43,7 +43,10 @@ LAUNCH: typ.Final = re.compile(r"\.\s*(?:status|output|spawn)\s*\(")
 # `command.arg("build").status()` in the same form.
 _CHAIN: typ.Final = re.compile(
     r"(?P<before>(?:\)|\]|\})?[^;]*?)"
-    r"(?<![\w.])(?P<name>\w+)\s*\.\s*(?P<method>\w+)\s*\("
+    # A name reached through a field is a method call, but a range operator's
+    # trailing dots (`0..command.arg(..)`) leave the name a plain operand, so
+    # only a dot that is not itself preceded by a dot is a separator.
+    r"(?<![\w])(?<![^.]\.)(?P<name>\w+)\s*\.\s*(?P<method>\w+)\s*\("
 )
 _OPENERS: typ.Final = {")": "(", "]": "[", "}": "{"}
 # The `Command::new(..)` namespace, kept apart from a plain name because the
@@ -59,14 +62,17 @@ def _reached_through_separator(before: str) -> bool:
     `field: value`, so `Settings { status: command }` passes the command as a
     value and the binding still owns the call. A path separator is the two
     adjacent colons of `support::command`, which may be spaced away from the
-    name it qualifies.
+    name it qualifies. A range operator (`0..command`) also ends in dots, but
+    it leaves the name a plain receiver rather than a field of the range.
 
     Returns
     -------
     bool
-        True when the text ends in `.` or `::`.
+        True when the text ends in `.` or `::`, but not in a range operator.
     """
     before = before.rstrip()
+    if before.endswith(("..", "..=")):
+        return False
     return before.endswith((".", "::"))
 
 
@@ -167,7 +173,13 @@ def _receiver_of(masked: str, at: int) -> str | None:
         # from the name it qualifies, so the whitespace before it is skipped
         # before the name is accepted as the command's own.
         before = _skip_space(masked, index)
-        field = before >= 0 and masked[before] == "."
+        # A range operator's trailing dots leave the name a plain operand, so
+        # only a dot that is not itself preceded by a dot is a field separator.
+        field = (
+            before >= 0
+            and masked[before] == "."
+            and not (before > 0 and masked[before - 1] == ".")
+        )
         qualified = before > 0 and masked[before] == ":" and masked[before - 1] == ":"
         if field:
             return None
@@ -270,7 +282,9 @@ def reaches_through(masked: str, at: int) -> bool:
 
     Rust allows whitespace around both separators, so `support:: configure(..)`
     is a path call and `harness . configure(..)` is a method call; neither can
-    be a free function of the current file, however the call is spaced.
+    be a free function of the current file, however the call is spaced. A range
+    operator (`0..configure(..)`) ends in a dot too, but it makes the name a
+    plain operand rather than a field of the range.
 
     Returns
     -------
@@ -283,7 +297,7 @@ def reaches_through(masked: str, at: int) -> bool:
     if index < 0:
         return False
     if masked[index] == ".":
-        return True
+        return not (index > 0 and masked[index - 1] == ".")
     return index > 0 and masked[index] == ":" and masked[index - 1] == ":"
 
 
