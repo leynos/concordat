@@ -431,9 +431,11 @@ reported as indeterminate.
 The private cadence is opt-in per repository. The rule manifest's
 `private_repositories` parameter lists each accepted repository by `owner/name`
 slug, with a rationale and a review trigger. The checkout's Git `origin` remote
-supplies the slug, and the match is case-insensitive. A checkout with no
-`origin`, a name the registry does not list, a record with a blank rationale or
-review trigger, or absent or malformed parameters all keep the daily rule; the
+supplies the slug, and the match is case-insensitive. The `origin` remote is
+unauthenticated, so a match is the registry's assertion about the repository,
+not proof of identity or current visibility. A checkout with no `origin`, a
+name the registry does not list, a record with a blank rationale or review
+trigger, or absent or malformed parameters all keep the daily rule; the
 accepted set falls back to `["daily"]`. The audit does not observe repository
 visibility, so the registry is the only evidence it has.
 

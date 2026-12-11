@@ -64,30 +64,35 @@ manifest's parameters:
 The DB-005 adapter reads the checkout's identity from its Git `origin` remote.
 Both slugs are lower-cased before the comparison, so a checkout of
 `Leynos/Dev-Env-Rocky` matches the record `leynos/dev-env-rocky`, and a
-mixed-case record matches a lower-case checkout. A record registers the
-repository only when both its rationale and its review trigger are non-blank; a
-record nobody must revisit is not a record.
+mixed-case record matches a lower-case checkout. The `origin` remote is
+unauthenticated configuration: a checkout can name any slug, so a registry
+match is the operator's assertion about the repository, not proof of identity
+or current visibility. A record registers the repository only when both its
+rationale and its review trigger are non-blank; a record nobody must revisit is
+not a record.
 
 A registered repository accepts every interval in `accepted_intervals`. A
-`weekly` entry that names a `schedule.day` must name `weekly_day`, compared
-case-insensitively; an entry that omits `day` lets Dependabot choose and is
-accepted. The weekday is not checked when `weekly_day` is absent. A
-`weekly_day` that is present but blank or not a string is malformed: it does
-not silently disable the weekday check, and the cadence falls back to the daily
-rule. An entry that joins a multi-ecosystem group takes its interval and
-weekday from the group's `schedule`, as it does for the daily rule. Every other
-clause is unchanged: the catch-all, the narrow earlier groups, local-action
-coverage, and the Cargo versioning rule all still apply to a private repository.
+`weekly` entry that declares `schedule.day` must name `weekly_day`, compared
+case-insensitively; a declared day that is null or not a string is a mismatch.
+An entry that omits the `day` key lets Dependabot choose and is accepted. The
+weekday is not checked when `weekly_day` is absent. A `weekly_day` that is
+present but blank or not a string is malformed: it does not silently disable
+the weekday check, and the cadence falls back to the daily rule. An entry that
+joins a multi-ecosystem group takes its interval and weekday from the group's
+`schedule`, as it does for the daily rule. Every other clause is unchanged: the
+catch-all, the narrow earlier groups, local-action coverage, and the Cargo
+versioning rule all still apply to a private repository.
 
 The exception fails closed. Any of the following keeps the daily rule:
 
 - no `origin` remote, so the identity is `None`;
-- a blank, non-string, unregistered or case-mismatched name (after
-  lower-casing, an unregistered name still has no record);
+- a blank, non-string or unregistered name (after lower-casing, an
+  unregistered name still has no record);
 - a registry record with a blank `rationale` or `review_trigger`;
 - absent, non-object or malformed parameters, including an
   `accepted_intervals` value that is not a non-empty array of non-blank
-  strings, and a `weekly_day` that is present but not a non-blank string.
+  strings, an unknown key in `private_cadence`, and a `weekly_day` that is
+  present but not a non-blank string.
 
 In each case `accepted_intervals` falls back to `["daily"]`. The audit does not
 observe repository visibility. The registry is the only evidence it has, so a
@@ -136,6 +141,8 @@ configuration. The private-cadence fixtures are:
 - `private_weekly_no_day` and `private_weekly_monday` — accepted; the omitted
   day and the configured day both pass.
 - `private_weekly_tuesday` — the weekday finding.
+- `private_weekly_null_day` — a declared null day is reported, not read as an
+  omitted one.
 - `private_weekly_bad_catch_all` — the weekly cadence is accepted and the
   group finding remains.
 - `private_monthly` — the interval finding names the registry record.

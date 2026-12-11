@@ -44,8 +44,8 @@ updates:
     directories:
 {directories}
     schedule:
-      interval: daily
-    groups:
+      interval: {actions_interval}
+{actions_day}    groups:
       minor-and-patch:
         patterns: ['*']
         update-types: [minor, patch]
@@ -85,11 +85,22 @@ def _write_checkout(checkout: pathlib.Path, config: str) -> None:
 
 
 def _config(
-    *, interval: str, update_types: str, directories: str, day: str = ""
+    *,
+    interval: str,
+    update_types: str,
+    directories: str,
+    day: str = "",
+    actions_interval: str = "daily",
+    actions_day: str = "",
 ) -> str:
     """Render the configuration with the named departures."""
     return _CONFIG.format(
-        interval=interval, update_types=update_types, directories=directories, day=day
+        interval=interval,
+        update_types=update_types,
+        directories=directories,
+        day=day,
+        actions_interval=actions_interval,
+        actions_day=actions_day,
     )
 
 
@@ -104,7 +115,11 @@ def _origin(checkout: pathlib.Path, slug: str) -> None:
 
 
 def _weekly_checkout(checkout: pathlib.Path, *, slug: str, update_types: str) -> None:
-    """Write a weekly checkout whose origin names *slug*."""
+    """Write a weekly checkout whose origin names *slug*.
+
+    Both entries run weekly on Monday, matching the dev-env-rocky shape the
+    exception was introduced for.
+    """
     _origin(checkout, slug)
     _write_checkout(
         checkout,
@@ -113,6 +128,8 @@ def _weekly_checkout(checkout: pathlib.Path, *, slug: str, update_types: str) ->
             update_types=update_types,
             directories=_COVERED,
             day=_MONDAY,
+            actions_interval="weekly",
+            actions_day=_MONDAY,
         ),
     )
 
