@@ -1,4 +1,4 @@
-# Fixture tests for DF-001 to DF-003 and DF-006, dependency family contracts.
+# Fixture tests for DF-001 to DF-009, dependency family contracts.
 package canon.lint_rules.dependency_family_contracts_test
 
 import rego.v1
@@ -65,9 +65,16 @@ test_renamed_bridge_grouped_by_alias if {
   ids(findings) == {"DF-001"}
 }
 
-# An ignore rule on a member protects an independently versioned tuple.
+# An ignore rule on a member protects an independently versioned tuple, but
+# it also holds that member back while its family partner can still update.
 test_maturin_pyo3_ignored if {
   findings := policy.deny with input as data.fixtures.maturin_pyo3_ignored
+  ids(findings) == {"DF-001"}
+}
+
+# With every member held back for its breaking class nothing can drift apart.
+test_maturin_family_all_ignored if {
+  findings := policy.deny with input as data.fixtures.maturin_family_all_ignored
   count(findings) == 0
 }
 
@@ -89,10 +96,24 @@ test_pure_python_template if {
   count(findings) == 0
 }
 
+# A relationship whose catalog entry records no migration still yields its
+# finding; reading `rel.migrations` directly suppressed the whole rule.
+test_pylint_catch_all if {
+  findings := policy.deny with input as data.fixtures.pylint_catch_all
+  ids(findings) == {"DF-001"}
+}
+
 # Type identity: one group, with the lock giving the resolved identities.
 test_fluent_grouped if {
   findings := policy.deny with input as data.fixtures.fluent_grouped
   count(findings) == 0
+}
+
+# Sibling edges show the packages coexist; only a provider-origin edge links
+# them through the type boundary.
+test_fluent_coexist_only if {
+  findings := policy.deny with input as data.fixtures.fluent_coexist_only
+  profile(findings) == {["DF-006", "indeterminate"]}
 }
 
 test_fluent_split if {
@@ -240,6 +261,102 @@ test_pytest_bdd_ignored_beside_group_entry if {
   count(findings) == 0
 }
 
+
+# A target-specific declaration is a declaration; the family is grouped.
+test_target_specific_member if {
+  findings := policy.deny with input as data.fixtures.target_specific_member
+  count(findings) == 0
+}
+
+# Two locked identities for the renamed bridge are a type-identity defect.
+test_renamed_bridge_version_skew if {
+  findings := policy.deny with input as data.fixtures.renamed_bridge_version_skew
+  profile(findings) == {["DF-007", "noncompliant"]}
+}
+
+# A declaration that resolves away from the linked Fluent identity is a defect.
+test_fluent_boundary_mismatch if {
+  findings := policy.deny with input as data.fixtures.fluent_boundary_mismatch
+  profile(findings) == {["DF-007", "noncompliant"]}
+}
+
+# A documented bound still held is compliant.
+test_protected_bound_held if {
+  findings := policy.deny with input as data.fixtures.protected_bound_held
+  count(findings) == 0
+}
+
+# A declaration that admits a version the documented bound excluded.
+test_protected_bound_relaxed if {
+  findings := policy.deny with input as data.fixtures.protected_bound_relaxed
+  profile(findings) == {["DF-005", "noncompliant"]}
+}
+
+# A bound this audit cannot parse is indeterminate, never held.
+test_protected_bound_unknown if {
+  findings := policy.deny with input as data.fixtures.protected_bound_unknown
+  profile(findings) == {["DF-006", "indeterminate"]}
+}
+
+# Every derived occurrence still agrees with the canonical value.
+test_derived_satisfied if {
+  findings := policy.deny with input as data.fixtures.derived_satisfied
+  count(findings) == 0
+}
+
+# A copied Makefile has drifted from the canonical requirement.
+test_derived_drifted if {
+  findings := policy.deny with input as data.fixtures.derived_drifted
+  profile(findings) == {["DF-004", "noncompliant"]}
+  some finding in findings
+  finding.path == "Makefile"
+}
+
+# An equal comparison catches a copied pin that moved alone.
+test_derived_equal_drifted if {
+  findings := policy.deny with input as data.fixtures.derived_equal_drifted
+  profile(findings) == {["DF-004", "noncompliant"]}
+}
+
+# An action pin not in the reviewed SHAs is unapproved.
+test_action_pin_unreviewed if {
+  findings := policy.deny with input as data.fixtures.action_pin_unreviewed
+  profile(findings) == {["DF-009", "noncompliant"]}
+}
+
+# The same project covered by pip and uv is updated twice.
+test_duplicate_pip_uv if {
+  findings := policy.deny with input as data.fixtures.duplicate_pip_uv
+  profile(findings) == {["DF-008", "noncompliant"]}
+}
+
+# A contract naming no relationship in the data is indeterminate.
+test_contract_unknown if {
+  findings := policy.deny with input as data.fixtures.contract_unknown
+  profile(findings) == {["DF-006", "indeterminate"]}
+}
+
+# Exempting the only declared member of a contract leaves the undeclared one
+# missing: the relationship is still indeterminate.
+test_contract_exempt_member_missing if {
+  findings := policy.deny with input as data.fixtures.contract_exempt_member_missing
+  profile(findings) == {["DF-006", "indeterminate"]}
+}
+
+# An exempted manifest's older resolved identity is not compared with the one
+# the rest of the workspace links.
+test_fluent_exempt_nested_skew if {
+  findings := policy.deny with input as data.fixtures.fluent_exempt_nested_skew
+  count(findings) == 0
+}
+
+# A ceiling on one declaration and a breaking-class ignore rule on another
+# protect the member together.
+test_maturin_mixed_protection if {
+  findings := policy.deny with input as data.fixtures.maturin_mixed_protection
+  count(findings) == 0
+}
+
 # pytest-bdd 9.0.1 fixed the incompatibility the pytest relationship records, so
 # a lock or a requirement floor at or above it protects the tuple without a bound.
 test_pytest_bdd_locked_fixed if {
@@ -269,7 +386,9 @@ test_pytest_bdd_floor_before_fix if {
   ids(findings) == {"DF-002"}
 }
 
+# A member whose version and update class are both unknown is indeterminate,
+# never either compliant or noncompliant.
 test_pytest_bdd_unknown if {
   findings := policy.deny with input as data.fixtures.pytest_bdd_unknown
-  ids(findings) == {"DF-002"}
+  profile(findings) == {["DF-006", "indeterminate"]}
 }

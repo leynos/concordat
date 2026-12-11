@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import itertools as it
+import re
 import textwrap
 import typing as typ
 import unicodedata as ud
@@ -63,7 +64,7 @@ def _records_for_package(ledger: Ledger, package: str) -> Ledger:
     return [record for record in ledger if record["rule_package"] == package]
 
 
-def _versions(records: dict[str, LedgerRecord], package: str) -> str:
+def _versions(records: cabc.Mapping[str, LedgerRecord], package: str) -> str:
     """Return the package version or versions the rendered records carry.
 
     The ledger is append-only, so a report can cover records written by more
@@ -91,7 +92,7 @@ def _versions(records: dict[str, LedgerRecord], package: str) -> str:
     return ", ".join(f"v{version}" for version in versions)
 
 
-def _makeutil_revisions(records: dict[str, LedgerRecord]) -> str:
+def _makeutil_revisions(records: cabc.Mapping[str, LedgerRecord]) -> str:
     """Return the `makeutil` revisions the rendered records were read with.
 
     The same append-only reasoning as `_versions`: an audit stamped by another
@@ -121,6 +122,11 @@ def _makeutil_revisions(records: dict[str, LedgerRecord]) -> str:
 # a finding message from the policy — is free text that may contain either.
 _CELL_ESCAPES: typ.Final = str.maketrans({"\\": "\\\\", "|": "\\|"})
 
+# A bare URL trips markdownlint's MD034. Angle brackets are Markdown's syntax
+# for a literal URL, which still renders as a link, and the trailing
+# punctuation class keeps a sentence-ending `.` or `;` outside the brackets.
+_URL_PATTERN: typ.Final = re.compile(r"https?://[^\s<>|]*[^\s<>|.,;:)\]]")
+
 
 def _cell(value: str) -> str:
     """Return *value* rendered safely inside a Markdown table cell."""
@@ -128,7 +134,8 @@ def _cell(value: str) -> str:
     # included, so a multi-line detail becomes one line rather than breaking
     # the table. Backslash is escaped in the same pass as the pipe, so an
     # already-escaped pipe cannot be produced by escaping twice.
-    return " ".join(value.split()).translate(_CELL_ESCAPES)
+    text = " ".join(value.split()).translate(_CELL_ESCAPES)
+    return _URL_PATTERN.sub(lambda match: f"<{match.group(0)}>", text)
 
 
 def _findings_summary(findings: list[FindingRecord]) -> str:
@@ -203,7 +210,9 @@ class _RuleTally:
         return self.noncompliant | self.indeterminate_only
 
 
-def _tally_rules(latest: dict[str, LedgerRecord]) -> dict[str, _RuleTally]:
+def _tally_rules(
+    latest: cabc.Mapping[str, LedgerRecord],
+) -> dict[str, _RuleTally]:
     """Count distinct repositories per rule, ignoring compliant evidence."""
     tallies: dict[str, _RuleTally] = {}
     for repository, record in latest.items():
@@ -298,30 +307,10 @@ def _title(package: str) -> str:
     return f"# Operation Parabellum `{package}` survey report"
 
 
-def render_report(
-    ledger_path: pathlib.Path = DEFAULT_LEDGER_PATH,
-    package: str = RULE_PACKAGE,
-) -> str:
-    """Render the campaign baseline report from the ledger.
-
-    Parameters
-    ----------
-    ledger_path:
-        Path to the append-only ledger file. Defaults to
-        ``DEFAULT_LEDGER_PATH``.
-    package:
-        Rule package to report on. Records written by other packages are
-        filtered out before the latest record per repository is chosen, so
-        campaigns sharing the ledger do not overwrite each other's reports.
-
-    Returns
-    -------
-    str
-        The rendered Markdown report. Where a repository has more than
-        one ledger record for *package*, the latest one wins.
-
-    """
-    latest = _latest_records(_records_for_package(_load_ledger(ledger_path), package))
+def _tallies(
+    latest: cabc.Mapping[str, LedgerRecord],
+) -> tuple[dict[str, int], dict[str, int]]:
+    """Return the verdict and rule counts across the latest records."""
     counts: dict[str, int] = {}
     rule_counts: dict[str, int] = {}
     for record in latest.values():
@@ -329,11 +318,19 @@ def render_report(
         for finding in record["findings"]:
             rule_id = finding["rule_id"]
             rule_counts[rule_id] = rule_counts.get(rule_id, 0) + 1
+    return counts, rule_counts
 
-    lines = [
+
+def _header_lines(
+    package: str,
+    source: str | None,
+    latest: cabc.Mapping[str, LedgerRecord],
+) -> list[str]:
+    """Return the report's title and provenance lines."""
+    return [
         _title(package),
         "",
-        "Generated from `docs/parabellum/ledger.jsonl` by",
+        f"Generated from `{source or 'docs/parabellum/ledger.jsonl'}` by",
         *_command(package),
         "",
         (
@@ -344,22 +341,28 @@ def render_report(
         "## Summary",
         "",
     ]
-    lines.extend(
+
+
+def _summary_lines(
+    counts: cabc.Mapping[str, int], rule_counts: cabc.Mapping[str, int]
+) -> list[str]:
+    """Return the verdict and rule tally lines."""
+    lines = [
         f"- {verdict}: {counts[verdict]}"
         for verdict in VERDICT_ORDER
         if verdict in counts
-    )
+    ]
     lines.extend(["", "Findings by rule:", ""])
     lines.extend(
         f"- {_cell(rule_id)}: {rule_counts[rule_id]}" for rule_id in sorted(rule_counts)
     )
-    lines.extend([
-        "",
-        "## Repositories",
-        "",
-        "Table 1: Latest verdict and findings per estate repository.",
-        "",
-    ])
+    return lines
+
+
+def _repository_rows(
+    latest: cabc.Mapping[str, LedgerRecord],
+) -> list[tuple[str, ...]]:
+    """Return the repository table's header and one row per repository."""
     rows = [("Repository", "Verdict", "Commit", "Findings")]
     for repository in sorted(latest):
         record = latest[repository]
@@ -374,22 +377,70 @@ def render_report(
             _cell(commit),
             _finding_summary(record),
         ))
-    lines.extend(_aligned_table(rows))
-    lines.append("")
+    return rows
 
+
+def _rule_section(latest: cabc.Mapping[str, LedgerRecord]) -> list[str]:
+    """Return the per-rule table, or nothing when no rule has a row."""
     rule_rows = _rule_rows(_tally_rules(latest))
-    if len(rule_rows) > 1:
+    if len(rule_rows) <= 1:
         # An empty selection has no table to caption: a caption above nothing
         # reads as a rendering bug, and the first run of a new campaign has no
         # findings to tabulate.
-        lines.extend([
-            "## Repositories by rule",
-            "",
-            "Table 2: Distinct repositories with blocking evidence per rule.",
-            "",
-            *_aligned_table(rule_rows),
-            "",
-        ])
+        return []
+    return [
+        "## Repositories by rule",
+        "",
+        "Table 2: Distinct repositories with blocking evidence per rule.",
+        "",
+        *_aligned_table(rule_rows),
+        "",
+    ]
+
+
+def render_report(
+    ledger_path: pathlib.Path = DEFAULT_LEDGER_PATH,
+    package: str = RULE_PACKAGE,
+    *,
+    source: str | None = None,
+) -> str:
+    """Render the campaign baseline report from the ledger.
+
+    Parameters
+    ----------
+    ledger_path:
+        Path to the append-only ledger file. Defaults to
+        ``DEFAULT_LEDGER_PATH``.
+    package:
+        Rule package to report on. Records written by other packages are
+        filtered out before the latest record per repository is chosen, so
+        campaigns sharing the ledger do not overwrite each other's reports.
+    source:
+        The ledger path the report names as its origin. A survey writes its
+        own ledger, and naming the campaign's default would misdescribe the
+        provenance of every record in the table.
+
+    Returns
+    -------
+    str
+        The rendered Markdown report. Where a repository has more than
+        one ledger record for *package*, the latest one wins.
+
+    """
+    latest = _latest_records(_records_for_package(_load_ledger(ledger_path), package))
+    counts, rule_counts = _tallies(latest)
+    lines = _header_lines(package, source, latest)
+    lines.extend(_summary_lines(counts, rule_counts))
+    lines.extend([
+        "",
+        "## Repositories",
+        "",
+        "Table 1: Latest verdict and findings per estate repository.",
+        "",
+        *_aligned_table(_repository_rows(latest)),
+        "",
+        *_rule_section(latest),
+    ])
     return "\n".join(lines)
 
 

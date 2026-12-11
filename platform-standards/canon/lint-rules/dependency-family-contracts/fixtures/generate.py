@@ -45,6 +45,16 @@ LOCK = """\
 version = 4
 
 [[package]]
+name = "demo"
+version = "0.1.0"
+dependencies = ["pyo3", "pyo3-build-config", "serde-pyobject"]
+
+[[package]]
+name = "native"
+version = "0.1.0"
+dependencies = ["pyo3", "pyo3-build-config"]
+
+[[package]]
 name = "pyo3"
 version = "0.28.3"
 
@@ -71,13 +81,29 @@ CATCH_ALL = """\
 """
 
 
+class Location(typ.NamedTuple):
+    """The ecosystem and directory scope one Dependabot entry declares."""
+
+    ecosystem: str = "cargo"
+    directory: str = "/"
+    directories: str | None = None
+
+
+_DEFAULT_LOCATION: typ.Final = Location()
+
+
 def dependabot(
-    groups: str, *, ecosystem: str = "cargo", directory: str = "/", extra: str = ""
+    groups: str, location: Location = _DEFAULT_LOCATION, *, extra: str = ""
 ) -> str:
     """Return a Dependabot configuration with one entry and the given groups."""
+    scope = (
+        f"    directories: {location.directories}\n"
+        if location.directories is not None
+        else f"    directory: {location.directory}\n"
+    )
     return (
         "version: 2\nupdates:\n"
-        f"  - package-ecosystem: {ecosystem}\n    directory: {directory}\n"
+        f"  - package-ecosystem: {location.ecosystem}\n{scope}"
         f"    schedule:\n      interval: daily\n    groups:\n{groups}{extra}"
     )
 
@@ -119,19 +145,6 @@ def maturin_with_multi(
     }
 
 
-def pytest_bdd_checkout(spec: str, *, lock: str | None = None) -> dict[str, str]:
-    """Return a pytest and pytest-bdd checkout, locked at *lock* when given."""
-    files = {
-        "pyproject.toml": PYTEST_BDD_PYPROJECT.format(spec=spec),
-        ".github/dependabot.yml": dependabot(
-            CATCH_ALL, ecosystem="pip" if lock is None else "uv"
-        ),
-    }
-    if lock is not None:
-        files["uv.lock"] = PYTEST_BDD_LOCK.format(version=lock)
-    return files
-
-
 def base(
     groups: str = NARROW_FAMILY + CATCH_ALL, *, cargo: str = CARGO, lock: str = LOCK
 ) -> dict[str, str]:
@@ -155,19 +168,44 @@ def with_files(files: dict[str, str], **overrides: str | None) -> dict[str, str]
     return merged
 
 
-SERDE_LOCK = LOCK + '\n[[package]]\nname = "serde-pyobject"\nversion = "0.8.0"\n'
+# serde-pyobject converts PyO3 types, so the lock records the provider-origin
+# edge that evidences the type boundary; the demo project's edges alone would
+# only show coexistence.
+SERDE_LOCK = (
+    LOCK
+    + '\n[[package]]\nname = "serde-pyobject"\nversion = "0.8.0"\n'
+    + 'dependencies = ["pyo3 0.28.3"]\n'
+)
+UV_LOCK = """\
+version = 1
+revision = 1
+requires-python = ">=3.13"
+
+[[package]]
+name = "demo"
+version = "0.1.0"
+source = { virtual = "." }
+dependencies = [
+    { name = "maturin" },
+]
+
+[[package]]
+name = "maturin"
+version = "1.13.3"
+source = { registry = "https://pypi.org/simple" }
+"""
 SERDE_CARGO = CARGO + 'pyo3-serde = { package = "serde-pyobject", version = "0.8.0" }\n'
-PYTEST_PYPROJECT = """\
+MATURIN_PYPROJECT = """\
 [project]
 name = "demo"
 version = "0.1.0"
-dependencies = ["maturin==1.13.3", "pytest==9.1.1", "pytest-bdd==9.0.0"]
+dependencies = ["maturin{spec}"]
 """
 PYTEST_BDD_PYPROJECT = """\
 [project]
 name = "demo"
 version = "0.1.0"
-dependencies = ["pytest", "pytest-bdd{spec}"]
+dependencies = ["pytest>=9.0", "pytest-bdd{spec}"]
 """
 PYTEST_BDD_LOCK = """\
 version = 1
@@ -180,11 +218,39 @@ version = "9.2.0"
 name = "pytest-bdd"
 version = "{version}"
 """
-MATURIN_PYPROJECT = """\
+
+
+def pytest_bdd_checkout(spec: str, *, lock: str | None = None) -> dict[str, str]:
+    """Return a pytest and pytest-bdd checkout, locked at *lock* when given."""
+    files = {
+        "pyproject.toml": PYTEST_BDD_PYPROJECT.format(spec=spec),
+        ".github/dependabot.yml": dependabot(
+            CATCH_ALL, Location(ecosystem="pip" if lock is None else "uv")
+        ),
+    }
+    if lock is not None:
+        files["uv.lock"] = PYTEST_BDD_LOCK.format(version=lock)
+    return files
+
+
+PYLINT_PYPROJECT = """\
 [project]
 name = "demo"
 version = "0.1.0"
-dependencies = ["maturin{spec}"]
+
+[dependency-groups]
+dev = ["pylint==4.0.9", "astroid==4.0.4"]
+"""
+PYLINT_LOCK = """\
+version = 1
+
+[[package]]
+name = "pylint"
+version = "4.0.9"
+
+[[package]]
+name = "astroid"
+version = "4.0.4"
 """
 NESTED_WORKSPACE = """\
 [workspace]
@@ -222,34 +288,35 @@ NETSUKE_LOCK = """\
 version = 4
 
 [[package]]
+name = "demo"
+version = "0.1.0"
+dependencies = ["ortho_config", "fluent-bundle"]
+
+[[package]]
 name = "ortho_config"
 version = "0.9.0"
+dependencies = ["fluent-bundle 0.16.0"]
 
 [[package]]
 name = "fluent-bundle"
 version = "0.16.0"
 """
+
+# The same packages recorded only as siblings of the demo project: no member
+# records an edge to the other, so the lock shows coexistence, not a boundary.
+NETSUKE_COEXIST_LOCK = NETSUKE_LOCK.replace(
+    'dependencies = ["fluent-bundle 0.16.0"]\n\n', "", 1
+)
 FLUENT_GROUP = """\
       fluent:
         patterns: ['ortho_config', 'fluent-bundle']
 """
-
 SHADOWING = """\
       pyo3-only:
         patterns: ['pyo3']
       family:
         patterns: ['pyo3', 'pyo3-build-config']
 """
-
-ROOT_WORKSPACE = """\
-[workspace]
-members = ["native"]
-
-[workspace.dependencies]
-pyo3 = "0.28.3"
-pyo3-build-config = "0.28.3"
-"""
-
 SURFACES = (
     "language:\n  rust:\n    surfaces:\n"
     "      - path: rust/Cargo.toml\n      - path: rust/native/Cargo.toml\n"
@@ -258,6 +325,241 @@ PIP_ENTRY = (
     "  - package-ecosystem: pip\n    directory: /\n"
     "    schedule:\n      interval: daily\n    groups:\n"
 )
+UV_ENTRY = PIP_ENTRY.replace("package-ecosystem: pip", "package-ecosystem: uv")
+SERDE_IGNORE = (
+    "    ignore:\n      - dependency-name: {name}\n"
+    "        update-types: ['version-update:semver-major']\n"
+)
+SERDE_A = (
+    '[package]\nname = "a"\nversion = "0.1.0"\n[dependencies]\nserde = "1.0.100"\n'
+)
+SERDE_B = (
+    '[package]\nname = "b"\nversion = "0.1.0"\n[dependencies]\nserde = "1.0.200"\n'
+)
+EXCEPTION = (
+    "dependencies:\n  family_exceptions:\n"
+    "    - relationship: pyo3-build-config-family\n"
+    "      rationale: the extension stays on the 0.28 generation\n"
+    "      review_trigger: review when PyO3 0.30 ships\n"
+)
+INCOMPLETE_EXCEPTION = (
+    "dependencies:\n  family_exceptions:\n"
+    "    - relationship: pyo3-build-config-family\n"
+    "      rationale: the extension stays on the 0.28 generation\n"
+)
+PYO3_029_CARGO = CARGO.replace("0.28.3", "0.29.1")
+PYO3_029_LOCK = LOCK.replace("0.28.3", "0.29.1")
+PROTECTED_BOUND = """\
+dependencies:
+  protected_bounds:
+    - relationship: pyo3-build-config-family
+      package: pyo3
+      bound: "{bound}"
+      rationale: PyO3 0.29 changed the build-config interface
+      review_trigger: review when the extension migrates to 0.30
+"""
+DERIVED_SATISFIES = """\
+dependencies:
+  derived_inputs:
+    - id: pyo3-version
+      comparator: satisfies
+      canonical:
+        manifest: Cargo.toml
+        package: pyo3
+      selectors:
+        - kind: makefile-variable
+          path: Makefile
+          variable: PYO3_VERSION
+      rationale: every tool that compiles the extension uses one PyO3 line
+      review_trigger: review when PyO3 0.29 is adopted
+"""
+DERIVED_EQUAL = """\
+dependencies:
+  derived_inputs:
+    - id: maturin-version
+      comparator: equal
+      canonical:
+        manifest: pyproject.toml
+        package: maturin
+      selectors:
+        - kind: makefile-variable
+          path: Makefile
+          variable: MATURIN_VERSION
+      rationale: the wheel template and the build use one maturin release
+      review_trigger: review when maturin 1.14 is adopted
+"""
+ACTION_SHA = "a" * 40
+REVIEWED_SHA = "b" * 40
+ACTION_PIN = f"""\
+dependencies:
+  derived_inputs:
+    - id: checkout-pin
+      comparator: equal
+      canonical:
+        action:
+          uses: actions/checkout
+          path: .github/workflows/ci.yml
+      reviewed:
+        - sha: {REVIEWED_SHA}
+          provenance: reviewed in the pinning change
+      rationale: the checkout action is pinned to one reviewed commit
+      review_trigger: review when the action is upgraded
+"""
+WORKFLOW = f"""\
+name: ci
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@{ACTION_SHA}
+"""
+MAKEFILE = """\
+PYO3_VERSION := {pyo3}
+MATURIN_VERSION := {maturin}
+
+.PHONY: check
+check:
+\t@echo compiling pyo3 $(PYO3_VERSION) with maturin $(MATURIN_VERSION)
+"""
+MULTI_ECOSYSTEM = """\
+version: 2
+multi-ecosystem-groups:
+  all:
+    schedule:
+      interval: daily
+    patterns: ['*']
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    multi-ecosystem-group: all
+    schedule:
+      interval: daily
+"""
+CONTRACT_UNKNOWN = "dependencies:\n  family_contracts:\n    - does-not-exist\n"
+# The only declaration the contract sees is exempted, but its other member was
+# never declared: the missing evidence must still be reported.
+CONTRACT_EXEMPT_MEMBER_MISSING = """\
+dependencies:
+  family_contracts:
+    - pyo3-build-config-family
+  family_exceptions:
+    - relationship: pyo3-build-config-family
+      manifest: Cargo.toml
+      rationale: the extension keeps the 0.28 generation
+      review_trigger: review when PyO3 0.30 ships
+"""
+PYO3_ONLY_CARGO = """\
+[package]
+name = "demo"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+pyo3 = "0.28.3"
+"""
+PYO3_ONLY_LOCK = """\
+version = 4
+
+[[package]]
+name = "demo"
+version = "0.1.0"
+dependencies = ["pyo3"]
+
+[[package]]
+name = "pyo3"
+version = "0.28.3"
+"""
+FLUENT_NESTED_CARGO = """\
+[package]
+name = "native"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+fluent-bundle = "0.17.0"
+"""
+FLUENT_TWO_MANIFEST_SURFACES = """\
+language:
+  rust:
+    surfaces:
+      - path: Cargo.toml
+      - path: native/Cargo.toml
+"""
+FLUENT_EXEMPT_NESTED = (
+    FLUENT_TWO_MANIFEST_SURFACES
+    + """\
+dependencies:
+  family_exceptions:
+    - relationship: ortho-config-fluent-bundle
+      manifest: native/Cargo.toml
+      rationale: the nested crate stays on the previous Fluent line
+      review_trigger: review when netsuke#477 lands
+"""
+)
+BOUNDED_MATURIN_PYPROJECT = """\
+[project]
+name = "first"
+version = "0.1.0"
+dependencies = ["maturin>=1.13.3,<2"]
+"""
+OTHER_MATURIN_PYPROJECT = """\
+[project]
+name = "other"
+version = "0.1.0"
+dependencies = ["maturin==1.13.3"]
+"""
+OTHER_PIP_ENTRY = (
+    "  - package-ecosystem: pip\n    directory: /packages/other\n"
+    "    schedule:\n      interval: daily\n    groups:\n"
+)
+FLUENT_SKEW_CARGO = NETSUKE_CARGO.replace(
+    'fluent-bundle = "0.16.0"', 'fluent-bundle = "0.17.0"'
+)
+FLUENT_SKEW_LOCK = (
+    NETSUKE_LOCK + '\n[[package]]\nname = "fluent-bundle"\nversion = "0.17.0"\n'
+)
+# The declaration resolves 0.8.0 while the owner's edge names the 0.9.0 entry.
+BRIDGE_SKEW_LOCK = """\
+version = 4
+
+[[package]]
+name = "demo"
+version = "0.1.0"
+dependencies = ["pyo3", "pyo3-build-config", "serde-pyobject 0.9.0"]
+
+[[package]]
+name = "pyo3"
+version = "0.28.3"
+
+[[package]]
+name = "pyo3-build-config"
+version = "0.28.3"
+
+[[package]]
+name = "serde-pyobject"
+version = "0.8.0"
+dependencies = ["pyo3 0.28.3"]
+
+[[package]]
+name = "serde-pyobject"
+version = "0.9.0"
+"""
+
+PYTEST_PYPROJECT = """\
+[project]
+name = "demo"
+version = "0.1.0"
+dependencies = ["maturin==1.13.3", "pytest==9.1.1", "pytest-bdd==9.0.0"]
+"""
+ROOT_WORKSPACE = """\
+[workspace]
+members = ["native"]
+
+[workspace.dependencies]
+pyo3 = "0.28.3"
+pyo3-build-config = "0.28.3"
+"""
 MULTI_DEFINITION = (
     "multi-ecosystem-groups:\n  maturin-pyo3:\n    schedule:\n      interval: daily\n"
 )
@@ -290,26 +592,6 @@ JOIN_MATURIN_ELSEWHERE = (
 JOIN_MATURIN_MISSING = (
     "    multi-ecosystem-group: maturin-pyo3\n    patterns: ['pytest']\n"
 )
-SERDE_IGNORE = (
-    "    ignore:\n      - dependency-name: {name}\n        versions: ['>=0.9']\n"
-)
-SERDE_A = (
-    '[package]\nname = "a"\nversion = "0.1.0"\n[dependencies]\nserde = "1.0.100"\n'
-)
-SERDE_B = (
-    '[package]\nname = "b"\nversion = "0.1.0"\n[dependencies]\nserde = "1.0.200"\n'
-)
-EXCEPTION = (
-    "dependencies:\n  family_exceptions:\n"
-    "    - relationship: pyo3-build-config-family\n"
-    "      rationale: the extension stays on the 0.28 generation\n"
-    "      review_trigger: review when PyO3 0.30 ships\n"
-)
-INCOMPLETE_EXCEPTION = (
-    "dependencies:\n  family_exceptions:\n"
-    "    - relationship: pyo3-build-config-family\n"
-    "      rationale: the extension stays on the 0.28 generation\n"
-)
 
 SCENARIOS: dict[str, dict[str, str]] = {
     # Both PyO3 packages in one narrow group ahead of the catch-all.
@@ -332,7 +614,7 @@ SCENARIOS: dict[str, dict[str, str]] = {
         "rust/Cargo.toml": NESTED_WORKSPACE,
         "rust/native/Cargo.toml": NESTED_MEMBER,
         "rust/Cargo.lock": LOCK,
-        ".github/dependabot.yml": dependabot(CATCH_ALL, directory="/rust"),
+        ".github/dependabot.yml": dependabot(CATCH_ALL, Location(directory="/rust")),
     },
     "nested_manifest_grouped": {
         ".concordat": SURFACES,
@@ -340,7 +622,7 @@ SCENARIOS: dict[str, dict[str, str]] = {
         "rust/native/Cargo.toml": NESTED_MEMBER,
         "rust/Cargo.lock": LOCK,
         ".github/dependabot.yml": dependabot(
-            NARROW_FAMILY + CATCH_ALL, directory="/rust"
+            NARROW_FAMILY + CATCH_ALL, Location(directory="/rust")
         ),
     },
     # A member of the root workspace is read through it, undeclared: the split
@@ -371,25 +653,40 @@ SCENARIOS: dict[str, dict[str, str]] = {
     "maturin_exact_pin": {
         **base(),
         "pyproject.toml": MATURIN_PYPROJECT.format(spec="==1.13.3"),
+        "uv.lock": UV_LOCK,
         ".github/dependabot.yml": dependabot(NARROW_FAMILY + CATCH_ALL)
-        + PIP_ENTRY
+        + UV_ENTRY
         + CATCH_ALL,
     },
     # An ignore rule on a member of an independently versioned tuple protects it.
     "maturin_pyo3_ignored": {
         **base(),
         "pyproject.toml": MATURIN_PYPROJECT.format(spec="==1.13.3"),
+        "uv.lock": UV_LOCK,
         ".github/dependabot.yml": dependabot(
             NARROW_FAMILY + CATCH_ALL, extra=SERDE_IGNORE.format(name="pyo3")
         )
-        + PIP_ENTRY
+        + UV_ENTRY
+        + CATCH_ALL,
+    },
+    # Every member is held back for its breaking class, so nothing can drift
+    # apart and the family is not reported.
+    "maturin_family_all_ignored": {
+        **base(),
+        "pyproject.toml": MATURIN_PYPROJECT.format(spec="==1.13.3"),
+        "uv.lock": UV_LOCK,
+        ".github/dependabot.yml": dependabot(
+            NARROW_FAMILY + CATCH_ALL, extra=IGNORE_FAMILY
+        )
+        + UV_ENTRY
         + CATCH_ALL,
     },
     "maturin_bounded": {
         **base(),
         "pyproject.toml": MATURIN_PYPROJECT.format(spec=">=1.13.3,<2.0.0"),
+        "uv.lock": UV_LOCK,
         ".github/dependabot.yml": dependabot(NARROW_FAMILY + CATCH_ALL)
-        + PIP_ENTRY
+        + UV_ENTRY
         + CATCH_ALL,
     },
     # One multi-ecosystem group takes maturin and PyO3 into a single pull
@@ -435,7 +732,8 @@ SCENARIOS: dict[str, dict[str, str]] = {
     "pytest_bdd_locked_old": pytest_bdd_checkout("", lock="8.1.0"),
     "pytest_bdd_locked_before_fix": pytest_bdd_checkout("", lock="9.0.0"),
     "pytest_bdd_floor_before_fix": pytest_bdd_checkout(">=9.0.0"),
-    # Nothing known about the version: not enough to drop the ceiling.
+    # Nothing known about the version: the ceiling cannot be dropped, and the
+    # update class is unknown too, so the relationship is indeterminate.
     "pytest_bdd_unknown": pytest_bdd_checkout(""),
     # The femtologging shape: pytest-bdd is ignored in the plain entry and the
     # group entry does not take it, so nothing updates it and the pytest tuple
@@ -465,12 +763,25 @@ SCENARIOS: dict[str, dict[str, str]] = {
     # the maturin relationship does not apply and no lockstep is invented.
     "pure_python_template": {
         "pyproject.toml": MATURIN_PYPROJECT.format(spec="==1.13.3"),
-        ".github/dependabot.yml": dependabot(CATCH_ALL, ecosystem="pip"),
+        ".github/dependabot.yml": dependabot(CATCH_ALL, Location(ecosystem="pip")),
+    },
+    # A catalog relationship that records no migration still renders its finding.
+    "pylint_catch_all": {
+        "pyproject.toml": PYLINT_PYPROJECT,
+        "uv.lock": PYLINT_LOCK,
+        ".github/dependabot.yml": dependabot(CATCH_ALL, Location(ecosystem="uv")),
     },
     # Type identity: ortho_config and fluent-bundle in one group.
     "fluent_grouped": {
         "Cargo.toml": NETSUKE_CARGO,
         "Cargo.lock": NETSUKE_LOCK,
+        ".github/dependabot.yml": dependabot(FLUENT_GROUP + CATCH_ALL),
+    },
+    # The lock lists both packages only as siblings of the demo project and
+    # records no edge between them: the type boundary cannot be judged.
+    "fluent_coexist_only": {
+        "Cargo.toml": NETSUKE_CARGO,
+        "Cargo.lock": NETSUKE_COEXIST_LOCK,
         ".github/dependabot.yml": dependabot(FLUENT_GROUP + CATCH_ALL),
     },
     "fluent_split": {
@@ -491,7 +802,9 @@ SCENARIOS: dict[str, dict[str, str]] = {
             "      - path: Cargo.toml\n      - path: native/Cargo.toml\n"
         ),
         "Cargo.lock": 'version = 4\n[[package]]\nname = "serde"\nversion = "1.0.200"\n',
-        ".github/dependabot.yml": dependabot(CATCH_ALL),
+        ".github/dependabot.yml": dependabot(
+            CATCH_ALL, Location(directories="['/', '/native']")
+        ),
     },
     # An undeclared manifest that names no related package cannot hide a
     # relationship, so it draws no finding.
@@ -527,14 +840,124 @@ SCENARIOS: dict[str, dict[str, str]] = {
         "Cargo.toml": "[package\nname = ",
         ".github/dependabot.yml": dependabot(CATCH_ALL),
     },
-    # A Python project outside the root is read like the root one, so it is not
-    # an unreadable fact.
+    # A Python project outside the root is not read, and says so.
     "nested_pyproject": {
         "sub/pyproject.toml": MATURIN_PYPROJECT.format(spec="==1.13.3"),
-        ".github/dependabot.yml": dependabot(CATCH_ALL, ecosystem="pip"),
+        ".github/dependabot.yml": dependabot(CATCH_ALL, Location(ecosystem="pip")),
     },
     # Nothing declared: no relationship applies.
     "no_declarations": {".github/dependabot.yml": dependabot(CATCH_ALL)},
+    # A target-specific member is still a declared member of the family.
+    "target_specific_member": base(
+        NARROW_FAMILY + CATCH_ALL,
+        cargo=CARGO.replace(
+            'pyo3-build-config = "0.28.3"',
+            "[target.'cfg(unix)'.dependencies]\npyo3-build-config = \"0.28.3\"",
+        ),
+    ),
+    # A lock gives one member two identities: the exchanged type has no single one.
+    "renamed_bridge_version_skew": base(
+        BRIDGE_PUBLISHED + CATCH_ALL,
+        cargo=SERDE_CARGO,
+        lock=BRIDGE_SKEW_LOCK,
+    ),
+    # A declared Fluent version differs from the one ortho_config links.
+    "fluent_boundary_mismatch": {
+        "Cargo.toml": FLUENT_SKEW_CARGO,
+        "Cargo.lock": FLUENT_SKEW_LOCK,
+        ".github/dependabot.yml": dependabot(FLUENT_GROUP + CATCH_ALL),
+    },
+    # A documented bound still holds.
+    "protected_bound_held": {
+        **base(),
+        ".concordat": PROTECTED_BOUND.format(bound="<0.29"),
+    },
+    # The declaration now admits a version the documented bound excluded.
+    "protected_bound_relaxed": {
+        **base(cargo=PYO3_029_CARGO, lock=PYO3_029_LOCK),
+        ".concordat": PROTECTED_BOUND.format(bound="<0.29"),
+    },
+    # A bound this audit cannot parse is indeterminate, not held.
+    "protected_bound_unknown": {
+        **base(),
+        ".concordat": PROTECTED_BOUND.format(bound="latest"),
+    },
+    # A copied Makefile still satisfies the canonical PyO3 line.
+    "derived_satisfied": {
+        **base(),
+        ".concordat": DERIVED_SATISFIES,
+        "Makefile": MAKEFILE.format(pyo3="0.28.3", maturin="1.13.3"),
+    },
+    # The Build file has drifted from the canonical PyO3 line.
+    "derived_drifted": {
+        **base(),
+        ".concordat": DERIVED_SATISFIES,
+        "Makefile": MAKEFILE.format(pyo3="0.29.0", maturin="1.13.3"),
+    },
+    # An equal comparison catches a copied maturin pin that moved alone.
+    "derived_equal_drifted": {
+        **base(),
+        "pyproject.toml": MATURIN_PYPROJECT.format(spec="==1.13.3"),
+        "uv.lock": UV_LOCK,
+        ".concordat": DERIVED_EQUAL,
+        "Makefile": MAKEFILE.format(pyo3="0.28.3", maturin="1.14.0"),
+        ".github/dependabot.yml": dependabot(
+            NARROW_FAMILY + CATCH_ALL, extra=IGNORE_FAMILY
+        )
+        + UV_ENTRY
+        + CATCH_ALL,
+    },
+    # An action pin with no matching review is unapproved.
+    "action_pin_unreviewed": {
+        **base(),
+        ".concordat": ACTION_PIN,
+        ".github/workflows/ci.yml": WORKFLOW,
+    },
+    # pip and uv entries over one project update the same requirement twice.
+    "duplicate_pip_uv": {
+        "pyproject.toml": MATURIN_PYPROJECT.format(spec="==1.13.3"),
+        "uv.lock": UV_LOCK,
+        ".github/dependabot.yml": dependabot(CATCH_ALL)
+        + PIP_ENTRY
+        + UV_ENTRY
+        + CATCH_ALL,
+    },
+    # A contract naming no known relationship is indeterminate.
+    "contract_unknown": {
+        **base(),
+        ".concordat": CONTRACT_UNKNOWN,
+    },
+    # Exempting the only declared member does not excuse the missing one.
+    "contract_exempt_member_missing": {
+        "Cargo.toml": PYO3_ONLY_CARGO,
+        "Cargo.lock": PYO3_ONLY_LOCK,
+        ".concordat": CONTRACT_EXEMPT_MEMBER_MISSING,
+        ".github/dependabot.yml": dependabot(NARROW_FAMILY + CATCH_ALL),
+    },
+    # The exempted declaration's older identity is not compared with the linked
+    # one, so the reviewed exception does not fire the finding it records.
+    "fluent_exempt_nested_skew": {
+        "Cargo.toml": NETSUKE_CARGO,
+        "native/Cargo.toml": FLUENT_NESTED_CARGO,
+        "Cargo.lock": FLUENT_SKEW_LOCK,
+        ".concordat": FLUENT_EXEMPT_NESTED,
+        ".github/dependabot.yml": dependabot(
+            FLUENT_GROUP + CATCH_ALL, Location(directories="['/', '/native']")
+        ),
+    },
+    # One declaration carries a ceiling while another is held back by a
+    # breaking-class ignore rule: together they protect the member.
+    "maturin_mixed_protection": {
+        **base(),
+        "pyproject.toml": BOUNDED_MATURIN_PYPROJECT,
+        "packages/other/pyproject.toml": OTHER_MATURIN_PYPROJECT,
+        ".github/dependabot.yml": dependabot(NARROW_FAMILY + CATCH_ALL)
+        + PIP_ENTRY
+        + CATCH_ALL
+        + OTHER_PIP_ENTRY
+        + CATCH_ALL
+        + SERDE_IGNORE.format(name="maturin"),
+    },
 }
 
 

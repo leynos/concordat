@@ -1,7 +1,8 @@
 """Operation Parabellum estate sweep driver.
 
 Clones each Rust repository named in ``docs/parabellum/estate.yaml`` at its
-current default-branch head, audits it with the selected rule package, and
+current default-branch head, or at the full forty-character `revision` that
+entry pins, audits it with the selected rule package, and
 appends one JSON record per repository to the append-only campaign ledger
 ``docs/parabellum/ledger.jsonl``. The default package is
 ``rust-makefile-baseline``; ``--package`` selects another installed package,
@@ -266,8 +267,34 @@ def _git(
     return completed.stdout
 
 
-def resolve_head(owner: str, name: str) -> str:
-    """Return the default-branch head SHA without cloning."""
+def resolve_head(owner: str, name: str, revision: str | None = None) -> str:
+    """Return the revision to audit, resolving the head only when unpinned.
+
+    A manifest pin is already the answer; returning it without a remote lookup
+    keeps a pilot run reproducible even if the default branch moved since the
+    pin was chosen.
+
+    Parameters
+    ----------
+    owner:
+        The GitHub owner.
+    name:
+        The repository name.
+    revision:
+        The full commit SHA to audit, or None to resolve the head.
+
+    Returns
+    -------
+    str
+        The revision the audit should check out.
+
+    Raises
+    ------
+    OperationalRuleError
+        If an unpinned head cannot be resolved from the remote.
+    """
+    if revision is not None:
+        return revision
     repository = f"{owner}/{name}"
     output = _git(
         ["ls-remote", f"https://github.com/{owner}/{name}", "HEAD"],
@@ -286,12 +313,107 @@ def resolve_head(owner: str, name: str) -> str:
         ) from error
 
 
+class CloneTarget(typ.NamedTuple):
+    """The repository and optional pinned commit a clone asks for."""
+
+    owner: str
+    name: str
+    repository: str
+    revision: str | None
+
+
+def _checkout_revision(checkout: pathlib.Path, target: CloneTarget) -> None:
+    """Create *checkout* at exactly the target revision without its history."""
+    checkout.mkdir()
+    for args in (
+        ["init", "--quiet"],
+        [
+            "fetch",
+            "--depth",
+            "1",
+            "--quiet",
+            f"https://github.com/{target.owner}/{target.name}",
+            str(target.revision),
+        ],
+        ["checkout", "--quiet", "--detach", "FETCH_HEAD"],
+    ):
+        _git(
+            args,
+            cwd=checkout,
+            operation="checkout-revision",
+            resource=target.repository,
+        )
+
+
+def _scratch_checkout(scratch: str, name: str, repository: str) -> pathlib.Path:
+    """Return the scratch checkout path, refusing one outside the scratch root."""
+    root = pathlib.Path(scratch).resolve()
+    checkout = (root / name).resolve()
+    # `load_estate` already rejects separators and dot segments, so this cannot
+    # trigger today; it is here so a caller reaching `clone_and_audit` directly
+    # cannot write outside the scratch root.
+    if not checkout.is_relative_to(root):
+        message = f"clone destination for {repository} escapes {root}"
+        raise OperationalRuleError(
+            message,
+            operation="clone-repository",
+            resource=repository,
+        )
+    return checkout
+
+
+def _clone(checkout: pathlib.Path, target: CloneTarget) -> None:
+    """Clone the default-branch head or fetch the pinned revision."""
+    if target.revision is not None:
+        _checkout_revision(checkout, target)
+        return
+    _git(
+        [
+            "clone",
+            "--depth",
+            "1",
+            "--quiet",
+            f"https://github.com/{target.owner}/{target.name}",
+            str(checkout),
+        ],
+        operation="clone-repository",
+        resource=target.repository,
+    )
+
+
+def _checked_sha(checkout: pathlib.Path, target: CloneTarget) -> str:
+    """Return the checkout's SHA, refusing one that is not the pinned revision."""
+    sha = _git(
+        ["rev-parse", "HEAD"],
+        cwd=checkout,
+        operation="clone-repository",
+        resource=target.repository,
+    ).strip()
+    if target.revision is not None and sha != target.revision:
+        message = (
+            f"checkout for {target.repository} is at {sha}, "
+            f"not the pinned {target.revision}"
+        )
+        raise OperationalRuleError(
+            message,
+            operation="checkout-revision",
+            resource=target.repository,
+        )
+    return sha
+
+
 def clone_and_audit(
     owner: str,
     name: str,
+    *,
     package: str = RULE_PACKAGE,
+    revision: str | None = None,
 ) -> tuple[str, RuleRunResult]:
-    """Shallow-clone the repository, audit it, and return (sha, result).
+    """Clone or fetch the repository, audit it, and return (sha, result).
+
+    An unpinned entry audits the default-branch head. A pinned entry fetches
+    just that commit, so a pilot can name the exact tree it audited even after
+    the branch has moved.
 
     Parameters
     ----------
@@ -299,54 +421,27 @@ def clone_and_audit(
         The repository to audit.
     package:
         Rule package to evaluate, defaulting to the campaign package.
+    revision:
+        The full commit SHA to audit, or None for the default-branch head.
 
     Returns
     -------
     tuple[str, RuleRunResult]
         The checked-out commit and the package's result for it.
 
-    Raises
-    ------
-    OperationalRuleError
-        If an identifier is invalid, the clone destination escapes the scratch
-        root, or a git invocation fails.
+    An invalid identifier, an escaping clone destination, a pinned commit that
+    does not match the checkout, or a failing git invocation raises
+    `OperationalRuleError` from the step that encountered it.
     """
     repository = f"{owner}/{name}"
     _validated_identifier(owner, _OWNER_PATTERN, "owner", repository)
     _validated_identifier(name, _REPO_NAME_PATTERN, "repository name", repository)
+    target = CloneTarget(owner, name, repository, revision)
     with tempfile.TemporaryDirectory(prefix="parabellum-") as scratch:
-        root = pathlib.Path(scratch).resolve()
-        checkout = (root / name).resolve()
-        # `load_estate` already rejects separators and dot segments, so this
-        # cannot trigger today; it is here so a caller reaching
-        # `clone_and_audit` directly cannot write outside the scratch root.
-        if not checkout.is_relative_to(root):
-            message = f"clone destination for {repository} escapes {root}"
-            raise OperationalRuleError(
-                message,
-                operation="clone-repository",
-                resource=repository,
-            )
-        _git(
-            [
-                "clone",
-                "--depth",
-                "1",
-                "--quiet",
-                f"https://github.com/{owner}/{name}",
-                str(checkout),
-            ],
-            operation="clone-repository",
-            resource=repository,
-        )
-        sha = _git(
-            ["rev-parse", "HEAD"],
-            cwd=checkout,
-            operation="clone-repository",
-            resource=repository,
-        ).strip()
-        result = run_rule(package, checkout)
-        return sha, result
+        checkout = _scratch_checkout(scratch, name, repository)
+        _clone(checkout, target)
+        sha = _checked_sha(checkout, target)
+        return sha, run_rule(package, checkout)
 
 
 def _audit_record(
@@ -359,7 +454,12 @@ def _audit_record(
     repository = f"{owner}/{entry.name}"
     record = _base_record(repository, package=package, version=version)
     try:
-        sha, result = clone_and_audit(owner, entry.name, package=package)
+        sha, result = clone_and_audit(
+            owner,
+            entry.name,
+            package=package,
+            revision=entry.revision,
+        )
     except OperationalRuleError as error:
         record["error_detail"] = str(error)
         return record
@@ -450,7 +550,7 @@ class _SweepSession:
         """Process one auditable entry and report whether it consumed an audit slot."""
         repository = f"{self.owner}/{entry.name}"
         try:
-            head = resolve_head(self.owner, entry.name)
+            head = resolve_head(self.owner, entry.name, entry.revision)
         except OperationalRuleError as error:
             record = _base_record(
                 repository, package=self.package, version=self.package_version
@@ -574,7 +674,10 @@ def report_command(
             return 2
         output = DEFAULT_REPORT_PATH
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(render_report(ledger, package=package), encoding="utf-8")
+    output.write_text(
+        render_report(ledger, package=package, source=ledger.as_posix()),
+        encoding="utf-8",
+    )
     print(f"wrote {output}")
     return 0
 
