@@ -1356,21 +1356,25 @@ workspace inheritance to `dependency_family_workspaces.py`; and
 collectors share the declaration shape and requirement helpers in
 `dependency_family_facts.py`; the Dependabot coverage reader lives in
 `dependency_family_coverage.py`; and resolved lock identities in
-`dependency_family_resolution.py`. `dependency_family_versions.py` holds the
-version-range comparison shared by the bound and derived-input facts, and
-`dependency_family_update_types.py` classifies update types for Dependabot
-groups. `dependency_family_derived.py` resolves the `.concordat` selectors
-(Makefile variables and recipes, workflow environment values, action inputs and
-pins) against the checkout; a value it cannot expand stays an unresolved fact
-rather than an assumed match. The same walk finds nested `pyproject.toml`
-files, and a directory it cannot list is a problem rather than a shorter
-result. A manifest the surface resolver rejects, a Python project outside the
-root, an unreadable lock and a missing configuration become `problems` or
-per-declaration reasons, which the policy turns into DF-006 indeterminate
-findings. To make a newly discovered family a checked contract, add one
-relationship (id, kind, members by published name, relation, owner and
-provenance) to the data file and a fixture scenario to `fixtures/generate.py`;
-no Python or Rego edit is needed.
+`dependency_family_resolution.py`. That resolver prefers the declaring
+package's own lock edge when the declaration admits it, rejects a single locked
+version the declaration contradicts, keeps a uv entry's source in its identity,
+and records as member edges only the declaring package's edge to the resolved
+package plus the resolved entry's own edges to other members.
+`dependency_family_versions.py` holds the version-range comparison shared by
+the bound and derived-input facts, and `dependency_family_update_types.py`
+classifies update types for Dependabot groups. `dependency_family_derived.py`
+resolves the `.concordat` selectors (Makefile variables and recipes, workflow
+environment values, action inputs and pins) against the checkout; a value it
+cannot expand stays an unresolved fact rather than an assumed match. The same
+walk finds nested `pyproject.toml` files, and a directory it cannot list is a
+problem rather than a shorter result. A manifest the surface resolver rejects,
+a Python project outside the root, an unreadable lock and a missing
+configuration become `problems` or per-declaration reasons, which the policy
+turns into DF-006 indeterminate findings. To make a newly discovered family a
+checked contract, add one relationship (id, kind, members by published name,
+relation, owner and provenance) to the data file and a fixture scenario to
+`fixtures/generate.py`; no Python or Rego edit is needed.
 
 Workflow discovery in that builder is explicitly fallible. An absent
 `.github/workflows` directory is a repository with no workflows and yields an

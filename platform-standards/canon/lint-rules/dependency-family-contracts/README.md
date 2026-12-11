@@ -20,7 +20,10 @@ contacts no registry.
 
 - **DF-001** A `family` or `type-identity` relationship whose members no single
   narrow Dependabot group takes ahead of the catch-all, and no narrow group
-  could. Repair: add a group for the family.
+  could, or whose members a breaking-class `ignore` rule holds back unevenly:
+  the eligible members can still update while the held-back ones stay behind.
+  Holding every member back is not a finding. Repair: add a group for the
+  family, or hold the whole family back together.
 - **DF-002** A `tuple` of independently versioned packages (for example maturin
   with PyO3) with no upper bound, no `ignore` rule that holds a member back and
   no shared multi-ecosystem group. A group cannot select mutually compatible
@@ -45,8 +48,9 @@ contacts no registry.
   outside the governed Rust surfaces that declares a package some relationship
   names or cannot be read (a repository that has not declared
   `language.rust.surfaces` is read at its root only), an exception without a
-  rationale and a review trigger, or a type identity the lock records no edge
-  for. Always indeterminate, never compliant.
+  rationale and a review trigger, or a type identity whose members the lock
+  records only as siblings under one project, with no edge from one member to
+  another. Always indeterminate, never compliant.
 - **DF-007** A `type-identity` relationship whose lock resolves an exchanged
   type at more than one identity, or whose declaration resolves to a different
   identity from the one the lock links. Repair: align the requirement with the

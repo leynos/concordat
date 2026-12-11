@@ -438,8 +438,11 @@ A relationship applies only where the repository declares every member:
   both ahead of the catch-all (DF-001), and not shadowed by an earlier group
   (DF-003). Dependabot matches the published package name, so a bridge renamed
   in `Cargo.toml` (`pyo3-serde = { package = "serde-pyobject" }`) is named in
-  the group by `serde-pyobject`, not by the alias, and an `ignore` rule would
-  freeze the pair rather than move it;
+  the group by `serde-pyobject`, not by the alias. A breaking-class `ignore`
+  rule holds a member back from every update in that class: when it covers only
+  some members of a family, the rest still update and the family is reported
+  (DF-001), while an `ignore` rule covering every member is not a finding
+  because nothing can move;
 - independently versioned packages (for example maturin with PyO3) need an upper
   bound or an `ignore` rule on a member, or every member in one multi-ecosystem
   group (DF-002); an exact pin is not one. A multi-ecosystem group counts only
@@ -456,7 +459,12 @@ A relationship applies only where the repository declares every member:
   its dependencies updated keeps a second, plain entry beside the group entry,
   ignoring the group's members;
 - a type identity must resolve to one version in the lock, and to the version
-  the declaration names (DF-007);
+  the declaration names (DF-007). The lock must also record an edge from one
+  member to another: two packages that are only siblings under the same project
+  show coexistence, not a boundary, so that is indeterminate (DF-006) rather
+  than compliant. The declaration's own edge to the package it names still
+  counts as evidence of a stale lock, so a declaration resolving away from the
+  version the lock links is reported;
 - a Python or Cargo surface must be monitored by its native ecosystem, and the
   same Python requirements must not be covered by both `pip` and `uv` entries
   (DF-008);
@@ -484,10 +492,18 @@ A relationship applies only where the repository declares every member:
   recorded relationship names, or that cannot be read or decoded, is named and
   makes the result indeterminate until the repository declares its surfaces. A
   member that cannot be read is reported the same way, and a `members` glob
-  that is absolute or leaves the checkout is ignored. A nested manifest that
-  names no related package draws nothing. A directory that cannot be listed
-  during that scan is reported the same way. An indeterminate result is never
-  rendered as compliant.
+  that is absolute or leaves the checkout is ignored. The workspace that owns a
+  manifest is read with Cargo's own membership rules, so an in-tree path
+  dependency of a member counts even when no `members` glob names it; that
+  owner decides both the lock the manifest resolves against and the Dependabot
+  entry that covers it. A lock holding one name at several versions is narrowed
+  by the declaring package's own edge, but a stale edge never overrides the
+  declared range, and a single locked version the declaration contradicts is
+  indeterminate rather than resolved. A uv identity keeps its source, so two
+  entries of one name and version from different URLs stay distinct. A nested
+  manifest that names no related package draws nothing. A directory that cannot
+  be listed during that scan is reported the same way. An indeterminate result
+  is never rendered as compliant.
 
 To keep an older generation deliberately, record an exception in `.concordat`:
 

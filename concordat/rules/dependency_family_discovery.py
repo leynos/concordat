@@ -81,7 +81,7 @@ def _member_directories(
     return found
 
 
-def _passes_through_link(
+def passes_through_link(
     checkout: pathlib.Path, relative: pathlib.PurePosixPath
 ) -> bool:
     """Return whether any component of *relative* is a symbolic link."""
@@ -114,7 +114,7 @@ def _listed_members(
         checkout / manifest
         for directory, manifest in manifests.items()
         if manifest.as_posix() not in governed
-        and not _passes_through_link(checkout, directory)
+        and not passes_through_link(checkout, directory)
         and (checkout / manifest).is_file()
     ]
 

@@ -648,6 +648,28 @@ def _bound_status(
     return current, bound_status(bound, current, matches[0]["ecosystem"])
 
 
+def _contract_list(
+    section: dict[str, object], key: str, problems: list[str]
+) -> list[object]:
+    """Return one `.concordat` dependencies list, or report its shape.
+
+    A container of another shape, such as a mapping, must not read as an empty
+    list: the entries it was meant to carry would vanish from the facts and a
+    broken document would become a pass. An omitted key stays valid.
+
+    Returns
+    -------
+    list[object]
+        The entries, or an empty list when the key is omitted or unusable.
+    """
+    raw = section.get(key)
+    listed = sequence(raw)
+    if raw is not None and listed is None:
+        problems.append(f"dependencies.{key} in .concordat is not a list")
+        return []
+    return listed or []
+
+
 def protected_bounds(
     section: dict[str, object],
     declarations: cabc.Sequence[Declaration],
@@ -665,7 +687,10 @@ def protected_bounds(
     """
     found: list[ProtectedBound] = []
     label = "a dependencies.protected_bounds entry"
-    for raw in sequence(section.get("protected_bounds")) or []:
+    # A mapping here is not an empty list: reading it as one would drop every
+    # bound it was meant to carry, turning a malformed document into a pass.
+    listed = _contract_list(section, "protected_bounds", problems)
+    for raw in listed:
         table = mapping(raw)
         if (
             table is None
@@ -751,7 +776,8 @@ def derived_inputs(
     """
     found: list[DerivedInput] = []
     label = "a dependencies.derived_inputs entry"
-    for raw in sequence(section.get("derived_inputs")) or []:
+    listed = _contract_list(section, "derived_inputs", problems)
+    for raw in listed:
         table = mapping(raw)
         comparator = _text((table or {}).get("comparator")) or "equal"
         if (
