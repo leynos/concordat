@@ -72,24 +72,44 @@ def _config(
     }
 
 
+def _group_takes(patterns: list[str], excluded: list[str], package: str) -> bool:
+    """Return whether one group takes *package* and is not excluded from it."""
+    if not any(_matches(pattern, package) for pattern in patterns):
+        return False
+    return not any(_matches(pattern, package) for pattern in excluded)
+
+
+def _expected_groups(
+    groups: list[tuple[list[str], list[str]]], package: str
+) -> list[str]:
+    """Return the groups that take *package*, in document order."""
+    return [
+        f"g{index}"
+        for index, (patterns, excluded) in enumerate(groups)
+        if _group_takes(patterns, excluded, package)
+    ]
+
+
+def _narrow_groups(
+    groups: list[tuple[list[str], list[str]]], expected: list[str]
+) -> list[str]:
+    """Return the groups that are both matching and narrow."""
+    return [
+        f"g{index}"
+        for index, (patterns, _) in enumerate(groups)
+        if f"g{index}" in expected and "*" not in patterns
+    ]
+
+
 @given(groups=_group_specs, package=_package)
 def test_the_first_group_in_document_order_takes_the_package(
     groups: list[tuple[list[str], list[str]]], package: str
 ) -> None:
     """The first matching, unexcluded group wins; `*` alone is the catch-all."""
-    expected = [
-        f"g{index}"
-        for index, (patterns, excluded) in enumerate(groups)
-        if any(_matches(p, package) for p in patterns)
-        and not any(_matches(p, package) for p in excluded)
-    ]
+    expected = _expected_groups(groups, package)
     # A group carrying `*` anywhere spans every package, so it is a catch-all
     # even when it also names the family.
-    narrow = [
-        f"g{index}"
-        for index, (patterns, _) in enumerate(groups)
-        if f"g{index}" in expected and "*" not in patterns
-    ]
+    narrow = _narrow_groups(groups, expected)
 
     fact = coverage(_config(groups, "/", []), "cargo", ["/"], Target(package))
 
@@ -97,6 +117,21 @@ def test_the_first_group_in_document_order_takes_the_package(
     assert fact["matching_narrow"] == narrow
     assert fact["group"] == (expected[0] if expected else None)
     assert fact["catch_all"] is (bool(expected) and expected[0] not in narrow)
+
+
+def _glob_covers(glob: str, directory: str) -> bool:
+    """Return whether *glob* covers *directory*, as Dependabot reads it."""
+    wanted = [part for part in directory.split("/") if part]
+    shape = [part for part in glob.split("/") if part]
+    if shape == ["**"]:
+        return True
+    if shape == ["*"]:
+        # As Ruby's File.fnmatch reads it, `*` may match nothing, so `/*`
+        # reaches the root as well as every one-segment directory.
+        return len(wanted) <= 1
+    if shape == ["rust", "*"]:
+        return len(wanted) == 2 and wanted[0] == "rust"
+    return wanted == shape
 
 
 @given(
@@ -107,18 +142,7 @@ def test_a_directory_glob_covers_what_dependabot_reads_it_to_cover(
     glob: str, directory: str
 ) -> None:
     """`*` stays in one segment, `**` spans segments and slashes are optional."""
-    wanted = [part for part in directory.split("/") if part]
-    shape = [part for part in glob.split("/") if part]
-    if shape == ["**"]:
-        expected = True
-    elif shape == ["*"]:
-        # As Ruby's File.fnmatch reads it, `*` may match nothing, so `/*`
-        # reaches the root as well as every one-segment directory.
-        expected = len(wanted) <= 1
-    elif shape == ["rust", "*"]:
-        expected = len(wanted) == 2 and wanted[0] == "rust"
-    else:
-        expected = wanted == shape
+    expected = _glob_covers(glob, directory)
     config = _config([(["*"], [])], glob, [])
 
     covered = (
@@ -203,6 +227,13 @@ def _is_eligible(parts: tuple[str, ...]) -> bool:
     return bool(parts) and not hidden
 
 
+def _is_named(parts: tuple[str, ...], *, related: bool, declared: bool) -> bool:
+    """Return whether the audit must name a manifest at this layout position."""
+    if not related:
+        return False
+    return _is_eligible(parts) or (declared and not parts)
+
+
 @settings(deadline=None)
 @given(layout=_layouts, declared=st.booleans())
 def test_every_ungoverned_related_cargo_manifest_is_named_exactly_once(
@@ -218,7 +249,7 @@ def test_every_ungoverned_related_cargo_manifest_is_named_exactly_once(
     expected = sorted(
         "/".join((*parts, "Cargo.toml"))
         for parts, related in layout
-        if related and (_is_eligible(parts) or (declared and not parts))
+        if _is_named(parts, related=related, declared=declared)
     )
     with tempfile.TemporaryDirectory() as raw:
         checkout = pathlib.Path(raw)
