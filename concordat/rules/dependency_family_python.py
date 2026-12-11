@@ -77,10 +77,7 @@ def python_declarations(
         One declaration per requirement, with its locked identity and
         coverage, and one monitoring fact per project.
     """
-    manifests = ["pyproject.toml"] + [
-        path.relative_to(checkout).as_posix()
-        for path in nested_files(checkout, "pyproject.toml", problems)
-    ]
+    manifests = _manifest_paths(checkout, problems)
     declarations: list[Declaration] = []
     monitoring: list[Monitoring] = []
     for manifest in manifests:
@@ -95,6 +92,14 @@ def python_declarations(
     return declarations, monitoring
 
 
+def _manifest_paths(checkout: pathlib.Path, problems: list[str]) -> list[str]:
+    """Return the root and every nested `pyproject.toml`, relative to the root."""
+    nested = nested_files(checkout, "pyproject.toml", problems)
+    return ["pyproject.toml"] + [
+        path.relative_to(checkout).as_posix() for path in nested
+    ]
+
+
 def _python_requirements(
     parsed: dict[str, object],
 ) -> list[tuple[str, str | None, str]]:
@@ -107,12 +112,18 @@ def _python_requirements(
     found.extend(_named_rows("build-system", None, build.get("requires")))
     extras = mapping(project.get("optional-dependencies")) or {}
     groups = mapping(parsed.get("dependency-groups")) or {}
-    for section, tables in (
-        ("optional-dependencies", extras),
-        ("dependency-groups", groups),
-    ):
-        for name, items in tables.items():
-            found.extend(_named_rows(section, str(name), items))
+    found.extend(_group_rows(extras, "optional-dependencies"))
+    found.extend(_group_rows(groups, "dependency-groups"))
+    return found
+
+
+def _group_rows(
+    tables: dict[str, object], section: str
+) -> list[tuple[str, str | None, str]]:
+    """Return every requirement of one extra or dependency-group table."""
+    found: list[tuple[str, str | None, str]] = []
+    for name, items in tables.items():
+        found.extend(_named_rows(section, str(name), items))
     return found
 
 
@@ -164,9 +175,7 @@ def _project_declarations(
     valid = _requirement_rows(manifest, parsed, problems)
     resolutions = _resolutions(checkout, (lock_name, owner), valid, member_names)
     directory = "/" if str(parent) == "." else f"/{parent.as_posix()}"
-    # A workspace member is updated through its workspace root, so the root's
-    # Dependabot entry covers the member's declarations too.
-    directories = [directory] + ([workspace_root] if workspace_root is not None else [])
+    directories = _directories(directory, workspace_root)
     declarations = [
         _python_declaration(
             (match, section, extra),
@@ -175,15 +184,39 @@ def _project_declarations(
         )
         for match, section, extra in valid
     ]
+    project = _ProjectFact(manifest, directory, ecosystem)
+    return declarations, _monitoring(config, project, directories)
+
+
+def _directories(directory: str, workspace_root: str | None) -> list[str]:
+    """Return the member directory and the workspace root that covers it."""
+    if workspace_root is None:
+        return [directory]
+    return [directory, workspace_root]
+
+
+class _ProjectFact(typ.NamedTuple):
+    """The manifest, directory and native ecosystem one project reports."""
+
+    manifest: str
+    directory: str
+    ecosystem: str
+
+
+def _monitoring(
+    config: ConfigFile | None,
+    project: _ProjectFact,
+    directories: list[str],
+) -> Monitoring:
+    """Return one project's native-ecosystem monitoring fact."""
     covered = covered_ecosystems(config, directories)
-    fact: Monitoring = {
-        "manifest": manifest,
-        "directory": directory,
-        "native": ecosystem,
+    return {
+        "manifest": project.manifest,
+        "directory": project.directory,
+        "native": project.ecosystem,
         "covered": covered,
         "duplicate": "pip" in covered and "uv" in covered,
     }
-    return declarations, fact
 
 
 def _uv_workspace(
@@ -206,19 +239,30 @@ def _uv_workspace(
         member path relative to the lock, and the workspace root directory.
     """
     parent = pathlib.PurePosixPath(manifest).parent
+    ancestor = _ancestor_lock(checkout, parent)
+    if ancestor is not None:
+        return ancestor
+    own = parent / "uv.lock"
+    if probe_file(checkout / own).present:
+        return own.as_posix(), None, None
+    return "", None, None
+
+
+def _ancestor_lock(
+    checkout: pathlib.Path, parent: pathlib.PurePosixPath
+) -> tuple[str, str, str] | None:
+    """Return the ancestor workspace's lock, owner path and directory."""
     for directory in parent.parents:
         info = _uv_workspace_info(checkout, directory)
         if info is None:
             continue
         relative = parent.relative_to(directory)
-        if workspace_includes(info, relative.as_posix()):
-            root = "/" if str(directory) == "." else f"/{directory.as_posix()}"
-            lock = (directory / "uv.lock").as_posix()
-            return lock, relative.as_posix(), root
-    own = parent / "uv.lock"
-    if probe_file(checkout / own).present:
-        return own.as_posix(), None, None
-    return "", None, None
+        if not workspace_includes(info, relative.as_posix()):
+            continue
+        root = "/" if str(directory) == "." else f"/{directory.as_posix()}"
+        lock = (directory / "uv.lock").as_posix()
+        return lock, relative.as_posix(), root
+    return None
 
 
 def _uv_workspace_info(
@@ -237,15 +281,25 @@ def _uv_workspace_info(
     document, error = loose_manifest(path)
     if error is not None:
         return None
-    tool = mapping(document.get("tool")) or {}
-    uv = mapping(tool.get("uv")) or {}
-    workspace = mapping(uv.get("workspace"))
+    workspace = _uv_workspace_table(document)
     if workspace is None:
         return None
     return {
-        "members": [str(item) for item in sequence(workspace.get("members")) or []],
-        "exclude": [str(item) for item in sequence(workspace.get("exclude")) or []],
+        "members": _texts(workspace.get("members")),
+        "exclude": _texts(workspace.get("exclude")),
     }
+
+
+def _uv_workspace_table(document: dict[str, object]) -> dict[str, object] | None:
+    """Return a pyproject's `[tool.uv.workspace]` table, when it defines one."""
+    tool = mapping(document.get("tool")) or {}
+    uv = mapping(tool.get("uv")) or {}
+    return mapping(uv.get("workspace"))
+
+
+def _texts(value: object) -> list[str]:
+    """Return a list's items as text."""
+    return [str(item) for item in sequence(value) or []]
 
 
 def _requirement_rows(
