@@ -876,6 +876,67 @@ test_pipeline_no_null if {
   }
 }
 
+# `$$` hides the shell expansion from the unresolved-variable check, but the
+# shell still supplies `--help` from YAMLLINT_FLAGS to the fed invocation.
+test_pipeline_dollar_expansion if {
+  findings := policy.deny with input as data.fixtures.pipeline_dollar_expansion
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint without a `git ls-files` list covering *.yml and *.yaml; select tracked YAML only"],
+  }
+}
+
+# The shell removes the quotes, so `--"help"` reaches yamllint as `--help`.
+test_pipeline_quoted_flag if {
+  findings := policy.deny with input as data.fixtures.pipeline_quoted_flag
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint without a `git ls-files` list covering *.yml and *.yaml; select tracked YAML only"],
+  }
+}
+
+test_guarded_quoted_flag if {
+  findings := policy.deny with input as data.fixtures.guarded_quoted_flag
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint without a `git ls-files` list covering *.yml and *.yaml; select tracked YAML only"],
+  }
+  not mentions_mktemp(findings)
+}
+
+# A `#` at the start of a word begins a shell comment, so the redirection that
+# should feed xargs is never read.
+test_guarded_comment_redirection if {
+  findings := policy.deny with input as data.fixtures.guarded_comment_redirection
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint without a `git ls-files` list covering *.yml and *.yaml; select tracked YAML only"],
+  }
+  not mentions_mktemp(findings)
+}
+
+# A backslash-newline with no blank joins the pathspecs into one word; the
+# parser cannot recover the recipe, so neither check is proven.
+test_guarded_joined_pathspec if {
+  findings := policy.deny with input as data.fixtures.guarded_joined_pathspec
+  profile(findings) == {
+    ["YL-001", "indeterminate", "Makefile", 0, "Makefile parse was recovered from syntax errors; facts may be incomplete"],
+    ["YL-002", "indeterminate", "Makefile", 0, "Makefile parse was recovered from syntax errors; facts may be incomplete"],
+  }
+  not mentions_mktemp(findings)
+}
+
+# Only a continuation that already has a proven argument boundary is folded.
+# A backslash-newline inside a word is left as it is, because the shell joins
+# the words on either side rather than separating them.
+test_continuation_inside_a_word_is_left_unfolded if {
+  policy.normalise_recipe_text("git ls-files -z '*.yml'\\\n'*.yaml'") == "git ls-files -z '*.yml'\\\n'*.yaml'"
+}
+
+test_continuation_after_a_blank_is_folded if {
+  policy.normalise_recipe_text("git ls-files -z \\\n\t'*.yml'") == "git ls-files -z '*.yml'"
+}
+
+test_continuation_with_an_indented_next_line_is_folded if {
+  policy.normalise_recipe_text("xargs -0 -r \\\n    yamllint") == "xargs -0 -r yamllint"
+}
+
 # Printing a command is not running it.
 test_echo_decoy if {
   findings := policy.deny with input as data.fixtures.echo_decoy

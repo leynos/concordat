@@ -67,25 +67,33 @@ repository root, as the Makefile's recipes do.
   `--full-name` and `--` are refused, because they select another set or
   annotate the names. `--strict` is read from the fed invocation, and that
   invocation must be the one whose exit status reaches Make; a second
-  `yamllint --strict good.yml` does not stand in for it. Guarded tool arguments
-  must be plain words, because an expansion such as `$((tmp=0))` runs before
-  the redirection opens and can point it at another file. `xargs` may use only
+  `yamllint --strict good.yml` does not stand in for it. Tool arguments in both
+  forms must be plain words: the shell expands them first, so `$((tmp=0))` can
+  point the redirection at another file and `$${YAMLLINT_FLAGS}` can add
+  `--help` to the fed invocation, while a whole `$(VAR)` the policy cannot
+  resolve is reported as indeterminate. Quotes are refused because the shell
+  removes them, turning `--"help"` into `--help`, and `#` is refused because it
+  starts a comment that can swallow the redirection. `xargs` may use only
   `-0`/`--null`, `-r`/`--no-run-if-empty`, `-n`, `-L`, `-P` or `-s` with a
   numeric operand, `-t`/`--verbose` and `-x`/`--exit`; anything else is
   refused, because `-a`/`--arg-file` reads another list, `-d`/`--delimiter`
   replaces the NUL delimiter, `-I`/`-i`/`--replace` stops the names being
   appended, and `--help`, `--show-limits` and `--version` print and exit.
-  Options must be spelled in full: `getopt` accepts long-option abbreviations
-  and grouped short options such as `-raother.list`, and the shell removes
-  quotes from `--"help"`. The piped form also needs `-0` or `--null`, so the
-  NUL-delimited listing is split as Git wrote it. `$$` is shell syntax, not a
-  Make reference, so `$$(mktemp)` is not an unresolved variable, and a
-  backslash-newline continuation is read as the one shell line Make passes it
-  as. `-d`/`--config-data` (in every spelling), `-c`/`--config-file` naming any
-  file but `.yamllint.yml`, and `--no-warnings` are refused, because they
-  replace the estate configuration or hide what `--strict` fails on, and so is
-  a recipe that only prints `--version` or `--help`. A flag behind a Make
-  variable the policy cannot resolve is indeterminate.
+  `xargs` options must be spelled in full: `getopt` accepts long-option
+  abbreviations and grouped short options such as `-raother.list`, and the
+  shell removes quotes from `--"help"`. The piped form also needs `-0` or
+  `--null`, so the NUL-delimited listing is split as Git wrote it. `$$` is
+  shell syntax, not a Make reference, so `$$(mktemp)` is not an unresolved
+  variable. A backslash-newline continuation is read as the one shell line Make
+  passes it as, and separates words only where a blank or separator already
+  precedes the backslash or blanks follow the newline; a continuation inside a
+  word joins its neighbours, so `'*.yml'` and `'*.yaml'` split only by a
+  backslash-newline form one pathspec and are refused. `-d`/`--config-data` (in
+  every spelling), `-c`/`--config-file` naming any file but `.yamllint.yml`, and
+  `--no-warnings` are refused, because they replace the estate configuration
+  or hide what `--strict` fails on, and so is a recipe that only prints
+  `--version` or `--help`. A flag behind a Make variable the policy cannot
+  resolve is indeterminate.
 - **YL-002** (error): a recipe reachable from `lint` runs actionlint with a
   binding exit status and without an empty `-shellcheck` value (`-shellcheck=`,
   `-shellcheck ""`), which would switch off the script analysis that makes

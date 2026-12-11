@@ -1608,15 +1608,24 @@ expand it first. `git ls-files` may use only `-z`, `-c`/`--cached`,
 `-t`/`--verbose` and `-x`/`--exit`; anything else is refused, because
 `-a`/`--arg-file` reads another list, `-d`/`--delimiter` replaces the NUL
 delimiter, `-I`/`-i`/`--replace` stops the names being appended, and `--help`,
-`--show-limits` and `--version` exit without running the linter. Options must
-be spelled in full, since `getopt` accepts abbreviations and grouped short
-options such as `-raother.list`, and the shell removes quotes from `--"help"`.
-The piped form also needs `-0` or `--null`. The `--strict` flag is read from
-the fed invocation, and that invocation must be the one whose exit status
-reaches Make, so a second `yamllint --strict good.yml` does not make an unfed
-invocation compliant. Guarded tool arguments must be plain words, because an
-expansion such as `$((tmp=0))` runs before the redirection opens and can point
-it at another file. `$$` is shell syntax rather than a Make variable, so
+`--show-limits` and `--version` exit without running the linter. `xargs`
+options must be spelled in full, since `getopt` accepts abbreviations and
+grouped short options such as `-raother.list`, and the shell removes quotes from
+`--"help"`. The piped form also needs `-0` or `--null`. The `--strict` flag is
+read from the fed invocation, and that invocation must be the one whose exit
+status reaches Make, so a second `yamllint --strict good.yml` does not make an
+unfed invocation compliant. Tool arguments in both forms must be plain words.
+The shell expands them before the command runs, so `$((tmp=0))` can point the
+redirection at another file and `$${YAMLLINT_FLAGS}` can add `--help` to the
+fed invocation. A whole `$(VAR)` the policy cannot resolve stays visible and is
+reported as indeterminate. Quotes are refused because the shell removes them,
+turning `--strict --"help"` into `--help`, and `#` is refused because it starts
+a comment that can swallow the redirection. A backslash-newline continuation is
+read as the one shell line Make passes it as: it separates words only when a
+blank or separator already precedes the backslash or blanks follow the newline.
+A continuation inside a word joins its neighbours, so `'*.yml'` and `'*.yaml'`
+separated only by a backslash-newline form the one word `*.yml*.yaml`, and such
+a recipe is refused. `$$` is shell syntax rather than a Make variable, so
 `$$(mktemp)` is not reported as unresolved.
 
 yamllint must run from the repository root, because it resolves `extends:`

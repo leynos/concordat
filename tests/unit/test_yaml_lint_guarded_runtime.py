@@ -7,6 +7,10 @@ redirection and `xargs`. These tests execute the real shell recipe under
 * when Git fails after writing a partial listing, `&&` stops the linter from
   reading that partial list, but `;` lets it run;
 * when Git succeeds, the linter's own failure still fails the target;
+* a backslash-newline with no blank on either side joins the words, so two
+  quoted pathspecs become one glob that matches nothing;
+* the shell removes quotes, so `--"help"` reaches the linter as `--help`;
+* a `#` at the start of a word begins a comment that swallows the redirection;
 * the cleanup trap removes the temporary file on every exit path.
 
 The recipes are the committed fixtures, so a change to what the policy accepts
@@ -29,14 +33,22 @@ _FIXTURES: typ.Final = (
 )
 _GUARDED: typ.Final = "guarded.mk"
 _SEMICOLON: typ.Final = "guarded-after-failure.mk"
+_JOINED: typ.Final = "guarded-joined-pathspec.mk"
+_QUOTED_FLAG: typ.Final = "guarded-quoted-flag.mk"
+_COMMENTED_REDIRECTION: typ.Final = "guarded-comment-redirection.mk"
 
 _FAKE_GIT: typ.Final = """#!/bin/sh
-# Emit a partial NUL-delimited listing, then report the requested status. The
-# redirection has already consumed whatever was written, which is exactly the
-# partial-output hazard the guarded recipe exists to contain.
-printf 'alpha.yml\\0beta.yaml\\0'
+# Record the arguments Git receives, so a test can see how the shell split the
+# pathspecs, then emit the prepared NUL-delimited listing and report the
+# requested status. The redirection has already consumed whatever was written,
+# which is exactly the partial-output hazard the guarded recipe exists to
+# contain.
+printf '%s\\n' "$@" > "${FAKE_GIT_ARGS:?}"
+cat "${FAKE_GIT_LISTING_FILE:?}"
 exit "${FAKE_GIT_EXIT:-0}"
 """
+
+_DEFAULT_LISTING: typ.Final = b"alpha.yml\0beta.yaml\0"
 
 _FAKE_LINTER: typ.Final = """#!/bin/sh
 # Record the arguments xargs passes, so a test can tell whether the linter ran
@@ -52,11 +64,17 @@ def _write_executable(path: pathlib.Path, text: str) -> None:
     path.chmod(0o755)
 
 
-def _prepare_environment(tmp_path: pathlib.Path, makefile: str) -> dict[str, str]:
+def _prepare_environment(
+    tmp_path: pathlib.Path,
+    makefile: str,
+    git_listing: bytes = _DEFAULT_LISTING,
+) -> dict[str, str]:
     """Return an environment running *makefile* against fake tools."""
     tools = tmp_path / "tools"
     tools.mkdir()
     _write_executable(tools / "git", _FAKE_GIT)
+    listing = tmp_path / "git-listing"
+    listing.write_bytes(git_listing)
     linter = tools / "linter"
     _write_executable(linter, _FAKE_LINTER)
     (tmp_path / "Makefile").write_text(
@@ -75,6 +93,8 @@ def _prepare_environment(tmp_path: pathlib.Path, makefile: str) -> dict[str, str
         "YAMLLINT": str(linter),
         "FAKE_LINT_ARGS": str(tmp_path / "linter-args"),
         "FAKE_LINT_EXIT": "0",
+        "FAKE_GIT_ARGS": str(tmp_path / "git-args"),
+        "FAKE_GIT_LISTING_FILE": str(listing),
         "FAKE_GIT_EXIT": "0",
     })
     return environment
@@ -94,15 +114,17 @@ def _run(
     *,
     git_exit: int,
     lint_exit: int,
+    git_listing: bytes = _DEFAULT_LISTING,
 ) -> subprocess.CompletedProcess[str]:
     """Run the `yamllint` target with the fake tools' exit statuses set."""
-    environment = _prepare_environment(tmp_path, makefile)
+    environment = _prepare_environment(tmp_path, makefile, git_listing)
     environment["FAKE_GIT_EXIT"] = str(git_exit)
     environment["FAKE_LINT_EXIT"] = str(lint_exit)
     return subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - fixed argv, resolved Make path, no shell
         [_make_executable(), "--no-print-directory", "yamllint"],
         cwd=tmp_path,
         env=environment,
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
         check=False,
@@ -113,6 +135,14 @@ def _run(
 def _linter_arguments(tmp_path: pathlib.Path) -> list[str] | None:
     """Return the arguments the linter received, or None if it never ran."""
     record = tmp_path / "linter-args"
+    if not record.exists():
+        return None
+    return record.read_text(encoding="utf-8").splitlines()
+
+
+def _git_arguments(tmp_path: pathlib.Path) -> list[str] | None:
+    """Return the arguments Git received, or None if it never ran."""
+    record = tmp_path / "git-args"
     if not record.exists():
         return None
     return record.read_text(encoding="utf-8").splitlines()
@@ -183,4 +213,42 @@ def test_a_clean_enumeration_and_lint_succeeds(tmp_path: pathlib.Path) -> None:
         "alpha.yml",
         "beta.yaml",
     ], result
+    _assert_scratch_is_clean(tmp_path)
+
+
+@_needs_tools
+def test_a_joined_continuation_lints_nothing(tmp_path: pathlib.Path) -> None:
+    """A backslash-newline with no blank joins the pathspecs into one word.
+
+    The shell removes the pair, so `'*.yml'` and `'*.yaml'` become the single
+    pathspec `*.yml*.yaml`. Git matches no ordinary YAML file, and `xargs -r`
+    exits zero without running the linter.
+    """
+    result = _run(tmp_path, _JOINED, git_exit=0, lint_exit=0, git_listing=b"")
+
+    assert result.returncode == 0, result
+    assert _git_arguments(tmp_path) == ["ls-files", "-z", "*.yml*.yaml"], result
+    assert _linter_arguments(tmp_path) is None, result
+    _assert_scratch_is_clean(tmp_path)
+
+
+@_needs_tools
+def test_a_quoted_flag_reaches_the_linter_unquoted(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The shell removes quotes, so `--"help"` becomes the informational flag."""
+    result = _run(tmp_path, _QUOTED_FLAG, git_exit=0, lint_exit=0)
+
+    assert result.returncode == 0, result
+    assert "--help" in (_linter_arguments(tmp_path) or []), result
+    _assert_scratch_is_clean(tmp_path)
+
+
+@_needs_tools
+def test_a_comment_swallows_the_redirection(tmp_path: pathlib.Path) -> None:
+    """`#` starts a comment, so xargs reads empty stdin and runs nothing."""
+    result = _run(tmp_path, _COMMENTED_REDIRECTION, git_exit=0, lint_exit=0)
+
+    assert result.returncode == 0, result
+    assert _linter_arguments(tmp_path) is None, result
     _assert_scratch_is_clean(tmp_path)

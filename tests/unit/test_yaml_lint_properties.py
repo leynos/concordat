@@ -60,6 +60,12 @@ _YAMLLINT_FLAGS: typ.Final = (
     (" -crelaxed.yml", True),
     (" --config-file=relaxed.yml", True),
     (" --no-warnings", True),
+    # The shell hides these from a Make-reference check but still applies them:
+    # `$${YAMLLINT_FLAGS}` can supply `--help`, the shell removes the quotes in
+    # `--"help"`, and `#` starts a comment that swallows what follows.
+    (" $${YAMLLINT_FLAGS}", True),
+    (' --"help"', True),
+    (" -- #", True),
 )
 _STRICT_SPELLINGS: typ.Final = ("--strict", "-s", "")
 _INVOCATIONS: typ.Final = (
