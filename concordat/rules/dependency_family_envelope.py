@@ -643,7 +643,6 @@ def build_dependency_family_envelope(
         "protected_bounds": protected_bounds(
             section,
             declarations,
-            identifiers,
             _member_package_index(relationships),
             problems,
         ),
