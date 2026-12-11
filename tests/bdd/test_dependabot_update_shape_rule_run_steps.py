@@ -33,8 +33,8 @@ updates:
   - package-ecosystem: cargo
     directory: /
     schedule:
-      interval: {interval}
-{day}    groups:
+      interval: {cargo_interval}
+{cargo_day}    groups:
       rstest-bdd:
         patterns: ['rstest-bdd*']
       minor-and-patch:
@@ -55,6 +55,31 @@ _UPDATE_TYPES: typ.Final = "        update-types: [minor, patch]"
 _COVERED: typ.Final = "      - /\n      - /.github/actions/*"
 _ROOT_ONLY: typ.Final = "      - /"
 _MONDAY: typ.Final = "      day: monday\n"
+
+
+class _Cadence(typ.NamedTuple):
+    """An update entry's interval and optional rendered `day` line."""
+
+    interval: str
+    day: str = ""
+
+
+_DAILY: typ.Final = _Cadence("daily")
+_WEEKLY_MONDAY: typ.Final = _Cadence("weekly", _MONDAY)
+
+
+class _Shape(typ.NamedTuple):
+    """The cargo and action cadences plus the remaining shape departures."""
+
+    cargo: _Cadence
+    actions: _Cadence
+    update_types: str
+    directories: str
+
+
+_ESTATE_SHAPE: typ.Final = _Shape(_DAILY, _DAILY, _UPDATE_TYPES, _COVERED)
+_WILDCARD_SHAPE: typ.Final = _Shape(_Cadence("weekly"), _DAILY, "", _COVERED)
+_UNCOVERED_ACTION_SHAPE: typ.Final = _Shape(_DAILY, _DAILY, _UPDATE_TYPES, _ROOT_ONLY)
 
 # The private registry the rule ships with, and a repository it does not name.
 _PRIVATE_REPOSITORY: typ.Final = "leynos/dev-env-rocky"
@@ -84,23 +109,18 @@ def _write_checkout(checkout: pathlib.Path, config: str) -> None:
     (github / "dependabot.yml").write_text(config, encoding="utf-8")
 
 
-def _config(
-    *,
-    interval: str,
-    update_types: str,
-    directories: str,
-    day: str = "",
-    actions_interval: str = "daily",
-    actions_day: str = "",
-) -> str:
-    """Render the configuration with the named departures."""
-    return _CONFIG.format(
-        interval=interval,
-        update_types=update_types,
-        directories=directories,
-        day=day,
-        actions_interval=actions_interval,
-        actions_day=actions_day,
+def _write_shape(checkout: pathlib.Path, shape: _Shape) -> None:
+    """Write the configuration for one Dependabot shape."""
+    _write_checkout(
+        checkout,
+        _CONFIG.format(
+            cargo_interval=shape.cargo.interval,
+            cargo_day=shape.cargo.day,
+            actions_interval=shape.actions.interval,
+            actions_day=shape.actions.day,
+            update_types=shape.update_types,
+            directories=shape.directories,
+        ),
     )
 
 
@@ -121,16 +141,9 @@ def _weekly_checkout(checkout: pathlib.Path, *, slug: str, update_types: str) ->
     exception was introduced for.
     """
     _origin(checkout, slug)
-    _write_checkout(
+    _write_shape(
         checkout,
-        _config(
-            interval="weekly",
-            update_types=update_types,
-            directories=_COVERED,
-            day=_MONDAY,
-            actions_interval="weekly",
-            actions_day=_MONDAY,
-        ),
+        _Shape(_WEEKLY_MONDAY, _WEEKLY_MONDAY, update_types, _COVERED),
     )
 
 
@@ -142,28 +155,19 @@ def given_no_configuration(dependabot_checkout: pathlib.Path) -> None:
 @given("a checkout whose Dependabot configuration has the estate shape")
 def given_estate_shape(dependabot_checkout: pathlib.Path) -> None:
     """Write a configuration that every clause accepts."""
-    _write_checkout(
-        dependabot_checkout,
-        _config(interval="daily", update_types=_UPDATE_TYPES, directories=_COVERED),
-    )
+    _write_shape(dependabot_checkout, _ESTATE_SHAPE)
 
 
 @given("a checkout whose cargo entry runs weekly with an ungrouped-majors wildcard")
 def given_weekly_wildcard(dependabot_checkout: pathlib.Path) -> None:
     """Write the pre-sweep shape: weekly, and a wildcard group taking majors."""
-    _write_checkout(
-        dependabot_checkout,
-        _config(interval="weekly", update_types="", directories=_COVERED),
-    )
+    _write_shape(dependabot_checkout, _WILDCARD_SHAPE)
 
 
 @given("a checkout whose composite action is not in the github-actions directories")
 def given_uncovered_action(dependabot_checkout: pathlib.Path) -> None:
     """Write the syrupy-mdast shape: workflows covered, the action not."""
-    _write_checkout(
-        dependabot_checkout,
-        _config(interval="daily", update_types=_UPDATE_TYPES, directories=_ROOT_ONLY),
-    )
+    _write_shape(dependabot_checkout, _UNCOVERED_ACTION_SHAPE)
 
 
 @given("a checkout whose Dependabot configuration is not YAML")

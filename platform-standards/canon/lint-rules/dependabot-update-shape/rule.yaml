@@ -72,8 +72,8 @@ parameters:
           repository (`owner/name`, matched lower-cased against the checkout's
           `origin` remote), the billing or runner reason for the exception,
           and the trigger that sends it back for review. A record with a blank
-          rationale or review trigger registers nothing, so the checkout keeps
-          the daily rule.
+          rationale or review trigger, or with an unknown key, registers
+          nothing, so the checkout keeps the daily rule.
   defaults:
     private_cadence:
       accepted_intervals:

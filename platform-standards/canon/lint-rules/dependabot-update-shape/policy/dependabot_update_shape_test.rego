@@ -532,3 +532,34 @@ test_unknown_private_cadence_key_keeps_the_daily_rule if {
     ["noncompliant", ".github/dependabot.yml", "updates[0] (cargo) schedule.interval is weekly, not daily; private repository leynos/dev-env-rocky accepts daily"],
   }
 }
+
+# A `weekly_day` placed beside `private_cadence` is a schema-invalid top-level
+# key. The policy must not treat the missing weekday as an omission by choice.
+test_unknown_top_level_parameter_key_keeps_the_daily_rule if {
+  parameters := {
+    "private_cadence": {"accepted_intervals": ["daily", "weekly"]},
+    "weekly_day": "monday",
+    "private_repositories": shipped_parameters.private_repositories,
+  }
+  findings := policy.deny with input as data.fixtures.private_weekly_tuesday with data.parameters as parameters
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (cargo) schedule.interval is weekly, not daily; private repository leynos/dev-env-rocky accepts daily"],
+  }
+}
+
+# A registry record with an unknown key is schema-invalid and registers nothing.
+test_unknown_registry_record_key_registers_nothing if {
+  parameters := {
+    "private_cadence": {"accepted_intervals": ["daily", "weekly"], "weekly_day": "monday"},
+    "private_repositories": [{
+      "repository": "leynos/dev-env-rocky",
+      "rationale": "private CI runs on Ubicloud and GitHub bills private minutes",
+      "review_trigger": "review when the repository becomes public",
+      "visibility": "private",
+    }],
+  }
+  findings := policy.deny with input as data.fixtures.private_weekly_no_day with data.parameters as parameters
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (cargo) schedule.interval is weekly, not daily"],
+  }
+}

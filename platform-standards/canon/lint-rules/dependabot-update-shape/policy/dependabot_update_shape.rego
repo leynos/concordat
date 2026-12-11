@@ -113,6 +113,17 @@ parameters := data.parameters if is_object(data.parameters)
 
 parameters := {} if not is_object(data.parameters)
 
+# The manifest schema is not applied when its defaults are injected. Reject an
+# unknown top-level key here, so a `weekly_day` placed beside `private_cadence`
+# cannot silently drop the weekday check.
+parameter_keys := {"private_cadence", "private_repositories"}
+
+parameters_have_only_known_keys if {
+  every key in object.keys(parameters) {
+    key in parameter_keys
+  }
+}
+
 private_cadence := value if {
   value := object.get(parameters, "private_cadence", null)
   is_object(value)
@@ -140,12 +151,24 @@ repository_name := name if {
   trim_space(name) != ""
 }
 
+registry_record_keys := {"repository", "rationale", "review_trigger"}
+
+# The schema rejects unknown record keys; the policy is the last gate, so an
+# unrecognized field makes the record untrustworthy rather than ignored.
+record_has_only_known_keys(record) if {
+  is_object(record)
+  every key in object.keys(record) {
+    key in registry_record_keys
+  }
+}
+
 # A registered repository is private by contract. The registry is the only
 # visibility evidence the audit has, so a record must carry both the rationale
 # that justifies the exception and the trigger that sends it back for review.
 is_private_repository if {
   some record in private_repositories
   is_object(record)
+  record_has_only_known_keys(record)
   is_string(record.repository)
   lower(record.repository) == lower(repository_name)
   is_string(record.rationale)
@@ -186,11 +209,13 @@ private_cadence_has_only_known_keys if {
 # cadence itself untrustworthy, so it falls back to the daily rule instead of
 # silently accepting a weekly entry on any day.
 private_cadence_well_formed if {
+  parameters_have_only_known_keys
   private_cadence_has_only_known_keys
   not weekly_day_declared
 }
 
 private_cadence_well_formed if {
+  parameters_have_only_known_keys
   private_cadence_has_only_known_keys
   weekly_day_declared
   is_string(private_cadence.weekly_day)
