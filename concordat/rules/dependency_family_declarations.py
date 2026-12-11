@@ -20,7 +20,12 @@ import typing as typ
 
 from concordat.errors import OperationalRuleError
 
-from .dependency_family_coverage import coverage, directories_of, mapping
+from .dependency_family_coverage import (
+    Target,
+    coverage,
+    directories_of,
+    mapping,
+)
 from .dependency_family_discovery import (
     cargo_tables,
     inherited_workspace,
@@ -593,7 +598,6 @@ def _cargo_declaration(
             config,
             "cargo",
             _cargo_directories(checkout, manifest, membership),
-            edge.package,
-            version=edge.version,
+            Target(edge.package, edge.version),
         ),
     }
