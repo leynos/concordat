@@ -196,39 +196,38 @@ def upper_bound(requirement: str, ecosystem: str) -> UpperBound | None:
     )
 
 
-def _clause_satisfied(
-    clause: str, version: tuple[int, ...], ecosystem: str
+def _bare_cargo_satisfied(
+    text: str, version: tuple[int, ...], ecosystem: str
 ) -> bool | None:
-    """Return whether *version* satisfies one clause, or None when unknown."""
-    text = clause.strip()
-    if not text:
-        return True
-    match = _CLAUSE.match(text)
-    if match is None:
-        if ecosystem != "cargo":
-            return None
-        lower = parse_version(text)
-        if lower is None:
-            return None
-        # `all` rather than `and`: both bounds compare against the same
-        # version, and Pylint reads the pair as a chainable comparison.
-        return all((
-            compare(version, lower) >= 0,
-            compare(version, _caret_upper(lower)) < 0,
-        ))
-    operator = match.group("operator")
-    wanted_text = match.group("text").strip()
-    if operator == "==" and wanted_text.endswith(".*"):
-        prefix = parse_version(wanted_text[:-2])
-        return (
-            None
-            if prefix is None
-            else _padded(version, prefix)[0][: len(prefix)] == prefix
-        )
-    wanted = parse_version(wanted_text)
-    if wanted is None:
+    """Return whether a bare Cargo requirement holds for *version*."""
+    if ecosystem != "cargo":
         return None
-    relation = compare(version, wanted)
+    lower = parse_version(text)
+    if lower is None:
+        return None
+    # `all` rather than `and`: both bounds compare against the same version,
+    # and Pylint reads the pair as a chainable comparison.
+    return all((
+        compare(version, lower) >= 0,
+        compare(version, _caret_upper(lower)) < 0,
+    ))
+
+
+def _wildcard_satisfied(version: tuple[int, ...], wanted_text: str) -> bool | None:
+    """Return whether *version* matches a `==x.y.*` prefix clause."""
+    prefix = parse_version(wanted_text[:-2])
+    if prefix is None:
+        return None
+    return _padded(version, prefix)[0][: len(prefix)] == prefix
+
+
+def _relation_holds(
+    operator: str,
+    relation: int,
+    version: tuple[int, ...],
+    wanted: tuple[int, ...],
+) -> bool | None:
+    """Return whether one comparison operator holds for *relation*."""
     match operator:
         case "==" | "=":
             return relation == 0
@@ -250,6 +249,48 @@ def _clause_satisfied(
             return None
 
 
+def _clause_satisfied(
+    clause: str, version: tuple[int, ...], ecosystem: str
+) -> bool | None:
+    """Return whether *version* satisfies one clause, or None when unknown."""
+    text = clause.strip()
+    if not text:
+        return True
+    match = _CLAUSE.match(text)
+    if match is None:
+        return _bare_cargo_satisfied(text, version, ecosystem)
+    operator = match.group("operator")
+    wanted_text = match.group("text").strip()
+    if operator == "==" and wanted_text.endswith(".*"):
+        return _wildcard_satisfied(version, wanted_text)
+    wanted = parse_version(wanted_text)
+    if wanted is None:
+        return None
+    return _relation_holds(operator, compare(version, wanted), version, wanted)
+
+
+def _outcomes(
+    requirement: str, version: tuple[int, ...], ecosystem: str
+) -> list[bool | None]:
+    """Return each clause's outcome for *version*."""
+    return [
+        _clause_satisfied(clause, version, ecosystem)
+        for clause in without_outer_parentheses(requirement).split(",")
+        if clause.strip()
+    ]
+
+
+def _combine(outcomes: list[bool | None]) -> bool | None:
+    """Return the conjunction of clause outcomes, unknown propagating."""
+    if not outcomes:
+        return True
+    if any(outcome is False for outcome in outcomes):
+        return False
+    if any(outcome is None for outcome in outcomes):
+        return None
+    return True
+
+
 def satisfies(requirement: str, version: str, ecosystem: str) -> bool | None:
     """Return whether *version* satisfies *requirement*, or None when unknown.
 
@@ -266,18 +307,7 @@ def satisfies(requirement: str, version: str, ecosystem: str) -> bool | None:
     wanted = parse_version(version)
     if wanted is None:
         return None
-    outcomes = [
-        _clause_satisfied(clause, wanted, ecosystem)
-        for clause in without_outer_parentheses(requirement).split(",")
-        if clause.strip()
-    ]
-    if not outcomes:
-        return True
-    if any(outcome is False for outcome in outcomes):
-        return False
-    if any(outcome is None for outcome in outcomes):
-        return None
-    return True
+    return _combine(_outcomes(requirement, wanted, ecosystem))
 
 
 def lowest_version(requirement: str) -> str | None:
@@ -309,6 +339,30 @@ def _release_parts(text: str) -> tuple[int, ...]:
     return tuple(int(part) for part in text.split("."))
 
 
+def _clause_floor(clause: str) -> tuple[int, ...] | None:
+    """Return the release one requirement clause names as a floor."""
+    match = _FLOOR_CLAUSE.fullmatch(clause.strip())
+    return None if match is None else _release_parts(match.group(1))
+
+
+def _requirement_floors(requirement: str) -> list[tuple[int, ...]]:
+    """Return the releases the requirement clauses name as floors."""
+    literal = without_outer_parentheses(requirement)
+    return [
+        floor
+        for clause in literal.split(",")
+        if (floor := _clause_floor(clause)) is not None
+    ]
+
+
+def _locked_floor(locked: cabc.Iterable[str]) -> tuple[int, ...] | None:
+    """Return the lowest locked release, or None when any entry is not plain."""
+    entries = list(locked)
+    if not entries or not all(_PLAIN_RELEASE.fullmatch(entry) for entry in entries):
+        return None
+    return min(_release_parts(entry) for entry in entries)
+
+
 def known_floor(requirement: str, locked: cabc.Iterable[str]) -> str | None:
     """Return the lowest release a declaration is known to be at or above.
 
@@ -327,14 +381,10 @@ def known_floor(requirement: str, locked: cabc.Iterable[str]) -> str | None:
         The highest known floor as dotted numbers, or None when nothing is
         known.
     """
-    known: list[tuple[int, ...]] = []
-    for clause in without_outer_parentheses(requirement).split(","):
-        match = _FLOOR_CLAUSE.fullmatch(clause.strip())
-        if match is not None:
-            known.append(_release_parts(match.group(1)))
-    entries = list(locked)
-    if entries and all(_PLAIN_RELEASE.fullmatch(entry) for entry in entries):
-        known.append(min(_release_parts(entry) for entry in entries))
+    known = _requirement_floors(requirement)
+    locked_floor = _locked_floor(locked)
+    if locked_floor is not None:
+        known.append(locked_floor)
     if not known:
         return None
     return ".".join(str(part) for part in max(known))
