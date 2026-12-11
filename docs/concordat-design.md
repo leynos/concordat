@@ -3388,15 +3388,18 @@ paired. A word after a `--` belongs to the program the command runs, not to
 cargo, and a `--` given only on some path is still a separator on that path, so
 a help flag written after it is passed to the program and does not excuse the
 build, whether the separator is unconditional or given in a conditional block
-beside the flag (`if show { command.args(["test", "--", "--help"]); }`). A word
-is the text its string literal has at run time, so an escape (`\x64`, `\u{64}`)
-is decoded and cannot hide `build` or `--version` from the read, and an escaped
-quote does not end the literal early. A Unicode escape's digits may be
-separated by underscores, which are not part of the number, and an escape
-longer than the six digits Rust allows is not decoded. A word the reader cannot
-see leaves the subcommand open, and then any compiling argument before the
-launch is enough. A `--print` query is read across the command's ordered
-arguments, so `.arg("--print").arg("cfg")` is the same probe as
+beside the flag (`if show { command.args(["test", "--", "--help"]); }`); a `--`
+in one arm of a fully paired choice applies only to that arm's path, so the
+other arm's later `--help` is still cargo's. The words of one guarded
+`.args(..)` call travel together, so a guarded `["help", "build"]` gives both
+or neither. A word is the text its string literal has at run time, so an escape
+(`\x64`, `\u{64}`) is decoded and cannot hide `build` or `--version` from the
+read, and an escaped quote does not end the literal early. A Unicode escape's
+digits may be separated by underscores, which are not part of the number, and
+an escape longer than the six digits Rust allows is not decoded. A word the
+reader cannot see leaves the subcommand open, and then any compiling argument
+before the launch is enough. A `--print` query is read across the command's
+ordered arguments, so `.arg("--print").arg("cfg")` is the same probe as
 `.args(["--print", "cfg"])`, but its two halves must be adjacent: an unreadable
 word between them, or one given only inside a block, may be `link-args`, which
 builds the crate, so the query is not a probe. `--print=file-names` is a query
@@ -3423,15 +3426,16 @@ parentheses are balanced rather than matched lazily, and a backslash escapes
 the next character wherever it sits, so a `\(` or `\)` in a matcher neither
 opens nor closes a group, while a matcher's `/regex/` text is skipped as they
 are counted, because a regex holds brackets of its own
-(`!(test(/foo[)]/) | binary(ui))`). A `/` opens a regex only at the first
-non-space character of a matcher's argument, so a slash in a `~contains`
-argument (`test(~src/foo)`) stays data and hides no bracket or name beside it.
-Exemptions name a test source and follow the NC-001 convention: repository,
-path, rationale and review trigger, where a blank rationale or trigger
-suppresses nothing. The package ships at `warning` severity through a
-`severity` parameter, as `nested-cargo-offline-tests` does, because the estate
-survey found configuration gaps in a dozen repositories; promotion to `error`
-follows once they are clean.
+(`!(test(/foo[)]/) | binary(ui))`), and a `(` inside a bare matcher
+(`test(~foo(`) is data: the matcher ends at the next unescaped `)`. A `/` opens
+a regex only at the first non-space character of a matcher's argument, so a
+slash in a `~contains` argument (`test(~src/foo)`) stays data and hides no
+bracket or name beside it. Exemptions name a test source and follow the NC-001
+convention: repository, path, rationale and review trigger, where a blank
+rationale or trigger suppresses nothing. The package ships at `warning`
+severity through a `severity` parameter, as `nested-cargo-offline-tests` does,
+because the estate survey found configuration gaps in a dozen repositories;
+promotion to `error` follows once they are clean.
 
 ##### Nested cargo cold build
 

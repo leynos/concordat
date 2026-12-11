@@ -111,6 +111,7 @@ from .nested_cargo_words import (
     _VALUE_OPTIONS,
     _VERSION_FLAGS,
     ConditionalWord,
+    _before_a_separator,
     _cargo_options,
     _first_positional,
     _is_option,
@@ -222,8 +223,11 @@ def _probe_words(
                 _literal_word(item)
                 for item in argument_items(statement.text[open_at + 1 : close - 1])
             ]
+            call = statement.start + found.start()
             if conditional:
-                yield from (ConditionalWord(active, word, guarded) for word in words)
+                yield from (
+                    ConditionalWord(active, word, guarded, call) for word in words
+                )
             else:
                 yield from words
 
@@ -342,15 +346,21 @@ def _arm_paths(
         # one of its arms. A block paired with another is still an arm, even
         # when it holds only options: `if quiet { arg("--help") } else {
         # arg("-h") }` is the choice, and setting its arms aside would drop
-        # the help that excuses both paths. A separator is not set aside
-        # either: it sends every word after it to the program.
-        if any("--" in arm_words for arm_words in by_arm.values()):
-            return None
+        # the help that excuses both paths. A separator inside a paired arm is
+        # local to that path and is applied there; one in a block that is
+        # otherwise set aside would be lost with it, so that block stays.
         paired = set(arms.next_arm) | set(arms.next_arm.values())
-        arms_only = {
-            arm: arm_words
+        aside = {
+            arm
             for arm, arm_words in by_arm.items()
-            if arm in paired or not all(_is_option(word) for word in arm_words)
+            if arm not in paired and all(_is_option(word) for word in arm_words)
+        }
+        if any("--" in by_arm[arm] for arm in aside):
+            # A separator in a block that is otherwise set aside would be lost
+            # with it, and every later word would read as cargo's.
+            return None
+        arms_only = {
+            arm: arm_words for arm, arm_words in by_arm.items() if arm not in aside
         }
         if len(arms_only) == len(by_arm):
             return None
@@ -495,33 +505,6 @@ def is_probe(masked: str, start: int, window: Window) -> bool:
     return launched
 
 
-def _before_a_separator(
-    words: list[str | ConditionalWord | None],
-) -> list[str | ConditionalWord | None]:
-    """Return the words that are cargo's however the conditional paths fall.
-
-    A `--` that only some path gives is still a separator on that path
-    (`if forward { command.arg("--") }`), so a word after it belongs to the
-    program the command runs when the separator is written -- `cargo test --
-    --help` passes `--help` to the test binary and compiles the tests. Such a
-    word is not certainly cargo's, so it cannot excuse compiling work, and the
-    words after any separator are left out of the reads that need a word on
-    every path.
-
-    Returns
-    -------
-    list[str | ConditionalWord | None]
-        The words before the first separator, conditional ones included.
-    """
-    kept: list[str | ConditionalWord | None] = []
-    for word in words:
-        text = word.word if isinstance(word, ConditionalWord) else word
-        if text == "--":
-            break
-        kept.append(word)
-    return kept
-
-
 def _words_on_path(
     words: list[str | ConditionalWord | None],
     candidate: ConditionalWord,
@@ -531,7 +514,9 @@ def _words_on_path(
     A plain word is given on every path. A conditional word is given only where
     every block it sits in also runs, so one in a sibling block is left out;
     one behind a short circuit is left out too, because the path through its
-    block may still skip it. The candidate itself is kept: the question is what
+    block may still skip it. The words of the candidate's own call are all
+    kept, because one `.args(..)` call gives every word it holds or none of
+    them. The candidate itself is kept: the question is what
     cargo reads on the path that gives it, so a word before it fixes the
     subcommand, and a value-taking option before a plain word takes that word
     as its value (`--color`, `always`, `build` gives the subcommand `build`).
@@ -545,8 +530,12 @@ def _words_on_path(
     for word in words:
         if not isinstance(word, ConditionalWord):
             path.append(word)
-        elif word is candidate or (
-            not word.guarded and candidate.blocks[: len(word.blocks)] == word.blocks
+        elif (
+            word is candidate
+            or word.call == candidate.call
+            or (
+                not word.guarded and candidate.blocks[: len(word.blocks)] == word.blocks
+            )
         ):
             path.append(word.word)
     return path

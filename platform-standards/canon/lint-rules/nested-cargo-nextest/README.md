@@ -262,27 +262,31 @@ configuration from a repository that needs none:
   prints help whatever the subcommand is, while one added inside a block does
   not excuse the build on the path that skips it. A help flag given in the
   block that also holds a conditional subcommand travels with that subcommand,
-  so `if show { command.args(["build", "--help"]); }` compiles nothing. A help
-  flag a short circuit can skip (`query && command.arg("--help")`) covers
-  nothing, because the path that takes the left side gives the word without it,
-  and the subcommand is read from the words each path gives rather than from
-  one flattened list, so a `metadata` after that block is still read on its
-  own. A help flag in one arm excuses only the path through that arm, so a
-  `build --help` in the `if` arm does not excuse the `check` its `else` arm
-  runs, while a help flag in every arm excuses the whole run; an arm that holds
-  only options is still a path when the choice is fully paired, so two such
-  arms excuse each other's sibling words. Words after a `--` belong to the
-  program the command runs, not to cargo, and a `--` given only on some path is
-  still a separator on that path, so a help flag written after it is passed to
-  the program and does not excuse the build, whether the separator is
-  unconditional or given in a conditional block beside the flag
-  (`if show { command.args(["test", "--", "--help"]); }`). A word is the text
-  its string literal has at run time, so an escape (`\x64`, `\u{64}`) is
-  decoded and cannot hide `build` or `--version` from the read, and an escaped
-  quote does not end the literal early. A word counts as unconditional only
-  when every block open at it is also open at the run's launch, so a flag in
-  the branch that launches is on the run's path while one in a sibling block
-  that has already closed is not. An option given in a block of its own
+  so `if show { command.args(["build", "--help"]); }` compiles nothing, and the
+  words of one guarded `.args(..)` call travel together: a guarded
+  `["help", "build"]` gives both or neither. A help flag a short circuit can
+  skip (`query && command.arg("--help")`) covers nothing, because the path that
+  takes the left side gives the word without it, and the subcommand is read
+  from the words each path gives rather than from one flattened list, so a
+  `metadata` after that block is still read on its own. A help flag in one arm
+  excuses only the path through that arm, so a `build --help` in the `if` arm
+  does not excuse the `check` its `else` arm runs, while a help flag in every
+  arm excuses the whole run; an arm that holds only options is still a path
+  when the choice is fully paired, so two such arms excuse each other's sibling
+  words. Words after a `--` belong to the program the command runs, not to
+  cargo, and a `--` given only on some path is still a separator on that path,
+  so a help flag written after it is passed to the program and does not excuse
+  the build, whether the separator is unconditional or given in a conditional
+  block beside the flag
+  (`if show { command.args(["test", "--", "--help"]); }`), while a `--` in one
+  arm of a fully paired choice applies only to that arm's path, so the other
+  arm's later `--help` is still cargo's. A word is the text its string literal
+  has at run time, so an escape (`\x64`, `\u{64}`) is decoded and cannot hide
+  `build` or `--version` from the read, and an escaped quote does not end the
+  literal early. A word counts as unconditional only when every block open at
+  it is also open at the run's launch, so a flag in the branch that launches is
+  on the run's path while one in a sibling block that has already closed is
+  not. An option given in a block of its own
   (`if verbose { command.arg("-v") }`) cannot change the subcommand, so it does
   not stop a paired choice beside it being read arm by arm; an option that
   takes a value (`--color`, `--manifest-path`, `--config`, `-C`, `-Z`) is the
@@ -342,11 +346,12 @@ configuration from a repository that needs none:
   backslash escapes the next character wherever it sits, so a `\(` or `\)` in a
   matcher neither opens nor closes a group, while a matcher's `/regex/` text is
   skipped as they are counted, because a regex holds brackets of its own
-  (`!(test(/foo[)]/) | binary(ui))`). A `/` opens a regex only at the first
-  non-space character of a matcher's argument, so a slash in a `~contains`
-  argument (`test(~src/foo)`) is data and hides no bracket or name beside it.
-  Helpers under `src/` or `tests/support/`, and `main.rs`/`mod.rs`, are judged
-  at repository level only.
+  (`!(test(/foo[)]/) | binary(ui))`). A `(` inside a bare matcher
+  (`test(~foo(`) is matcher data, and the matcher ends at the next unescaped
+  `)`. A `/` opens a regex only at the first non-space character of a matcher's
+  argument, so a slash in a `~contains` argument (`test(~src/foo)`) is data and
+  hides no bracket or name beside it. Helpers under `src/` or `tests/support/`,
+  and `main.rs`/`mod.rs`, are judged at repository level only.
 - **EN-001** (indeterminate; an error for an envelope defect, the configured
   severity otherwise): the envelope is not a schema-1
   `policy-input/nested-cargo-nextest` document, the configuration cannot be

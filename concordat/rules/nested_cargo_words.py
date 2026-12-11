@@ -91,11 +91,15 @@ class ConditionalWord(typ.NamedTuple):
     depth. *word* is the literal text, or None when it cannot be read.
     *guarded* says a `&&` or `||` between the arm's opening brace and the call
     can skip it, so the arm does not certainly give the word on its path.
+    *call* is the offset of the argument call that supplies the word, so the
+    words of one call travel together: a guarded `.args(["help", "build"])`
+    gives both or neither.
     """
 
     blocks: tuple[int, ...]
     word: str | None
     guarded: bool
+    call: int
 
 
 def _decode_escapes(literal: str) -> str | None:
@@ -303,3 +307,30 @@ def _is_option(word: str | None) -> bool:
         True when the word starts with `-` or `+`.
     """
     return word is not None and word.startswith(("-", "+"))
+
+
+def _before_a_separator(
+    words: list[str | ConditionalWord | None],
+) -> list[str | ConditionalWord | None]:
+    """Return the words that are cargo's however the conditional paths fall.
+
+    A `--` that only some path gives is still a separator on that path
+    (`if forward { command.arg("--") }`), so a word after it belongs to the
+    program the command runs when the separator is written -- `cargo test --
+    --help` passes `--help` to the test binary and compiles the tests. Such a
+    word is not certainly cargo's, so it cannot excuse compiling work, and the
+    words after any separator are left out of the reads that need a word on
+    every path.
+
+    Returns
+    -------
+    list[str | ConditionalWord | None]
+        The words before the first separator, conditional ones included.
+    """
+    kept: list[str | ConditionalWord | None] = []
+    for word in words:
+        text = word.word if isinstance(word, ConditionalWord) else word
+        if text == "--":
+            break
+        kept.append(word)
+    return kept

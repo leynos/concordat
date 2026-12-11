@@ -232,13 +232,14 @@ class _FilterToken(typ.NamedTuple):
 def _balanced_close(text: str, open_at: int) -> int:
     r"""Return the offset of the `)` that balances the `(` at *open_at*.
 
-    A filter argument is either bare or a `/regex/` matcher, and both hold
-    parentheses and brackets of their own (`test(/foo[)]/)`, `test(=other\))`).
-    Those are not delimiters of the predicate or the group that holds them, so
-    an escape pair is skipped wherever it is written and the matcher's text is
+    A filter argument is either bare or a `/regex/` matcher. A `/regex/` may
+    hold parentheses and brackets of its own (`test(/foo[)]/)`), so it is
     skipped whole, with `\\/` read as an escaped slash rather than as its end.
-    A `/` opens a matcher only where a matcher begins, at the first non-space
-    character after a `(`; elsewhere it is data, as in the contains matchers
+    A bare matcher ends at the first unescaped `)`; a `(` written inside it
+    (`test(~foo()`) is matcher data, not a nested group. An escape pair is
+    skipped wherever it is written (`test(=other\))`). A `/` opens a matcher
+    only where a matcher begins, at the first non-space character after the
+    predicate's `(`; elsewhere it is data, as in the contains matchers
     `test(~src/foo)` and `test(~bar/baz)`, whose slashes would otherwise pair
     and swallow the group between them.
 
@@ -247,7 +248,6 @@ def _balanced_close(text: str, open_at: int) -> int:
     int
         The offset of the balancing `)`, or -1 when the text has none.
     """
-    depth = 0
     in_regex = False
     escaped = False
     matcher_start = False
@@ -269,14 +269,13 @@ def _balanced_close(text: str, open_at: int) -> int:
         if starts_matcher and char == "/":
             in_regex = True
             continue
-        match char:
-            case "(":
-                depth += 1
-                matcher_start = True
-            case ")":
-                depth -= 1
-                if depth == 0:
-                    return offset
+        if char == ")":
+            return offset
+        if char == "(" and offset == open_at:
+            # The predicate's own parenthesis begins the argument list; any
+            # later `(` is part of a bare matcher (`test(~foo()`) and ends
+            # nothing.
+            matcher_start = True
     return -1
 
 

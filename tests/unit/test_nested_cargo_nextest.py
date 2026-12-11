@@ -4189,6 +4189,12 @@ def test_a_slash_in_a_contains_matcher_is_not_a_regex() -> None:
     ]
 
 
+def test_a_parenthesis_in_a_contains_matcher_is_data() -> None:
+    """`~foo(` is one matcher, so the negated group closes before `binary(ui)`."""
+    expression = "!(test(~foo( | binary(other))) | binary(ui)"
+    assert _predicate_arguments(expression) == ["ui"]
+
+
 COMMENT_BEFORE_THE_CONSTRUCTOR = (
     "use std::process::Command;\n"
     "fn run() {\n"
@@ -5280,6 +5286,48 @@ def test_an_array_repeat_semicolon_does_not_split_the_chain(
     put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
     put(tmp_path, "tests/common/mod.rs", ARRAY_REPEAT_BEFORE_THE_ARGUMENT)
     assert ids(tmp_path) == {"NC-004"}
+
+
+GUARDED_ARGS_CALL = (
+    "use std::process::Command;\n"
+    "fn build_test_binary(show: bool) {\n"
+    '    let mut command = Command::new("cargo");\n'
+    "    let _ = show\n"
+    '        && command.args(["help", "build"]).get_args().next().is_some();\n'
+    "    command.status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_a_guarded_args_call_gives_all_of_its_words(tmp_path: pathlib.Path) -> None:
+    """`help` and `build` arrive together, so the run never compiles."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", GUARDED_ARGS_CALL)
+    assert ids(tmp_path) == set()
+
+
+SEPARATOR_IN_A_PAIRED_ARM = (
+    "use std::process::Command;\n"
+    "fn build_test_binary(which: bool, verbose: bool) {\n"
+    '    let mut command = Command::new("cargo");\n'
+    "    if which {\n"
+    '        command.arg("test");\n'
+    "    } else {\n"
+    '        command.args(["help", "--"]);\n'
+    "    }\n"
+    "    if verbose {\n"
+    '        command.arg("-v");\n'
+    "    }\n"
+    '    command.arg("--help").status().unwrap();\n'
+    "}\n"
+)
+
+
+def test_a_separator_stays_in_its_own_paired_arm(tmp_path: pathlib.Path) -> None:
+    """The `--` is the else arm's; the test arm still gets `--help`."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", SEPARATOR_IN_A_PAIRED_ARM)
+    assert ids(tmp_path) == set()
 
 
 TRY_OPERAND_BEFORE_A_BLOCK = (
