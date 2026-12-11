@@ -12,11 +12,14 @@ description: >-
   established (DF-006). A relationship applies only where the repository
   declares every member or names it in `family_contracts`. Family and type
   identity relationships need one narrow group taking all members ahead of the
-  catch-all; independently versioned tuples need an upper bound or an ignore
+  catch-all; a breaking-class ignore that holds back only some members splits
+  the family, while holding all of them back protects it. A type identity also
+  needs an edge one member records to another, not just coexistence under one
+  project. Independently versioned tuples need an upper bound or an ignore
   rule on a member, and an exact pin is not one. A repository may record a
   reviewed exception in `.concordat`. Report-only: this rule declares no
   mutations and writes no configuration.
-version: 0.3.0
+version: 0.4.0
 sensor:
   type: conftest
   input: policy-input/dependency-family-contracts

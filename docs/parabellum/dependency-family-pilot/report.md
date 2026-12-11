@@ -3,7 +3,7 @@
 Generated from `docs/parabellum/dependency-family-pilot/ledger.jsonl` by
 `python -m scripts.parabellum_sweep report`. Do not edit by hand.
 
-Rule package: `dependency-family-contracts` v0.3.0; makeutil `d33acd3ecb8d`.
+Rule package: `dependency-family-contracts` v0.4.0; makeutil `d33acd3ecb8d`.
 
 ## Summary
 

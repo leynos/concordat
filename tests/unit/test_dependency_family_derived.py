@@ -279,3 +279,36 @@ def test_two_disagreeing_occurrences_are_ambiguous(
     )
 
     assert found[0]["selectors"][0]["status"] == AMBIGUOUS
+
+
+def test_a_mapping_protected_bounds_section_is_a_problem() -> None:
+    """A mapping cannot read as an empty list, or its bounds vanish silently."""
+    problems: list[str] = []
+
+    found = protected_bounds(
+        {"protected_bounds": {"bound": "<0.29"}},
+        [_declaration("pyo3", ">=0.28")],
+        _RELATIONSHIPS.keys(),
+        _RELATIONSHIPS,
+        problems,
+    )
+
+    assert found == []
+    assert problems == ["dependencies.protected_bounds in .concordat is not a list"]
+
+
+def test_a_mapping_derived_inputs_section_is_a_problem(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The same shape check applies to the derived-input list."""
+    problems: list[str] = []
+
+    found = derived_inputs(
+        tmp_path,
+        {"derived_inputs": {"id": "pyo3-version"}},
+        [_declaration("pyo3", "0.28.3")],
+        problems,
+    )
+
+    assert found == []
+    assert problems == ["dependencies.derived_inputs in .concordat is not a list"]

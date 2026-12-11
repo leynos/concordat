@@ -177,6 +177,27 @@ shared_narrow_group(rel, update_type) if {
 	not catch_all_selected(rel, update_type)
 }
 
+# A breaking-class `ignore` rule removes one member from every update in that
+# class. Only the members it leaves eligible can move, so a family needs every
+# member held back to be safe; holding back some of them splits it just as a
+# missing group would.
+held_back(rel) := [d |
+	some d in checked_declarations(rel)
+	protecting_ignore(d)
+]
+
+partially_held_back(rel) if {
+	count(held_back(rel)) > 0
+	count(held_back(rel)) < count(checked_declarations(rel))
+}
+
+held_back_packages(rel) := sort([d["package"] | some d in held_back(rel)])
+
+eligible_packages(rel) := sort([d["package"] |
+	some d in checked_declarations(rel)
+	not protecting_ignore(d)
+])
+
 # Every member of the relationship joins one defined multi-ecosystem group
 # whose patterns take it. Dependabot then opens a single pull request for the
 # group, so one CI run sees the whole relationship; that coordinates the update
@@ -327,6 +348,7 @@ deny contains finding("DF-001", "noncompliant", first_path(rel), msg) if {
 	some update_type in {"major", "minor", "patch"}
 	activation(rel, update_type)
 	not shared_narrow_group(rel, update_type)
+	not partially_held_back(rel)
 	count(common_narrow(rel, update_type)) == 0
 	msg := sprintf(
 		"%s: the %s update class of %s is not taken together by one narrow Dependabot group ahead of the catch-all (taken by: %s); add a group for the family, or record a reviewed exception%s",
@@ -335,6 +357,29 @@ deny contains finding("DF-001", "noncompliant", first_path(rel), msg) if {
 			update_type,
 			member_list(rel),
 			concat(", ", group_names(rel, update_type)),
+			migration_note(rel),
+		],
+	)
+}
+
+# A family whose members an `ignore` rule holds back unevenly: the eligible
+# ones can still advance while the held-back ones stay behind. When every
+# member is held back nothing can move, so that case is not a finding.
+deny contains finding("DF-001", "noncompliant", first_path(rel), msg) if {
+	some rel in applicable
+	group_family(rel)
+	count(uncovered(rel)) == 0
+	count(unknown_breaking(rel)) == 0
+	some update_type in {"major", "minor", "patch"}
+	activation(rel, update_type)
+	partially_held_back(rel)
+	msg := sprintf(
+		"%s: %s is held back by a breaking-class ignore rule for the %s update class while %s can still update; hold the whole family back together or let every member move%s",
+		[
+			rel.id,
+			concat(", ", held_back_packages(rel)),
+			update_type,
+			concat(", ", eligible_packages(rel)),
 			migration_note(rel),
 		],
 	)
@@ -349,6 +394,7 @@ deny contains finding("DF-003", "noncompliant", first_path(rel), msg) if {
 	some update_type in {"major", "minor", "patch"}
 	activation(rel, update_type)
 	not shared_narrow_group(rel, update_type)
+	not partially_held_back(rel)
 	count(common_narrow(rel, update_type)) > 0
 	msg := sprintf(
 		"%s: group %s matches every member for the %s update class, but another group takes one of them first (taken by: %s); move it ahead of the shadowing group%s",
@@ -384,9 +430,15 @@ direct_identities(rel, name) := {identity |
 	identity := d.resolved.package_id
 }
 
+# An owner's edge to its own declared package only shows that the consuming
+# project depends on both members. The boundary is evidenced when one member's
+# declaration records an edge to another member, so coexistence alone is not
+# a link.
 linkable(rel) if {
+	some d in checked_declarations(rel)
 	some member in rel.members
-	count(identity_edges(rel, member["package"])) > 0
+	d["package"] != member["package"]
+	count(d.resolved.member_edges[member["package"]]) > 0
 }
 
 deny contains finding("DF-006", "indeterminate", first_path(rel), msg) if {
