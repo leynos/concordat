@@ -40,7 +40,7 @@ from ruamel.yaml.error import YAMLError
 
 from .dependabot_envelope import build_dependabot_envelope
 from .dependency_family_coverage import mapping, sequence
-from .dependency_family_declarations import cargo_declarations
+from .dependency_family_declarations import DeclarationScope, cargo_declarations
 from .dependency_family_derived import (
     DerivedInput,
     ProtectedBound,
@@ -610,8 +610,7 @@ def build_dependency_family_envelope(
         checkout,
         config,
         problems,
-        cargo_members,
-        [fact["path"] for fact in unmonitored],
+        DeclarationScope(cargo_members, [fact["path"] for fact in unmonitored]),
     )
     python_edges, python_monitoring = python_declarations(
         checkout, config, problems, python_members
