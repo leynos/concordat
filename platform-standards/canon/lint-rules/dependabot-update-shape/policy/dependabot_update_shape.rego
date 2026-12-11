@@ -146,7 +146,8 @@ repository_name := name if {
 is_private_repository if {
   some record in private_repositories
   is_object(record)
-  record.repository == lower(repository_name)
+  is_string(record.repository)
+  lower(record.repository) == lower(repository_name)
   is_string(record.rationale)
   trim_space(record.rationale) != ""
   is_string(record.review_trigger)

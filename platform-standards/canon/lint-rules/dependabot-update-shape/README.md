@@ -62,10 +62,11 @@ manifest's parameters:
   slug (`owner/name`), a `rationale`, and a `review_trigger`.
 
 The DB-005 adapter reads the checkout's identity from its Git `origin` remote.
-The slug is lower-cased before the comparison, so a checkout of
-`Leynos/Dev-Env-Rocky` matches the record `leynos/dev-env-rocky`. A record
-registers the repository only when both its rationale and its review trigger
-are non-blank; a record nobody must revisit is not a record.
+Both slugs are lower-cased before the comparison, so a checkout of
+`Leynos/Dev-Env-Rocky` matches the record `leynos/dev-env-rocky`, and a
+mixed-case record matches a lower-case checkout. A record registers the
+repository only when both its rationale and its review trigger are non-blank; a
+record nobody must revisit is not a record.
 
 A registered repository accepts every interval in `accepted_intervals`. A
 `weekly` entry that names a `schedule.day` must name `weekly_day`, compared

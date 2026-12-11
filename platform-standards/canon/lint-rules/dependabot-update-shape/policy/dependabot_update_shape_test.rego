@@ -436,6 +436,18 @@ test_case_mismatched_name_matches_the_record if {
   count(findings) == 0
 }
 
+# The registry slug is normalized too, so a mixed-case record matches the
+# lower-case identity from `origin`.
+test_mixed_case_registry_record_matches_the_lower_case_identity if {
+  parameters := object.union(shipped_parameters, {"private_repositories": [{
+    "repository": "Leynos/Dev-Env-Rocky",
+    "rationale": "private CI runs on Ubicloud and GitHub bills private minutes",
+    "review_trigger": "review when the repository becomes public",
+  }]})
+  findings := policy.deny with input as data.fixtures.private_weekly_monday with data.parameters as parameters
+  count(findings) == 0
+}
+
 # A record without a rationale asks nobody to revisit the exception, so it
 # registers nothing and the daily rule applies.
 test_blank_rationale_registers_nothing if {
