@@ -520,7 +520,7 @@ artifacts:
       platform-standards/canon/lint-rules/yaml-lint-baseline/policy/yaml_lint_baseline.rego
     description: >
       Audit-only YL-001 to YL-005 policy holding the lint gate to strict yamllint over tracked YAML and actionlint, the estate base and thin local yamllint configuration, the actionlint runner labels, and the pinned CI installer.
-    sha256: a4cdc52f93f809f2b83d6bae888b18272ec3a7ff2d86d0c415e340af54c77461
+    sha256: 8e74cbcbb78a84b72bd3176655cf0ce749b69f862f8bb72f25d19e03f3b23692
   - id: lint-rule-yaml-lint-baseline-manifest
     type: lint-config
     path: >-

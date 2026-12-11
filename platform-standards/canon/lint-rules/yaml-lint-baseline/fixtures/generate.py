@@ -194,6 +194,16 @@ SCENARIOS: typ.Final[dict[str, Scenario]] = {
     "guarded_arithmetic_argument": Scenario(makefile="guarded-arithmetic-argument"),
     "pipeline_evidence_elsewhere": Scenario(makefile="pipeline-evidence-elsewhere"),
     "pipeline_no_null": Scenario(makefile="pipeline-no-null"),
+    # A runtime expansion in the fed invocation's arguments, a quoted flag
+    # composed into `--help`, and a comment that swallows the redirection each
+    # leave the linter without the enumerated files, so none is evidence.
+    "pipeline_dollar_expansion": Scenario(makefile="pipeline-dollar-expansion"),
+    "pipeline_quoted_flag": Scenario(makefile="pipeline-quoted-flag"),
+    "guarded_quoted_flag": Scenario(makefile="guarded-quoted-flag"),
+    "guarded_comment_redirection": Scenario(makefile="guarded-comment-redirection"),
+    # A backslash-newline with no blank joins the two pathspecs, so the parser
+    # cannot recover the recipe and the check fails closed.
+    "guarded_joined_pathspec": Scenario(makefile="guarded-joined-pathspec"),
     "config_file_other": Scenario(makefile="config-file-other"),
     "config_file_attached": Scenario(makefile="config-file-attached"),
     "config_short_attached": Scenario(makefile="config-short-attached"),

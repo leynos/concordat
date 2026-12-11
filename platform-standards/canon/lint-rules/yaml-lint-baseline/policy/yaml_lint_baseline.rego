@@ -134,15 +134,25 @@ shell_dollar_pattern := "\\x00"
 protect_shell_dollars(text) := replace(text, "$$", shell_dollar)
 
 # makeutil reports a continued recipe as one entry holding literal
-# backslash-newline pairs. Fold each one, and the blanks after it, to a single
-# space the way `joined()` in concordat/rules/makefile_expansion.py does, so a
-# logical command reads as one line. This is static normalization of the
-# Makefile text, not a model of shell quoting.
-recipe_continuation_pattern := `\\\n[[:blank:]]*`
+# backslash-newline pairs, and strips the single leading tab of the continued
+# line. GNU Make adds no separator of its own: the shell removes the pair, and
+# only a blank already on one side keeps the neighbouring words apart. Fold a
+# continuation only where that boundary is proven, by a blank or shell
+# separator before the backslash (`; \`) or by blanks after the newline. A
+# continuation inside a word is left as recorded, because the shell joins the
+# words on either side: `'*.yml'\<newline>'*.yaml'` is the one pathspec
+# `*.yml*.yaml`, not two, and no accepted pattern matches across the backslash.
+recipe_continuation_bounded_pattern := `([[:blank:];&|(])\\\n[[:blank:]]*`
+
+recipe_continuation_indented_pattern := `\\\n[[:blank:]]+`
 
 normalise_recipe_text(text) := regex.replace(
-	protect_shell_dollars(text),
-	recipe_continuation_pattern,
+	regex.replace(
+		protect_shell_dollars(text),
+		recipe_continuation_bounded_pattern,
+		"$1",
+	),
+	recipe_continuation_indented_pattern,
 	" ",
 )
 
@@ -728,6 +738,7 @@ pipeline_match_arguments(match) := tokens if {
 	xargs_options_are_safe(match[2])
 	some option in argument_tokens(match[2])
 	option in {"-0", "--null"}
+	tool_arguments_are_plain(match[7])
 	tokens := argument_tokens(match[7])
 }
 
@@ -770,9 +781,9 @@ pipeline_evidence(recipe) := {tokens |
 guarded_name := `([A-Za-z_][A-Za-z0-9_]*)`
 
 # Producer and tool arguments stop at any shell separator or redirection. A
-# backtick would start a second command substitution; `\x60` keeps it out of a
-# raw string.
-guarded_argument_text := `([^;|&<>\x60]*)`
+# backtick would start a second command substitution (`\x60` keeps it out of a
+# raw string), and a `#` at the start of a word begins a comment.
+guarded_argument_text := `([^;|&<>\x60#]*)`
 
 # `"$VAR"` and `"${VAR}"` are the two double-quoted spellings a redirection may
 # use; the captured name is compared with the assignment's by the caller.
@@ -799,48 +810,45 @@ guarded_cleanup := sprintf(
 
 guarded_xargs_options := `((?:[[:space:]]+-[^[:space:]]+(?:[[:space:]]+[0-9]+)?)*)`
 
-# The shell expands the guarded arguments before it opens the redirection, so a
-# substitution, arithmetic expansion or escape in them can reassign the
-# temporary-file variable. A whole token naming one Make variable stays
-# visible, so the indeterminate finding can report the unresolved flag; every
-# other expansion is refused.
+# The shell expands the arguments before the command runs, so a substitution,
+# arithmetic expansion or escape in them can change which file is read or which
+# flags are passed. A whole token naming one Make variable stays visible, so the
+# indeterminate finding can report the unresolved flag; every other expansion is
+# refused.
 unresolved_argument_reference(token) if {
 	regex.match(`^\$[({][A-Za-z_][A-Za-z0-9_]*[)}]$`, token)
 }
 
-guarded_unsafe_argument(token) if {
-	not unresolved_argument_reference(token)
-	contains(token, shell_dollar)
+expansion_character(token) if {
+	some character in {shell_dollar, "$", "`", "(", ")", "\\"}
+	contains(token, character)
 }
 
 guarded_unsafe_argument(token) if {
 	not unresolved_argument_reference(token)
-	contains(token, "$")
-}
-
-guarded_unsafe_argument(token) if {
-	not unresolved_argument_reference(token)
-	contains(token, "`")
-}
-
-guarded_unsafe_argument(token) if {
-	not unresolved_argument_reference(token)
-	contains(token, "(")
-}
-
-guarded_unsafe_argument(token) if {
-	not unresolved_argument_reference(token)
-	contains(token, ")")
-}
-
-guarded_unsafe_argument(token) if {
-	not unresolved_argument_reference(token)
-	contains(token, "\\")
+	expansion_character(token)
 }
 
 guarded_arguments_are_literal(text) if {
 	every token in argument_tokens(text) {
 		not guarded_unsafe_argument(token)
+	}
+}
+
+# A tool argument must be a plain word. The shell removes quotes, so
+# `--strict --"help"` reaches yamllint as `--help`, and a `#` at the start of a
+# word begins a comment that can swallow the redirection feeding xargs. Both
+# pass an exact-spelling check that reads the recorded text.
+tool_argument_is_plain(token) if {
+	every character in {"#", "'", `"`} {
+		not contains(token, character)
+	}
+}
+
+tool_arguments_are_plain(text) if {
+	every token in argument_tokens(text) {
+		not guarded_unsafe_argument(token)
+		tool_argument_is_plain(token)
 	}
 }
 
@@ -881,7 +889,7 @@ guarded_enumeration_arguments(recipe, tool) := {tokens |
 	option_tokens := argument_tokens(options)
 	"-0" in option_tokens
 	xargs_options_are_safe(options)
-	guarded_arguments_are_literal(match[7])
+	tool_arguments_are_plain(match[7])
 	tokens := argument_tokens(match[7])
 }
 
