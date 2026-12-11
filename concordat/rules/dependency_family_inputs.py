@@ -32,6 +32,7 @@ if typ.TYPE_CHECKING:
     from .dependency_family_facts import Declaration
 
 _EXACT_PIN: typ.Final = re.compile(r"^(?:==|=)\s*(?P<version>[^,\s]+)$")
+_COMPARATORS: typ.Final = frozenset({"equal", "satisfies"})
 
 
 class Reviewed(typ.TypedDict):
@@ -150,17 +151,31 @@ def canonical(
     return manifest_canonical(table, declarations, comparator)
 
 
+def _reviewed_entry(entry: object) -> Reviewed | None:
+    """Return one complete reviewed pin, or None when it is unusable.
+
+    Returns
+    -------
+    Reviewed | None
+        The pin, or None when its SHA or provenance is missing or unusable.
+    """
+    table = mapping(entry) or {}
+    sha = text(table.get("sha"))
+    provenance = text(table.get("provenance"))
+    if sha is None or provenance is None:
+        return None
+    if not FULL_SHA.match(sha):
+        return None
+    return {"sha": sha, "provenance": provenance}
+
+
 def reviewed_pins(table: dict[str, object]) -> list[Reviewed]:
     """Return the reviewed action commits, dropping incomplete entries."""
-    reviewed: list[Reviewed] = []
-    for entry in sequence(table.get("reviewed")) or []:
-        reviewed_entry = mapping(entry) or {}
-        sha = text(reviewed_entry.get("sha"))
-        provenance = text(reviewed_entry.get("provenance"))
-        if sha is None or provenance is None or not FULL_SHA.match(sha):
-            continue
-        reviewed.append({"sha": sha, "provenance": provenance})
-    return reviewed
+    return [
+        pin
+        for entry in sequence(table.get("reviewed")) or []
+        if (pin := _reviewed_entry(entry)) is not None
+    ]
 
 
 def _entry_fields(
@@ -170,28 +185,81 @@ def _entry_fields(
     table = mapping(raw)
     comparator = text((table or {}).get("comparator")) or "equal"
     fields = required_text(table, ("id", "rationale", "review_trigger"))
-    if table is None or fields is None or comparator not in {"equal", "satisfies"}:
-        problems.append(
-            f"{label} in .concordat needs id, comparator (equal or "
-            "satisfies), rationale and review_trigger"
-        )
+    if table is None or fields is None:
+        _entry_problem(problems, label)
+        return None
+    if comparator not in _COMPARATORS:
+        _entry_problem(problems, label)
         return None
     return table, comparator, fields
 
 
-def _selector_problem(
-    table: dict[str, object],
-    identifier: str,
-    selectors: list[Selector],
-    label: str,
-    problems: list[str],
-) -> None:
-    """Report the selectors whose kind the audit does not recognise."""
-    malformed = len(sequence(table.get("selectors")) or []) - len(selectors)
-    if malformed:
-        problems.append(
-            f"{label} {identifier} has {malformed} selector(s) with an unknown kind"
+def _entry_problem(problems: list[str], label: str) -> None:
+    """Report one unusable derived-input entry."""
+    problems.append(
+        f"{label} in .concordat needs id, comparator (equal or satisfies), "
+        "rationale and review_trigger"
+    )
+
+
+class _InputReader:
+    """Build one derived-input fact from its declared entry."""
+
+    def __init__(
+        self,
+        checkout: pathlib.Path,
+        declarations: cabc.Sequence[Declaration],
+        problems: list[str],
+    ) -> None:
+        """Record the checkout, declarations and problem list."""
+        self.checkout = checkout
+        self.declarations = declarations
+        self.problems = problems
+
+    def fact(
+        self,
+        table: dict[str, object],
+        comparator: str,
+        fields: tuple[str, ...],
+    ) -> DerivedInput:
+        """Return one entry's canonical value and resolved selectors."""
+        identifier, rationale, review_trigger = fields
+        canonical_fact = canonical(
+            self.checkout,
+            table.get("canonical"),
+            self.declarations,
+            comparator,
         )
+        selectors = selector_list(
+            self.checkout, table.get("selectors"), canonical_fact, comparator
+        )
+        self._report_unknown_selectors(table, identifier, selectors)
+        return {
+            "id": identifier,
+            "comparator": comparator,
+            "canonical": canonical_fact,
+            "selectors": selectors,
+            "siblings": selector_list(
+                self.checkout, table.get("siblings"), canonical_fact, comparator
+            ),
+            "reviewed": reviewed_pins(table),
+            "rationale": rationale,
+            "review_trigger": review_trigger,
+        }
+
+    def _report_unknown_selectors(
+        self,
+        table: dict[str, object],
+        identifier: str,
+        selectors: list[Selector],
+    ) -> None:
+        """Report selectors whose kind the audit does not recognise."""
+        malformed = len(sequence(table.get("selectors")) or []) - len(selectors)
+        if malformed:
+            self.problems.append(
+                f"a dependencies.derived_inputs entry {identifier} has "
+                f"{malformed} selector(s) with an unknown kind"
+            )
 
 
 def derived_inputs(
@@ -207,31 +275,11 @@ def derived_inputs(
     list[DerivedInput]
         The valid declarations, each with resolved selector facts.
     """
-    found: list[DerivedInput] = []
     label = "a dependencies.derived_inputs entry"
+    reader = _InputReader(checkout, declarations, problems)
+    found: list[DerivedInput] = []
     for raw in contract_list(section, "derived_inputs", problems):
         parsed = _entry_fields(raw, label, problems)
-        if parsed is None:
-            continue
-        table, comparator, fields = parsed
-        identifier, rationale, review_trigger = fields
-        canonical_fact = canonical(
-            checkout, table.get("canonical"), declarations, comparator
-        )
-        selectors = selector_list(
-            checkout, table.get("selectors"), canonical_fact, comparator
-        )
-        _selector_problem(table, identifier, selectors, label, problems)
-        found.append({
-            "id": identifier,
-            "comparator": comparator,
-            "canonical": canonical_fact,
-            "selectors": selectors,
-            "siblings": selector_list(
-                checkout, table.get("siblings"), canonical_fact, comparator
-            ),
-            "reviewed": reviewed_pins(table),
-            "rationale": rationale,
-            "review_trigger": review_trigger,
-        })
+        if parsed is not None:
+            found.append(reader.fact(*parsed))
     return found
