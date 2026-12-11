@@ -224,25 +224,45 @@ def _ignore_rules(
     """
     found: list[IgnoreRule] = []
     for index, raw in enumerate(sequence(entry.get("ignore")) or []):
-        rule = mapping(raw) or {}
-        name = rule.get("dependency-name")
-        if not isinstance(name, str) or not _name_matches(name, package, python=python):
+        matched = _matching_ignore(raw, package, python=python)
+        if matched is None:
             continue
-        classes = _update_types(rule.get("update-types")) or []
-        versions = rule.get("versions")
-        partial = versions is not None
-        protects = not partial and (
-            not classes or (breaking is not None and breaking in classes)
-        )
-        found.append({
-            "rule": index,
-            "dependency_name": name,
-            "update_types": classes,
-            "versions": str(versions) if versions is not None else None,
-            "partial": partial,
-            "protects_breaking": protects,
-        })
+        found.append(_ignore_fact(index, *matched, breaking))
     return found
+
+
+def _matching_ignore(
+    raw: object, package: str, *, python: bool
+) -> tuple[str, dict[str, object]] | None:
+    """Return an ignore rule's name and table when it names *package*."""
+    rule = mapping(raw) or {}
+    name = rule.get("dependency-name")
+    if not isinstance(name, str) or not _name_matches(name, package, python=python):
+        return None
+    return name, rule
+
+
+def _ignore_fact(
+    index: int,
+    name: str,
+    rule: dict[str, object],
+    breaking: str | None,
+) -> IgnoreRule:
+    """Return one ignore rule's fact and whether it protects the breaking class."""
+    classes = _update_types(rule.get("update-types")) or []
+    versions = rule.get("versions")
+    partial = versions is not None
+    protects = not partial and (
+        not classes or (breaking is not None and breaking in classes)
+    )
+    return {
+        "rule": index,
+        "dependency_name": name,
+        "update_types": classes,
+        "versions": str(versions) if versions is not None else None,
+        "partial": partial,
+        "protects_breaking": protects,
+    }
 
 
 def directories_of(manifest: str) -> list[str]:
@@ -311,13 +331,18 @@ def _covering_directory(
     )
 
 
+class Target(typ.NamedTuple):
+    """The published package Dependabot matches and its representative version."""
+
+    package: str
+    version: str | None = None
+
+
 def coverage(
     config: ConfigFile | None,
     ecosystem: str,
     directories: cabc.Sequence[str],
-    package: str,
-    *,
-    version: str | None = None,
+    target: Target,
 ) -> Coverage:
     """Return how Dependabot's configuration treats one published package.
 
@@ -329,11 +354,10 @@ def coverage(
         The declaration's ecosystem, which selects the entry.
     directories:
         The directories that may cover the manifest, nearest first.
-    package:
-        The published package name Dependabot matches.
-    version:
-        The resolved or declared representative version, used to identify
-        the update class that can break the current line.
+    target:
+        The published package name Dependabot matches and the resolved or
+        declared representative version, which identifies the update class
+        that can break the current line.
 
     Returns
     -------
@@ -342,7 +366,7 @@ def coverage(
         class, whether the first group is a catch-all, ignore-rule protection,
         and the reason when none could be established.
     """
-    breaking = breaking_update_type(ecosystem, version)
+    breaking = breaking_update_type(ecosystem, target.version)
     if config is None or config["error"] is not None:
         return _missing_coverage("no decodable Dependabot configuration", breaking)
     updates = sequence((mapping(config["parsed"]) or {}).get("updates"))
@@ -356,14 +380,17 @@ def coverage(
         return _missing_coverage(
             f"no {ecosystem} entry covers {directories[0]}", breaking
         )
-    index, table = _handling_entry(config, covering, package, python=python)
-    rules = _ignore_rules(table, package, python=python, breaking=breaking)
+    index, table = _handling_entry(config, covering, target.package, python=python)
+    rules = _ignore_rules(table, target.package, python=python, breaking=breaking)
     return {
         **_entry_coverage(
-            config, index, table, directories, package, breaking, python=python
+            config,
+            index,
+            table,
+            _EntryQuery(ecosystem, directories, target, breaking, None),
         ),
-        "ignored": _is_held_back(config, covering, package, python=python),
-        "multi_group": _multi_group(config, table, package, python=python),
+        "ignored": _is_held_back(config, covering, target.package, python=python),
+        "multi_group": _multi_group(config, table, target.package, python=python),
         "ignore_rules": rules,
     }
 
@@ -499,17 +526,89 @@ def _matching_groups(
     return matching, narrow, bodies
 
 
+def _narrow_takes(
+    bodies: dict[str, dict[str, object]],
+    name: str,
+    package: str,
+    update_type: str,
+) -> bool:
+    """Return whether the group *name* takes *package* for *update_type*."""
+    group = bodies.get(name)
+    if group is None or _is_catch_all(group):
+        return False
+    return _group_takes(group, package, update_type)
+
+
+class _MatchQuery(typ.NamedTuple):
+    """The groups and update class one declaration is matched against."""
+
+    order: list[str] | None
+    bodies: dict[str, dict[str, object]]
+    package: str
+    update_type: str
+    index: int
+    directory: str
+
+
+def _narrow_for_type(query: _MatchQuery, multi: GroupMatch | None) -> list[GroupMatch]:
+    """Return the narrow groups that take the package for one update class."""
+    found = [
+        _group_match(query.index, name, query.directory, query.bodies[name])
+        for name in query.order or []
+        if _narrow_takes(query.bodies, name, query.package, query.update_type)
+    ]
+    if multi is not None and not multi["catch_all"]:
+        found.append(multi)
+    return found
+
+
+class _EntryQuery(typ.NamedTuple):
+    """The declaration facts one covering entry is judged against."""
+
+    ecosystem: str
+    directories: cabc.Sequence[str]
+    target: Target
+    breaking: str | None
+    multi: GroupMatch | None
+
+
+def _type_maps(
+    config: ConfigFile,
+    index: int,
+    entry: dict[str, object],
+    query: _EntryQuery,
+) -> tuple[dict[str, GroupMatch | None], dict[str, list[GroupMatch]]]:
+    """Return the group that takes each update class and the narrow matches."""
+    order = config["group_order"][index] if index < len(config["group_order"]) else None
+    directory = _covering_directory(entry, query.directories)
+    bodies = {
+        name: table
+        for name, raw in (mapping(entry.get("groups")) or {}).items()
+        if (table := mapping(raw)) is not None
+    }
+    by_type: dict[str, GroupMatch | None] = {}
+    narrow_by_type: dict[str, list[GroupMatch]] = {}
+    for update_type in UPDATE_TYPES:
+        match = _MatchQuery(
+            order,
+            bodies,
+            query.target.package,
+            update_type,
+            index,
+            directory,
+        )
+        by_type[update_type] = _first_group(match) or query.multi
+        narrow_by_type[update_type] = _narrow_for_type(match, query.multi)
+    return by_type, narrow_by_type
+
+
 def _entry_coverage(
     config: ConfigFile,
     index: int,
     entry: dict[str, object],
-    directories: cabc.Sequence[str],
-    package: str,
-    breaking: str | None,
-    *,
-    python: bool,
+    query: _EntryQuery,
 ) -> Coverage:
-    """Return the group coverage of *package* in one covering entry.
+    """Return the group coverage of a package in one covering entry.
 
     Returns
     -------
@@ -518,28 +617,22 @@ def _entry_coverage(
         fact.
     """
     order = config["group_order"][index] if index < len(config["group_order"]) else None
-    matching, narrow, bodies = _matching_groups(
-        mapping(entry.get("groups")), order, package
+    matching, narrow, _ = _matching_groups(
+        mapping(entry.get("groups")), order, query.target.package
     )
-    directory = _covering_directory(entry, directories)
+    directory = _covering_directory(entry, query.directories)
     multi = _multi_ecosystem_match(
-        config, index, entry, directory, package, python=python
+        config,
+        index,
+        entry,
+        _MultiTarget(
+            directory,
+            query.target.package,
+            query.ecosystem in {"pip", "uv"},
+        ),
     )
-    by_type: dict[str, GroupMatch | None] = {}
-    narrow_by_type: dict[str, list[GroupMatch]] = {}
-    for update_type in UPDATE_TYPES:
-        first = _first_group(order, bodies, package, update_type, index, directory)
-        by_type[update_type] = first or multi
-        narrow_for_type = [
-            _group_match(index, name, directory, bodies[name])
-            for name in order or []
-            if name in bodies
-            and not _is_catch_all(bodies[name])
-            and _group_takes(bodies[name], package, update_type)
-        ]
-        if multi is not None and not multi["catch_all"]:
-            narrow_for_type.append(multi)
-        narrow_by_type[update_type] = narrow_for_type
+    query = query._replace(multi=multi)
+    by_type, narrow_by_type = _type_maps(config, index, entry, query)
     first = matching[0] if matching else None
     return {
         "entry": index,
@@ -552,7 +645,7 @@ def _entry_coverage(
         "reason": None,
         "by_update_type": by_type,
         "matching_narrow_by_update_type": narrow_by_type,
-        "breaking_update_type": breaking,
+        "breaking_update_type": query.breaking,
         "ignore_rules": [],
         "multi_ecosystem_group": multi,
     }
@@ -571,30 +664,28 @@ def _group_match(
     }
 
 
-def _first_group(
-    order: list[str] | None,
-    bodies: dict[str, dict[str, object]],
-    package: str,
-    update_type: str,
-    index: int,
-    directory: str,
-) -> GroupMatch | None:
+def _first_group(query: _MatchQuery) -> GroupMatch | None:
     """Return the first group in document order that takes one update class."""
-    for name in order or []:
-        group = bodies.get(name)
-        if group is not None and _group_takes(group, package, update_type):
-            return _group_match(index, name, directory, group)
+    for name in query.order or []:
+        group = query.bodies.get(name)
+        if group is not None and _group_takes(group, query.package, query.update_type):
+            return _group_match(query.index, name, query.directory, group)
     return None
+
+
+class _MultiTarget(typ.NamedTuple):
+    """The directory, package and language family a multi-group match reads."""
+
+    directory: str
+    package: str
+    python: bool
 
 
 def _multi_ecosystem_match(
     config: ConfigFile,
     index: int,
     entry: dict[str, object],
-    directory: str,
-    package: str,
-    *,
-    python: bool,
+    target: _MultiTarget,
 ) -> GroupMatch | None:
     """Return the multi-ecosystem group *entry* joins for *package*, if any.
 
@@ -610,13 +701,13 @@ def _multi_ecosystem_match(
         The match, or None when the entry joins no defined group for the
         package.
     """
-    name = _multi_group(config, entry, package, python=python)
+    name = _multi_group(config, entry, target.package, python=target.python)
     if name is None:
         return None
     return {
         "entry": index,
         "group": name,
-        "directory": directory,
+        "directory": target.directory,
         "catch_all": _is_catch_all({"patterns": entry.get("patterns")}),
         "selection": _MULTI,
     }
