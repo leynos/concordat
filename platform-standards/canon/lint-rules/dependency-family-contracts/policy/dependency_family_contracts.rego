@@ -539,6 +539,24 @@ protected_tuple(rel) if {
 	member_protected(member["package"], member.ecosystem)
 }
 
+# The relationship records the release after which its incompatibility is gone;
+# every declaration of that member is known to be at or above it, by floor or by
+# lock, so no ceiling is needed. An unknown bound is never enough.
+protected_tuple(rel) if {
+	fixed := rel.fixed_from
+	some member in rel.members
+	member["package"] == fixed["package"]
+	decls := declarations_of(member["package"], member.ecosystem)
+	count(decls) > 0
+	every d in decls {
+		d.lowest_known != null
+		semver.compare(pad_version(d.lowest_known), pad_version(fixed.version)) >= 0
+	}
+}
+
+# `semver.compare` wants three release segments.
+pad_version(version) := concat(".", array.slice(array.concat(split(version, "."), ["0", "0"]), 0, 3))
+
 protected_tuple(rel) if {
 	shared_multi_group(rel)
 }
@@ -547,6 +565,9 @@ deny contains finding("DF-002", "noncompliant", first_path(rel), msg) if {
 	some rel in applicable
 	rel.kind == "tuple"
 	count(uncovered(rel)) == 0
+	# An ignore rule protects a member for its breaking class, so a member
+	# whose class is unknown cannot be judged protected or unprotected.
+	count(unknown_breaking(rel)) == 0
 	not protected_tuple(rel)
 	msg := sprintf(
 		"%s: %s are independently versioned and no member is protected in every declaration by an upper bound, an ignore rule, or a breaking-class ignore rule; add a documented bound, join the members to one multi-ecosystem group, or record a reviewed exception%s",

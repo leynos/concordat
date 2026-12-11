@@ -17,9 +17,16 @@ from __future__ import annotations
 import re
 import typing as typ
 
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+
 _VERSION: typ.Final = re.compile(r"^v?(?P<release>\d+(?:\.\d+)*)(?:[-+].*)?$")
 _CLAUSE: typ.Final = re.compile(
     r"^(?P<operator><=|>=|==|!=|~=|\^|<|>|=)\s*(?P<text>.+)$"
+)
+_PLAIN_RELEASE: typ.Final = re.compile(r"\d+(?:\.\d+)*")
+_FLOOR_CLAUSE: typ.Final = re.compile(
+    r"(?:>=|>|===|==|~=|=|\^|~)?\s*(\d+(?:\.\d+)*)(?:\.\*)?"
 )
 
 # The specification levels this module distinguishes. `unknown` is a fact, not
@@ -295,6 +302,42 @@ def lowest_version(requirement: str) -> str | None:
         if parsed is not None:
             return ".".join(str(part) for part in parsed)
     return None
+
+
+def _release_parts(text: str) -> tuple[int, ...]:
+    """Return a plain release's numeric segments."""
+    return tuple(int(part) for part in text.split("."))
+
+
+def known_floor(requirement: str, locked: cabc.Iterable[str]) -> str | None:
+    """Return the lowest release a declaration is known to be at or above.
+
+    A relationship may record the release that ended an incompatibility
+    (`fixed_from`), so a member that cannot resolve below that release needs no
+    ceiling. Two facts establish the floor: a requirement clause that names a
+    minimum (`>=`, `==`, `~=`, a caret or a bare Cargo version) and the lowest
+    locked version, because a version update only moves a lock forward. A
+    clause with a suffix (`rc1`, `.dev1`, `+local`) is not a floor, and one
+    locked version that is not a plain numeric release voids the lock evidence:
+    an unreadable version must never stand for the lowest.
+
+    Returns
+    -------
+    str | None
+        The highest known floor as dotted numbers, or None when nothing is
+        known.
+    """
+    known: list[tuple[int, ...]] = []
+    for clause in without_outer_parentheses(requirement).split(","):
+        match = _FLOOR_CLAUSE.fullmatch(clause.strip())
+        if match is not None:
+            known.append(_release_parts(match.group(1)))
+    entries = list(locked)
+    if entries and all(_PLAIN_RELEASE.fullmatch(entry) for entry in entries):
+        known.append(min(_release_parts(entry) for entry in entries))
+    if not known:
+        return None
+    return ".".join(str(part) for part in max(known))
 
 
 def bound_status(recorded: str, current: str, ecosystem: str) -> str:

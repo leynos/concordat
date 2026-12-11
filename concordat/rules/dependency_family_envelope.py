@@ -258,6 +258,20 @@ def _relationship(
     migrations = _strings(table.get("migrations"))
     if migrations:
         validated["migrations"] = migrations
+    fixed_from = mapping(table.get("fixed_from"))
+    if fixed_from is not None:
+        fixed_package = _text(fixed_from.get("package"))
+        fixed_version = _text(fixed_from.get("version"))
+        if fixed_package is None or fixed_version is None:
+            problems.append(
+                f"relationship {identifier} has a fixed_from without a package "
+                "and a version"
+            )
+            return None
+        validated["fixed_from"] = {
+            "package": fixed_package,
+            "version": fixed_version,
+        }
     return validated
 
 
