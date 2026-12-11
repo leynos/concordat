@@ -313,14 +313,17 @@ def resolve_head(owner: str, name: str, revision: str | None = None) -> str:
         ) from error
 
 
-def _checkout_revision(
-    checkout: pathlib.Path,
-    owner: str,
-    name: str,
-    revision: str,
-    repository: str,
-) -> None:
-    """Create *checkout* at exactly *revision* without downloading history."""
+class CloneTarget(typ.NamedTuple):
+    """The repository and optional pinned commit a clone asks for."""
+
+    owner: str
+    name: str
+    repository: str
+    revision: str | None
+
+
+def _checkout_revision(checkout: pathlib.Path, target: CloneTarget) -> None:
+    """Create *checkout* at exactly the target revision without its history."""
     checkout.mkdir()
     for args in (
         ["init", "--quiet"],
@@ -329,8 +332,8 @@ def _checkout_revision(
             "--depth",
             "1",
             "--quiet",
-            f"https://github.com/{owner}/{name}",
-            revision,
+            f"https://github.com/{target.owner}/{target.name}",
+            str(target.revision),
         ],
         ["checkout", "--quiet", "--detach", "FETCH_HEAD"],
     ):
@@ -338,8 +341,65 @@ def _checkout_revision(
             args,
             cwd=checkout,
             operation="checkout-revision",
+            resource=target.repository,
+        )
+
+
+def _scratch_checkout(scratch: str, name: str, repository: str) -> pathlib.Path:
+    """Return the scratch checkout path, refusing one outside the scratch root."""
+    root = pathlib.Path(scratch).resolve()
+    checkout = (root / name).resolve()
+    # `load_estate` already rejects separators and dot segments, so this cannot
+    # trigger today; it is here so a caller reaching `clone_and_audit` directly
+    # cannot write outside the scratch root.
+    if not checkout.is_relative_to(root):
+        message = f"clone destination for {repository} escapes {root}"
+        raise OperationalRuleError(
+            message,
+            operation="clone-repository",
             resource=repository,
         )
+    return checkout
+
+
+def _clone(checkout: pathlib.Path, target: CloneTarget) -> None:
+    """Clone the default-branch head or fetch the pinned revision."""
+    if target.revision is not None:
+        _checkout_revision(checkout, target)
+        return
+    _git(
+        [
+            "clone",
+            "--depth",
+            "1",
+            "--quiet",
+            f"https://github.com/{target.owner}/{target.name}",
+            str(checkout),
+        ],
+        operation="clone-repository",
+        resource=target.repository,
+    )
+
+
+def _checked_sha(checkout: pathlib.Path, target: CloneTarget) -> str:
+    """Return the checkout's SHA, refusing one that is not the pinned revision."""
+    sha = _git(
+        ["rev-parse", "HEAD"],
+        cwd=checkout,
+        operation="clone-repository",
+        resource=target.repository,
+    ).strip()
+    if target.revision is not None and sha != target.revision:
+        message = (
+            f"checkout for {target.repository} is at {sha}, "
+            f"not the pinned {target.revision}"
+        )
+        raise OperationalRuleError(
+            message,
+            operation="checkout-revision",
+            resource=target.repository,
+        )
+    return sha
 
 
 def clone_and_audit(
@@ -369,61 +429,19 @@ def clone_and_audit(
     tuple[str, RuleRunResult]
         The checked-out commit and the package's result for it.
 
-    Raises
-    ------
-    OperationalRuleError
-        If an identifier is invalid, the clone destination escapes the scratch
-        root, the pinned commit does not match the checkout, or a git
-        invocation fails.
+    An invalid identifier, an escaping clone destination, a pinned commit that
+    does not match the checkout, or a failing git invocation raises
+    `OperationalRuleError` from the step that encountered it.
     """
     repository = f"{owner}/{name}"
     _validated_identifier(owner, _OWNER_PATTERN, "owner", repository)
     _validated_identifier(name, _REPO_NAME_PATTERN, "repository name", repository)
+    target = CloneTarget(owner, name, repository, revision)
     with tempfile.TemporaryDirectory(prefix="parabellum-") as scratch:
-        root = pathlib.Path(scratch).resolve()
-        checkout = (root / name).resolve()
-        # `load_estate` already rejects separators and dot segments, so this
-        # cannot trigger today; it is here so a caller reaching
-        # `clone_and_audit` directly cannot write outside the scratch root.
-        if not checkout.is_relative_to(root):
-            message = f"clone destination for {repository} escapes {root}"
-            raise OperationalRuleError(
-                message,
-                operation="clone-repository",
-                resource=repository,
-            )
-        if revision is None:
-            _git(
-                [
-                    "clone",
-                    "--depth",
-                    "1",
-                    "--quiet",
-                    f"https://github.com/{owner}/{name}",
-                    str(checkout),
-                ],
-                operation="clone-repository",
-                resource=repository,
-            )
-        else:
-            _checkout_revision(checkout, owner, name, revision, repository)
-        sha = _git(
-            ["rev-parse", "HEAD"],
-            cwd=checkout,
-            operation="clone-repository",
-            resource=repository,
-        ).strip()
-        if revision is not None and sha != revision:
-            message = (
-                f"checkout for {repository} is at {sha}, not the pinned {revision}"
-            )
-            raise OperationalRuleError(
-                message,
-                operation="checkout-revision",
-                resource=repository,
-            )
-        result = run_rule(package, checkout)
-        return sha, result
+        checkout = _scratch_checkout(scratch, name, repository)
+        _clone(checkout, target)
+        sha = _checked_sha(checkout, target)
+        return sha, run_rule(package, checkout)
 
 
 def _audit_record(
