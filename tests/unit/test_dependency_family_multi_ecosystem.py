@@ -15,7 +15,7 @@ import typing as typ
 
 import pytest
 
-from concordat.rules.dependency_family_coverage import coverage
+from concordat.rules.dependency_family_coverage import Target, coverage
 
 if typ.TYPE_CHECKING:
     from concordat.rules.dependabot_envelope import ConfigFile
@@ -57,7 +57,10 @@ def test_an_entry_joining_a_defined_group_with_matching_patterns_reports_it() ->
         _DEFINED,
     )
 
-    assert coverage(config, "cargo", ["/"], "pyo3")["multi_group"] == "maturin-pyo3"
+    assert (
+        coverage(config, "cargo", ["/"], Target("pyo3"))["multi_group"]
+        == "maturin-pyo3"
+    )
 
 
 def test_a_pattern_glob_takes_the_package() -> None:
@@ -72,9 +75,9 @@ def test_a_pattern_glob_takes_the_package() -> None:
         _DEFINED,
     )
 
-    assert coverage(config, "cargo", ["/"], "pyo3-build-config")["multi_group"] == (
-        "maturin-pyo3"
-    )
+    assert coverage(config, "cargo", ["/"], Target("pyo3-build-config"))[
+        "multi_group"
+    ] == ("maturin-pyo3")
 
 
 def test_python_names_match_patterns_in_their_normalised_form() -> None:
@@ -89,7 +92,10 @@ def test_python_names_match_patterns_in_their_normalised_form() -> None:
         _DEFINED,
     )
 
-    assert coverage(config, "uv", ["/"], "maturin")["multi_group"] == "maturin-pyo3"
+    assert (
+        coverage(config, "uv", ["/"], Target("maturin"))["multi_group"]
+        == "maturin-pyo3"
+    )
 
 
 @pytest.mark.parametrize(
@@ -142,7 +148,7 @@ def test_a_half_wired_group_is_not_reported(
     """Every missing link leaves the package outside any group."""
     config = _config([_entry("cargo", **entry_extra)], groups)
 
-    assert coverage(config, "cargo", ["/"], "pyo3")["multi_group"] is None
+    assert coverage(config, "cargo", ["/"], Target("pyo3"))["multi_group"] is None
 
 
 def test_the_fact_coexists_with_the_entrys_own_groups() -> None:
@@ -158,7 +164,7 @@ def test_the_fact_coexists_with_the_entrys_own_groups() -> None:
         _DEFINED,
     )
 
-    fact = coverage(config, "cargo", ["/"], "pyo3")
+    fact = coverage(config, "cargo", ["/"], Target("pyo3"))
 
     assert (fact["group"], fact["multi_group"]) == ("minor-and-patch", "maturin-pyo3")
 
@@ -167,7 +173,7 @@ def test_a_package_no_entry_covers_has_no_multi_group() -> None:
     """The missing-coverage fact carries an empty multi-ecosystem field."""
     config = _config([_entry("npm")], _DEFINED)
 
-    fact = coverage(config, "cargo", ["/"], "pyo3")
+    fact = coverage(config, "cargo", ["/"], Target("pyo3"))
 
     assert (fact["entry"], fact["multi_group"]) == (None, None)
 
@@ -201,7 +207,7 @@ def _split_config() -> ConfigFile:
 
 def test_the_group_entry_handles_the_member_it_takes() -> None:
     """The member is covered by the group entry, not by the plain entry."""
-    fact = coverage(_split_config(), "uv", ["/"], "maturin")
+    fact = coverage(_split_config(), "uv", ["/"], Target("maturin"))
 
     assert (fact["entry"], fact["multi_group"], fact["ignored"]) == (
         0,
@@ -215,7 +221,7 @@ def test_the_plain_entry_handles_what_the_group_entry_does_not_take(
     package: str,
 ) -> None:
     """Skip the group entry for a package its `patterns` miss, as Dependabot does."""
-    fact = coverage(_split_config(), "uv", ["/"], package)
+    fact = coverage(_split_config(), "uv", ["/"], Target(package))
 
     assert (fact["entry"], fact["group"], fact["multi_group"]) == (
         1,
@@ -230,7 +236,7 @@ def test_an_entry_that_ignores_a_package_does_not_handle_it() -> None:
     handling = _entry("uv", groups={"minor-and-patch": {"patterns": ["*"]}})
     config = _config([ignoring, handling], None)
 
-    assert coverage(config, "uv", ["/"], "pytest")["entry"] == 1
+    assert coverage(config, "uv", ["/"], Target("pytest"))["entry"] == 1
 
 
 def test_a_package_only_ignored_keeps_the_ignoring_entry() -> None:
@@ -238,7 +244,7 @@ def test_a_package_only_ignored_keeps_the_ignoring_entry() -> None:
     ignoring = _entry("uv", ignore=[{"dependency-name": "pytest"}])
     config = _config([ignoring], None)
 
-    fact = coverage(config, "uv", ["/"], "pytest")
+    fact = coverage(config, "uv", ["/"], Target("pytest"))
 
     assert (fact["entry"], fact["ignored"]) == (0, True)
 
@@ -250,7 +256,7 @@ def test_a_lone_group_entry_leaves_other_packages_unhandled() -> None:
     )
     config = _config([group_entry], _DEFINED)
 
-    fact = coverage(config, "uv", ["/"], "pylint")
+    fact = coverage(config, "uv", ["/"], Target("pylint"))
 
     assert (fact["entry"], fact["group"], fact["multi_group"]) == (0, None, None)
 
@@ -261,7 +267,7 @@ def test_when_no_entry_handles_a_package_the_first_covering_entry_answers() -> N
     second = _entry("uv", ignore=[{"dependency-name": "pytest"}])
     config = _config([first, second], None)
 
-    assert coverage(config, "uv", ["/"], "pytest")["entry"] == 0
+    assert coverage(config, "uv", ["/"], Target("pytest"))["entry"] == 0
 
 
 def test_a_package_one_entry_ignores_and_no_entry_handles_reads_as_ignored() -> None:
@@ -276,11 +282,11 @@ def test_a_package_one_entry_ignores_and_no_entry_handles_reads_as_ignored() -> 
     )
     config = _config([group_entry, plain_entry], _DEFINED)
 
-    assert coverage(config, "uv", ["/"], "pytest-bdd")["ignored"] is True
+    assert coverage(config, "uv", ["/"], Target("pytest-bdd"))["ignored"] is True
 
 
 def test_a_package_another_entry_handles_does_not_read_as_ignored() -> None:
     """The plain entry ignores maturin but the group entry handles it: not held back."""
-    fact = coverage(_split_config(), "uv", ["/"], "maturin")
+    fact = coverage(_split_config(), "uv", ["/"], Target("maturin"))
 
     assert fact["ignored"] is False

@@ -14,7 +14,13 @@ import re
 import tomllib
 import typing as typ
 
-from .dependency_family_coverage import coverage, mapping, normalise, sequence
+from .dependency_family_coverage import (
+    Target,
+    coverage,
+    mapping,
+    normalise,
+    sequence,
+)
 from .dependency_family_discovery import (
     WorkspaceInfo,
     loose_manifest,
@@ -345,7 +351,6 @@ def _python_declaration(
             config,
             ecosystem,
             directories,
-            package,
-            version=version,
+            Target(package, version),
         ),
     }

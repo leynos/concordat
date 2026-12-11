@@ -17,7 +17,7 @@ import typing as typ
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from concordat.rules.dependency_family_coverage import coverage
+from concordat.rules.dependency_family_coverage import Target, coverage
 from concordat.rules.dependency_family_envelope import (
     build_dependency_family_envelope,
 )
@@ -91,7 +91,7 @@ def test_the_first_group_in_document_order_takes_the_package(
         if f"g{index}" in expected and "*" not in patterns
     ]
 
-    fact = coverage(_config(groups, "/", []), "cargo", ["/"], package)
+    fact = coverage(_config(groups, "/", []), "cargo", ["/"], Target(package))
 
     assert fact["matching"] == expected
     assert fact["matching_narrow"] == narrow
@@ -121,7 +121,9 @@ def test_a_directory_glob_covers_what_dependabot_reads_it_to_cover(
         expected = wanted == shape
     config = _config([(["*"], [])], glob, [])
 
-    covered = coverage(config, "cargo", [directory], "serde")["entry"] is not None
+    covered = (
+        coverage(config, "cargo", [directory], Target("serde"))["entry"] is not None
+    )
 
     assert covered is expected
 
@@ -131,7 +133,7 @@ def test_an_ignore_rule_names_a_package_by_pattern(
     ignored: list[str], package: str
 ) -> None:
     """A wildcard `dependency-name` ignores every package it spans."""
-    fact = coverage(_config([], "/", ignored), "cargo", ["/"], package)
+    fact = coverage(_config([], "/", ignored), "cargo", ["/"], Target(package))
     naming = [name for name in ignored if _matches(name, package)]
 
     assert fact["ignored"] is bool(naming)
@@ -151,9 +153,11 @@ def test_python_ignore_names_are_compared_normalised(spelling: str) -> None:
         _config([], "/", [spelling], ecosystem="pip"),
         "pip",
         ["/"],
-        "typing-extensions",
+        Target("typing-extensions"),
     )
-    cargo = coverage(_config([], "/", [spelling]), "cargo", ["/"], "typing-extensions")
+    cargo = coverage(
+        _config([], "/", [spelling]), "cargo", ["/"], Target("typing-extensions")
+    )
 
     assert python["ignored"] is True
     assert cargo["ignored"] is (spelling == "typing-extensions")
