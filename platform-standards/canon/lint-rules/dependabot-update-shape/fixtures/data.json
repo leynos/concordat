@@ -5020,6 +5020,101 @@
       "action_directories": [
         "/.github/actions/setup"
       ]
+    },
+    "private_weekly_null_day": {
+      "schema_version": 1,
+      "kind": "policy-input/dependabot-update-shape",
+      "repository": {
+        "path": ".",
+        "name": "leynos/dev-env-rocky"
+      },
+      "config": {
+        "path": ".github/dependabot.yml",
+        "parsed": {
+          "version": 2,
+          "updates": [
+            {
+              "package-ecosystem": "cargo",
+              "directory": "/",
+              "schedule": {
+                "interval": "weekly",
+                "day": null
+              },
+              "groups": {
+                "rstest-bdd": {
+                  "patterns": [
+                    "rstest-bdd*"
+                  ]
+                },
+                "minor-and-patch": {
+                  "patterns": [
+                    "*"
+                  ],
+                  "update-types": [
+                    "minor",
+                    "patch"
+                  ]
+                }
+              }
+            },
+            {
+              "package-ecosystem": "github-actions",
+              "schedule": {
+                "interval": "daily"
+              },
+              "groups": {
+                "minor-and-patch": {
+                  "patterns": [
+                    "*"
+                  ],
+                  "update-types": [
+                    "minor",
+                    "patch"
+                  ]
+                }
+              },
+              "directories": [
+                "/",
+                "/.github/actions/*"
+              ]
+            },
+            {
+              "package-ecosystem": "uv",
+              "directory": "/",
+              "schedule": {
+                "interval": "daily"
+              },
+              "groups": {
+                "minor-and-patch": {
+                  "patterns": [
+                    "*"
+                  ],
+                  "update-types": [
+                    "minor",
+                    "patch"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "error": null,
+        "group_order": [
+          [
+            "rstest-bdd",
+            "minor-and-patch"
+          ],
+          [
+            "minor-and-patch"
+          ],
+          [
+            "minor-and-patch"
+          ]
+        ]
+      },
+      "action_directories": [
+        "/.github/actions/setup"
+      ]
     }
   }
 }

@@ -170,13 +170,28 @@ accepted_intervals := intervals if {
 
 weekly_day_declared if "weekly_day" in object.keys(private_cadence)
 
+# The manifest schema is not applied when its defaults are injected, so the
+# policy is the last gate. An unknown key is a misspelling the schema would
+# reject, and ignoring it would silently drop the weekday check.
+private_cadence_keys := {"accepted_intervals", "weekly_day"}
+
+private_cadence_has_only_known_keys if {
+  every key in object.keys(private_cadence) {
+    key in private_cadence_keys
+  }
+}
+
 # An absent weekday disables the check below, so a `weekly` entry may omit
 # `schedule.day`. A present but non-string or blank one makes the configured
 # cadence itself untrustworthy, so it falls back to the daily rule instead of
 # silently accepting a weekly entry on any day.
-private_cadence_well_formed if not weekly_day_declared
+private_cadence_well_formed if {
+  private_cadence_has_only_known_keys
+  not weekly_day_declared
+}
 
 private_cadence_well_formed if {
+  private_cadence_has_only_known_keys
   weekly_day_declared
   is_string(private_cadence.weekly_day)
   trim_space(private_cadence.weekly_day) != ""
@@ -244,6 +259,14 @@ schedule_day(index) := value if {
 
 schedule_day(index) := null if not is_object(effective_schedule(index))
 
+# An omitted `day` lets Dependabot choose; an explicitly null or non-string
+# one is present, so it must still be the configured weekday.
+schedule_day_declared(index) if {
+  schedule := effective_schedule(index)
+  is_object(schedule)
+  "day" in object.keys(schedule)
+}
+
 interval_is_accepted(value) if {
   some accepted in accepted_intervals
   value == accepted
@@ -308,6 +331,7 @@ interval_text(value) := sprintf("%v", [value]) if value != null
 # not approve. A group entry takes its weekday from the group's schedule, just
 # as it takes the interval.
 matches_weekly_day(value) if {
+  is_string(value)
   lower(value) == lower(weekly_day)
 }
 
@@ -316,8 +340,8 @@ deny contains finding("noncompliant", config_path, msg) if {
   some index in entries
   is_private_repository
   effective_interval(index) == "weekly"
+  schedule_day_declared(index)
   value := schedule_day(index)
-  value != null
   weekly_day
   not matches_weekly_day(value)
   msg := day_message(index, value)

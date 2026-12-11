@@ -369,6 +369,14 @@ test_private_weekly_on_another_day_is_reported if {
   }
 }
 
+# An explicitly null `day` is present, so it must not pass as an omitted day.
+test_private_weekly_with_a_null_day_is_reported if {
+  findings := policy.deny with input as data.fixtures.private_weekly_null_day with data.parameters as shipped_parameters
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (cargo) schedule.day is missing, not monday"],
+  }
+}
+
 # A multi-ecosystem group entry inherits the group's cadence, and the exception
 # applies to that inherited cadence just as it does to an entry's own.
 test_private_multi_group_weekly_without_a_day_is_accepted if {
@@ -505,6 +513,20 @@ test_malformed_weekly_day_keeps_the_daily_rule if {
 # A blank weekday is malformed in the same way.
 test_blank_weekly_day_keeps_the_daily_rule if {
   parameters := object.union(shipped_parameters, {"private_cadence": {"accepted_intervals": ["daily", "weekly"], "weekly_day": " "}})
+  findings := policy.deny with input as data.fixtures.private_weekly_tuesday with data.parameters as parameters
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (cargo) schedule.interval is weekly, not daily; private repository leynos/dev-env-rocky accepts daily"],
+  }
+}
+
+# The manifest schema is not applied when its defaults are injected, so the
+# policy must reject an unknown cadence key itself. A misspelling must not
+# silently drop the weekday check.
+test_unknown_private_cadence_key_keeps_the_daily_rule if {
+  parameters := {
+    "private_cadence": {"accepted_intervals": ["daily", "weekly"], "weeklyday": "monday"},
+    "private_repositories": shipped_parameters.private_repositories,
+  }
   findings := policy.deny with input as data.fixtures.private_weekly_tuesday with data.parameters as parameters
   profile(findings) == {
     ["noncompliant", ".github/dependabot.yml", "updates[0] (cargo) schedule.interval is weekly, not daily; private repository leynos/dev-env-rocky accepts daily"],
