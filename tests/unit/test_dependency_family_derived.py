@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import typing as typ
 
+import pytest
+
 from concordat.rules.dependency_family_derived import (
     AMBIGUOUS,
     RESOLVED,
@@ -83,55 +85,31 @@ def test_a_bound_fact_names_its_package_without_a_rego_keyword() -> None:
     assert "package" not in found[0]
 
 
-def test_a_bound_still_stated_by_the_declaration_is_held() -> None:
-    """A declaration at or below the ceiling keeps the recorded bound."""
+@pytest.mark.parametrize(
+    ("bound", "requirement", "status"),
+    [
+        ("<0.29", ">=0.28,<0.29", HELD),
+        ("<0.29", "0.29.1", RELAXED),
+        ("<0.29", ">=0.28", OPEN),
+        ("latest", "0.28.3", UNKNOWN),
+    ],
+)
+def test_the_bound_is_compared_with_the_declaration(
+    bound: str, requirement: str, status: str
+) -> None:
+    """A bound is judged by the declaration's requirement, never assumed held."""
     problems: list[str] = []
+
     found = protected_bounds(
-        {"protected_bounds": [_bound("<0.29")]},
-        [_declaration("pyo3", ">=0.28,<0.29")],
+        {"protected_bounds": [_bound(bound)]},
+        [_declaration("pyo3", requirement)],
         _RELATIONSHIPS,
         problems,
     )
 
     assert problems == []
-    assert found[0]["status"] == HELD
-    assert found[0]["current"] == ">=0.28,<0.29"
-
-
-def test_a_ceiling_the_declaration_has_moved_past_is_relaxed() -> None:
-    """Admitting a version the recorded bound excluded is a compatibility change."""
-    found = protected_bounds(
-        {"protected_bounds": [_bound("<0.29")]},
-        [_declaration("pyo3", "0.29.1")],
-        _RELATIONSHIPS,
-        [],
-    )
-
-    assert found[0]["status"] == RELAXED
-
-
-def test_a_declaration_with_no_ceiling_is_open() -> None:
-    """An unbounded declaration has given the bound up entirely."""
-    found = protected_bounds(
-        {"protected_bounds": [_bound("<0.29")]},
-        [_declaration("pyo3", ">=0.28")],
-        _RELATIONSHIPS,
-        [],
-    )
-
-    assert found[0]["status"] == OPEN
-
-
-def test_a_bound_this_audit_cannot_parse_is_unknown() -> None:
-    """An unparseable bound is indeterminate, never assumed held."""
-    found = protected_bounds(
-        {"protected_bounds": [_bound("latest")]},
-        [_declaration("pyo3", "0.28.3")],
-        _RELATIONSHIPS,
-        [],
-    )
-
-    assert found[0]["status"] == UNKNOWN
+    assert found[0]["status"] == status
+    assert found[0]["current"] == requirement
 
 
 def test_a_bound_on_a_non_member_is_a_problem_and_no_fact() -> None:

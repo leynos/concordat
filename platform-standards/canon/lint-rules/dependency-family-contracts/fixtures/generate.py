@@ -81,23 +81,29 @@ CATCH_ALL = """\
 """
 
 
+class Location(typ.NamedTuple):
+    """The ecosystem and directory scope one Dependabot entry declares."""
+
+    ecosystem: str = "cargo"
+    directory: str = "/"
+    directories: str | None = None
+
+
+_DEFAULT_LOCATION: typ.Final = Location()
+
+
 def dependabot(
-    groups: str,
-    *,
-    ecosystem: str = "cargo",
-    directory: str = "/",
-    directories: str | None = None,
-    extra: str = "",
+    groups: str, location: Location = _DEFAULT_LOCATION, *, extra: str = ""
 ) -> str:
     """Return a Dependabot configuration with one entry and the given groups."""
     scope = (
-        f"    directories: {directories}\n"
-        if directories is not None
-        else f"    directory: {directory}\n"
+        f"    directories: {location.directories}\n"
+        if location.directories is not None
+        else f"    directory: {location.directory}\n"
     )
     return (
         "version: 2\nupdates:\n"
-        f"  - package-ecosystem: {ecosystem}\n{scope}"
+        f"  - package-ecosystem: {location.ecosystem}\n{scope}"
         f"    schedule:\n      interval: daily\n    groups:\n{groups}{extra}"
     )
 
@@ -219,7 +225,7 @@ def pytest_bdd_checkout(spec: str, *, lock: str | None = None) -> dict[str, str]
     files = {
         "pyproject.toml": PYTEST_BDD_PYPROJECT.format(spec=spec),
         ".github/dependabot.yml": dependabot(
-            CATCH_ALL, ecosystem="pip" if lock is None else "uv"
+            CATCH_ALL, Location(ecosystem="pip" if lock is None else "uv")
         ),
     }
     if lock is not None:
@@ -608,7 +614,7 @@ SCENARIOS: dict[str, dict[str, str]] = {
         "rust/Cargo.toml": NESTED_WORKSPACE,
         "rust/native/Cargo.toml": NESTED_MEMBER,
         "rust/Cargo.lock": LOCK,
-        ".github/dependabot.yml": dependabot(CATCH_ALL, directory="/rust"),
+        ".github/dependabot.yml": dependabot(CATCH_ALL, Location(directory="/rust")),
     },
     "nested_manifest_grouped": {
         ".concordat": SURFACES,
@@ -616,7 +622,7 @@ SCENARIOS: dict[str, dict[str, str]] = {
         "rust/native/Cargo.toml": NESTED_MEMBER,
         "rust/Cargo.lock": LOCK,
         ".github/dependabot.yml": dependabot(
-            NARROW_FAMILY + CATCH_ALL, directory="/rust"
+            NARROW_FAMILY + CATCH_ALL, Location(directory="/rust")
         ),
     },
     # A member of the root workspace is read through it, undeclared: the split
@@ -757,13 +763,13 @@ SCENARIOS: dict[str, dict[str, str]] = {
     # the maturin relationship does not apply and no lockstep is invented.
     "pure_python_template": {
         "pyproject.toml": MATURIN_PYPROJECT.format(spec="==1.13.3"),
-        ".github/dependabot.yml": dependabot(CATCH_ALL, ecosystem="pip"),
+        ".github/dependabot.yml": dependabot(CATCH_ALL, Location(ecosystem="pip")),
     },
     # A catalog relationship that records no migration still renders its finding.
     "pylint_catch_all": {
         "pyproject.toml": PYLINT_PYPROJECT,
         "uv.lock": PYLINT_LOCK,
-        ".github/dependabot.yml": dependabot(CATCH_ALL, ecosystem="uv"),
+        ".github/dependabot.yml": dependabot(CATCH_ALL, Location(ecosystem="uv")),
     },
     # Type identity: ortho_config and fluent-bundle in one group.
     "fluent_grouped": {
@@ -796,7 +802,9 @@ SCENARIOS: dict[str, dict[str, str]] = {
             "      - path: Cargo.toml\n      - path: native/Cargo.toml\n"
         ),
         "Cargo.lock": 'version = 4\n[[package]]\nname = "serde"\nversion = "1.0.200"\n',
-        ".github/dependabot.yml": dependabot(CATCH_ALL, directories="['/', '/native']"),
+        ".github/dependabot.yml": dependabot(
+            CATCH_ALL, Location(directories="['/', '/native']")
+        ),
     },
     # An undeclared manifest that names no related package cannot hide a
     # relationship, so it draws no finding.
@@ -835,7 +843,7 @@ SCENARIOS: dict[str, dict[str, str]] = {
     # A Python project outside the root is not read, and says so.
     "nested_pyproject": {
         "sub/pyproject.toml": MATURIN_PYPROJECT.format(spec="==1.13.3"),
-        ".github/dependabot.yml": dependabot(CATCH_ALL, ecosystem="pip"),
+        ".github/dependabot.yml": dependabot(CATCH_ALL, Location(ecosystem="pip")),
     },
     # Nothing declared: no relationship applies.
     "no_declarations": {".github/dependabot.yml": dependabot(CATCH_ALL)},
@@ -934,7 +942,7 @@ SCENARIOS: dict[str, dict[str, str]] = {
         "Cargo.lock": FLUENT_SKEW_LOCK,
         ".concordat": FLUENT_EXEMPT_NESTED,
         ".github/dependabot.yml": dependabot(
-            FLUENT_GROUP + CATCH_ALL, directories="['/', '/native']"
+            FLUENT_GROUP + CATCH_ALL, Location(directories="['/', '/native']")
         ),
     },
     # One declaration carries a ceiling while another is held back by a

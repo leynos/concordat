@@ -197,24 +197,33 @@ def family_checkout(tmp_path: pathlib.Path) -> pathlib.Path:
     return checkout
 
 
+class CrateFiles(typ.NamedTuple):
+    """The manifest, lock and optional `.concordat` a PyO3 checkout carries."""
+
+    cargo: str = _CARGO
+    lock: str = _LOCK
+    concordat: str = ""
+
+
+_DEFAULT_CRATE: typ.Final = CrateFiles()
+
+
 def _write_pyo3(
     checkout: pathlib.Path,
     *,
     narrow: str,
-    concordat: str = "",
-    cargo: str = _CARGO,
-    lock: str = _LOCK,
+    files: CrateFiles = _DEFAULT_CRATE,
 ) -> None:
     """Write a PyO3 crate, its lock and a Dependabot configuration."""
-    (checkout / "Cargo.toml").write_text(cargo, encoding="utf-8")
-    (checkout / "Cargo.lock").write_text(lock, encoding="utf-8")
+    (checkout / "Cargo.toml").write_text(files.cargo, encoding="utf-8")
+    (checkout / "Cargo.lock").write_text(files.lock, encoding="utf-8")
     github = checkout / ".github"
     github.mkdir()
     (github / "dependabot.yml").write_text(
         _CONFIG.format(narrow=narrow), encoding="utf-8"
     )
-    if concordat:
-        (checkout / ".concordat").write_text(concordat, encoding="utf-8")
+    if files.concordat:
+        (checkout / ".concordat").write_text(files.concordat, encoding="utf-8")
 
 
 def _write_pylint_pair(checkout: pathlib.Path, *, narrow: str) -> None:
@@ -384,13 +393,13 @@ def given_catch_all(family_checkout: pathlib.Path) -> None:
 )
 def given_exception(family_checkout: pathlib.Path) -> None:
     """Write the split shape with an exception that names its review trigger."""
-    _write_pyo3(family_checkout, narrow="", concordat=_EXCEPTION)
+    _write_pyo3(family_checkout, narrow="", files=CrateFiles(concordat=_EXCEPTION))
 
 
 @given("a checkout whose Makefile pins a different PyO3 version from its manifest")
 def given_derived_drift(family_checkout: pathlib.Path) -> None:
     """Write one PyO3 line into the Makefile that no longer matches the manifest."""
-    _write_pyo3(family_checkout, narrow=_NARROW, concordat=_DERIVED)
+    _write_pyo3(family_checkout, narrow=_NARROW, files=CrateFiles(concordat=_DERIVED))
     (family_checkout / "Makefile").write_text(_MAKEFILE, encoding="utf-8")
 
 
@@ -400,9 +409,11 @@ def given_relaxed_bound(family_checkout: pathlib.Path) -> None:
     _write_pyo3(
         family_checkout,
         narrow=_NARROW,
-        concordat=_BOUND,
-        cargo=_CARGO_029,
-        lock=_LOCK_029,
+        files=CrateFiles(
+            cargo=_CARGO_029,
+            lock=_LOCK_029,
+            concordat=_BOUND,
+        ),
     )
 
 
