@@ -82,9 +82,7 @@ def _bound_status(
     declarations: cabc.Sequence[Declaration],
 ) -> tuple[str | None, str]:
     """Return the declaration's current requirement and the bound's status."""
-    matches = _matching_declarations(
-        declarations, package, text(table.get("manifest"))
-    )
+    matches = _matching_declarations(declarations, package, text(table.get("manifest")))
     current = _single_requirement(matches)
     if current is None:
         return None, UNKNOWN_STATUS

@@ -151,67 +151,80 @@ class _EnvQuery(typ.NamedTuple):
     tool: str | None
 
 
-class _EnvReader:
-    """Resolve one workflow-environment declaration against its checkouts."""
+class _JobContext(typ.NamedTuple):
+    """One workflow job's document facts and where it was read."""
 
-    def __init__(self, checkout: pathlib.Path, query: _EnvQuery) -> None:
-        """Record the checkout and the declaration being resolved."""
-        self.checkout = checkout
-        self.query = query
+    checkout: pathlib.Path
+    workflow: pathlib.Path
+    job_name: str
+    job_table: dict[str, object]
+    workflow_env: dict[str, object]
 
-    def occurrences(self, path: str) -> list[tuple[str, str]]:
-        """Return each effective step value of the variable and its location."""
-        found: list[tuple[str, str]] = []
-        for workflow, root in _workflow_documents(self.checkout, path or None):
-            workflow_env = mapping(root.get("env")) or {}
-            for job_name, job in (mapping(root.get("jobs")) or {}).items():
-                found.extend(
-                    self._job(
-                        workflow,
-                        str(job_name),
-                        mapping(job) or {},
-                        workflow_env,
-                    )
-                )
-        return found
 
-    def _job(
-        self,
-        workflow: pathlib.Path,
-        job_name: str,
-        job_table: dict[str, object],
-        workflow_env: dict[str, object],
-    ) -> list[tuple[str, str]]:
-        """Return one job's effective values of the variable."""
-        job_env = {**workflow_env, **(mapping(job_table.get("env")) or {})}
-        found: list[tuple[str, str]] = []
-        for index, step in enumerate(sequence(job_table.get("steps")) or []):
-            step_table = mapping(step) or {}
-            if not _step_runs_tool(step_table, self.query.tool):
-                continue
-            value = self._step_value(workflow_env, job_env, step_table)
-            if value is not None:
-                found.append((
-                    str(value),
-                    _step_location(self.checkout, workflow, job_name, index),
-                ))
-        return found
+def _step_env_value(
+    context: _JobContext,
+    job_env: dict[str, object],
+    step_table: dict[str, object],
+    query: _EnvQuery,
+) -> object | None:
+    """Return the variable's value for one step, when it sets one."""
+    if not _step_runs_tool(step_table, query.tool):
+        return None
+    return _step_env(context.workflow_env, job_env, step_table).get(query.variable)
 
-    def _step_value(
-        self,
-        workflow_env: dict[str, object],
-        job_env: dict[str, object],
-        step_table: dict[str, object],
-    ) -> object | None:
-        """Return the variable's value for one step, when it sets one."""
-        return _step_env(workflow_env, job_env, step_table).get(self.query.variable)
+
+def _job_env_occurrences(
+    context: _JobContext, query: _EnvQuery
+) -> list[tuple[str, str]]:
+    """Return one job's effective values of the query's variable."""
+    job_env = {
+        **context.workflow_env,
+        **(mapping(context.job_table.get("env")) or {}),
+    }
+    found: list[tuple[str, str]] = []
+    for index, step in enumerate(sequence(context.job_table.get("steps")) or []):
+        value = _step_env_value(context, job_env, mapping(step) or {}, query)
+        if value is not None:
+            found.append((
+                str(value),
+                _step_location(
+                    context.checkout, context.workflow, context.job_name, index
+                ),
+            ))
+    return found
+
+
+def _document_env_occurrences(
+    checkout: pathlib.Path,
+    workflow: pathlib.Path,
+    root: dict[str, object],
+    query: _EnvQuery,
+) -> list[tuple[str, str]]:
+    """Return one workflow document's effective values of the query."""
+    workflow_env = mapping(root.get("env")) or {}
+    found: list[tuple[str, str]] = []
+    for job_name, job in (mapping(root.get("jobs")) or {}).items():
+        context = _JobContext(
+            checkout,
+            workflow,
+            str(job_name),
+            mapping(job) or {},
+            workflow_env,
+        )
+        found.extend(_job_env_occurrences(context, query))
+    return found
 
 
 def workflow_env_occurrences(
     checkout: pathlib.Path, path: str, variable: str, tool: str | None
 ) -> list[tuple[str, str]]:
     """Return each effective step value of *variable* and where it was read."""
-    return _EnvReader(checkout, _EnvQuery(variable, tool)).occurrences(path)
+    query = _EnvQuery(variable, tool)
+    return [
+        occurrence
+        for workflow, root in _workflow_documents(checkout, path or None)
+        for occurrence in _document_env_occurrences(checkout, workflow, root, query)
+    ]
 
 
 def workflow_env(checkout: pathlib.Path, table: dict[str, object]) -> Selector:
@@ -245,12 +258,19 @@ def action_steps(
             yield step, _step_location(checkout, workflow, job, index)
 
 
-def action_input(checkout: pathlib.Path, table: dict[str, object]) -> Selector:
-    """Resolve one `with:` input of the steps that use an action."""
+def _action_base(
+    kind: str, table: dict[str, object]
+) -> tuple[Selector, str, str | None]:
+    """Return a selector, its path and the action prefix it names."""
     path = text(table.get("path")) or ""
     prefix = text(table.get("uses")) or text(table.get("uses_prefix"))
+    return selector_base(kind, path, location=path or None), path, prefix
+
+
+def action_input(checkout: pathlib.Path, table: dict[str, object]) -> Selector:
+    """Resolve one `with:` input of the steps that use an action."""
+    selector, path, prefix = _action_base("action-input", table)
     input_name = text(table.get("input"))
-    selector = selector_base("action-input", path, location=path or None)
     if prefix is None or input_name is None:
         return {**selector, "reason": "the selector names no action or input"}
     return single_value(
@@ -271,9 +291,7 @@ def _input_occurrences(
 
 def action_ref(checkout: pathlib.Path, table: dict[str, object]) -> Selector:
     """Resolve the SHA an action reference is pinned to."""
-    path = text(table.get("path")) or ""
-    prefix = text(table.get("uses")) or text(table.get("uses_prefix"))
-    selector = selector_base("action-ref", path, location=path or None)
+    selector, path, prefix = _action_base("action-ref", table)
     if prefix is None:
         return {**selector, "reason": "the selector names no action"}
     return single_value(selector, _ref_occurrences(checkout, path, prefix))

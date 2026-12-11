@@ -216,12 +216,15 @@ def _descendants(
     table: dict[str, object], identifier: str, problems: list[str]
 ) -> list[dict[str, object]]:
     """Return the relationship's readable members."""
-    return [
-        member
-        for entry in sequence(table.get("members")) or []
-        if (member := _member(entry, problems, f"relationship {identifier}"))
-        is not None
-    ]
+    return typ.cast(
+        "list[dict[str, object]]",
+        [
+            member
+            for entry in sequence(table.get("members")) or []
+            if (member := _member(entry, problems, f"relationship {identifier}"))
+            is not None
+        ],
+    )
 
 
 def _identity(table: dict[str, object]) -> tuple[str, str] | None:
@@ -236,7 +239,7 @@ def _identity(table: dict[str, object]) -> tuple[str, str] | None:
 def _provenance(table: dict[str, object]) -> list[str]:
     """Return a relationship's provenance as one or more strings."""
     raw = table.get("provenance")
-    return [raw] if _text(raw) is not None else _strings(raw)
+    return [str(raw)] if _text(raw) is not None else _strings(raw)
 
 
 def _header(
@@ -531,10 +534,10 @@ def _unmonitored_entry(item: object, problems: list[str]) -> UnmonitoredManifest
     path = _text(table.get("path"))
     rationale = _text(table.get("rationale"))
     review_trigger = _text(table.get("review_trigger"))
-    if _unsafe_path(path) or rationale is None:
+    if path is None or rationale is None or review_trigger is None:
         _unmonitored_problem(problems)
         return None
-    if review_trigger is None:
+    if _unsafe_path(path):
         _unmonitored_problem(problems)
         return None
     return {

@@ -99,7 +99,8 @@ class RecipeQuery(typ.NamedTuple):
 
 def _rule_selected(rule: dict[str, object], target: str | None) -> bool:
     """Return whether *rule* is the one the selector names, if any."""
-    return target is None or target in rule["targets"]
+    targets = typ.cast("list[str]", rule["targets"])
+    return target is None or target in targets
 
 
 def _segment_versions(
@@ -121,7 +122,8 @@ def _recipe_values(
     """Return one recipe's occurrences and whether it failed to expand."""
     expansion = expand(str(recipe["text"]), query.values)
     line = shown(blank_references(expansion.text))
-    where = f"{query.path}:{recipe['location']['start_line']}"
+    location = typ.cast("dict[str, object]", recipe["location"])
+    where = f"{query.path}:{location['start_line']}"
     found = _segment_versions(lex_segments(line) or [], query.tool, where)
     return found, not expansion.is_resolved
 
@@ -132,10 +134,12 @@ def recipe_occurrences(
     """Return the tool's version occurrences and whether one failed to expand."""
     occurrences: list[tuple[str, str]] = []
     unresolved = False
-    for rule in facts.report["rules"]:
+    rules = typ.cast("list[dict[str, object]]", facts.report["rules"])
+    for rule in rules:
         if not _rule_selected(rule, query.target):
             continue
-        for recipe in rule["recipes"]:
+        recipes = typ.cast("list[dict[str, object]]", rule["recipes"])
+        for recipe in recipes:
             found, failed = _recipe_values(recipe, query)
             occurrences.extend(found)
             unresolved = unresolved or failed
