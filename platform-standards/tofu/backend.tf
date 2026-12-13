@@ -4,7 +4,7 @@ terraform {
   required_providers {
     github = {
       source  = "hashicorp/github"
-      version = "~> 6.3"
+      version = ">= 6.12, < 6.13"
     }
   }
 

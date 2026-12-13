@@ -2,7 +2,7 @@ terraform {
   required_providers {
     github = {
       source  = "hashicorp/github"
-      version = "~> 6.3"
+      version = ">= 6.12, < 6.13"
     }
   }
 }
@@ -21,6 +21,6 @@ module "repository" {
     allow_merge_commit = true
     allow_rebase_merge = true
     allow_squash_merge = true
-    allow_auto_merge   = false
+    allow_auto_merge   = true
   }
 }

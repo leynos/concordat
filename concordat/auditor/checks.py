@@ -10,6 +10,7 @@ from .models import AuditContext, CheckDefinition, Finding
 if typ.TYPE_CHECKING:
     from .models import (
         BranchProtection,
+        RepositorySnapshot,
         RequiredPullRequestReviews,
         RequiredStatusChecks,
     )
@@ -56,6 +57,7 @@ def build_registry(priority_model: PriorityModel | None) -> CheckRegistry:
     registry = CheckRegistry()
     registry.register(_rule_default_branch(), _run_default_branch)
     registry.register(_rule_merge_mode(), _run_merge_mode)
+    registry.register(_rule_workflow_permissions(), _run_workflow_permissions)
     registry.register(_rule_branch_protection(), _run_branch_protection)
     registry.register(_rule_permissions(), _run_permissions)
     registry.register(codescene_environment.rule(), codescene_environment.run)
@@ -89,12 +91,42 @@ def _rule_merge_mode() -> CheckDefinition:
         rule_id="RS-002",
         name="Repository merge strategy baseline",
         short_description=(
-            "Only squash merges are enabled; other strategies stay disabled."
+            "Only squash merges are enabled, with PR title and body as the "
+            "squash message; auto-merge and branch updates are enabled."
         ),
         long_description=(
-            "The OpenTofu repository module enforces squash merges and disables "
-            "merge commits, rebase merges, and automatic merges. The Auditor cross-"
-            "checks this configuration to detect manual drift."
+            "The OpenTofu repository module enforces squash merges, disables "
+            "merge commits and rebase merges, takes the squash commit title from "
+            "the pull request title and its message from the pull request body "
+            "so that commit messages never reach the default branch, deletes "
+            "merged branches, and enables auto-merge and the suggestion to update "
+            "pull request branches. GitHub has no setting that makes rebase the "
+            "default way to update a branch, so rebasing is recommended and "
+            "unenforced. The Auditor cross-checks this configuration to detect "
+            "manual drift."
+        ),
+        level="error",
+        help_uri=f"{DOC_URL}#table-3-auditor-check-catalog",
+    )
+
+
+def _rule_workflow_permissions() -> CheckDefinition:
+    """Describe RS-004 for the SARIF rule catalogue."""
+    return CheckDefinition(
+        rule_id="RS-004",
+        name="Actions workflow permissions baseline",
+        short_description=(
+            "Workflows default to read and write permissions and may approve "
+            "pull requests."
+        ),
+        long_description=(
+            "The OpenTofu repository module sets the repository's default "
+            "workflow permissions to read and write and lets GitHub Actions "
+            "approve pull request reviews. That is a deliberate trade-off chosen "
+            "by the repository owner; workflows should still declare narrow "
+            "`permissions:` blocks. The Auditor reads the repository's Actions "
+            "workflow permissions and reports drift, or a warning when the token "
+            "cannot read them."
         ),
         level="error",
         help_uri=f"{DOC_URL}#table-3-auditor-check-catalog",
@@ -210,15 +242,29 @@ def _run_merge_mode(context: AuditContext) -> list[Finding]:
                 resource=f"repo:{repo.slug}",
             )
         )
-    if repo.allow_auto_merge:
+    findings.extend(_squash_default_findings(repo))
+    if not repo.allow_auto_merge:
         findings.append(
             Finding(
                 rule_id="RS-002",
                 message=(
-                    "allow_auto_merge should remain disabled unless explicitly "
-                    "approved."
+                    "allow_auto_merge is disabled; Concordat requires it so "
+                    "pull requests can merge once their gates pass."
                 ),
-                level="warning",
+                level="error",
+                resource=f"repo:{repo.slug}",
+            )
+        )
+    if not repo.allow_update_branch:
+        findings.append(
+            Finding(
+                rule_id="RS-002",
+                message=(
+                    "allow_update_branch is disabled; enable it so GitHub "
+                    "suggests updating pull request branches (rebase is the "
+                    "recommended method)."
+                ),
+                level="error",
                 resource=f"repo:{repo.slug}",
             )
         )
@@ -232,6 +278,77 @@ def _run_merge_mode(context: AuditContext) -> list[Finding]:
                 ),
                 level="warning",
                 resource=f"repo:{repo.slug}",
+            )
+        )
+    return findings
+
+
+def _squash_default_findings(repo: RepositorySnapshot) -> list[Finding]:
+    """Report squash commit defaults that let commit text reach the branch."""
+    expected = (
+        ("squash_merge_commit_title", repo.squash_merge_commit_title, "PR_TITLE"),
+        ("squash_merge_commit_message", repo.squash_merge_commit_message, "PR_BODY"),
+    )
+    return [
+        Finding(
+            rule_id="RS-002",
+            message=(
+                f"{name} is {actual!r}; Concordat requires {wanted!r} so a "
+                "commit message such as `[skip ci]` never reaches the default "
+                "branch."
+            ),
+            level="error",
+            resource=f"repo:{repo.slug}",
+            properties={name: actual},
+        )
+        for name, actual, wanted in expected
+        if actual != wanted
+    ]
+
+
+def _run_workflow_permissions(context: AuditContext) -> list[Finding]:
+    """Report Actions workflow permissions that depart from the baseline (RS-004)."""
+    repo = context.repository
+    resource = f"repo:{repo.slug}"
+    permissions = context.workflow_permissions
+    if permissions is None or permissions.refused:
+        reason = (
+            "was refused; the token needs repository administration read"
+            if permissions is not None
+            else "was not read"
+        )
+        return [
+            Finding(
+                rule_id="RS-004",
+                message=f"The Actions workflow permissions read {reason}.",
+                level="warning",
+                resource=resource,
+            )
+        ]
+    findings: list[Finding] = []
+    if permissions.default_workflow_permissions != "write":
+        findings.append(
+            Finding(
+                rule_id="RS-004",
+                message=(
+                    "default_workflow_permissions is "
+                    f"{permissions.default_workflow_permissions!r}; Concordat "
+                    "requires 'write'."
+                ),
+                level="error",
+                resource=resource,
+            )
+        )
+    if permissions.can_approve_pull_request_reviews is not True:
+        findings.append(
+            Finding(
+                rule_id="RS-004",
+                message=(
+                    "can_approve_pull_request_reviews is disabled; Concordat "
+                    "lets GitHub Actions approve pull requests."
+                ),
+                level="error",
+                resource=resource,
             )
         )
     return findings

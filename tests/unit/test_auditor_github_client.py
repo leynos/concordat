@@ -64,6 +64,63 @@ def _client(routes: dict[str, _Response]) -> tuple[GithubClient, _Session]:
     return client, session
 
 
+def test_repository_settings_include_the_squash_defaults_and_branch_updates() -> None:
+    """The repository payload supplies RS-002's newer fields without a new call."""
+    payload = {
+        "owner": {"login": "example"},
+        "name": "demo",
+        "default_branch": "main",
+        "allow_squash_merge": True,
+        "allow_auto_merge": True,
+        "squash_merge_commit_title": "PR_TITLE",
+        "squash_merge_commit_message": "PR_BODY",
+        "allow_update_branch": True,
+        "delete_branch_on_merge": True,
+    }
+    client, session = _client({"/repos/example/demo": _Response(200, payload)})
+    repository = client.repository("example", "demo")
+    assert repository.squash_merge_commit_title == "PR_TITLE"
+    assert repository.squash_merge_commit_message == "PR_BODY"
+    assert repository.allow_update_branch is True
+    assert session.requested == ["/repos/example/demo"]
+
+
+def test_an_absent_squash_default_is_read_as_empty_not_compliant() -> None:
+    """A payload without the fields must not look like the standard."""
+    payload = {"owner": {"login": "example"}, "name": "demo", "default_branch": "main"}
+    client, _ = _client({"/repos/example/demo": _Response(200, payload)})
+    repository = client.repository("example", "demo")
+    assert repository.squash_merge_commit_title == ""
+    assert repository.allow_update_branch is False
+
+
+def test_workflow_permissions_are_read_from_the_actions_endpoint() -> None:
+    """RS-004 reads one endpoint and keeps the two settings it returns."""
+    path = "/repos/example/demo/actions/permissions/workflow"
+    payload = {
+        "default_workflow_permissions": "write",
+        "can_approve_pull_request_reviews": True,
+    }
+    client, session = _client({path: _Response(200, payload)})
+    permissions = client.workflow_permissions("example", "demo")
+    assert permissions.default_workflow_permissions == "write"
+    assert permissions.can_approve_pull_request_reviews is True
+    assert permissions.refused is False
+    assert session.requested == [path]
+
+
+@pytest.mark.parametrize("status", [403, 404])
+def test_a_refused_workflow_permissions_read_is_recorded_not_raised(
+    status: int,
+) -> None:
+    """One repository the token cannot administer does not abort the audit."""
+    path = "/repos/example/demo/actions/permissions/workflow"
+    client, _ = _client({path: _Response(status)})
+    permissions = client.workflow_permissions("example", "demo")
+    assert permissions.refused is True
+    assert permissions.default_workflow_permissions is None
+
+
 def test_the_environment_is_read_by_name_and_a_404_is_its_absence() -> None:
     """A 404 is an environment that does not exist, not a failure."""
     policy = {"protected_branches": False, "custom_branch_policies": True}

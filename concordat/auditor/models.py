@@ -24,11 +24,27 @@ class RepositorySnapshot:
     allow_rebase_merge: bool
     allow_auto_merge: bool
     delete_branch_on_merge: bool
+    squash_merge_commit_title: str = "PR_TITLE"
+    squash_merge_commit_message: str = "PR_BODY"
+    allow_update_branch: bool = True
 
     @property
     def slug(self) -> str:
         """Owner/repo slug for SARIF reporting."""
         return f"{self.owner}/{self.name}"
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class WorkflowPermissions:
+    """Repository-level Actions workflow permissions (RS-004).
+
+    ``refused`` records a read the token was not allowed to make, which is
+    neither compliance nor drift, so the two settings are then ``None``.
+    """
+
+    default_workflow_permissions: str | None
+    can_approve_pull_request_reviews: bool | None
+    refused: bool = False
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -99,6 +115,7 @@ class AuditContext:
     labels: tuple[LabelState, ...]
     priority_model: PriorityModel | None
     codescene: CodesceneCredentials | None = None
+    workflow_permissions: WorkflowPermissions | None = None
 
 
 @dataclasses.dataclass(frozen=True, slots=True)

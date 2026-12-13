@@ -20,6 +20,7 @@ from .models import (
     RequiredPullRequestReviews,
     RequiredStatusChecks,
     TeamPermission,
+    WorkflowPermissions,
 )
 from .priority import PriorityModel, load_priority_model
 from .sarif import SarifBuilder
@@ -162,6 +163,9 @@ def _context_from_snapshot(
         labels=labels,
         priority_model=priority_model,
         codescene=_codescene_from_dict(data.get("codescene")),
+        workflow_permissions=_workflow_permissions_from_dict(
+            data.get("workflow_permissions")
+        ),
     )
 
 
@@ -207,6 +211,7 @@ def _context_from_live_api(
         labels=labels,
         priority_model=priority_model,
         codescene=codescene_environment.fetch(client, owner, repo),
+        workflow_permissions=client.workflow_permissions(owner, repo),
     )
 
 
@@ -221,6 +226,24 @@ def _repository_from_dict(payload: dict[str, object]) -> RepositorySnapshot:
         allow_rebase_merge=bool(payload.get("allow_rebase_merge")),
         allow_auto_merge=bool(payload.get("allow_auto_merge")),
         delete_branch_on_merge=bool(payload.get("delete_branch_on_merge")),
+        squash_merge_commit_title=str(payload.get("squash_merge_commit_title") or ""),
+        squash_merge_commit_message=str(
+            payload.get("squash_merge_commit_message") or ""
+        ),
+        allow_update_branch=bool(payload.get("allow_update_branch")),
+    )
+
+
+def _workflow_permissions_from_dict(payload: object) -> WorkflowPermissions | None:
+    """Read the Actions workflow permissions from a snapshot, or None."""
+    if not isinstance(payload, dict):
+        return None
+    data = typ.cast("dict[str, typ.Any]", payload)
+    approve = data.get("can_approve_pull_request_reviews")
+    return WorkflowPermissions(
+        default_workflow_permissions=data.get("default_workflow_permissions"),
+        can_approve_pull_request_reviews=approve if isinstance(approve, bool) else None,
+        refused=bool(data.get("refused", False)),
     )
 
 

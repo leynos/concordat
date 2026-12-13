@@ -5,7 +5,20 @@ provider "registry.opentofu.org/hashicorp/github" {
   version     = "6.7.5"
   constraints = "~> 6.3"
   hashes = [
+    "h1:EaCIwSw/4fsu9G2rgXHUdS1na2+p/caI76I+Fr43hcE=",
+    "h1:KEdeK39X924ncHTQwrlovLmvxqwcqvYv2QEhjWeKlDA=",
+    "h1:KxfR44JVJ1+j/3zvwHvThfV0iwjUPglQV4m0XxwNq8U=",
+    "h1:VKXmTRHqIKn1yv7JOSoWH7kMkqyKrxjj2nlpZmCRUJE=",
+    "h1:WEKoO+9kL0mFiMnB3yPnritzjJRAC+01ugoAMngCXik=",
+    "h1:a3Zah3vnKQjN2AKbtNh4SP+/QrwGk6bGXxL3iCz8BR8=",
+    "h1:c7FXWNCOLNwZRYNCEJrpqvpRZmd+kjm4/8u8gEjnDVM=",
+    "h1:cuzuf5ycIr11f7J+RFU0M80EShdwSF97PyW2N31scc0=",
+    "h1:fZuX22gGpJjwja3Afa1sa6/3lcY5EFMiktwyg+zK9KE=",
+    "h1:le3XQ3Wojxtx8gtTpbI+g324wBcpl3x3S+CGZqm3Hk0=",
+    "h1:p1lQb0k85BoHXRZ4q2B0PnuZnY87Xt+P8f9qR8XrW/Y=",
     "h1:rjBBNd1AT8tYk65AgALeXdirRW5gXvqTOjTJ7lJQXHA=",
+    "h1:to32Gxcy4yPEm7WQhINtrHcR+RVeP6Buaap+5Iaw1j4=",
+    "h1:xPEM06XXTGK/f7CbqLP7nIuxgdGhS8vBI721lgTqJ1c=",
     "zh:145558e41d53b23aecb0e10ecd46fb446a37aaaf343b255162c681938a01fda3",
     "zh:245269c914773ee02301db06eb06506085c59762032fe1bf4cd78c198570bd10",
     "zh:2bf1fb6b52a30a9ef592f52aef284b897252cf12a85fee8de7c9dcabaabf88ca",
