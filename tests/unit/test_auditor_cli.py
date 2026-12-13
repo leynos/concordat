@@ -35,6 +35,39 @@ def test_cli_runs_with_snapshot(tmp_path: Path) -> None:
     assert data["runs"][0]["tool"]["driver"]["name"] == "Concordat Auditor"
 
 
+def test_cli_reports_workflow_permission_drift(tmp_path: Path) -> None:
+    """A snapshot's Actions permissions reach RS-004 and its SARIF results."""
+    snapshot = json.loads(Path("tests/fixtures/auditor/snapshot.json").read_text())
+    snapshot["workflow_permissions"] = {
+        "default_workflow_permissions": "read",
+        "can_approve_pull_request_reviews": False,
+    }
+    snapshot_path = tmp_path / "snapshot.json"
+    snapshot_path.write_text(json.dumps(snapshot))
+    sarif_path = tmp_path / "audit.sarif"
+    completed = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
+        [
+            sys.executable,
+            "-m",
+            "concordat.auditor",
+            "--repository",
+            "example/demo",
+            "--snapshot",
+            str(snapshot_path),
+            "--sarif-path",
+            str(sarif_path),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    results = json.loads(sarif_path.read_text())["runs"][0]["results"]
+    rs003 = [result for result in results if result["ruleId"] == "RS-004"]
+    assert len(rs003) == 2, rs003
+    assert not [result for result in results if result["ruleId"] == "RS-002"]
+
+
 def test_cli_reports_a_secret_not_yet_moved(tmp_path: Path) -> None:
     """A snapshot's CodeScene settings reach CV-006 and its SARIF result.
 
