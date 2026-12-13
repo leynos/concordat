@@ -121,6 +121,15 @@ def test_a_refused_workflow_permissions_read_is_recorded_not_raised(
     assert permissions.default_workflow_permissions is None
 
 
+def test_a_rate_limited_workflow_permissions_read_keeps_its_cause() -> None:
+    """A 429 is recorded as a rate limit, not as a missing permission."""
+    path = "/repos/example/demo/actions/permissions/workflow"
+    client, _ = _client({path: _Response(429)})
+    permissions = client.workflow_permissions("example", "demo")
+    assert permissions.refused is True
+    assert permissions.rate_limited is True
+
+
 def test_the_environment_is_read_by_name_and_a_404_is_its_absence() -> None:
     """A 404 is an environment that does not exist, not a failure."""
     policy = {"protected_branches": False, "custom_branch_policies": True}

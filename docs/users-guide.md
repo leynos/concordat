@@ -2462,8 +2462,9 @@ non-production `test-case/squash-only-standard` record, so operators can
 rehearse changes without touching production.
 
 Besides squash-only merging, the repository module fixes the squash commit
-title and message to the pull request title and body, so commit messages such as
-`[skip ci]` never reach the default branch. It also enables auto-merge and the
+title and message to the pull request title and body as defaults. They are not
+a safeguard against CI-skip directives, because a pull request body or an
+edited merge message can still carry one. It also enables auto-merge and the
 suggestion to update pull request branches, and sets the repository's Actions
 workflow permissions to read and write with Actions allowed to approve pull
 request reviews. The Auditor reports drift from the first group as RS-002 and
@@ -2474,7 +2475,8 @@ Read and write workflow permissions plus Actions approvals are the repository
 owner's trade-off, and workflows should still declare narrow `permissions:`
 blocks. GitHub has no setting that makes rebase the default way to update a
 branch, so rebase is the recommended method and only the suggestion to update
-is enforced. The module needs OpenTofu GitHub provider 6.8 or later, below 6.13.
+is enforced. The module and the root stack require OpenTofu GitHub provider
+`>= 6.12, < 6.13`; the lock files hold 6.12.1.
 
 1. Set a placeholder GitHub token so the provider schema loads without reaching
    the API:

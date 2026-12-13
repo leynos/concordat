@@ -627,19 +627,21 @@ append new repositories without understanding optional settings.
   the IaC definition with RS-002 and prevents drift-inducing overrides.
 
 - The same module fixes the squash commit title and message to the pull request
-  title and body (`PR_TITLE` and `PR_BODY`), so a commit message such as
-  `[skip ci]` never reaches the default branch. It enables auto-merge and
-  `allow_update_branch`, and it declares one
-  `github_workflow_repository_permissions` resource that sets the default
-  workflow permissions to read and write and lets Actions approve pull request
-  reviews (RS-004). Read and write defaults plus Actions approvals are the
-  repository owner's choice; workflows should still declare narrow
-  `permissions:` blocks. GitHub has no repository setting that makes rebase the
-  default way to update a pull request branch, so only the suggestion to update
-  is enforced and rebase is the recommended method. Auto-merge is now required,
-  which reverses the earlier "keep it disabled" stance. The module needs
-  provider 6.8 or later for the workflow resource and stays below 6.13, which
-  looks up the organization while planning and so breaks the offline fixtures.
+  title and body (`PR_TITLE` and `PR_BODY`) as defaults, so commit messages on
+  the branch do not become the squash message. These are defaults, not a
+  safeguard against CI-skip directives: a pull request body or an edited merge
+  message can still carry one. It enables auto-merge and `allow_update_branch`,
+  and it declares one `github_workflow_repository_permissions` resource that
+  sets the default workflow permissions to read and write and lets Actions
+  approve pull request reviews (RS-004). Read and write defaults plus Actions
+  approvals are the repository owner's choice; workflows should still declare
+  narrow `permissions:` blocks. GitHub has no repository setting that makes
+  rebase the default way to update a pull request branch, so only the
+  suggestion to update is enforced and rebase is the recommended method.
+  Auto-merge is now required, which reverses the earlier "keep it disabled"
+  stance. The module and the root stack require provider `>= 6.12, < 6.13`: 6.8
+  added the workflow resource, and 6.13 looks up the organization while
+  planning, which breaks the offline fixtures. The lock files hold 6.12.1.
 
 - Policy parity arrives via `platform-standards/tofu/policies/repository.rego`,
   which denies plans that disable squash merges or re-enable merge/rebase

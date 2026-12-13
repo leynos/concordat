@@ -38,6 +38,7 @@ from concordat.persistence import models as persistence_models
                 "default_workflow_permissions",
                 "can_approve_pull_request_reviews",
                 "refused",
+                "rate_limited",
             ),
             id="workflow-permissions",
         ),

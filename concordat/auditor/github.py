@@ -144,6 +144,8 @@ class GithubClient:
             data = self._get_json(
                 "GET", f"/repos/{owner}/{name}/actions/permissions/workflow"
             )
+        except GithubRateLimitError:
+            return WorkflowPermissions(None, None, refused=True, rate_limited=True)
         except (GithubForbiddenError, GithubNotFoundError):
             return WorkflowPermissions(None, None, refused=True)
         approve = data.get("can_approve_pull_request_reviews")

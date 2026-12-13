@@ -6,10 +6,10 @@ locals {
     allow_auto_merge   = true
   }
 
-  # The squash commit text comes from the pull request, never from the commit
-  # messages on its branch, so a `[skip ci]` in one cannot reach the default
-  # branch. Fixed by the platform standard, so there is no variable to
-  # override them.
+  # The squash commit text defaults to the pull request title and body, not the
+  # commit messages on its branch. It is a default, not a guard: the body or an
+  # edited merge message can still carry any text. Fixed by the platform
+  # standard, so there is no variable to override them.
   squash_merge_commit_title   = "PR_TITLE"
   squash_merge_commit_message = "PR_BODY"
 

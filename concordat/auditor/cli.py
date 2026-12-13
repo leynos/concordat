@@ -244,6 +244,7 @@ def _workflow_permissions_from_dict(payload: object) -> WorkflowPermissions | No
         default_workflow_permissions=data.get("default_workflow_permissions"),
         can_approve_pull_request_reviews=approve if isinstance(approve, bool) else None,
         refused=bool(data.get("refused", False)),
+        rate_limited=bool(data.get("rate_limited", False)),
     )
 
 

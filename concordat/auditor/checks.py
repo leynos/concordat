@@ -13,6 +13,7 @@ if typ.TYPE_CHECKING:
         RepositorySnapshot,
         RequiredPullRequestReviews,
         RequiredStatusChecks,
+        WorkflowPermissions,
     )
 
 if typ.TYPE_CHECKING:
@@ -98,7 +99,8 @@ def _rule_merge_mode() -> CheckDefinition:
             "The OpenTofu repository module enforces squash merges, disables "
             "merge commits and rebase merges, takes the squash commit title from "
             "the pull request title and its message from the pull request body "
-            "so that commit messages never reach the default branch, deletes "
+            "by default (a pull request body or an edited merge message can "
+            "still carry any text), deletes "
             "merged branches, and enables auto-merge and the suggestion to update "
             "pull request branches. GitHub has no setting that makes rebase the "
             "default way to update a branch, so rebasing is recommended and "
@@ -243,6 +245,13 @@ def _run_merge_mode(context: AuditContext) -> list[Finding]:
             )
         )
     findings.extend(_squash_default_findings(repo))
+    findings.extend(_merge_workflow_findings(repo))
+    return findings
+
+
+def _merge_workflow_findings(repo: RepositorySnapshot) -> list[Finding]:
+    """Report the auto-merge, branch-update and branch-hygiene settings (RS-002)."""
+    findings: list[Finding] = []
     if not repo.allow_auto_merge:
         findings.append(
             Finding(
@@ -293,9 +302,8 @@ def _squash_default_findings(repo: RepositorySnapshot) -> list[Finding]:
         Finding(
             rule_id="RS-002",
             message=(
-                f"{name} is {actual!r}; Concordat requires {wanted!r} so a "
-                "commit message such as `[skip ci]` never reaches the default "
-                "branch."
+                f"{name} is {actual!r}; Concordat requires {wanted!r}, so a "
+                "squash commit takes its text from the pull request by default."
             ),
             level="error",
             resource=f"repo:{repo.slug}",
@@ -306,17 +314,25 @@ def _squash_default_findings(repo: RepositorySnapshot) -> list[Finding]:
     ]
 
 
+def _unread_reason(permissions: WorkflowPermissions | None) -> str:
+    """Say why the Actions permissions were not read, so the remedy fits."""
+    if permissions is None:
+        return "was not read"
+    if permissions.rate_limited:
+        return (
+            "was refused because the GitHub API rate limit is spent; wait or "
+            "authenticate"
+        )
+    return "was refused; the token needs repository administration read"
+
+
 def _run_workflow_permissions(context: AuditContext) -> list[Finding]:
     """Report Actions workflow permissions that depart from the baseline (RS-004)."""
     repo = context.repository
     resource = f"repo:{repo.slug}"
     permissions = context.workflow_permissions
     if permissions is None or permissions.refused:
-        reason = (
-            "was refused; the token needs repository administration read"
-            if permissions is not None
-            else "was not read"
-        )
+        reason = _unread_reason(permissions)
         return [
             Finding(
                 rule_id="RS-004",

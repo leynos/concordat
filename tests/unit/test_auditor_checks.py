@@ -117,7 +117,7 @@ def test_each_squash_default_is_checked_on_its_own() -> None:
         {"squash_merge_commit_title": "COMMIT_OR_PR_TITLE"},
         {"squash_merge_commit_message": "COMMIT_MESSAGES"},
     ]
-    assert all("[skip ci]" in item.message for item in found)
+    assert all("pull request" in item.message for item in found)
 
 
 def test_an_unreadable_squash_default_is_drift() -> None:
@@ -161,6 +161,20 @@ def test_a_refused_workflow_permissions_read_is_a_warning() -> None:
     found = _findings(context, "RS-004")
     assert [item.level for item in found] == ["warning"]
     assert "administration read" in found[0].message
+
+
+def test_a_rate_limited_workflow_permissions_read_names_the_rate_limit() -> None:
+    """A spent rate limit wants a wait, not administration scope."""
+    context = dataclasses.replace(
+        _base_context(),
+        workflow_permissions=WorkflowPermissions(
+            None, None, refused=True, rate_limited=True
+        ),
+    )
+    found = _findings(context, "RS-004")
+    assert [item.level for item in found] == ["warning"]
+    assert "rate limit" in found[0].message
+    assert "administration" not in found[0].message
 
 
 def test_a_snapshot_without_workflow_permissions_warns_once() -> None:

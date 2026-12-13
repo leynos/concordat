@@ -40,11 +40,14 @@ class WorkflowPermissions:
 
     ``refused`` records a read the token was not allowed to make, which is
     neither compliance nor drift, so the two settings are then ``None``.
+    ``rate_limited`` marks a refusal whose cause was a spent rate limit, which
+    wants a wait or a token, not more permissions.
     """
 
     default_workflow_permissions: str | None
     can_approve_pull_request_reviews: bool | None
     refused: bool = False
+    rate_limited: bool = False
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
