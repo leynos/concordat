@@ -43,7 +43,9 @@ because later statements no longer see the caller's command, while an
 assignment reached through a separator (`holder.target = ..`) moves that field
 and ends nothing. A statement that builds another command keeps its other
 operands: the constructor's chain is dropped and a use of the parameter beside
-it is still read. A call
+it is still read. A call the parameter makes inside the other constructor's
+argument (`Command::new(target.arg("build").get_program())`) runs before that
+constructor and is kept, while the other command's own calls are dropped. A call
 whose own arguments contain a `return` or `?` may
 leave the caller before the callee is entered, so its helper body is not read
 at that call. A helper declared `async` is declined as well,
@@ -95,7 +97,8 @@ import bisect
 import re
 import typing as typ
 
-from .nested_cargo_commands import COMMAND_NEW, _constructor_chain
+from .nested_cargo_commands import COMMAND_NEW
+from .nested_cargo_constructions import _constructor_chain, spans_outside
 from .nested_cargo_receivers import reaches_through
 from .nested_cargo_returns import _returning_tail
 from .nested_cargo_shadows import (
@@ -411,9 +414,15 @@ def _receiver_statement(
     raw = text[offset : offset + len(statement)]
     chain = _constructor_chain(statement)
     if chain is not None:
-        begin, stop = chain
-        raw = raw[:begin] + raw[stop:]
-        statement = statement[:begin] + statement[stop:]
+        # The other command's chain is dropped, but a call the parameter makes
+        # inside it still runs first
+        # (`Command::new(target.arg("build").get_program())`), so those calls
+        # are kept while the rest of the chain goes.
+        for begin, stop in sorted(
+            spans_outside(statement, chain, parameter), reverse=True
+        ):
+            raw = raw[:begin] + raw[stop:]
+            statement = statement[:begin] + statement[stop:]
     return _receiver_piece(raw, statement, own, parameter, receiver)
 
 

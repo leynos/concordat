@@ -5265,6 +5265,51 @@ def test_a_constructor_beside_the_argument_leaves_it_in_place(
     assert ids(tmp_path) == {"NC-004"}
 
 
+ARGUMENT_INSIDE_ANOTHER_CONSTRUCTOR = (
+    "use std::process::Command;\n"
+    "fn add_build(command: &mut Command) {\n"
+    '    let _ = (Command::new(command.arg("build").get_program()),);\n'
+    "}\n"
+    "fn build_test_binary() {\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    "    add_build(&mut command);\n"
+    "    command.status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_an_argument_inside_another_constructor_is_kept(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`command.arg("build")` runs before the other constructor in its argument."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", ARGUMENT_INSIDE_ANOTHER_CONSTRUCTOR)
+    assert ids(tmp_path) == {"NC-004"}
+
+
+ARGUMENT_INSIDE_ANOTHER_CONSTRUCTOR_IN_A_TEST = (
+    "use std::process::Command;\n"
+    "fn build_test_binary() {\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    '    let _ = (Command::new(command.arg("build").get_program()),);\n'
+    "    command.status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_the_statement_reader_keeps_a_call_inside_another_constructor(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The `build` is added before the other constructor, so the launch builds."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(
+        tmp_path,
+        "tests/common/mod.rs",
+        ARGUMENT_INSIDE_ANOTHER_CONSTRUCTOR_IN_A_TEST,
+    )
+    assert ids(tmp_path) == {"NC-004"}
+
+
 def test_another_receivers_launch_does_not_skip_the_tail_guard() -> None:
     """`other.output()` is not the command's launch, so the tail is guarded."""
     pieces = [

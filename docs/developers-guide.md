@@ -880,23 +880,25 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
   the caller's window ending at a spaced constructor (`Command :: new(`) as at
   an unspaced one, and only at one written at the window's own depth rather
   than inside the command's argument while a helper's statement that builds
-  another command is keeps only its other operands, a helper's loop pattern
-  that rebinds its receiving parameter declined because the loop's uses belong
-  to another command, an assignment to that parameter ending the read while one
-  reached through a separator (`holder.target = ..`) moves the field and ends
-  nothing, a call whose own argument returns or propagates an error declined
-  because the caller may leave before the callee is entered, and a helper
-  defined `async` declined because its body runs when awaited rather than at
-  the call), asks `nested_cargo_shadows` whether the name written at the call
-  is the free function (the file's function items indexed once, so the
-  innermost enclosing function is found for the caller's own parameters rather
-  than the latest `fn` declared, an item beginning on the previous line or a
-  name beginning on the next one (`fn` then `run(..)`), a helper naming the
-  caller's binding, a helper name bound by a tuple or struct parameter pattern,
-  a constructor pattern in a `let` (`let Hook(configure) = ..`), a name bound
-  by a `for` loop's pattern (which hides it inside the loop's own body only,
-  not in the iterator expression's own block, and the body is found even when
-  no whitespace separates the iterator's closing brace from its opening one), a
+  another command keeps only its other operands -- including a call the
+  parameter makes inside that constructor's argument, which runs before it and
+  is kept, a helper's loop pattern that rebinds its receiving parameter
+  declined because the loop's uses belong to another command, an assignment to
+  that parameter ending the read while one reached through a separator
+  (`holder.target = ..`) moves the field and ends nothing, a call whose own
+  argument returns or propagates an error declined because the caller may leave
+  before the callee is entered, and a helper defined `async` declined because
+  its body runs when awaited rather than at the call), asks
+  `nested_cargo_shadows` whether the name written at the call is the free
+  function (the file's function items indexed once, so the innermost enclosing
+  function is found for the caller's own parameters rather than the latest `fn`
+  declared, an item beginning on the previous line or a name beginning on the
+  next one (`fn` then `run(..)`), a helper naming the caller's binding, a
+  helper name bound by a tuple or struct parameter pattern, a constructor
+  pattern in a `let` (`let Hook(configure) = ..`), a name bound by a `for`
+  loop's pattern (which hides it inside the loop's own body only, not in the
+  iterator expression's own block, and the body is found even when no
+  whitespace separates the iterator's closing brace from its opening one), a
   closure parameter in any position, one rebound by a closure's `|..|` list,
   one bound by a `match` arm's pattern (inside that arm's expression and guard
   only, so a later arm's call is not hidden by an earlier binding while a call

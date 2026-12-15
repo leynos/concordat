@@ -70,7 +70,7 @@ from __future__ import annotations
 import re
 import typing as typ
 
-from .nested_cargo_commands import _constructor_chain
+from .nested_cargo_constructions import _constructor_chain, spans_outside
 from .nested_cargo_handoffs import SHORT_CIRCUIT, Window, _bound_name
 from .nested_cargo_receivers import (
     call_chains,
@@ -381,15 +381,21 @@ class _StatementRead:
             # statement's own constructor stays readable.
             chain = _constructor_chain(read_masked)
             if chain is not None:
-                begin, stop = chain
-                read_masked = (
-                    read_masked[:begin] + " " * (stop - begin) + read_masked[stop:]
-                )
-                window_masked = (
-                    self._masked[: self._offset + begin]
-                    + " " * (stop - begin)
-                    + self._masked[self._offset + stop :]
-                )
+                # The call on the tracked command inside the other chain still
+                # runs first (`Command::new(cmd.arg("build").get_program())`),
+                # so only the spans between its calls are blanked. The blanking
+                # keeps each character's offset, so the spans stay aligned.
+                window_masked = self._masked
+                for begin, stop in spans_outside(read_masked, chain, self._name):
+                    read_masked = (
+                        read_masked[:begin] + " " * (stop - begin) + read_masked[stop:]
+                    )
+                    start = self._offset + begin
+                    window_masked = (
+                        window_masked[:start]
+                        + " " * (stop - begin)
+                        + window_masked[self._offset + stop :]
+                    )
                 read_window = Window(self._read_window.text, window_masked)
         # The blanked text is what the statement's braces mean: a closure's
         # body is deferred work, so its braces neither open nor close a block
