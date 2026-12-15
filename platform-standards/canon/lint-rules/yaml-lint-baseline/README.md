@@ -90,24 +90,26 @@ repository root, as the Makefile's recipes do.
   be spelled in full: `getopt` accepts long-option abbreviations and grouped
   short options such as `-raother.list`, and the shell removes quotes from
   `--"help"`. The piped form also needs `-0` or `--null`, so the NUL-delimited
-  listing is split as Git wrote it. `$$` is shell syntax, not a Make reference,
-  so `$$(mktemp)` is not an unresolved variable. The `mktemp` guard's `exit`
-  status must be 1 to 255: a shell keeps the low eight bits, so `exit 256` is
-  success. A `;` must follow the status, because `exit 1 git ...` is one `exit`
-  call whose extra arguments it refuses, after which the shell continues
-  without running anything. A backslash-newline continuation is read as the one
-  shell line Make passes it as, and separates words only where a blank or
-  separator already precedes the backslash or blanks follow the newline; a
-  continuation inside a word joins its neighbours, so `'*.yml'` and `'*.yaml'`
-  split only by a backslash-newline form one pathspec and are refused.
-  `-d`/`--config-data` (in every spelling), `-c`/`--config-file` naming any
-  file but `.yamllint.yml`, and `--no-warnings` are refused, because they
-  replace the estate configuration or hide what `--strict` fails on, and so is
-  a recipe that only prints `--version`, `--help` or `--list-files`. An option
-  spelling outside the set the policy reads is refused too, because `argparse`
-  accepts any unambiguous prefix: `--he` and `--vers` reach the informational
-  flags above. A flag behind a Make variable the policy cannot resolve is
-  indeterminate.
+  listing is split as Git wrote it. A `--` must appear among the linter's
+  arguments in both forms, because a tracked file can be named `-v/notes.yml`
+  and yamllint would read it as its own option and print a version instead of
+  linting. `$$` is shell syntax, not a Make reference, so `$$(mktemp)` is not
+  an unresolved variable. The `mktemp` guard's `exit` status must be 1 to 255:
+  a shell keeps the low eight bits, so `exit 256` is success. A `;` must follow
+  the status, because `exit 1 git ...` is one `exit` call whose extra arguments
+  it refuses, after which the shell continues without running anything. A
+  backslash-newline continuation is read as the one shell line Make passes it
+  as, and separates words only where a blank or separator already precedes the
+  backslash or blanks follow the newline; a continuation inside a word joins
+  its neighbours, so `'*.yml'` and `'*.yaml'` split only by a backslash-newline
+  form one pathspec and are refused. `-d`/`--config-data` (in every spelling),
+  `-c`/`--config-file` naming any file but `.yamllint.yml`, and `--no-warnings`
+  are refused, because they replace the estate configuration or hide what
+  `--strict` fails on, and so is a recipe that only prints `--version`,
+  `--help` or `--list-files`. An option spelling outside the set the policy
+  reads is refused too, because `argparse` accepts any unambiguous prefix:
+  `--he` and `--vers` reach the informational flags above. A flag behind a Make
+  variable the policy cannot resolve is indeterminate.
 - **YL-002** (error): a recipe reachable from `lint` runs actionlint with a
   binding exit status and without an empty `-shellcheck` value (`-shellcheck=`,
   `-shellcheck ""`), which would switch off the script analysis that makes

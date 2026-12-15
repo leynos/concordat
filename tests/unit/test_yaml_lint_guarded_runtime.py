@@ -401,3 +401,27 @@ def test_a_suffixed_mktemp_helper_discards_the_listing(
     assert result.returncode == 0, result
     assert _git_arguments(tmp_path) == ["ls-files", "-z", "*.yml", "*.yaml"], result
     assert _linter_arguments(tmp_path) is None, result
+
+
+@_needs_tools
+def test_a_dash_prefixed_tracked_path_needs_the_separator(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A tracked `-v/broken.yml` is an option unless `--` stands before it.
+
+    The real yamllint reads that name as `-v`, prints its version and exits
+    zero, so the same listing lints nothing without the separator. The fake
+    linter records the arguments, so the test asserts the name reached it
+    after `--` rather than as an option.
+    """
+    listing = b"-v/broken.yml\0plain.yml\0"
+    result = _run(tmp_path, _GUARDED, _RunSetup(git_listing=listing))
+
+    assert result.returncode == 0, result
+    assert _linter_arguments(tmp_path) == [
+        "--strict",
+        "--",
+        "-v/broken.yml",
+        "plain.yml",
+    ], result
+    _assert_scratch_is_clean(tmp_path)

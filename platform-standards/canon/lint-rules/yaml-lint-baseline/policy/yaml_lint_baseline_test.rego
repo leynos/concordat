@@ -1090,6 +1090,23 @@ test_guarded_mktemp_suffix if {
   not mentions_mktemp(findings)
 }
 
+# Without `--`, a tracked file named `-v/broken.yml` becomes yamllint's own
+# option and the run prints a version instead of linting.
+test_no_option_separator if {
+  findings := policy.deny with input as data.fixtures.no_option_separator
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint without a `git ls-files` list covering *.yml and *.yaml; select tracked YAML only"],
+  }
+}
+
+test_guarded_no_option_separator if {
+  findings := policy.deny with input as data.fixtures.guarded_no_option_separator
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint without a `git ls-files` list covering *.yml and *.yaml; select tracked YAML only"],
+  }
+  not mentions_mktemp(findings)
+}
+
 # Only a continuation that already has a proven argument boundary is folded.
 # A backslash-newline inside a word is left as it is, because the shell joins
 # the words on either side rather than separating them.

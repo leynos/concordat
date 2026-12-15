@@ -863,7 +863,7 @@ git_fed_binding_pattern := sprintf(
 pipeline_match_arguments(match) := tokens if {
 	ls_files_covers_tracked_yaml(match[1])
 	xargs_has_null_delimiter(match[2])
-	tool_arguments_are_plain(match[6])
+	arguments_are_plain_with_separator(match[6])
 	tokens := argument_tokens(match[6])
 }
 
@@ -996,6 +996,16 @@ tool_arguments_are_plain(text) if {
 	}
 }
 
+# A tracked file can be named `-v/notes.yml`, and xargs appends the names after
+# the recipe's own arguments. Without a `--` the linter reads such a name as
+# its own option, so the strict run prints a version and exits zero without
+# linting. One separator anywhere in the arguments is enough: everything the
+# recipe writes comes before the appended names, so those names follow it.
+arguments_are_plain_with_separator(text) if {
+	tool_arguments_are_plain(text)
+	"--" in argument_tokens(text)
+}
+
 guarded_recipe_pattern(tool) := sprintf(
 	"^[[:space:]]*[@+]?[[:space:]]*%s%s%s%s>%s[[:space:]]*&&[[:space:]]*xargs%s[[:space:]]+%s%s<%s[[:space:]]*$",
 	[
@@ -1031,7 +1041,7 @@ guarded_enumeration_arguments(recipe, tool) := {tokens |
 	guarded_arguments_are_literal(match[3])
 	options := trim_space(match[6])
 	xargs_has_null_delimiter(options)
-	tool_arguments_are_plain(match[7])
+	arguments_are_plain_with_separator(match[7])
 	tokens := argument_tokens(match[7])
 }
 

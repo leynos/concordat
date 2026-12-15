@@ -243,6 +243,10 @@ SCENARIOS: typ.Final[dict[str, Scenario]] = {
     # A suffix glues onto the `mktemp` command name, so `mktemp-helper` is a
     # different executable whose output need not be a temporary file.
     "guarded_mktemp_suffix": Scenario(makefile="guarded-mktemp-suffix"),
+    # Without `--`, a tracked file named `-v/...` is read by yamllint as its
+    # option and the run prints a version instead of linting.
+    "no_option_separator": Scenario(makefile="no-option-separator"),
+    "guarded_no_option_separator": Scenario(makefile="guarded-no-option-separator"),
     "config_file_other": Scenario(makefile="config-file-other"),
     "config_file_attached": Scenario(makefile="config-file-attached"),
     "config_short_attached": Scenario(makefile="config-short-attached"),

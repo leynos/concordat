@@ -20,8 +20,8 @@
     },
     "source": {
       "path": "Makefile",
-      "sha256": "4e060d7cd171d2d8915dbba39f813db6ee78adeb0aed5ee6391de42a902ce260",
-      "byte_length": 233
+      "sha256": "15d6fa4b7ad6c75aead9ae5a37e3f539fa08898080d601d5ac46b5e421ef00ce",
+      "byte_length": 236
     },
     "parse": {
       "status": "complete",
@@ -82,13 +82,13 @@
         "recipes": [
           {
             "ordinal": 0,
-            "text": "git ls-files -z '*.yml' '*.yaml' | xargs -0 $(YAMLLINT) ; $(YAMLLINT) --strict good.yml",
+            "text": "git ls-files -z '*.yml' '*.yaml' | xargs -0 $(YAMLLINT) -- ; $(YAMLLINT) --strict good.yml",
             "silent": false,
             "ignore_errors": false,
             "always_execute": false,
             "location": {
               "start_byte": 117,
-              "end_byte": 206,
+              "end_byte": 209,
               "start_line": 8,
               "start_column": 1,
               "end_line": 9,
@@ -98,7 +98,7 @@
         ],
         "location": {
           "start_byte": 107,
-          "end_byte": 207,
+          "end_byte": 210,
           "start_line": 7,
           "start_column": 1,
           "end_line": 10,
@@ -121,8 +121,8 @@
             "ignore_errors": false,
             "always_execute": false,
             "location": {
-              "start_byte": 219,
-              "end_byte": 233,
+              "start_byte": 222,
+              "end_byte": 236,
               "start_line": 11,
               "start_column": 1,
               "end_line": 11,
@@ -131,8 +131,8 @@
           }
         ],
         "location": {
-          "start_byte": 207,
-          "end_byte": 233,
+          "start_byte": 210,
+          "end_byte": 236,
           "start_line": 10,
           "start_column": 1,
           "end_line": 11,
