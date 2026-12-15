@@ -407,35 +407,73 @@ def _cargo_features(
     return features, default is not False
 
 
-def _feature_lanes(
-    manifest: dict[str, object], key: str, package: str
-) -> tuple[list[str], bool]:
-    """Return the project features that activate one dependency.
+def _feature_lanes(manifest: dict[str, object], key: str) -> tuple[list[str], bool]:
+    """Return the project features that enable one optional dependency.
 
-    A Cargo feature may name a dependency directly, name it through the
-    `dep:` prefix, or pull in a feature of it (`pyo3-serde?/serde`). An
-    optional dependency is therefore not necessarily absent from a default
-    build: `[features] default = [...]` can select the lane that turns it on.
+    Cargo's feature semantics are recorded as Cargo reads them, not as a
+    textual keyword match:
+
+    - a bare item or `dep:<key>` enables the dependency;
+    - `<key>/<feature>` enables the dependency and one of its features;
+    - `<key>?/<feature>` enables that feature only if another lane already
+      enabled the dependency, so it does not enable the dependency itself;
+    - an item naming another feature of this package enables that feature's
+      own items, so activation is transitive (`default = ["legacy"]` with
+      `legacy = ["dep:sha2"]` does put `sha2` in a default build).
 
     Returns
     -------
     tuple[list[str], bool]
-        The activating feature names, and whether `default` is among them.
+        The named features whose enabling activates the dependency, and
+        whether `default` is one of them.
     """
+    features = _feature_items(manifest)
+    lanes = sorted(name for name in features if _enables(features, name, key))
+    return lanes, "default" in features and _enables(features, "default", key)
+
+
+def _feature_items(manifest: dict[str, object]) -> dict[str, list[str]]:
+    """Return each declared feature and the items it lists."""
     features = mapping(manifest.get("features")) or {}
-    wanted = {key, f"dep:{key}", package}
-    lanes = sorted(
-        str(name)
-        for name, items in features.items()
-        if any(_feature_activates(item, wanted) for item in strings(items))
+    return {str(name): strings(items) for name, items in features.items()}
+
+
+def _enables(features: dict[str, list[str]], name: str, key: str) -> bool:
+    """Return whether enabling feature *name* enables dependency *key*."""
+    return any(
+        _enables_dependency(item, key, features)
+        for enabled in _feature_closure(features, name)
+        for item in features.get(enabled, ())
     )
-    return lanes, "default" in lanes
 
 
-def _feature_activates(item: str, wanted: set[str]) -> bool:
-    """Return whether one `[features]` item activates the wanted dependency."""
-    base = item.split("/", 1)[0].rstrip("?")
-    return base in wanted
+def _feature_closure(
+    features: dict[str, list[str]], name: str, seen: set[str] | None = None
+) -> set[str]:
+    """Return *name* and every local feature enabling it reaches, transitively."""
+    found = set() if seen is None else seen
+    if name in found or name not in features:
+        return found
+    found.add(name)
+    for item in features[name]:
+        if "/" not in item and not item.startswith("dep:") and item in features:
+            _feature_closure(features, item, found)
+    return found
+
+
+def _enables_dependency(item: str, key: str, features: dict[str, list[str]]) -> bool:
+    """Return whether one feature item enables dependency *key*."""
+    if item == f"dep:{key}":
+        return True
+    if "/" in item:
+        # A weak `key?/feature` only reaches into an already-enabled
+        # dependency; a strong `key/feature` enables it.
+        if item.startswith(f"{key}?"):
+            return False
+        return item.startswith(f"{key}/")
+    # A bare item names a local feature when one exists, else the optional
+    # dependency.
+    return item == key and item not in features
 
 
 def cargo_declarations(
@@ -688,11 +726,7 @@ def _cargo_declaration(
     # Only an optional dependency's activation depends on the project's
     # feature lanes; a required one is always built.
     optional = (mapping(value) or {}).get("optional") is True
-    lanes = (
-        _feature_lanes(parsed, key, published_name(key, value, inherited))
-        if optional
-        else ([], False)
-    )
+    lanes = _feature_lanes(parsed, key) if optional else ([], False)
     edge = _cargo_edge(key, value, inherited, resolutions, lanes)
     in_default = section in _DEFAULT_SECTIONS and target is None
     return {

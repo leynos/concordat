@@ -394,3 +394,65 @@ def test_an_optional_dependency_records_its_feature_lanes(
     assert sha2["activating_features"] == ["legacy"]
     assert sha2["in_default_feature"] is False
     assert sha2["in_default"] is False
+
+
+def test_a_default_lane_reaches_through_a_local_feature(tmp_path: pathlib.Path) -> None:
+    """`default = ["legacy"]` with `legacy = ["dep:sha2"]` enables `sha2`."""
+    _write(
+        tmp_path,
+        "Cargo.toml",
+        '[package]\nname = "demo"\nversion = "0.1.0"\n\n'
+        '[dependencies]\nsha2 = { version = "0.11.0", optional = true }\n\n'
+        '[features]\ndefault = ["legacy"]\nlegacy = ["dep:sha2"]\n',
+    )
+    _write(
+        tmp_path,
+        "Cargo.lock",
+        'version = 4\n\n[[package]]\nname = "sha2"\nversion = "0.11.0"\n',
+    )
+    _write(
+        tmp_path,
+        ".github/dependabot.yml",
+        "version: 2\nupdates:\n  - package-ecosystem: cargo\n    directory: /\n"
+        "    schedule:\n      interval: daily\n    groups:\n"
+        "      minor-and-patch:\n        patterns: ['*']\n"
+        "        update-types: [minor, patch]\n",
+    )
+
+    sha2 = _by_package(build_dependency_family_envelope(tmp_path))["Cargo.toml", "sha2"]
+
+    assert sha2["activating_features"] == ["default", "legacy"]
+    assert sha2["in_default_feature"] is True
+
+
+def test_a_weak_dependency_feature_does_not_enable_it(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`serde?/derive` only reaches into an already-enabled `serde`."""
+    _write(
+        tmp_path,
+        "Cargo.toml",
+        '[package]\nname = "demo"\nversion = "0.1.0"\n\n'
+        '[dependencies]\nserde = { version = "1.0.0", optional = true }\n\n'
+        '[features]\nderive-all = ["serde?/derive"]\n',
+    )
+    _write(
+        tmp_path,
+        "Cargo.lock",
+        'version = 4\n\n[[package]]\nname = "serde"\nversion = "1.0.0"\n',
+    )
+    _write(
+        tmp_path,
+        ".github/dependabot.yml",
+        "version: 2\nupdates:\n  - package-ecosystem: cargo\n    directory: /\n"
+        "    schedule:\n      interval: daily\n    groups:\n"
+        "      minor-and-patch:\n        patterns: ['*']\n"
+        "        update-types: [minor, patch]\n",
+    )
+
+    serde = _by_package(build_dependency_family_envelope(tmp_path))[
+        "Cargo.toml", "serde"
+    ]
+
+    assert serde["activating_features"] == []
+    assert serde["in_default_feature"] is False

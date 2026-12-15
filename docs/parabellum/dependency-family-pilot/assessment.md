@@ -74,6 +74,9 @@ unprotected.
   pilot ran no mixed-version build.
 - Owning work: `shared-actions#588` for executable canaries; the consumer owns
   application semantics. No "grouping fixes everything" claim is made.
+- Per consumer: cuprum untested; femtologging untested; tei-rapporteur
+  untested; netsuke untested. None had a matched failure reproduced here, so
+  none supports H2 at this revision.
 
 ### H3: nested, inherited or aliased dependencies escape discovery
 
@@ -97,6 +100,14 @@ unprotected.
   target-specific edges.
 - Confidence: high for the workspace-member boundary; medium for a manifest
   reached by neither a surface nor a workspace, whose lock is not read.
+- Per consumer: cuprum partially refuted (its nested crate is read through the
+  declared workspace, and no DF-006 escapes); femtologging partially refuted
+  (its native crate is a real declared member, so only the missing native
+  monitoring is reported); tei-rapporteur partially refuted (its renamed bridge
+  resolves to the published name); netsuke partially refuted (its nested
+  fixtures are read through the workspace, and the `ortho_config` identity is
+  linked by the lock). No consumer among the four still hides a catalogue
+  member outside every surface and workspace.
 
 ## Per-consumer evidence
 
