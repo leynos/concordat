@@ -43,6 +43,8 @@ _EXIT_OVERFLOW: typ.Final = "guarded-exit-overflow.mk"
 _EXIT_RUN_ON: typ.Final = "guarded-exit-run-on.mk"
 _LIST_FILES: typ.Final = "guarded-yamllint-list-files.mk"
 _MKTEMP_SUFFIX: typ.Final = "guarded-mktemp-suffix.mk"
+_PIPELINE_STDIN: typ.Final = "pipeline-stdin.mk"
+_ONESHELL: typ.Final = "oneshell-guarded.mk"
 
 _FAKE_GIT: typ.Final = """#!/bin/sh
 # Record the arguments Git receives, so a test can see how the shell split the
@@ -388,10 +390,14 @@ def test_a_suffixed_mktemp_helper_discards_the_listing(
 ) -> None:
     """`mktemp-helper` is a different executable, and it can point anywhere.
 
-    A helper that prints `/dev/null` sends the Git listing to the null device,
-    so `xargs -r` reads nothing and the target succeeds without linting.
+    A helper that prints a path to the null device sends the Git listing there,
+    so `xargs -r` reads nothing and the target succeeds without linting. The
+    path is a symlink inside the scratch directory, because the recipe's EXIT
+    trap runs `rm -f` on it and unlinking the real `/dev/null` would break the
+    host.
     """
-    helper = "#!/bin/sh\nprintf '/dev/null\\n'\n"
+    link = tmp_path / "scratch" / "null-link"
+    helper = f"#!/bin/sh\nln -s /dev/null '{link}'\nprintf '%s\\n' '{link}'\n"
     result = _run(
         tmp_path,
         _MKTEMP_SUFFIX,
@@ -425,3 +431,29 @@ def test_a_dash_prefixed_tracked_path_needs_the_separator(
         "plain.yml",
     ], result
     _assert_scratch_is_clean(tmp_path)
+
+
+@_needs_tools
+def test_a_stdin_redirection_leaves_xargs_nothing(tmp_path: pathlib.Path) -> None:
+    """`</dev/null` is applied to xargs, so `-r` exits zero with nothing linted."""
+    result = _run(tmp_path, _PIPELINE_STDIN)
+
+    assert result.returncode == 0, result
+    assert _git_arguments(tmp_path) == ["ls-files", "-z", "*.yml", "*.yaml"], result
+    assert _linter_arguments(tmp_path) is None, result
+
+
+@_needs_tools
+def test_oneshell_lets_a_later_line_hide_the_failure(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Under `.ONESHELL` the target's status is its last line's.
+
+    With a failing Git, the guarded line would fail the recipe on its own, but
+    `.ONESHELL` runs the lines in one shell and the closing `echo done` returns
+    zero, so the target succeeds.
+    """
+    result = _run(tmp_path, _ONESHELL, _RunSetup(statuses=_Statuses(git=1)))
+
+    assert result.returncode == 0, result
+    assert _linter_arguments(tmp_path) is None, result

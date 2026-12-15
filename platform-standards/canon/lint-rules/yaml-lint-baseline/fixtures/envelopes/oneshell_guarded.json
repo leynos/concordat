@@ -1,0 +1,268 @@
+{
+  "schema_version": 1,
+  "kind": "policy-input/yaml-lint-baseline",
+  "repository": {
+    "path": ".",
+    "name": null
+  },
+  "applicability": {
+    "yaml_files": true,
+    "workflows": true,
+    "root_makefile": true
+  },
+  "makefile": {
+    "schema_version": 1,
+    "tool": {
+      "name": "makeutil",
+      "version": "0.1.2",
+      "parser": "makefile-lossless",
+      "parser_version": "0.3.40"
+    },
+    "source": {
+      "path": "Makefile",
+      "sha256": "06773ae7f85fc4c9721bf98f26818412799224c1149bf2d1ef6ce137193152fd",
+      "byte_length": 322
+    },
+    "parse": {
+      "status": "complete",
+      "diagnostics": []
+    },
+    "rules": [
+      {
+        "ordinal": 0,
+        "targets": [
+          ".ONESHELL"
+        ],
+        "prerequisites": [],
+        "double_colon": false,
+        "conditions": [],
+        "recipes": [],
+        "location": {
+          "start_byte": 0,
+          "end_byte": 12,
+          "start_line": 1,
+          "start_column": 1,
+          "end_line": 3,
+          "end_column": 1
+        }
+      },
+      {
+        "ordinal": 3,
+        "targets": [
+          ".PHONY"
+        ],
+        "prerequisites": [
+          "lint",
+          "yamllint",
+          "actionlint"
+        ],
+        "double_colon": false,
+        "conditions": [],
+        "recipes": [],
+        "location": {
+          "start_byte": 58,
+          "end_byte": 92,
+          "start_line": 5,
+          "start_column": 1,
+          "end_line": 7,
+          "end_column": 1
+        }
+      },
+      {
+        "ordinal": 4,
+        "targets": [
+          "lint"
+        ],
+        "prerequisites": [
+          "yamllint",
+          "actionlint"
+        ],
+        "double_colon": false,
+        "conditions": [],
+        "recipes": [],
+        "location": {
+          "start_byte": 92,
+          "end_byte": 119,
+          "start_line": 7,
+          "start_column": 1,
+          "end_line": 9,
+          "end_column": 1
+        }
+      },
+      {
+        "ordinal": 5,
+        "targets": [
+          "yamllint"
+        ],
+        "prerequisites": [],
+        "double_colon": false,
+        "conditions": [],
+        "recipes": [
+          {
+            "ordinal": 0,
+            "text": "@tmp=$$(mktemp) || exit 1; \\\ntrap 'rm -f \"$$tmp\"' EXIT; \\\ngit ls-files -z '*.yml' '*.yaml' >\"$$tmp\" && \\\nxargs -0 -r $(YAMLLINT) --strict -- <\"$$tmp\"",
+            "silent": true,
+            "ignore_errors": false,
+            "always_execute": false,
+            "location": {
+              "start_byte": 129,
+              "end_byte": 283,
+              "start_line": 10,
+              "start_column": 1,
+              "end_line": 14,
+              "end_column": 1
+            }
+          },
+          {
+            "ordinal": 1,
+            "text": "echo done",
+            "silent": false,
+            "ignore_errors": false,
+            "always_execute": false,
+            "location": {
+              "start_byte": 283,
+              "end_byte": 294,
+              "start_line": 14,
+              "start_column": 1,
+              "end_line": 15,
+              "end_column": 1
+            }
+          }
+        ],
+        "location": {
+          "start_byte": 119,
+          "end_byte": 295,
+          "start_line": 9,
+          "start_column": 1,
+          "end_line": 16,
+          "end_column": 1
+        }
+      },
+      {
+        "ordinal": 6,
+        "targets": [
+          "actionlint"
+        ],
+        "prerequisites": [],
+        "double_colon": false,
+        "conditions": [],
+        "recipes": [
+          {
+            "ordinal": 0,
+            "text": "$(ACTIONLINT)",
+            "silent": false,
+            "ignore_errors": false,
+            "always_execute": false,
+            "location": {
+              "start_byte": 307,
+              "end_byte": 322,
+              "start_line": 17,
+              "start_column": 1,
+              "end_line": 18,
+              "end_column": 1
+            }
+          }
+        ],
+        "location": {
+          "start_byte": 295,
+          "end_byte": 322,
+          "start_line": 16,
+          "start_column": 1,
+          "end_line": 18,
+          "end_column": 1
+        }
+      }
+    ],
+    "variables": [
+      {
+        "ordinal": 1,
+        "name": "YAMLLINT",
+        "operator": "?=",
+        "raw_value": "yamllint",
+        "exported": false,
+        "overridden": false,
+        "define_block": false,
+        "conditions": [],
+        "location": {
+          "start_byte": 12,
+          "end_byte": 33,
+          "start_line": 3,
+          "start_column": 1,
+          "end_line": 4,
+          "end_column": 1
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "ACTIONLINT",
+        "operator": "?=",
+        "raw_value": "actionlint",
+        "exported": false,
+        "overridden": false,
+        "define_block": false,
+        "conditions": [],
+        "location": {
+          "start_byte": 33,
+          "end_byte": 58,
+          "start_line": 4,
+          "start_column": 1,
+          "end_line": 5,
+          "end_column": 1
+        }
+      }
+    ],
+    "includes": []
+  },
+  "yamllint_base": {
+    "path": ".yamllint-estate.yml",
+    "sha256": "da747ab7bfd5d335efff5ec5a3c9b963060ca960785bf7ba423f45b9571dd112",
+    "error": null
+  },
+  "yamllint_local": {
+    "path": ".yamllint.yml",
+    "parsed": {
+      "extends": ".yamllint-estate.yml"
+    },
+    "error": null
+  },
+  "alternate_yamllint_configs": [],
+  "actionlint_config": {
+    "path": ".github/actionlint.yaml",
+    "parsed": {
+      "self-hosted-runner": {
+        "labels": [
+          "ubicloud-*"
+        ]
+      }
+    },
+    "error": null
+  },
+  "workflows": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "parsed": {
+        "name": "CI",
+        "on": [
+          "push"
+        ],
+        "jobs": {
+          "lint": {
+            "runs-on": "ubuntu-latest",
+            "steps": [
+              {
+                "uses": "actions/checkout@0000000000000000000000000000000000000000"
+              },
+              {
+                "uses": "leynos/shared-actions/.github/actions/install-yaml-lint@0123456789abcdef0123456789abcdef01234567"
+              },
+              {
+                "run": "make lint"
+              }
+            ]
+          }
+        }
+      },
+      "error": null
+    }
+  ]
+}

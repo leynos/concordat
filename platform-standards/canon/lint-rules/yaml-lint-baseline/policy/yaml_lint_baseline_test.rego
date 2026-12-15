@@ -1107,6 +1107,68 @@ test_guarded_no_option_separator if {
   not mentions_mktemp(findings)
 }
 
+# `actionlint; echo done` has no arguments: the name ends the command word, and
+# `echo done` is a different command whose success cannot supply its status.
+test_actionlint_separator if {
+  findings := policy.deny with input as data.fixtures.actionlint_separator
+  profile(findings) == {
+    ["YL-002", "noncompliant", "Makefile", 0, "no recipe reachable from \"lint\" runs actionlint"],
+  }
+}
+
+# The same for the piped form: a `;` after the fed invocation leaves its status
+# masked, and the `--strict --` after it belongs to another command.
+test_yamllint_separator if {
+  findings := policy.deny with input as data.fixtures.yamllint_separator
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe soft-skips yamllint; its exit status cannot fail the target"],
+  }
+}
+
+# A producer after `||` is skipped when the first command succeeds, so it
+# enumerates nothing.
+test_pipeline_skipped if {
+  findings := policy.deny with input as data.fixtures.pipeline_skipped
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint without a `git ls-files` list covering *.yml and *.yaml; select tracked YAML only"],
+  }
+}
+
+# `</dev/null` is applied to xargs, which then reads no names and exits zero.
+test_pipeline_stdin if {
+  findings := policy.deny with input as data.fixtures.pipeline_stdin
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint without a `git ls-files` list covering *.yml and *.yaml; select tracked YAML only"],
+  }
+}
+
+# `mktemp -d` makes a directory, so the listing's redirection fails.
+test_guarded_mktemp_dir if {
+  findings := policy.deny with input as data.fixtures.guarded_mktemp_dir
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint without a `git ls-files` list covering *.yml and *.yaml; select tracked YAML only"],
+  }
+  not mentions_mktemp(findings)
+}
+
+# Under `.ONESHELL` a later line's success hides an earlier failure.
+test_oneshell_guarded if {
+  findings := policy.deny with input as data.fixtures.oneshell_guarded
+  profile(findings) == {
+    ["YL-001", "indeterminate", "Makefile", 0, "the Makefile uses `.ONESHELL`, so a later recipe line can hide an earlier failure; the recipes cannot be proven"],
+    ["YL-002", "indeterminate", "Makefile", 0, "the Makefile uses `.ONESHELL`, so a later recipe line can hide an earlier failure; the recipes cannot be proven"],
+  }
+}
+
+# `$${SHELLCHECK}` is a shell expansion, so an empty value would switch the
+# integration off exactly as an empty literal would.
+test_actionlint_shell_expansion if {
+  findings := policy.deny with input as data.fixtures.actionlint_shell_expansion
+  profile(findings) == {
+    ["YL-002", "indeterminate", "Makefile", 11, "\"lint\"-path recipe runs actionlint with shell expansions: -shellcheck=\"${SHELLCHECK}\"; its flags cannot be proven"],
+  }
+}
+
 # Only a continuation that already has a proven argument boundary is folded.
 # A backslash-newline inside a word is left as it is, because the shell joins
 # the words on either side rather than separating them.

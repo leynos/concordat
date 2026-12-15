@@ -247,6 +247,16 @@ SCENARIOS: typ.Final[dict[str, Scenario]] = {
     # option and the run prints a version instead of linting.
     "no_option_separator": Scenario(makefile="no-option-separator"),
     "guarded_no_option_separator": Scenario(makefile="guarded-no-option-separator"),
+    # A tool word glued to a separator, a producer after `||`, a stdin
+    # redirection, `mktemp -d`, `.ONESHELL`, and a shell-expanded actionlint
+    # argument each stop the invocation proving what it appears to.
+    "actionlint_separator": Scenario(makefile="actionlint-separator"),
+    "yamllint_separator": Scenario(makefile="yamllint-separator"),
+    "pipeline_skipped": Scenario(makefile="pipeline-skipped"),
+    "pipeline_stdin": Scenario(makefile="pipeline-stdin"),
+    "guarded_mktemp_dir": Scenario(makefile="guarded-mktemp-dir"),
+    "oneshell_guarded": Scenario(makefile="oneshell-guarded"),
+    "actionlint_shell_expansion": Scenario(makefile="actionlint-shell-expansion"),
     "config_file_other": Scenario(makefile="config-file-other"),
     "config_file_attached": Scenario(makefile="config-file-attached"),
     "config_short_attached": Scenario(makefile="config-short-attached"),
