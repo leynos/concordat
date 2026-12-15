@@ -1632,35 +1632,38 @@ among the linter's arguments in both forms, because a tracked file can be named
 instead of linting. A `<` is refused for the same reason: `</dev/null` applies
 to `xargs`, which then reads no names and lets `-r` exit zero. The producer
 must start a command, so `true || git ls-files ... | xargs ...` describes a
-pipeline the shell never runs. A leading environment assignment, a subshell
-opened at the recipe start or after `;` or `&`, and the usual recipe prefixes
-are command positions too, and remain valid; a subshell directly after any pipe
-is not, because a skipped subshell must not count. The `--strict` flag is read
-from the fed invocation, and that invocation must be the one whose exit status
-reaches Make, so a second `yamllint --strict good.yml` does not make an unfed
-invocation compliant; a `--strict` written after `--` is a file name, not an
-option. An actionlint argument with a `$$` expansion, such as
-`-shellcheck="$${SHELLCHECK}"`, is reported as indeterminate, because an empty
-value switches the integration off exactly as an empty literal would. Tool
-arguments in both forms must be plain words. The shell expands them before the
-command runs, so `$((tmp=0))` can point the redirection at another file and
-`$${YAMLLINT_FLAGS}` can add `--help` to the fed invocation. A whole `$(VAR)`
-the policy cannot resolve stays visible and is reported as indeterminate.
-Quotes are refused because the shell removes them, turning `--strict --"help"`
-into `--help`; `#` is refused because it starts a comment that can swallow the
-redirection; glob characters are refused because an unquoted `--*` expands to a
-file name such as `--help`; and a tool name must end at a blank, so
-`actionlint; echo done` has no actionlint arguments and `yamllint+helper` is a
-different program. A backslash-newline continuation is read as the one shell
-line Make passes it as: it separates words only when a blank or separator
-already precedes the backslash or blanks follow the newline. A continuation
-inside a word joins its neighbours, so `'*.yml'` and `'*.yaml'` separated only
-by a backslash-newline form the one word `*.yml*.yaml`, and such a recipe is
-refused. A recipe that only prints `--version`, `--help` or `--list-files`
-lints nothing, and an option spelling outside the set the policy reads is
-refused, because `argparse` accepts any unambiguous prefix: `--he` and `--vers`
-reach those informational flags. `$$` is shell syntax rather than a Make
-variable, so `$$(mktemp)` is not reported as unresolved.
+pipeline the shell never runs, and neither does one shown inside a quoted
+argument. A leading `LC_ALL` or `LANG` assignment, a subshell opened at the
+recipe start or after `;` or `&`, and the usual recipe prefixes are command
+positions too, and remain valid; a subshell directly after any pipe is not,
+because a skipped subshell must not count, and another assignment such as
+`GIT_INDEX_FILE` is refused because it changes which index Git reads. The
+`--strict` flag is read from the fed invocation, and that invocation must be
+the one whose exit status reaches Make, so a second
+`yamllint --strict good.yml` does not make an unfed invocation compliant; a
+`--strict` written after `--` is a file name, not an option. An actionlint
+argument with a `$$` expansion, such as `-shellcheck="$${SHELLCHECK}"`, is
+reported as indeterminate, because an empty value switches the integration off
+exactly as an empty literal would. Tool arguments in both forms must be plain
+words. The shell expands them before the command runs, so `$((tmp=0))` can
+point the redirection at another file and `$${YAMLLINT_FLAGS}` can add `--help`
+to the fed invocation. A whole `$(VAR)` the policy cannot resolve stays visible
+and is reported as indeterminate. Quotes are refused because the shell removes
+them, turning `--strict --"help"` into `--help`; `#` is refused because it
+starts a comment that can swallow the redirection; glob characters are refused
+because an unquoted `--*` expands to a file name such as `--help`; and a tool
+name must end at a blank, so `actionlint; echo done` has no actionlint
+arguments and `yamllint+helper` is a different program. A backslash-newline
+continuation is read as the one shell line Make passes it as: it separates
+words only when a blank or separator already precedes the backslash or blanks
+follow the newline. A continuation inside a word joins its neighbours, so
+`'*.yml'` and `'*.yaml'` separated only by a backslash-newline form the one word
+`*.yml*.yaml`, and such a recipe is refused. A recipe that only prints
+`--version`, `--help` or `--list-files` lints nothing, and an option spelling
+outside the set the policy reads is refused, because `argparse` accepts any
+unambiguous prefix: `--he` and `--vers` reach those informational flags. `$$`
+is shell syntax rather than a Make variable, so `$$(mktemp)` is not reported as
+unresolved.
 
 yamllint must run from the repository root, because it resolves `extends:`
 against the current directory.

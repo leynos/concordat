@@ -787,9 +787,13 @@ unquoted_glob(token) if {
 	contains(token, glob)
 }
 
+# A dash-prefixed word before `--` is an option; at and after `--` every word
+# is a pathspec, so a dash-prefixed glob there is still a glob the shell would
+# expand. The position decides, not the leading character alone.
 ls_files_has_unquoted_glob(text) if {
-	some token in split(trim_space(text), " ")
-	not startswith(token, "-")
+	tokens := split(trim_space(text), " ")
+	some index, token in tokens
+	not ls_files_option_at(tokens, index, token)
 	unquoted_glob(token)
 }
 
@@ -814,9 +818,10 @@ ls_files_options(arguments) := [word |
 	ls_files_option_at(arguments, index, word)
 ]
 
+# Only the first `--` is the option separator; Git treats a later one as a
+# pathspec, so it is kept and counted.
 ls_files_pathspecs(arguments) := [word |
 	some index, word in arguments
-	word != "--"
 	not ls_files_option_at(arguments, index, word)
 ]
 
@@ -922,9 +927,17 @@ xargs_has_null_delimiter(text) if {
 # `|` cannot be told from `||` without lookbehind, so only the proven
 # positions are listed. The alternatives are non-capturing so the match
 # indexes keep their meaning.
+# Only `LC_ALL` and `LANG` are accepted ahead of the producer. Any other
+# assignment, and `GIT_INDEX_FILE` in particular, could change which index or
+# configuration Git reads, so it is refused rather than guessed at.
+pipeline_env_assignment := sprintf(
+	`(?:LC_ALL|LANG)=%s[[:space:]]+`,
+	[`(?:"[^"]*"|'[^']*'|[^[:space:]]*)`],
+)
+
 pipeline_start := sprintf(
 	`(?:^|[;&])[[:space:]]*(?:\([[:space:]]*)?[-@+]*[[:space:]]*(?:%s)*`,
-	[env_assignment_prefix],
+	[pipeline_env_assignment],
 )
 
 git_fed_pipeline_prefix := sprintf(
@@ -966,6 +979,34 @@ git_fed_binding_pattern := sprintf(
 # The checks shared by the existence and binding matches. `-0`/`--null` is
 # required because the producer emits NUL-terminated names; without it xargs
 # splits on blanks and misreads any name with a space, quote or backslash.
+# The text before a match, so a quote opened earlier in the recipe can be
+# counted. A pipeline inside a quoted word is data the shell passes to another
+# command, not a command the shell runs.
+text_before(text, start) := substring(text, 0, start) if start > 0
+
+text_before(text, start) := "" if start <= 0
+
+quote_count(text, quote) := count([character |
+	some character in split(text, "")
+	character == quote
+])
+
+# An odd number of the same quote before the match means it is inside a quoted
+# word. Apostrophes and double quotes are counted separately, because either
+# kind can span the text.
+inside_quotes(text, start) if {
+	prefix := text_before(text, start)
+	count([1 | some quote in {"'", `"`}; quote_count(prefix, quote) % 2 == 1]) > 0
+}
+
+# RE2 exposes no match offsets through OPA, so the position of a match is
+# found by its own first occurrence in the text.
+index_of_match(text, matched) := index if {
+	parts := split(text, matched)
+	count(parts) > 1
+	index := count(parts[0])
+}
+
 pipeline_match_arguments(match) := tokens if {
 	ls_files_covers_tracked_yaml(match[1])
 	xargs_has_null_delimiter(match[2])
@@ -975,9 +1016,12 @@ pipeline_match_arguments(match) := tokens if {
 }
 
 pipeline_enumeration_arguments(recipe) := {tokens |
+	text := expand(recipe_text(recipe))
 	some match in regex.find_all_string_submatch_n(
-		git_fed_yamllint_pattern, expand(recipe_text(recipe)), -1,
+		git_fed_yamllint_pattern, text, -1,
 	)
+	start := index_of_match(text, match[0])
+	not inside_quotes(text, start)
 	tokens := pipeline_match_arguments(match)
 }
 
@@ -988,9 +1032,12 @@ recipe_selects_tracked_yaml(recipe) if count(pipeline_enumeration_arguments(reci
 pipeline_evidence(recipe) := {tokens |
 	not recipe_is_comment(recipe)
 	recipe.ignore_errors == false
+	text := expand(recipe_text(recipe))
 	some match in regex.find_all_string_submatch_n(
-		git_fed_binding_pattern, expand(recipe_text(recipe)), -1,
+		git_fed_binding_pattern, text, -1,
 	)
+	start := index_of_match(text, match[0])
+	not inside_quotes(text, start)
 	tokens := pipeline_match_arguments(match)
 }
 
@@ -1097,7 +1144,7 @@ guarded_arguments_are_literal(text) if {
 # zero. All of these pass an exact-spelling check that reads the recorded text,
 # so every one of their characters is refused.
 tool_argument_is_plain(token) if {
-	every character in {"#", "'", `"`, "*", "?", "[", "<"} {
+	every character in {"#", "'", `"`, "*", "?", "[", "<", ">"} {
 		not contains(token, character)
 	}
 }

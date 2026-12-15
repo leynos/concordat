@@ -261,6 +261,11 @@ SCENARIOS: typ.Final[dict[str, Scenario]] = {
     # reference must keep its closing parenthesis.
     "pipeline_skipped_subshell": Scenario(makefile="pipeline-skipped-subshell"),
     "pipeline_trailing_reference": Scenario(makefile="pipeline-trailing-reference"),
+    # A pipeline inside a quoted argument, an alternate index, and an output
+    # redirection each stop the invocation proving what it appears to.
+    "pipeline_quoted_command": Scenario(makefile="pipeline-quoted-command"),
+    "pipeline_alternate_index": Scenario(makefile="pipeline-alternate-index"),
+    "pipeline_output_redirection": Scenario(makefile="pipeline-output-redirection"),
     "pipeline_stdin": Scenario(makefile="pipeline-stdin"),
     "guarded_mktemp_dir": Scenario(makefile="guarded-mktemp-dir"),
     "oneshell_guarded": Scenario(makefile="oneshell-guarded"),

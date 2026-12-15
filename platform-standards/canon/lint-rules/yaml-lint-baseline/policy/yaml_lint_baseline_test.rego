@@ -1157,6 +1157,31 @@ test_pipeline_trailing_reference if {
   }
 }
 
+# A pipeline printed inside a quoted argument is not a command the shell runs.
+test_pipeline_quoted_command if {
+  findings := policy.deny with input as data.fixtures.pipeline_quoted_command
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint without a `git ls-files` list covering *.yml and *.yaml; select tracked YAML only"],
+  }
+}
+
+# Another index can list nothing while the normal index has YAML.
+test_pipeline_alternate_index if {
+  findings := policy.deny with input as data.fixtures.pipeline_alternate_index
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint without a `git ls-files` list covering *.yml and *.yaml; select tracked YAML only"],
+  }
+}
+
+# `--strict > --strict --` sends the report to a file and gives the linter no
+# strictness at all.
+test_pipeline_output_redirection if {
+  findings := policy.deny with input as data.fixtures.pipeline_output_redirection
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint without a `git ls-files` list covering *.yml and *.yaml; select tracked YAML only"],
+  }
+}
+
 # A producer after `||` is skipped when the first command succeeds, so it
 # enumerates nothing.
 test_pipeline_skipped if {
