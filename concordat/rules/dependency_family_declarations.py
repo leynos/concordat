@@ -419,17 +419,38 @@ def _feature_lanes(manifest: dict[str, object], key: str) -> tuple[list[str], bo
       enabled the dependency, so it does not enable the dependency itself;
     - an item naming another feature of this package enables that feature's
       own items, so activation is transitive (`default = ["legacy"]` with
-      `legacy = ["dep:sha2"]` does put `sha2` in a default build).
+      `legacy = ["dep:sha2"]` does put `sha2` in a default build);
+    - Cargo also creates an implicit feature named after the optional
+      dependency, unless some declared feature references it as `dep:<key>`.
+      Enabling that implicit lane (`--features sha2`) builds the dependency.
 
     Returns
     -------
     tuple[list[str], bool]
-        The named features whose enabling activates the dependency, and
-        whether `default` is one of them.
+        The feature lanes whose enabling activates the dependency, including
+        the implicit one when Cargo creates it, and whether `default` is one
+        of them.
     """
     features = _feature_items(manifest)
-    lanes = sorted(name for name in features if _enables(features, name, key))
-    return lanes, "default" in features and _enables(features, "default", key)
+    lanes = {name for name in features if _enables(features, name, key)}
+    if _implicit_lane(features, key):
+        lanes.add(key)
+    return sorted(lanes), "default" in lanes
+
+
+def _implicit_lane(features: dict[str, list[str]], key: str) -> bool:
+    """Return whether Cargo creates an implicit feature for the dependency.
+
+    `dep:<key>` anywhere in `[features]` suppresses the implicit feature.
+
+    Returns
+    -------
+    bool
+        Whether Cargo creates the implicit feature for the dependency.
+    """
+    return not any(
+        item == f"dep:{key}" for items in features.values() for item in items
+    )
 
 
 def _feature_items(manifest: dict[str, object]) -> dict[str, list[str]]:
