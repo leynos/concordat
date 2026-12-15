@@ -1610,37 +1610,38 @@ may use only `-z`, `-c`/`--cached` and `--full-name`, and `-z` must come before
 `--`, since after it every word is a pathspec and Git writes newline-delimited
 names. The command word must end at the tool name, at a blank or a shell
 metacharacter, so `yamllint-helper` and `yamllint+helper` are different
-executables. `xargs` may use only `-0`/`--null`, `-r`/`--no-run-if-empty`, `-n`,
-`-L`, `-P` or `-s` with a numeric operand, `-t`/`--verbose` and `-x`/`--exit`;
-anything else is refused, because `-a`/`--arg-file` reads another list,
-`-d`/`--delimiter` replaces the NUL delimiter, `-I`/`-i`/`--replace` stops the
-names being appended, and `--help`, `--show-limits` and `--version` exit
-without running the linter. An option's operand is read where it stands, so
-`xargs -P -0` takes `-0` as the parallelism count and is refused. `xargs`
-options must be spelled in full, since `getopt` accepts abbreviations and
-grouped short options such as `-raother.list`, and the shell removes quotes from
-`--"help"`. The piped form also needs `-0` or `--null`. The `--strict` flag is
-read from the fed invocation, and that invocation must be the one whose exit
-status reaches Make, so a second `yamllint --strict good.yml` does not make an
-unfed invocation compliant; a `--strict` written after `--` is a file name, not
-an option. Tool arguments in both forms must be plain words. The shell expands
-them before the command runs, so `$((tmp=0))` can point the redirection at
-another file and `$${YAMLLINT_FLAGS}` can add `--help` to the fed invocation. A
-whole `$(VAR)` the policy cannot resolve stays visible and is reported as
-indeterminate. Quotes are refused because the shell removes them, turning
-`--strict --"help"` into `--help`; `#` is refused because it starts a comment
-that can swallow the redirection; and glob characters are refused because an
-unquoted `--*` expands to a file name such as `--help`. A backslash-newline
-continuation is read as the one shell line Make passes it as: it separates
-words only when a blank or separator already precedes the backslash or blanks
-follow the newline. A continuation inside a word joins its neighbours, so
-`'*.yml'` and `'*.yaml'` separated only by a backslash-newline form the one word
-`*.yml*.yaml`, and such a recipe is refused. A recipe that only prints
-`--version`, `--help` or `--list-files` lints nothing, and an option spelling
-outside the set the policy reads is refused, because `argparse` accepts any
-unambiguous prefix: `--he` and `--vers` reach those informational flags. `$$`
-is shell syntax rather than a Make variable, so `$$(mktemp)` is not reported as
-unresolved.
+executables; the same rule applies to the `mktemp` in the guard, so
+`mktemp-helper` cannot stand in for it. `xargs` may use only `-0`/`--null`,
+`-r`/`--no-run-if-empty`, `-n`, `-L`, `-P` or `-s` with a numeric operand,
+`-t`/`--verbose` and `-x`/`--exit`; anything else is refused, because
+`-a`/`--arg-file` reads another list, `-d`/`--delimiter` replaces the NUL
+delimiter, `-I`/`-i`/`--replace` stops the names being appended, and `--help`,
+`--show-limits` and `--version` exit without running the linter. An option's
+operand is read where it stands, so `xargs -P -0` takes `-0` as the parallelism
+count and is refused. `xargs` options must be spelled in full, since `getopt`
+accepts abbreviations and grouped short options such as `-raother.list`, and
+the shell removes quotes from `--"help"`. The piped form also needs `-0` or
+`--null`. The `--strict` flag is read from the fed invocation, and that
+invocation must be the one whose exit status reaches Make, so a second
+`yamllint --strict good.yml` does not make an unfed invocation compliant; a
+`--strict` written after `--` is a file name, not an option. Tool arguments in
+both forms must be plain words. The shell expands them before the command runs,
+so `$((tmp=0))` can point the redirection at another file and
+`$${YAMLLINT_FLAGS}` can add `--help` to the fed invocation. A whole `$(VAR)`
+the policy cannot resolve stays visible and is reported as indeterminate.
+Quotes are refused because the shell removes them, turning `--strict --"help"`
+into `--help`; `#` is refused because it starts a comment that can swallow the
+redirection; and glob characters are refused because an unquoted `--*` expands
+to a file name such as `--help`. A backslash-newline continuation is read as
+the one shell line Make passes it as: it separates words only when a blank or
+separator already precedes the backslash or blanks follow the newline. A
+continuation inside a word joins its neighbours, so `'*.yml'` and `'*.yaml'`
+separated only by a backslash-newline form the one word `*.yml*.yaml`, and such
+a recipe is refused. A recipe that only prints `--version`, `--help` or
+`--list-files` lints nothing, and an option spelling outside the set the policy
+reads is refused, because `argparse` accepts any unambiguous prefix: `--he` and
+`--vers` reach those informational flags. `$$` is shell syntax rather than a
+Make variable, so `$$(mktemp)` is not reported as unresolved.
 
 yamllint must run from the repository root, because it resolves `extends:`
 against the current directory.

@@ -1080,6 +1080,16 @@ test_guarded_yamllint_abbreviated_help if {
   not mentions_mktemp(findings)
 }
 
+# A suffix glues onto the `mktemp` command name, so `mktemp-helper` is a
+# different executable whose output need not be a temporary file.
+test_guarded_mktemp_suffix if {
+  findings := policy.deny with input as data.fixtures.guarded_mktemp_suffix
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint without a `git ls-files` list covering *.yml and *.yaml; select tracked YAML only"],
+  }
+  not mentions_mktemp(findings)
+}
+
 # Only a continuation that already has a proven argument boundary is folded.
 # A backslash-newline inside a word is left as it is, because the shell joins
 # the words on either side rather than separating them.

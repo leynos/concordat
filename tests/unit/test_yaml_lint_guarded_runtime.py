@@ -42,6 +42,7 @@ _STRICT_AFTER_SEPARATOR: typ.Final = "guarded-strict-after-separator.mk"
 _EXIT_OVERFLOW: typ.Final = "guarded-exit-overflow.mk"
 _EXIT_RUN_ON: typ.Final = "guarded-exit-run-on.mk"
 _LIST_FILES: typ.Final = "guarded-yamllint-list-files.mk"
+_MKTEMP_SUFFIX: typ.Final = "guarded-mktemp-suffix.mk"
 
 _FAKE_GIT: typ.Final = """#!/bin/sh
 # Record the arguments Git receives, so a test can see how the shell split the
@@ -68,7 +69,30 @@ class _Statuses:
     lint: int = 0
 
 
-_SUCCESS: typ.Final = _Statuses()
+@dataclasses.dataclass(frozen=True)
+class _RunSetup:
+    """Everything a test varies about one run of the fixture recipe.
+
+    Attributes
+    ----------
+    statuses:
+        The exit statuses the fake Git and linter report.
+    git_listing:
+        The NUL-delimited listing the fake Git writes.
+    extra_tools:
+        Further executables to install beside the fake tools, for a fixture
+        that stands in a differently named command.
+    """
+
+    statuses: _Statuses = _Statuses()
+    git_listing: bytes = _DEFAULT_LISTING
+    extra_tools: typ.Mapping[str, str] = dataclasses.field(
+        default_factory=dict,
+    )
+
+
+# The ordinary run: both tools succeed and the default listing is linted.
+_PLAIN_RUN: typ.Final = _RunSetup()
 
 _FAKE_LINTER: typ.Final = """#!/bin/sh
 # Record the arguments xargs passes, so a test can tell whether the linter ran
@@ -87,16 +111,18 @@ def _write_executable(path: pathlib.Path, text: str) -> None:
 def _prepare_environment(
     tmp_path: pathlib.Path,
     makefile: str,
-    git_listing: bytes = _DEFAULT_LISTING,
+    setup: _RunSetup = _PLAIN_RUN,
 ) -> dict[str, str]:
     """Return an environment running *makefile* against fake tools."""
     tools = tmp_path / "tools"
     tools.mkdir()
     _write_executable(tools / "git", _FAKE_GIT)
     listing = tmp_path / "git-listing"
-    listing.write_bytes(git_listing)
+    listing.write_bytes(setup.git_listing)
     linter = tools / "linter"
     _write_executable(linter, _FAKE_LINTER)
+    for name, script in setup.extra_tools.items():
+        _write_executable(tools / name, script)
     (tmp_path / "Makefile").write_text(
         (_FIXTURES / makefile).read_text(encoding="utf-8"), encoding="utf-8"
     )
@@ -131,14 +157,12 @@ def _make_executable() -> str:
 def _run(
     tmp_path: pathlib.Path,
     makefile: str,
-    *,
-    statuses: _Statuses = _SUCCESS,
-    git_listing: bytes = _DEFAULT_LISTING,
+    setup: _RunSetup = _PLAIN_RUN,
 ) -> subprocess.CompletedProcess[str]:
     """Run the `yamllint` target with the fake tools' exit statuses set."""
-    environment = _prepare_environment(tmp_path, makefile, git_listing)
-    environment["FAKE_GIT_EXIT"] = str(statuses.git)
-    environment["FAKE_LINT_EXIT"] = str(statuses.lint)
+    environment = _prepare_environment(tmp_path, makefile, setup)
+    environment["FAKE_GIT_EXIT"] = str(setup.statuses.git)
+    environment["FAKE_LINT_EXIT"] = str(setup.statuses.lint)
     return subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - fixed argv, resolved Make path, no shell
         [_make_executable(), "--no-print-directory", "yamllint"],
         cwd=tmp_path,
@@ -189,7 +213,7 @@ _needs_tools = pytest.mark.skipif(
 @_needs_tools
 def test_a_failed_git_listing_stops_the_linter(tmp_path: pathlib.Path) -> None:
     """`&&` keeps a partial enumeration away from the linter."""
-    result = _run(tmp_path, _GUARDED, statuses=_Statuses(git=1))
+    result = _run(tmp_path, _GUARDED, _RunSetup(statuses=_Statuses(git=1)))
 
     assert result.returncode != 0, result
     assert _linter_arguments(tmp_path) is None, result
@@ -201,7 +225,7 @@ def test_a_semicolon_runs_the_linter_on_partial_output(
     tmp_path: pathlib.Path,
 ) -> None:
     """The rejected `;` shape lints a partial listing after Git failed."""
-    result = _run(tmp_path, _SEMICOLON, statuses=_Statuses(git=1))
+    result = _run(tmp_path, _SEMICOLON, _RunSetup(statuses=_Statuses(git=1)))
 
     assert result.returncode == 0, result
     _assert_lints_the_default_listing(tmp_path, result)
@@ -210,7 +234,7 @@ def test_a_semicolon_runs_the_linter_on_partial_output(
 @_needs_tools
 def test_a_failing_linter_fails_the_guarded_target(tmp_path: pathlib.Path) -> None:
     """The linter's status reaches Make through `xargs` and `&&`."""
-    result = _run(tmp_path, _GUARDED, statuses=_Statuses(lint=1))
+    result = _run(tmp_path, _GUARDED, _RunSetup(statuses=_Statuses(lint=1)))
 
     assert result.returncode != 0, result
     _assert_lints_the_default_listing(tmp_path, result)
@@ -233,7 +257,7 @@ def test_a_joined_continuation_lints_nothing(tmp_path: pathlib.Path) -> None:
     pathspec `*.yml*.yaml`. Git matches no ordinary YAML file, and `xargs -r`
     exits zero without running the linter.
     """
-    result = _run(tmp_path, _JOINED, git_listing=b"")
+    result = _run(tmp_path, _JOINED, _RunSetup(git_listing=b""))
 
     assert result.returncode == 0, result
     assert _git_arguments(tmp_path) == ["ls-files", "-z", "*.yml*.yaml"], result
@@ -356,3 +380,24 @@ def test_list_files_reaches_yamllint_and_lints_nothing(
     assert result.returncode == 0, result
     assert "--list-files" in (_linter_arguments(tmp_path) or []), result
     _assert_scratch_is_clean(tmp_path)
+
+
+@_needs_tools
+def test_a_suffixed_mktemp_helper_discards_the_listing(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`mktemp-helper` is a different executable, and it can point anywhere.
+
+    A helper that prints `/dev/null` sends the Git listing to the null device,
+    so `xargs -r` reads nothing and the target succeeds without linting.
+    """
+    helper = "#!/bin/sh\nprintf '/dev/null\\n'\n"
+    result = _run(
+        tmp_path,
+        _MKTEMP_SUFFIX,
+        _RunSetup(extra_tools={"mktemp-helper": helper}),
+    )
+
+    assert result.returncode == 0, result
+    assert _git_arguments(tmp_path) == ["ls-files", "-z", "*.yml", "*.yaml"], result
+    assert _linter_arguments(tmp_path) is None, result

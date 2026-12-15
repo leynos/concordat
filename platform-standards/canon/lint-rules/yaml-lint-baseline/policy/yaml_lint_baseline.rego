@@ -934,8 +934,12 @@ guarded_redirection := sprintf(
 # temporary file whether or not it was ever written. Only `;` (or the end of
 # the recipe line, which is a newline) is accepted here; a later command joined
 # by `&&` would also require the `exit` to have failed.
+#
+# The command name must end where the word ends, as for the linter: without
+# that, `mktemp-helper` would match, and a helper that prints anything at all
+# would send the listing somewhere other than a temporary file.
 guarded_assignment := sprintf(
-	`%s=%s\(mktemp[^;|&<>\x60]*\)[[:space:]]*\|\|[[:space:]]*exit[[:space:]]+(?:[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])[[:space:]]*;[[:space:]]*`,
+	`%s=%s\(mktemp(?:\)|[[:space:]][^;|&<>\x60]*\))[[:space:]]*\|\|[[:space:]]*exit[[:space:]]+(?:[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])[[:space:]]*;[[:space:]]*`,
 	[guarded_name, shell_dollar_pattern],
 )
 

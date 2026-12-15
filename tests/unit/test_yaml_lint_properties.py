@@ -67,10 +67,18 @@ _YAMLLINT_FLAGS: typ.Final = (
     (' --"help"', True),
     (" -- #", True),
     (" --*", True),
-    # `--strict` after `--` is a file name, so it does not enable strict mode.
-    (" -- --strict", True),
 )
 _STRICT_SPELLINGS: typ.Final = ("--strict", "-s", "")
+
+# (text placed after the mandatory `--`, whether it overrides the config)
+# A `--strict` after the separator is a file name, but the invocation's own
+# `--strict` before the separator still enables strict mode, so this only
+# matters for the oracle in the same way the flags above do.
+_POST_SEPARATOR: typ.Final = (
+    ("", False),
+    (" --strict", False),
+    (" --help", True),
+)
 # xargs option tails that look like a null-delimited read but are not: `-0`
 # consumed as the operand of `-P`, and `-z` after `--` in the producer.
 _XARGS_TAILS: typ.Final = (
@@ -102,6 +110,7 @@ class GateChoice:
     flags: tuple[str, bool]
     soft: bool
     xargs_tail: tuple[str, bool]
+    post_separator: tuple[str, bool]
 
     def provides_yamllint(self) -> bool:
         """Return whether the policy should accept this yamllint recipe."""
@@ -112,6 +121,7 @@ class GateChoice:
             and not self.flags[1]
             and not self.soft
             and self.xargs_tail[1]
+            and not self.post_separator[1]
         )
 
     def _recipe_lines(self, arguments: str) -> list[str]:
@@ -147,7 +157,14 @@ class GateChoice:
             following = names[index + 1]
             lines += [f"{name}: {following}", ""]
         arguments = " ".join(
-            part for part in (self.strict, self.flags[0].strip(), "--") if part
+            part
+            for part in (
+                self.strict,
+                self.flags[0].strip(),
+                "--",
+                self.post_separator[0].strip(),
+            )
+            if part
         )
         lines += [
             "yamllint:",
@@ -201,6 +218,7 @@ _GATES = st.builds(
     flags=st.sampled_from(_YAMLLINT_FLAGS),
     soft=st.booleans(),
     xargs_tail=st.sampled_from(_XARGS_TAILS),
+    post_separator=st.sampled_from(_POST_SEPARATOR),
 )
 _CI = st.builds(
     CiChoice,
@@ -252,6 +270,7 @@ _COMPLIANT_GATE: typ.Final = GateChoice(
     flags=("", False),
     soft=False,
     xargs_tail=("-0 -r", True),
+    post_separator=("", False),
 )
 
 

@@ -240,6 +240,9 @@ SCENARIOS: typ.Final[dict[str, Scenario]] = {
     "guarded_yamllint_abbreviated_help": Scenario(
         makefile="guarded-yamllint-abbreviated-help"
     ),
+    # A suffix glues onto the `mktemp` command name, so `mktemp-helper` is a
+    # different executable whose output need not be a temporary file.
+    "guarded_mktemp_suffix": Scenario(makefile="guarded-mktemp-suffix"),
     "config_file_other": Scenario(makefile="config-file-other"),
     "config_file_attached": Scenario(makefile="config-file-attached"),
     "config_short_attached": Scenario(makefile="config-short-attached"),
