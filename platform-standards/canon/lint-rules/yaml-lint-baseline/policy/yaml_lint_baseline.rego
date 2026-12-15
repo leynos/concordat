@@ -634,14 +634,51 @@ actionlint_overrides(tokens) := union({
 })
 
 # Informational flags make a tool print and exit zero without linting anything.
+# `--list-files` lists the names it would lint and exits, so it proves no more
+# than `--version` does.
 informational_flags := {
-	"yamllint": {"-h", "--help", "--version"},
+	"yamllint": {"-h", "--help", "--version", "-v", "--list-files"},
 	"actionlint": {"-h", "-help", "--help", "-version", "--version"},
 }
 
 informational(tool, tokens) if {
 	some token in tokens
 	token in informational_flags[tool]
+}
+
+# The yamllint option spellings the policy understands. `argparse` accepts any
+# unambiguous prefix of a long option, so `--he` reaches `--help` and
+# `--vers` reaches `--version`; an unrecognized spelling is refused rather than
+# guessed at, which is what stops an abbreviation slipping past the
+# informational check above.
+yamllint_known_options := {
+	"-h", "--help", "-v", "--version", "--list-files",
+	"-s", "--strict", "--no-warnings", "-",
+	"-c", "--config-file", "-d", "--config-data", "-f", "--format",
+}
+
+# A long option may carry its value after `=`, and a short one may attach it,
+# as `--config-file=relaxed.yml` and `-drelaxed` do. Those spellings are judged
+# by the override checks, so this one skips them rather than re-reading them.
+long_option_head(token) := head if {
+	startswith(token, "--")
+	head := split(token, "=")[0]
+}
+
+long_option_head(token) := token if not startswith(token, "--")
+
+attached_short_option(token) if {
+	not startswith(token, "--")
+	count(token) > 2
+	substring(token, 0, 2) in {"-d", "-c", "-f"}
+}
+
+unknown_yamllint_options(tokens) := {token |
+	some token in tool_option_tokens(tokens)
+	startswith(token, "-")
+	token != "--"
+	not attached_short_option(token)
+	not long_option_head(token) in yamllint_known_options
 }
 
 # `git ls-files` options that leave the listing as the tracked files, with
@@ -1020,6 +1057,7 @@ recipe_satisfies("YL-001", recipe) if {
 	strict_flag(tokens)
 	count(yamllint_overrides(tokens)) == 0
 	not informational("yamllint", tokens)
+	count(unknown_yamllint_options(tokens)) == 0
 	count(unresolved_tokens(tokens)) == 0
 }
 
@@ -1109,6 +1147,21 @@ deny contains f if {
 	f := finding(
 		"YL-001", "noncompliant", makefile_path, recipe.location.start_line,
 		sprintf("%q-path recipe runs yamllint without --strict; warnings would not fail the target", [lint_target]),
+	)
+}
+
+# An option spelling the policy cannot read could be an abbreviation of a flag
+# that prints and exits, so the invocation proves nothing.
+deny contains f if {
+	closure_provable(lint_target)
+	some recipe in path_recipes(lint_target)
+	not recipe_satisfies("YL-001", recipe)
+	some tokens in yamllint_evidence(recipe)
+	unknown := unknown_yamllint_options(tokens)
+	count(unknown) > 0
+	f := finding(
+		"YL-001", "noncompliant", makefile_path, recipe.location.start_line,
+		sprintf("%q-path recipe runs yamllint with an unrecognized option: %s; its effect cannot be proven", [lint_target, concat(", ", sort(unknown))]),
 	)
 }
 

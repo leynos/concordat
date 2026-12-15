@@ -41,6 +41,7 @@ _OPERAND: typ.Final = "guarded-xargs-option-operand.mk"
 _STRICT_AFTER_SEPARATOR: typ.Final = "guarded-strict-after-separator.mk"
 _EXIT_OVERFLOW: typ.Final = "guarded-exit-overflow.mk"
 _EXIT_RUN_ON: typ.Final = "guarded-exit-run-on.mk"
+_LIST_FILES: typ.Final = "guarded-yamllint-list-files.mk"
 
 _FAKE_GIT: typ.Final = """#!/bin/sh
 # Record the arguments Git receives, so a test can see how the shell split the
@@ -338,3 +339,20 @@ def test_an_exit_without_a_separator_runs_no_command(
     assert _git_arguments(tmp_path) is None, result
     assert _linter_arguments(tmp_path) is None, result
     assert list((tmp_path / "scratch").iterdir()) != [], result
+
+
+@_needs_tools
+def test_list_files_reaches_yamllint_and_lints_nothing(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`--list-files` is passed through, and yamllint prints names only.
+
+    The real yamllint's `--list-files` exits zero without checking the files,
+    which is why the policy refuses it: the runtime check records the argument
+    so the fixture and the policy stay tied to the same spelling.
+    """
+    result = _run(tmp_path, _LIST_FILES)
+
+    assert result.returncode == 0, result
+    assert "--list-files" in (_linter_arguments(tmp_path) or []), result
+    _assert_scratch_is_clean(tmp_path)

@@ -1047,6 +1047,39 @@ test_guarded_tool_name_plus_suffix if {
   not mentions_mktemp(findings)
 }
 
+# `--list-files` prints the names it would lint and exits zero, so it proves
+# no more than `--version` does.
+test_yamllint_list_files if {
+  findings := policy.deny with input as data.fixtures.yamllint_list_files
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint only to print information; it lints nothing"],
+  }
+}
+
+test_guarded_yamllint_list_files if {
+  findings := policy.deny with input as data.fixtures.guarded_yamllint_list_files
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint only to print information; it lints nothing"],
+  }
+  not mentions_mktemp(findings)
+}
+
+# `argparse` accepts `--he` as an unambiguous prefix of `--help`.
+test_yamllint_abbreviated_help if {
+  findings := policy.deny with input as data.fixtures.yamllint_abbreviated_help
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint with an unrecognized option: --he; its effect cannot be proven"],
+  }
+}
+
+test_guarded_yamllint_abbreviated_help if {
+  findings := policy.deny with input as data.fixtures.guarded_yamllint_abbreviated_help
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint with an unrecognized option: --he; its effect cannot be proven"],
+  }
+  not mentions_mktemp(findings)
+}
+
 # Only a continuation that already has a proven argument boundary is folded.
 # A backslash-newline inside a word is left as it is, because the shell joins
 # the words on either side rather than separating them.

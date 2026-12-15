@@ -232,6 +232,14 @@ SCENARIOS: typ.Final[dict[str, Scenario]] = {
     # `yamllint+helper` is a different executable.
     "tool_name_plus_suffix": Scenario(makefile="tool-name-plus-suffix"),
     "guarded_tool_name_plus_suffix": Scenario(makefile="guarded-tool-name-plus-suffix"),
+    # `--list-files` lists the names and exits without linting, and `argparse`
+    # accepts the unambiguous abbreviation `--he` for `--help`.
+    "yamllint_list_files": Scenario(makefile="yamllint-list-files"),
+    "guarded_yamllint_list_files": Scenario(makefile="guarded-yamllint-list-files"),
+    "yamllint_abbreviated_help": Scenario(makefile="yamllint-abbreviated-help"),
+    "guarded_yamllint_abbreviated_help": Scenario(
+        makefile="guarded-yamllint-abbreviated-help"
+    ),
     "config_file_other": Scenario(makefile="config-file-other"),
     "config_file_attached": Scenario(makefile="config-file-attached"),
     "config_short_attached": Scenario(makefile="config-short-attached"),

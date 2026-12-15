@@ -1635,8 +1635,12 @@ continuation is read as the one shell line Make passes it as: it separates
 words only when a blank or separator already precedes the backslash or blanks
 follow the newline. A continuation inside a word joins its neighbours, so
 `'*.yml'` and `'*.yaml'` separated only by a backslash-newline form the one word
-`*.yml*.yaml`, and such a recipe is refused. `$$` is shell syntax rather than
-a Make variable, so `$$(mktemp)` is not reported as unresolved.
+`*.yml*.yaml`, and such a recipe is refused. A recipe that only prints
+`--version`, `--help` or `--list-files` lints nothing, and an option spelling
+outside the set the policy reads is refused, because `argparse` accepts any
+unambiguous prefix: `--he` and `--vers` reach those informational flags. `$$`
+is shell syntax rather than a Make variable, so `$$(mktemp)` is not reported as
+unresolved.
 
 yamllint must run from the repository root, because it resolves `extends:`
 against the current directory.

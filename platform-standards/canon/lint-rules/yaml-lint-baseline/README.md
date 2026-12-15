@@ -101,9 +101,11 @@ repository root, as the Makefile's recipes do.
   form one pathspec and are refused. `-d`/`--config-data` (in every spelling),
   `-c`/`--config-file` naming any file but `.yamllint.yml`, and `--no-warnings`
   are refused, because they replace the estate configuration or hide what
-  `--strict` fails on, and so is a recipe that only prints `--version` or
-  `--help`. A flag behind a Make variable the policy cannot resolve is
-  indeterminate.
+  `--strict` fails on, and so is a recipe that only prints `--version`,
+  `--help` or `--list-files`. An option spelling outside the set the policy
+  reads is refused too, because `argparse` accepts any unambiguous prefix:
+  `--he` and `--vers` reach the informational flags above. A flag behind a Make
+  variable the policy cannot resolve is indeterminate.
 - **YL-002** (error): a recipe reachable from `lint` runs actionlint with a
   binding exit status and without an empty `-shellcheck` value (`-shellcheck=`,
   `-shellcheck ""`), which would switch off the script analysis that makes
