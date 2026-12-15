@@ -482,9 +482,16 @@ def _feature_closure(
         return found
     found.add(name)
     for item in features[name]:
-        if "/" not in item and not item.startswith("dep:") and item in features:
+        if _is_local_feature(features, item):
             _feature_closure(features, item, found)
     return found
+
+
+def _is_local_feature(features: dict[str, list[str]], item: str) -> bool:
+    """Return whether *item* names another feature of this package."""
+    if "/" in item or item.startswith("dep:"):
+        return False
+    return item in features
 
 
 def _enables_dependency(item: str, key: str, features: dict[str, list[str]]) -> bool:
@@ -654,8 +661,9 @@ def _cargo_resolutions(
 
 
 class CargoEntry(typ.NamedTuple):
-    """One Cargo dependency table entry with its section and target."""
+    """One Cargo dependency table entry and the manifest it was declared in."""
 
+    manifest: dict[str, object]
     section: str
     target: str | None
     key: str
@@ -678,8 +686,7 @@ def _surface_declarations(
         _cargo_declaration(
             context,
             manifest,
-            parsed,
-            CargoEntry(section, target, key, value, inherited),
+            CargoEntry(parsed, section, target, key, value, inherited),
             resolutions,
         )
         for section, target, table in table_rows
@@ -711,7 +718,6 @@ def _cargo_edge(
     value: object,
     inherited: dict[str, object],
     resolutions: dict[tuple[str, str], Resolution],
-    feature_lanes: tuple[list[str], bool] = ([], False),
 ) -> _CargoEdge:
     """Return the requirement, identity and features of one Cargo entry."""
     package, requirement, workspace = _package_requirement(key, value, inherited)
@@ -721,7 +727,6 @@ def _cargo_edge(
     kind, bounded = classify(requirement)
     optional = (mapping(value) or {}).get("optional") is True
     features, default_features = _cargo_features(value, key, inherited)
-    lanes, default_lane = feature_lanes if optional else ([], False)
     return _CargoEdge(
         requirement=requirement,
         workspace=workspace,
@@ -733,8 +738,8 @@ def _cargo_edge(
         optional=optional,
         features=features,
         default_features=default_features,
-        activating_features=lanes,
-        in_default_feature=default_lane,
+        activating_features=[],
+        in_default_feature=False,
         version=representative(requirement, resolved),
     )
 
@@ -742,29 +747,31 @@ def _cargo_edge(
 def _cargo_declaration(
     context: SurfaceContext,
     manifest: str,
-    parsed: dict[str, object],
     entry: CargoEntry,
     resolutions: dict[tuple[str, str], Resolution],
 ) -> Declaration:
     """Return one Cargo dependency edge as a declaration fact."""
     section, target = entry.section, entry.target
     key, value, inherited = entry.key, entry.value, entry.inherited
+    edge = _cargo_edge(key, value, inherited, resolutions)
     # Only an optional dependency's activation depends on the project's
     # feature lanes; a required one is always built.
-    optional = (mapping(value) or {}).get("optional") is True
-    lanes = _feature_lanes(parsed, key) if optional else ([], False)
-    edge = _cargo_edge(key, value, inherited, resolutions, lanes)
+    lanes, default_lane = (
+        _feature_lanes(entry.manifest, key) if edge.optional else ([], False)
+    )
+    # A required dependency in a default table is always built; an optional
+    # one is built only when a default feature activates it.
     in_default = section in _DEFAULT_SECTIONS and target is None
+    built_by_default = default_lane if edge.optional else True
     return {
         "manifest": manifest,
         "ecosystem": "cargo",
         "section": section,
         "target": target,
         "optional": edge.optional,
-        "in_default": in_default
-        and (edge.in_default_feature if edge.optional else True),
-        "activating_features": edge.activating_features,
-        "in_default_feature": edge.in_default_feature,
+        "in_default": in_default and built_by_default,
+        "activating_features": lanes,
+        "in_default_feature": default_lane,
         "default_features": edge.default_features,
         "requested_features": edge.features,
         "extras": [],

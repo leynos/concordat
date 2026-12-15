@@ -131,36 +131,46 @@ def test_a_bound_on_a_non_member_is_a_problem_and_no_fact() -> None:
     ]
 
 
+def _makefile_input(
+    tmp_path: pathlib.Path,
+    *,
+    pyo3: str,
+    requirement: str,
+    identifier: str = "pyo3-version",
+) -> dict[str, object]:
+    """Write a Makefile carrying *pyo3* and return a derived-input section."""
+    (tmp_path / "Cargo.toml").write_text("", encoding="utf-8")
+    (tmp_path / "Makefile").write_text(
+        f"PYO3_VERSION := {pyo3}\n\ncheck:\n\t@echo $(PYO3_VERSION)\n",
+        encoding="utf-8",
+    )
+    return {
+        "derived_inputs": [
+            {
+                "id": identifier,
+                "comparator": "satisfies",
+                "canonical": {"manifest": "Cargo.toml", "package": "pyo3"},
+                "selectors": [
+                    {
+                        "kind": "makefile-variable",
+                        "path": "Makefile",
+                        "variable": "PYO3_VERSION",
+                    }
+                ],
+                "rationale": "one PyO3 line across the build",
+                "review_trigger": "review when PyO3 0.29 is adopted",
+            }
+        ]
+    }
+
+
 def test_a_copied_makefile_variable_that_has_drifted_does_not_match(
     tmp_path: pathlib.Path,
 ) -> None:
     """The canonical requirement is read from the manifest, the copy from the file."""
-    (tmp_path / "Cargo.toml").write_text("", encoding="utf-8")
-    (tmp_path / "Makefile").write_text(
-        "PYO3_VERSION := 0.29.0\n\ncheck:\n\t@echo $(PYO3_VERSION)\n",
-        encoding="utf-8",
-    )
-
     found = derived_inputs(
         tmp_path,
-        {
-            "derived_inputs": [
-                {
-                    "id": "pyo3-version",
-                    "comparator": "satisfies",
-                    "canonical": {"manifest": "Cargo.toml", "package": "pyo3"},
-                    "selectors": [
-                        {
-                            "kind": "makefile-variable",
-                            "path": "Makefile",
-                            "variable": "PYO3_VERSION",
-                        }
-                    ],
-                    "rationale": "one PyO3 line across the build",
-                    "review_trigger": "review when PyO3 0.29 is adopted",
-                }
-            ]
-        },
+        _makefile_input(tmp_path, pyo3="0.29.0", requirement="0.28.3"),
         [_declaration("pyo3", "0.28.3")],
         [],
     )
@@ -287,32 +297,9 @@ def test_a_mapping_derived_inputs_section_is_a_problem(
 
 def test_an_unknown_comparison_is_unresolved(tmp_path: pathlib.Path) -> None:
     """A `satisfies` clause the audit cannot evaluate is DF-006, not a match."""
-    (tmp_path / "Cargo.toml").write_text("", encoding="utf-8")
-    (tmp_path / "Makefile").write_text(
-        "PYO3_VERSION := 0.28.3\n\ncheck:\n\t@echo $(PYO3_VERSION)\n",
-        encoding="utf-8",
-    )
-
     found = derived_inputs(
         tmp_path,
-        {
-            "derived_inputs": [
-                {
-                    "id": "pyo3-version",
-                    "comparator": "satisfies",
-                    "canonical": {"manifest": "Cargo.toml", "package": "pyo3"},
-                    "selectors": [
-                        {
-                            "kind": "makefile-variable",
-                            "path": "Makefile",
-                            "variable": "PYO3_VERSION",
-                        }
-                    ],
-                    "rationale": "one PyO3 line across the build",
-                    "review_trigger": "review when PyO3 0.29 is adopted",
-                }
-            ]
-        },
+        _makefile_input(tmp_path, pyo3="0.28.3", requirement="!=1.2.*"),
         [_declaration("pyo3", "!=1.2.*")],
         [],
     )

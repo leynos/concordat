@@ -353,6 +353,39 @@ def test_an_exception_with_an_unusable_manifest_is_dropped(
     assert "manifest that is not text" in " ".join(envelope["problems"])
 
 
+_CATCH_ALL_CONFIG = (
+    "version: 2\nupdates:\n  - package-ecosystem: cargo\n    directory: /\n"
+    "    schedule:\n      interval: daily\n    groups:\n"
+    "      minor-and-patch:\n        patterns: ['*']\n"
+    "        update-types: [minor, patch]\n"
+)
+
+
+def _feature_manifest(dependency: str, features: str) -> str:
+    """Return a manifest declaring one optional *dependency* and *features*."""
+    return (
+        '[package]\nname = "demo"\nversion = "0.1.0"\n\n'
+        f"[dependencies]\n{dependency}\n\n"
+        f"[features]\n{features}\n"
+    )
+
+
+def _feature_facts(
+    tmp_path: pathlib.Path, manifest: str, package: str, version: str
+) -> dict[str, object]:
+    """Write a one-dependency checkout and return its declaration facts."""
+    _write(tmp_path, "Cargo.toml", manifest)
+    _write(
+        tmp_path,
+        "Cargo.lock",
+        f'version = 4\n\n[[package]]\nname = "{package}"\nversion = "{version}"\n',
+    )
+    _write(tmp_path, ".github/dependabot.yml", _CATCH_ALL_CONFIG)
+    return _by_package(build_dependency_family_envelope(tmp_path))[
+        "Cargo.toml", package
+    ]
+
+
 def test_an_optional_dependency_records_its_feature_lanes(
     tmp_path: pathlib.Path,
 ) -> None:
@@ -400,28 +433,12 @@ def test_an_optional_dependency_records_its_feature_lanes(
 
 def test_a_default_lane_reaches_through_a_local_feature(tmp_path: pathlib.Path) -> None:
     """`default = ["legacy"]` with `legacy = ["dep:sha2"]` enables `sha2`."""
-    _write(
-        tmp_path,
-        "Cargo.toml",
-        '[package]\nname = "demo"\nversion = "0.1.0"\n\n'
-        '[dependencies]\nsha2 = { version = "0.11.0", optional = true }\n\n'
-        '[features]\ndefault = ["legacy"]\nlegacy = ["dep:sha2"]\n',
-    )
-    _write(
-        tmp_path,
-        "Cargo.lock",
-        'version = 4\n\n[[package]]\nname = "sha2"\nversion = "0.11.0"\n',
-    )
-    _write(
-        tmp_path,
-        ".github/dependabot.yml",
-        "version: 2\nupdates:\n  - package-ecosystem: cargo\n    directory: /\n"
-        "    schedule:\n      interval: daily\n    groups:\n"
-        "      minor-and-patch:\n        patterns: ['*']\n"
-        "        update-types: [minor, patch]\n",
+    manifest = _feature_manifest(
+        'sha2 = { version = "0.11.0", optional = true }',
+        'default = ["legacy"]\nlegacy = ["dep:sha2"]',
     )
 
-    sha2 = _by_package(build_dependency_family_envelope(tmp_path))["Cargo.toml", "sha2"]
+    sha2 = _feature_facts(tmp_path, manifest, "sha2", "0.11.0")
 
     assert sha2["activating_features"] == ["default", "legacy"]
     assert sha2["in_default_feature"] is True
@@ -431,30 +448,12 @@ def test_a_weak_dependency_feature_does_not_enable_it(
     tmp_path: pathlib.Path,
 ) -> None:
     """`serde?/derive` only reaches into an already-enabled `serde`."""
-    _write(
-        tmp_path,
-        "Cargo.toml",
-        '[package]\nname = "demo"\nversion = "0.1.0"\n\n'
-        '[dependencies]\nserde = { version = "1.0.0", optional = true }\n\n'
-        '[features]\nderive-all = ["serde?/derive"]\n',
-    )
-    _write(
-        tmp_path,
-        "Cargo.lock",
-        'version = 4\n\n[[package]]\nname = "serde"\nversion = "1.0.0"\n',
-    )
-    _write(
-        tmp_path,
-        ".github/dependabot.yml",
-        "version: 2\nupdates:\n  - package-ecosystem: cargo\n    directory: /\n"
-        "    schedule:\n      interval: daily\n    groups:\n"
-        "      minor-and-patch:\n        patterns: ['*']\n"
-        "        update-types: [minor, patch]\n",
+    manifest = _feature_manifest(
+        'serde = { version = "1.0.0", optional = true }',
+        'derive-all = ["serde?/derive"]',
     )
 
-    serde = _by_package(build_dependency_family_envelope(tmp_path))[
-        "Cargo.toml", "serde"
-    ]
+    serde = _feature_facts(tmp_path, manifest, "serde", "1.0.0")
 
     # Cargo's implicit feature named after the dependency still enables it,
     # even though the weak item alone does not.
@@ -464,28 +463,12 @@ def test_a_weak_dependency_feature_does_not_enable_it(
 
 def test_a_dep_item_suppresses_the_implicit_feature(tmp_path: pathlib.Path) -> None:
     """`dep:<key>` anywhere in `[features]` removes Cargo's implicit lane."""
-    _write(
-        tmp_path,
-        "Cargo.toml",
-        '[package]\nname = "demo"\nversion = "0.1.0"\n\n'
-        '[dependencies]\nsha2 = { version = "0.11.0", optional = true }\n\n'
-        '[features]\nlegacy = ["dep:sha2"]\n',
-    )
-    _write(
-        tmp_path,
-        "Cargo.lock",
-        'version = 4\n\n[[package]]\nname = "sha2"\nversion = "0.11.0"\n',
-    )
-    _write(
-        tmp_path,
-        ".github/dependabot.yml",
-        "version: 2\nupdates:\n  - package-ecosystem: cargo\n    directory: /\n"
-        "    schedule:\n      interval: daily\n    groups:\n"
-        "      minor-and-patch:\n        patterns: ['*']\n"
-        "        update-types: [minor, patch]\n",
+    manifest = _feature_manifest(
+        'sha2 = { version = "0.11.0", optional = true }',
+        'legacy = ["dep:sha2"]',
     )
 
-    sha2 = _by_package(build_dependency_family_envelope(tmp_path))["Cargo.toml", "sha2"]
+    sha2 = _feature_facts(tmp_path, manifest, "sha2", "0.11.0")
 
     assert sha2["activating_features"] == ["legacy"]
 
@@ -498,30 +481,12 @@ def test_a_same_name_feature_replaces_the_implicit_lane(
     An explicit `serde = []` takes that name, so enabling it does not enable
     the optional dependency; a strong `serde/derive` lane still does.
     """
-    _write(
-        tmp_path,
-        "Cargo.toml",
-        '[package]\nname = "demo"\nversion = "0.1.0"\n\n'
-        '[dependencies]\nserde = { version = "1.0.0", optional = true }\n\n'
-        '[features]\nserde = []\nderive-all = ["serde/derive"]\n',
-    )
-    _write(
-        tmp_path,
-        "Cargo.lock",
-        'version = 4\n\n[[package]]\nname = "serde"\nversion = "1.0.0"\n',
-    )
-    _write(
-        tmp_path,
-        ".github/dependabot.yml",
-        "version: 2\nupdates:\n  - package-ecosystem: cargo\n    directory: /\n"
-        "    schedule:\n      interval: daily\n    groups:\n"
-        "      minor-and-patch:\n        patterns: ['*']\n"
-        "        update-types: [minor, patch]\n",
+    manifest = _feature_manifest(
+        'serde = { version = "1.0.0", optional = true }',
+        'serde = []\nderive-all = ["serde/derive"]',
     )
 
-    serde = _by_package(build_dependency_family_envelope(tmp_path))[
-        "Cargo.toml", "serde"
-    ]
+    serde = _feature_facts(tmp_path, manifest, "serde", "1.0.0")
 
     # `derive-all` is a strong `serde/derive` lane and still enables it, while
     # the same-name `serde = []` feature does not.
