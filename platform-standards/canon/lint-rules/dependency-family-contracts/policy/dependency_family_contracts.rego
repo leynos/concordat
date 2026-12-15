@@ -191,6 +191,13 @@ partially_held_back(rel) if {
 	count(held_back(rel)) < count(checked_declarations(rel))
 }
 
+# Every member is held back for its breaking class, so nothing in the family
+# can move and no grouping finding applies.
+fully_held_back(rel) if {
+	count(checked_declarations(rel)) > 0
+	count(held_back(rel)) == count(checked_declarations(rel))
+}
+
 held_back_packages(rel) := sort([d["package"] | some d in held_back(rel)])
 
 eligible_packages(rel) := sort([d["package"] |
@@ -350,6 +357,7 @@ deny contains finding("DF-001", "noncompliant", first_path(rel), msg) if {
 	activation(rel, update_type)
 	not shared_narrow_group(rel, update_type)
 	not partially_held_back(rel)
+	not fully_held_back(rel)
 	count(common_narrow(rel, update_type)) == 0
 	msg := sprintf(
 		"%s: the %s update class of %s is not taken together by one narrow Dependabot group ahead of the catch-all (taken by: %s); add a group for the family, or record a reviewed exception%s",
@@ -396,6 +404,7 @@ deny contains finding("DF-003", "noncompliant", first_path(rel), msg) if {
 	activation(rel, update_type)
 	not shared_narrow_group(rel, update_type)
 	not partially_held_back(rel)
+	not fully_held_back(rel)
 	count(common_narrow(rel, update_type)) > 0
 	msg := sprintf(
 		"%s: group %s matches every member for the %s update class, but another group takes one of them first (taken by: %s); move it ahead of the shadowing group%s",
@@ -440,6 +449,28 @@ linkable(rel) if {
 	some member in rel.members
 	d["package"] != member["package"]
 	count(d.resolved.member_edges[member["package"]]) > 0
+}
+
+# A member whose own declaration cannot be resolved at all leaves the type
+# boundary unknown: one member's edge to another does not establish the
+# identity of a declaration the lock contradicts or cannot disambiguate.
+unresolved_identity(rel) := [d |
+	some d in checked_declarations(rel)
+	d.resolved.reason != null
+]
+
+deny contains finding("DF-006", "indeterminate", first_path(rel), msg) if {
+	some rel in applicable
+	rel.kind == "type-identity"
+	count(uncovered(rel)) == 0
+	count(unknown_breaking(rel)) == 0
+	broken := unresolved_identity(rel)
+	count(broken) > 0
+	paths := sort({d.manifest | some d in broken})
+	msg := sprintf(
+		"%s cannot be judged: the lock does not resolve %s to one identity",
+		[rel.id, concat(", ", paths)],
+	)
 }
 
 deny contains finding("DF-006", "indeterminate", first_path(rel), msg) if {

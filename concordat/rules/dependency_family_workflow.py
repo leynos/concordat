@@ -13,7 +13,6 @@ import typing as typ
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
-from .action_pins import FULL_SHA
 from .dependency_family_contract import text
 from .dependency_family_coverage import mapping, sequence
 from .dependency_family_selector_facts import (
@@ -97,14 +96,25 @@ def _step_location(
 def _action_refs(
     checkout: pathlib.Path, workflow: pathlib.Path, document: object, prefix: str
 ) -> typ.Iterator[tuple[str, str]]:
-    """Yield each full-SHA reference to *prefix* and where it was read."""
+    """Yield each reference to *prefix* and where it was read.
+
+    A floating reference is yielded too: a workflow that pins one occurrence
+    to a SHA and leaves another on `v4` has not copied one identity, and
+    dropping the floating one would let the derived input read as settled.
+
+    Yields
+    ------
+    tuple[str, str]
+        Each reference's text and the location it was read from.
+    """
     for job, index, step in workflow_steps(document):
         uses = text(step.get("uses"))
         if uses is None or not uses.startswith(f"{prefix}@"):
             continue
-        ref = uses.removeprefix(f"{prefix}@")
-        if FULL_SHA.match(ref):
-            yield ref, _step_location(checkout, workflow, job, index)
+        yield (
+            uses.removeprefix(f"{prefix}@"),
+            _step_location(checkout, workflow, job, index),
+        )
 
 
 def action_canonical(checkout: pathlib.Path, entry: dict[str, object]) -> Canonical:
@@ -300,11 +310,9 @@ def action_ref(checkout: pathlib.Path, table: dict[str, object]) -> Selector:
 def _ref_occurrences(
     checkout: pathlib.Path, path: str, prefix: str
 ) -> list[tuple[str, str]]:
-    """Return each full-SHA reference to the action and its location."""
+    """Return each reference to the action and its location, floating or not."""
     return [
         (ref, where)
         for step, where in action_steps(checkout, path, prefix)
-        if FULL_SHA.match(
-            ref := (text(step.get("uses")) or "").removeprefix(f"{prefix}@")
-        )
+        if (ref := (text(step.get("uses")) or "").removeprefix(f"{prefix}@"))
     ]

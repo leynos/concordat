@@ -24,6 +24,9 @@ contacts no registry.
   the eligible members can still update while the held-back ones stay behind.
   Holding every member back is not a finding. Repair: add a group for the
   family, or hold the whole family back together.
+- **DF-006** also covers a `type-identity` member whose own declaration the lock
+  cannot resolve to one identity, even when another member records an edge to
+  it: one resolved boundary does not settle a contradictory declaration.
 - **DF-002** A `tuple` of independently versioned packages (for example maturin
   with PyO3) with no upper bound and no `ignore` rule that holds a member back.
   A group cannot select mutually compatible latest versions, an exact pin is

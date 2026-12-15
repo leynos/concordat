@@ -476,6 +476,42 @@ def test_a_dep_item_suppresses_the_implicit_feature(tmp_path: pathlib.Path) -> N
     assert sha2["activating_features"] == ["legacy"]
 
 
+def test_an_action_pin_beside_a_floating_reference_is_ambiguous(
+    tmp_path: pathlib.Path,
+) -> None:
+    """One SHA and one `v4` reference is not one copied identity."""
+    _write(
+        tmp_path,
+        ".concordat",
+        "dependencies:\n  derived_inputs:\n    - id: checkout-pin\n"
+        "      comparator: equal\n      canonical:\n        action:\n"
+        "          uses: actions/checkout\n"
+        "          path: .github/workflows/ci.yml\n      reviewed:\n"
+        f"        - sha: {'b' * 40}\n"
+        "          provenance: reviewed in the pinning change\n"
+        "      rationale: the checkout action is pinned to one reviewed commit\n"
+        "      review_trigger: review when the action is upgraded\n",
+    )
+    _write(
+        tmp_path,
+        ".github/workflows/ci.yml",
+        "name: ci\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n"
+        f"    steps:\n      - uses: actions/checkout@{'a' * 40}\n"
+        "      - uses: actions/checkout@v4\n",
+    )
+    _write(
+        tmp_path,
+        ".github/dependabot.yml",
+        "version: 2\nupdates:\n  - package-ecosystem: github-actions\n"
+        "    directory: /\n    schedule:\n      interval: daily\n",
+    )
+
+    derived = build_dependency_family_envelope(tmp_path)["derived_inputs"][0]
+
+    assert derived["canonical"]["status"] == "ambiguous"
+    assert "disagree" in (derived["canonical"]["reason"] or "")
+
+
 def test_a_same_name_feature_replaces_the_implicit_lane(
     tmp_path: pathlib.Path,
 ) -> None:

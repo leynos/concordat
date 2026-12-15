@@ -27,6 +27,13 @@ test_shadowed_family if {
   profile(findings) == {["DF-003", "noncompliant"]}
 }
 
+# Every family member is held back for its breaking class: nothing can move,
+# so the missing narrow group is not reported.
+test_family_all_ignored_catch_all if {
+  findings := policy.deny with input as data.fixtures.family_all_ignored_catch_all
+  count(findings) == 0
+}
+
 # An optional member is still declared, so the family still splits.
 test_optional_member if {
   findings := policy.deny with input as data.fixtures.optional_member
