@@ -392,6 +392,8 @@ def _python_declaration(
         "target": None,
         "optional": section == "optional-dependencies",
         "in_default": section == "dependencies",
+        "activating_features": [],
+        "in_default_feature": False,
         "default_features": True,
         "requested_features": [],
         "extras": extras,

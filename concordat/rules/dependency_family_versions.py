@@ -20,7 +20,7 @@ import typing as typ
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
-_VERSION: typ.Final = re.compile(r"^v?(?P<release>\d+(?:\.\d+)*)(?:[-+].*)?$")
+_VERSION: typ.Final = re.compile(r"^v?(?P<release>\d+(?:\.\d+)*)$")
 _CLAUSE: typ.Final = re.compile(
     r"^(?P<operator><=|>=|==|!=|~=|\^|<|>|=)\s*(?P<text>.+)$"
 )
@@ -48,14 +48,15 @@ class UpperBound(typ.NamedTuple):
 def parse_version(text: str) -> tuple[int, ...] | None:
     """Return the numeric release segments of *text*, or None when unusable.
 
-    Pre-release and build suffixes are ignored: the compatibility questions
-    here concern the release line, and a suffix would otherwise make two
-    spellings of one line incomparable.
+    A pre-release or build suffix is *not* a final release. Treating `1.0.0-rc.1`
+    as `1.0.0` would let a requirement admit a version it does not, so the
+    spelling is reported as unknown instead of being compared as its release.
 
     Returns
     -------
     tuple[int, ...] | None
-        The release segments, or None when *text* is not a dotted version.
+        The release segments, or None when *text* is not a plain dotted
+        version.
     """
     match = _VERSION.match(text.strip())
     if match is None:

@@ -24,9 +24,11 @@ from concordat.rules.dependency_family_versions import (
 )
 
 
-def test_release_segments_ignore_a_suffix() -> None:
-    """A pre-release or build suffix does not make one release line incomparable."""
-    assert parse_version("v0.28.3-rc.1") == (0, 28, 3)
+def test_a_suffix_is_not_read_as_its_release() -> None:
+    """`1.0.0-rc.1` is not final `1.0.0`, so it is unknown rather than compared."""
+    assert parse_version("v0.28.3") == (0, 28, 3)
+    assert parse_version("0.28.3-rc.1") is None
+    assert parse_version("1.0.0+build.5") is None
     assert compare((0, 28), (0, 28, 0)) == 0
 
 

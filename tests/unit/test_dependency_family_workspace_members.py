@@ -67,12 +67,22 @@ def repository(tmp_path: pathlib.Path) -> pathlib.Path:
     return tmp_path
 
 
+def _lock() -> str:
+    """Return a lock for the member's PyO3 edge, as the workspace root holds."""
+    return (
+        'version = 4\n\n[[package]]\nname = "native"\nversion = "0.1.0"\n'
+        'dependencies = ["pyo3 0.28.3"]\n\n'
+        '[[package]]\nname = "pyo3"\nversion = "0.28.3"\n'
+    )
+
+
 def test_a_listed_member_is_read_and_is_not_a_problem(
     repository: pathlib.Path,
 ) -> None:
     """The root workspace names `native`, so its PyO3 edge is a declaration."""
     _write(repository, "Cargo.toml", _workspace('["native"]'))
     _write(repository, "native/Cargo.toml", _member())
+    _write(repository, "Cargo.lock", _lock())
 
     envelope = build_dependency_family_envelope(repository)
 
@@ -133,6 +143,7 @@ def test_a_declared_workspace_root_brings_its_members_too(
     )
     _write(repository, "rust/Cargo.toml", _workspace('["native"]'))
     _write(repository, "rust/native/Cargo.toml", _member())
+    _write(repository, "rust/Cargo.lock", _lock())
 
     envelope = build_dependency_family_envelope(repository)
 

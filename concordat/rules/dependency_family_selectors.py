@@ -13,7 +13,13 @@ import typing as typ
 from .dependency_family_contract import text
 from .dependency_family_coverage import mapping, sequence
 from .dependency_family_makefile import makefile_recipe, makefile_variable
-from .dependency_family_selector_facts import Canonical, Selector, matches
+from .dependency_family_selector_facts import (
+    RESOLVED,
+    UNRESOLVED,
+    Canonical,
+    Selector,
+    matches,
+)
 from .dependency_family_workflow import (
     action_input,
     action_ref,
@@ -45,6 +51,30 @@ def _apply_override(selector: Selector, table: dict[str, object]) -> None:
     selector["override_review_trigger"] = text(table.get("override_review_trigger"))
 
 
+def _record_match(found: Selector, canonical: Canonical, comparator: str) -> Selector:
+    """Return *found* carrying its comparison, or the reason it has none.
+
+    A comparison the audit cannot evaluate is not a match. Leaving it as a
+    resolved selector with no verdict would let a `satisfies` clause this
+    module does not implement pass silently, so the fact becomes unresolved
+    and the policy reports it (DF-006).
+
+    Returns
+    -------
+    Selector
+        The selector, unresolved when its comparison is unknown.
+    """
+    outcome = matches(canonical, found, comparator)
+    found["matches"] = outcome
+    if outcome is not None or found["status"] != RESOLVED:
+        return found
+    return {
+        **found,
+        "status": UNRESOLVED,
+        "reason": "the comparison against the canonical value is unknown",
+    }
+
+
 def selector(
     checkout: pathlib.Path,
     entry: object,
@@ -58,8 +88,7 @@ def selector(
     resolver = _SELECTORS.get(text(table.get("kind")) or "")
     if resolver is None:
         return None
-    found = resolver(checkout, table)
-    found["matches"] = matches(canonical, found, comparator)
+    found = _record_match(resolver(checkout, table), canonical, comparator)
     _apply_override(found, table)
     return found
 

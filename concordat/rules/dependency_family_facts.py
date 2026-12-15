@@ -54,6 +54,12 @@ class Declaration(typ.TypedDict):
     target: str | None
     optional: bool
     in_default: bool
+    # The project feature lanes that activate an optional dependency, and
+    # whether the `default` feature is one of them. An optional dependency is
+    # not necessarily absent from a default build: `[features] default = [...]`
+    # can turn it on, so both facts are recorded rather than inferred.
+    activating_features: list[str]
+    in_default_feature: bool
     default_features: bool
     requested_features: list[str]
     extras: list[str]

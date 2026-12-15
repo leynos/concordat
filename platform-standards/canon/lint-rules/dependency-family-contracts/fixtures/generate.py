@@ -690,7 +690,8 @@ SCENARIOS: dict[str, dict[str, str]] = {
         + CATCH_ALL,
     },
     # One multi-ecosystem group takes maturin and PyO3 into a single pull
-    # request, so one CI run sees the pair: protected without a bound.
+    # request, but that coordinates delivery only: it selects no compatible
+    # versions, so the tuple is still unprotected without a bound or ignore.
     "maturin_multi_group": maturin_with_multi(
         MULTI_DEFINITION, JOIN_PYO3, JOIN_MATURIN
     ),
@@ -711,7 +712,8 @@ SCENARIOS: dict[str, dict[str, str]] = {
     # The shape Dependabot needs: an entry that joins a group runs only that
     # group, so each ecosystem also keeps a plain entry (ignoring the member)
     # for everything else. The group entry comes first; the plain entry supplies
-    # the groups for the rest. The family and the tuple are both protected.
+    # the groups for the rest. The family is grouped, and the tuple is
+    # protected by the breaking-class ignores, not by the group.
     "maturin_two_entries": {
         **base(),
         "pyproject.toml": MATURIN_PYPROJECT.format(spec="==1.13.3"),
@@ -802,6 +804,11 @@ SCENARIOS: dict[str, dict[str, str]] = {
             "      - path: Cargo.toml\n      - path: native/Cargo.toml\n"
         ),
         "Cargo.lock": 'version = 4\n[[package]]\nname = "serde"\nversion = "1.0.200"\n',
+        # Each standalone surface has its own lock, as Cargo gives a package
+        # no other; a shared lock would leave the second surface unjudged.
+        "native/Cargo.lock": (
+            'version = 4\n[[package]]\nname = "serde"\nversion = "1.0.200"\n'
+        ),
         ".github/dependabot.yml": dependabot(
             CATCH_ALL, Location(directories="['/', '/native']")
         ),
@@ -940,6 +947,7 @@ SCENARIOS: dict[str, dict[str, str]] = {
         "Cargo.toml": NETSUKE_CARGO,
         "native/Cargo.toml": FLUENT_NESTED_CARGO,
         "Cargo.lock": FLUENT_SKEW_LOCK,
+        "native/Cargo.lock": FLUENT_SKEW_LOCK,
         ".concordat": FLUENT_EXEMPT_NESTED,
         ".github/dependabot.yml": dependabot(
             FLUENT_GROUP + CATCH_ALL, Location(directories="['/', '/native']")

@@ -71,18 +71,18 @@ Feature: Dependency-family contracts rule run
     And the audit output reports "DF-006"
     And the audit output reports "outside the governed Rust surfaces"
 
-  Scenario: maturin and PyO3 joined to one multi-ecosystem group are audited clean
+  Scenario: maturin and PyO3 joined only to one multi-ecosystem group are reported
     Given a checkout pinning maturin exactly with both ecosystems in one multi-ecosystem group
     When I audit the checkout for its dependency families
-    Then the audit exit status is 0
-    And the audit table reports zero findings
+    Then the audit exit status is 1
+    And the audit output reports "DF-002"
+    And the audit output reports "does not establish compatibility"
 
   Scenario: maturin and PyO3 left in separate ecosystem entries are reported
     Given a checkout pinning maturin exactly with no multi-ecosystem group
     When I audit the checkout for its dependency families
     Then the audit exit status is 1
     And the audit output reports "DF-002"
-    And the audit output reports "join the members to one multi-ecosystem group"
 
   Scenario: a workspace member's PyO3 packages left to the catch-all are reported
     Given a checkout whose workspace member declares PyO3 under the catch-all group
@@ -97,8 +97,9 @@ Feature: Dependency-family contracts rule run
     Then the audit exit status is 0
     And the audit table reports zero findings
 
-  Scenario: a group entry beside a plain entry per ecosystem is audited clean
+  Scenario: a group entry beside a plain entry per ecosystem is reported
     Given a checkout whose group entry and plain entry split maturin and PyO3 from the rest
     When I audit the checkout for its dependency families
-    Then the audit exit status is 0
-    And the audit table reports zero findings
+    Then the audit exit status is 1
+    And the audit output reports "DF-002"
+    And the audit output reports "does not establish compatibility"

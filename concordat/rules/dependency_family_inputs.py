@@ -49,7 +49,6 @@ class DerivedInput(typ.TypedDict):
     comparator: str
     canonical: Canonical
     selectors: list[Selector]
-    siblings: list[Selector]
     reviewed: list[Reviewed]
     rationale: str
     review_trigger: str
@@ -230,8 +229,11 @@ class _InputReader:
             self.declarations,
             comparator,
         )
-        selectors = selector_list(
+        declared = selector_list(
             self.checkout, table.get("selectors"), canonical_fact, comparator
+        )
+        selectors = declared + selector_list(
+            self.checkout, table.get("siblings"), canonical_fact, comparator
         )
         self._report_unknown_selectors(table, identifier, selectors)
         return {
@@ -239,9 +241,6 @@ class _InputReader:
             "comparator": comparator,
             "canonical": canonical_fact,
             "selectors": selectors,
-            "siblings": selector_list(
-                self.checkout, table.get("siblings"), canonical_fact, comparator
-            ),
             "reviewed": reviewed_pins(table),
             "rationale": rationale,
             "review_trigger": review_trigger,
@@ -254,7 +253,9 @@ class _InputReader:
         selectors: list[Selector],
     ) -> None:
         """Report selectors whose kind the audit does not recognise."""
-        malformed = len(sequence(table.get("selectors")) or []) - len(selectors)
+        declared = len(sequence(table.get("selectors")) or [])
+        declared += len(sequence(table.get("siblings")) or [])
+        malformed = declared - len(selectors)
         if malformed:
             self.problems.append(
                 f"a dependencies.derived_inputs entry {identifier} has "

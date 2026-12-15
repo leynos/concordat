@@ -25,14 +25,16 @@ contacts no registry.
   Holding every member back is not a finding. Repair: add a group for the
   family, or hold the whole family back together.
 - **DF-002** A `tuple` of independently versioned packages (for example maturin
-  with PyO3) with no upper bound, no `ignore` rule that holds a member back and
-  no shared multi-ecosystem group. A group cannot select mutually compatible
-  latest versions, and an exact pin is the thing a version update replaces. An
-  `ignore` rule must name the published package, not an alias. A relationship
-  may record `fixed_from` (a member and the release that ended the
-  incompatibility): a repository whose requirement floor or locked version of
-  that member is at or above it needs no bound. An unknown version is not
-  enough, so a repository with no floor and no lock is still reported.
+  with PyO3) with no upper bound and no `ignore` rule that holds a member back.
+  A group cannot select mutually compatible latest versions, an exact pin is
+  the thing a version update replaces, and a shared multi-ecosystem group only
+  coordinates delivery: it selects no compatible versions and proves no ABI
+  compatibility, so it is not protection. An `ignore` rule must name the
+  published package, not an alias. A relationship may record `fixed_from` (a
+  member and the release that ended the incompatibility): a repository whose
+  requirement floor or locked version of that member is at or above it needs no
+  bound. An unknown version is not enough, so a repository with no floor and no
+  lock is still reported.
 - **DF-003** A narrow group matches every member of a family, but an earlier
   group takes one of them first. Repair: move it ahead of the shadowing group.
 - **DF-004** A derived input declared in `.concordat` no longer matches its
@@ -152,15 +154,16 @@ data carries no estate-wide version number.
 - Every `pyproject.toml` outside hidden and vendored trees is read, each
   against the `uv.lock` beside it and the Dependabot entries for its own
   directory (an entry for the root does not cover a nested project).
-- Multi-ecosystem groups are read for one purpose: members that all join one
-  group the file defines, with `patterns` that take each member, arrive as a
-  single pull request. That protects a tuple (DF-002) and takes a family
-  together (DF-001, DF-003). An entry that names an undefined group, or whose
-  `patterns` miss the member, is left outside it. Dependabot builds one job per
-  entry and an entry that joins a group runs only that group, so when several
-  entries cover a directory the rule reads the first one that processes the
-  package: a group entry for what its `patterns` take, otherwise one that does
-  not ignore it.
+- Multi-ecosystem groups are read as coordination evidence: members that all
+  join one group the file defines, with `patterns` that take each member,
+  arrive as a single pull request. That takes a family together (DF-001,
+  DF-003) but does not protect a tuple (DF-002), because it selects no
+  compatible versions and proves no ABI compatibility. An entry that names an
+  undefined group, or whose `patterns` miss the member, is left outside it.
+  Dependabot builds one job per entry and an entry that joins a group runs only
+  that group, so when several entries cover a directory the rule reads the
+  first one that processes the package: a group entry for what its `patterns`
+  take, otherwise one that does not ignore it.
 - Only the identities and edges the lock records are read; no registry is
   contacted and no updater is run.
 - Whether a failure would follow from an unprotected relationship (runtime
