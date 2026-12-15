@@ -1600,16 +1600,18 @@ the substitution is not), the same shell variable on both redirections, `-z` and
 `-0` keeping the listing NUL-delimited, `&&` so a failed enumeration cannot
 reach the linter, and no trap other than the `rm -f` cleanup (which may be
 omitted). `N` must be 1 to 255, because a shell keeps the low eight bits of an
-exit status and `exit 256` succeeds, and a `;` must follow it, because
-`exit 1 git ...` is one `exit` call that refuses its extra arguments and the
-shell then continues without running anything. The `mktemp` arguments are the
-file-creating forms only, because `mktemp -d` makes a directory the listing
-cannot be written through. A Makefile that sets `.ONESHELL` is indeterminate,
-because the target's status is then its last line's and a later line can hide a
-failed enumeration or lint. The pathspecs must be whole arguments after one
-matching outer quote pair is removed, so `*.yml.bak` does not count as `*.yml`,
-nested quoting such as `"'*.yml'"` is refused, and a wildcard must be quoted so
-the shell does not expand it first. `git ls-files` may use only `-z`,
+exit status and `exit 256` succeeds, and a `;` must follow it: with
+`mktemp || exit 1 git ls-files ...`, Git is part of the `exit` argument list,
+so a successful `mktemp` skips the whole list and a failed one makes the shell
+refuse the extra arguments and continue; either way the target can succeed
+without enumerating anything. The `mktemp` arguments are the file-creating
+forms only, because `mktemp -d` makes a directory the listing cannot be written
+through. A Makefile that sets `.ONESHELL` is indeterminate, because the
+target's status is then its last line's and a later line can hide a failed
+enumeration or lint. The pathspecs must be whole arguments after one matching
+outer quote pair is removed, so `*.yml.bak` does not count as `*.yml`, nested
+quoting such as `"'*.yml'"` is refused, and a wildcard must be quoted so the
+shell does not expand it first. `git ls-files` may use only `-z`,
 `-c`/`--cached` and `--full-name`, and `-z` must come before `--`, since after
 it every word is a pathspec and Git writes newline-delimited names. The command
 word must end at the tool name, at a blank or a shell metacharacter, so

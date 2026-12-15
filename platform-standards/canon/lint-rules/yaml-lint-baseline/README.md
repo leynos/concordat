@@ -106,24 +106,26 @@ repository root, as the Makefile's recipes do.
   is reported as indeterminate because an empty value would switch the
   integration off. The `mktemp` guard's `exit` status must be 1 to 255: a shell
   keeps the low eight bits, so `exit 256` is success. A `;` must follow the
-  status, because `exit 1 git ...` is one `exit` call whose extra arguments it
-  refuses, after which the shell continues without running anything. The
-  `mktemp` arguments are the file-creating forms only, because `mktemp -d`
-  makes a directory the listing cannot be written through. A Makefile that sets
-  `.ONESHELL` is indeterminate, because the target's status is then its last
-  line's and a later line can hide a failed enumeration or lint. A
-  backslash-newline continuation is read as the one shell line Make passes it
-  as, and separates words only where a blank or separator already precedes the
-  backslash or blanks follow the newline; a continuation inside a word joins
-  its neighbours, so `'*.yml'` and `'*.yaml'` split only by a backslash-newline
-  form one pathspec and are refused. `-d`/`--config-data` (in every spelling),
-  `-c`/`--config-file` naming any file but `.yamllint.yml`, and `--no-warnings`
-  are refused, because they replace the estate configuration or hide what
-  `--strict` fails on, and so is a recipe that only prints `--version`,
-  `--help` or `--list-files`. An option spelling outside the set the policy
-  reads is refused too, because `argparse` accepts any unambiguous prefix:
-  `--he` and `--vers` reach the informational flags above. A flag behind a Make
-  variable the policy cannot resolve is indeterminate.
+  status: `mktemp || exit 1 git ls-files ...` makes Git part of the `exit`
+  argument list, so when `mktemp` succeeds the `||` skips the whole list and
+  Git never runs, and when it fails the shell refuses `exit`'s extra arguments
+  and continues. Either way the target can succeed without enumerating
+  anything. The `mktemp` arguments are the file-creating forms only, because
+  `mktemp -d` makes a directory the listing cannot be written through. A
+  Makefile that sets `.ONESHELL` is indeterminate, because the target's status
+  is then its last line's and a later line can hide a failed enumeration or
+  lint. A backslash-newline continuation is read as the one shell line Make
+  passes it as, and separates words only where a blank or separator already
+  precedes the backslash or blanks follow the newline; a continuation inside a
+  word joins its neighbours, so `'*.yml'` and `'*.yaml'` split only by a
+  backslash-newline form one pathspec and are refused. `-d`/`--config-data` (in
+  every spelling), `-c`/`--config-file` naming any file but `.yamllint.yml`, and
+  `--no-warnings` are refused, because they replace the estate configuration
+  or hide what `--strict` fails on, and so is a recipe that only prints
+  `--version`, `--help` or `--list-files`. An option spelling outside the set
+  the policy reads is refused too, because `argparse` accepts any unambiguous
+  prefix: `--he` and `--vers` reach the informational flags above. A flag
+  behind a Make variable the policy cannot resolve is indeterminate.
 - **YL-002** (error): a recipe reachable from `lint` runs actionlint with a
   binding exit status and without an empty `-shellcheck` value (`-shellcheck=`,
   `-shellcheck ""`), which would switch off the script analysis that makes
