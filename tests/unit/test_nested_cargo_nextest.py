@@ -1936,6 +1936,7 @@ def test_a_nested_arm_does_not_leave_its_launch_to_a_later_run(
 
 HELPER_RETURN_BESIDE_A_PROBE = (
     "use std::process::Command;\n"
+    "fn skip() -> bool { true }\n"
     "fn compile_after_a_helper() {\n"
     '    let mut command = Command::new(env!("RUSTC"));\n'
     "    setup(&mut command);\n"
@@ -1964,7 +1965,7 @@ HELPER_LATER_UNCONDITIONAL_RETURN = (
     "use std::process::Command;\n"
     "fn compile_after_a_helper() {\n"
     '    let mut command = Command::new("cargo");\n'
-    "    setup(&mut command);\n"
+    "    setup(&mut command, true);\n"
     "    command.status().unwrap();\n"
     "}\n"
     "fn setup(target: &mut Command, skip: bool) {\n"
@@ -1990,7 +1991,8 @@ NESTED_CONSTRUCTOR_BEFORE_A_PROBE = (
     "use std::process::Command;\n"
     "fn probe() {\n"
     '    Command::new("rustc")\n'
-    '        .env("X", Command::new("git").status().unwrap().is_ok())\n'
+    '        .env("X", if Command::new("git").status().unwrap().success()'
+    ' { "yes" } else { "no" })\n'
     '        .arg("--version")\n'
     "        .status()\n"
     "        .unwrap();\n"
@@ -5348,13 +5350,14 @@ def test_a_range_is_not_a_field_separator(tmp_path: pathlib.Path) -> None:
 
 SHORT_CIRCUIT_INSIDE_A_HELPER_ARGUMENT = (
     "use std::process::Command;\n"
+    "fn setup(target: &mut Command, flag: bool) -> bool {\n"
+    '    target.arg("--version");\n'
+    "    flag\n"
+    "}\n"
     "fn probe(a: bool, b: bool) {\n"
     '    let mut command = Command::new(env!("RUSTC"));\n'
-    "    setup(&mut command, a && b);\n"
+    "    let _ready = setup(&mut command, a && b);\n"
     "    command.status().unwrap();\n"
-    "}\n"
-    "fn setup(target: &mut Command, flag: bool) {\n"
-    '    target.arg("--version");\n'
     "}\n"
 )
 
