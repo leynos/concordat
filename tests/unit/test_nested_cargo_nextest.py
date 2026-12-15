@@ -3829,6 +3829,32 @@ def test_help_only_arms_survive_an_option_only_block_beside_them(
     assert ids(tmp_path) == set()
 
 
+VALUE_OPTION_BESIDE_A_PAIRED_CHOICE = (
+    "use std::process::Command;\n"
+    "fn run(color: bool, mode: bool) {\n"
+    '    let mut command = Command::new("cargo");\n'
+    "    if color {\n"
+    '        command.arg("--color");\n'
+    "    }\n"
+    "    if mode {\n"
+    '        command.arg("always");\n'
+    "    } else {\n"
+    '        command.arg("never");\n'
+    "    }\n"
+    '    command.arg("build").status().unwrap();\n'
+    "}\n"
+)
+
+
+def test_a_value_option_beside_a_paired_choice_still_compiles(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`--color` can consume either arm's word, so both arms are read with it."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", VALUE_OPTION_BESIDE_A_PAIRED_CHOICE)
+    assert ids(tmp_path) == {"NC-004"}
+
+
 CONST_IN_THE_ARM_THAT_CALLS = (
     "use std::process::Command;\n"
     "fn run(flag: bool) {\n"

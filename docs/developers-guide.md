@@ -823,34 +823,35 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
   `else if` gives the choice a further condition), a run with no unconditional
   subcommand compiled when any path names one, an option in a block of its own
   left beside a paired choice unless it takes a value, whose next word on that
-  path is its value, a run that never reaches a launch starting nothing at all
-  (so a `rustc` command is a probe only when its launched runs all ask a
-  question), a `--print` query written to a file in either form, asking for
-  `file-names` or naming the crate (`crate-name`), a help flag after a `--`
-  that only some path gives passed to the program rather than excusing the
-  build (whether the separator is unconditional or given in a conditional block
-  beside the flag), and each word decoded from its literal's escapes, with a
-  Unicode escape's digits allowed to carry separators — is decided by
-  `nested_cargo_arguments`. Its word readers live in `nested_cargo_words`: each
-  argument's literal and decoded escapes, the split between options and option
-  values (with a conditional word passed over rather than taken as a value),
-  the words after a `--`, and the `--print` query forms. That module reads the
-  statements through `nested_cargo_statements`, which decides which statements
-  are the command's, follows an `else` arm from the `if` beside it (inline as
-  well as across statements) so a word given in every arm covers both paths,
-  keeps a `;` inside a block argument of the command's own call, or inside an
-  array repeat (`[value; count]`), from ending the statement, blanks every
-  closure's own span because its body is deferred work whether it names a
-  parameter or captures the command, so a call beside it is still the caller's
-  (finding the spans once in the window and blanking them there, so a `;`
-  inside the body still splits the statement without the rest of the body
-  coming back; an expression-bodied closure ends at its own `;`, while a
-  turbofish's commas separate types rather than statements, a comparison in a
-  const block of a return type is an operator rather than a generic, and a
-  shift inside a turbofish's type argument closes the array's generic rather
-  than the turbofish; a header's closing pipe is found outside every bracket,
-  so a grouped or-pattern's inner pipes stay inside it, a `?` ends its operand
-  so `ready()? || { .. }` is a boolean operator, and an untyped block body
+  path is its value (so each arm is read with and without that block), a run
+  that never reaches a launch starting nothing at all (so a `rustc` command is
+  a probe only when its launched runs all ask a question), a `--print` query
+  written to a file in either form, asking for `file-names` or naming the crate
+  (`crate-name`), a help flag after a `--` that only some path gives passed to
+  the program rather than excusing the build (whether the separator is
+  unconditional or given in a conditional block beside the flag), and each word
+  decoded from its literal's escapes, with a Unicode escape's digits allowed to
+  carry separators — is decided by `nested_cargo_arguments`. Its word readers
+  live in `nested_cargo_words`: each argument's literal and decoded escapes,
+  the split between options and option values (with a conditional word passed
+  over rather than taken as a value), the words after a `--`, and the `--print`
+  query forms. That module reads the statements through
+  `nested_cargo_statements`, which decides which statements are the command's,
+  follows an `else` arm from the `if` beside it (inline as well as across
+  statements) so a word given in every arm covers both paths, keeps a `;`
+  inside a block argument of the command's own call, or inside an array repeat
+  (`[value; count]`), from ending the statement, blanks every closure's own
+  span because its body is deferred work whether it names a parameter or
+  captures the command, so a call beside it is still the caller's (finding the
+  spans once in the window and blanking them there, so a `;` inside the body
+  still splits the statement without the rest of the body coming back; an
+  expression-bodied closure ends at its own `;`, while a turbofish's commas
+  separate types rather than statements, a comparison in a const block of a
+  return type is an operator rather than a generic, and a shift inside a
+  turbofish's type argument closes the array's generic rather than the
+  turbofish; a header's closing pipe is found outside every bracket, so a
+  grouped or-pattern's inner pipes stay inside it, a `?` ends its operand so
+  `ready()? || { .. }` is a boolean operator, and an untyped block body
   continues through the calls written after its brace while a typed body ends
   at the brace), with the closure's braces leaving no block open so a launch
   beside it is at the outer depth, and narrows a chain of returning arms to the

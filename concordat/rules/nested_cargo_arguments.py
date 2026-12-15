@@ -15,10 +15,12 @@ slot either: the path that skips its block gives the next word as that value.
 A conditional word is read with the ordered words on the path that gives it, so
 a `build` that is the topic of a conditional `help` does not count, while a
 value-taking option on that path keeps the next word as its value and leaves a
-later `build` as the subcommand. A run with no unconditional subcommand at all
-is compiled when any path names one: a `metadata` in one block beside a `build`
-in another builds when only the build's block runs. An arm left as the only
-path after the other arm returns is read as given on every path. A word the
+later `build` as the subcommand. A value-taking option in a block of its own
+beside a paired choice may take whichever arm's word as its value, so each arm
+is read with and without that block. A run with no unconditional subcommand
+at all is compiled when any path names one: a `metadata` in one block beside a
+`build` in another builds when only the build's block runs. An arm left as the
+only path after the other arm returns is read as given on every path. A word the
 reader cannot see leaves the subcommand open, and then any compiling word
 before the launch is enough.
 
@@ -96,6 +98,13 @@ from .nested_cargo_handoffs import (
     _bound_name,
     command_window,
 )
+from .nested_cargo_paths import (
+    _arm_chain,
+    _arm_paths,
+    _asks_for_help,
+    _path_compiles,
+    _plain_path,
+)
 from .nested_cargo_receivers import owns_call
 from .nested_cargo_runs import (
     ArmChoices,
@@ -108,13 +117,11 @@ from .nested_cargo_words import (
     _ARGUMENT_CALL,
     _HELP_FLAGS,
     _QUERY_SET,
-    _VALUE_OPTIONS,
     _VERSION_FLAGS,
     ConditionalWord,
     _before_a_separator,
     _cargo_options,
     _first_positional,
-    _is_option,
     _literal_word,
     _plain_asks,
     _print_kind,
@@ -237,167 +244,6 @@ def _probe_words(
                 )
             else:
                 yield from words
-
-
-def _arm_chain(
-    by_arm: dict[int, list[str | None]], arms: ArmChoices
-) -> list[int] | None:
-    """Return a choice's arms in order, or None when they form no single choice.
-
-    The arms must be exactly one `if`/`else` chain that ends in an `else` with
-    no condition: only then is every path to the launch accounted for, so a
-    probe in each arm covers them all.
-
-    Returns
-    -------
-    list[int] | None
-        The arm blocks in source order, or None when the words do not cover
-        one exhaustive choice.
-    """
-    if len(by_arm) < 2:
-        return None
-    starts = [arm for arm in by_arm if arm not in arms.next_arm.values()]
-    if len(starts) != 1:
-        return None
-    order = [starts[0]]
-    while order[-1] in arms.next_arm:
-        following = arms.next_arm[order[-1]]
-        if following in order or following not in by_arm:
-            return None
-        order.append(following)
-    if set(order) != set(by_arm) or order[-2] not in arms.exhaustive:
-        return None
-    return order
-
-
-def _plain_path(
-    words: list[str | ConditionalWord | None], arm: int
-) -> list[str | None]:
-    """Return the words on the path that enters *arm*.
-
-    The unconditional words are on every path, and the conditional words of
-    the other arms are not; the arm's own words keep their place in the
-    sequence, so the positional read sees the order cargo would.
-
-    Returns
-    -------
-    list[str | None]
-        The unconditional words in order, with this arm's conditional words in
-        the place they were written; the other arms' words are omitted.
-    """
-    path: list[str | None] = []
-    for word in words:
-        if isinstance(word, ConditionalWord):
-            if word.blocks[-1] == arm:
-                path.append(word.word)
-        else:
-            path.append(word)
-    return path
-
-
-def _arm_paths(
-    words: list[str | ConditionalWord | None],
-    launch: tuple[int, ...],
-    arms: ArmChoices,
-) -> dict[int, list[str | None]] | None:
-    """Return the cargo words on each path through one exhaustive choice.
-
-    The paths are known only when every conditional word sits in an arm one
-    block below the launch and those arms are the whole of one fully paired
-    `if`/`else` chain: then each path's words are the unconditional ones plus
-    that arm's. A guarded word, a word the reader cannot see, or one nested
-    deeper leaves a path's words uncertain, so no path is returned and the
-    caller falls back to reading the unconditional sequence. An option that
-    takes no value and is given in a block of its own
-    (`if verbose { command.arg("-v") }`) is the exception: it cannot change
-    the subcommand, so the choice beside it is still read path by path. A
-    value-taking option is not set aside, because on the path that runs its
-    block it keeps the next word as its value and so can move the subcommand
-    (`--color`, `always`, `build`).
-
-    Returns
-    -------
-    dict[int, list[str | None]] | None
-        Each arm's opening brace with the words cargo reads on that path, or
-        None when the words do not cover one exhaustive choice.
-    """
-    depth = len(launch)
-    by_arm: dict[int, list[str | None]] = {}
-    for word in words:
-        if not isinstance(word, ConditionalWord):
-            continue
-        if (
-            word.guarded
-            or len(word.blocks) != depth + 1
-            or word.blocks[:depth] != launch
-        ):
-            # A word that can hide the subcommand leaves a path uncertain, and
-            # so does a separator: a `--` given on one path sends every later
-            # word to the program, so the arms' help flags no longer excuse the
-            # run on that path. Only an option that takes no value can be set
-            # aside here; a value-taking one moves the next word into its value
-            # slot on the path that runs its block.
-            if (
-                word.guarded
-                or not _is_option(word.word)
-                or word.word == "--"
-                or word.word in _VALUE_OPTIONS
-            ):
-                return None
-            continue
-        by_arm.setdefault(word.blocks[depth], []).append(word.word)
-    order = _arm_chain(by_arm, arms)
-    if order is None:
-        # A block that holds only options cannot change the subcommand, so it
-        # may sit beside the choice (`if verbose { arg("-v") }`) without being
-        # one of its arms. A block paired with another is still an arm, even
-        # when it holds only options: `if quiet { arg("--help") } else {
-        # arg("-h") }` is the choice, and setting its arms aside would drop
-        # the help that excuses both paths. A separator inside a paired arm is
-        # local to that path and is applied there; one in a block that is
-        # otherwise set aside would be lost with it, so that block stays.
-        paired = set(arms.next_arm) | set(arms.next_arm.values())
-        aside = {
-            arm
-            for arm, arm_words in by_arm.items()
-            if arm not in paired and all(_is_option(word) for word in arm_words)
-        }
-        if any("--" in by_arm[arm] for arm in aside):
-            # A separator in a block that is otherwise set aside would be lost
-            # with it, and every later word would read as cargo's.
-            return None
-        arms_only = {
-            arm: arm_words for arm, arm_words in by_arm.items() if arm not in aside
-        }
-        if len(arms_only) == len(by_arm):
-            return None
-        order = _arm_chain(arms_only, arms)
-        if order is None:
-            return None
-    return {arm: _cargo_options(_plain_path(words, arm)) for arm in order}
-
-
-def _path_compiles(path: list[str | None]) -> bool:
-    """Report whether one path's words start compiling work.
-
-    The subcommand is the first word that is neither an option nor an option's
-    value. A word the reader cannot see may be the subcommand, and then any
-    compiling word on the path is enough, as it is for a whole run.
-
-    Returns
-    -------
-    bool
-        True when the path's subcommand compiles the crate.
-    """
-    first = _first_positional(path)
-    if first is None:
-        return any(word in _COMPILING for word in path if word is not None)
-    return first in _COMPILING
-
-
-def _asks_for_help(path: list[str | None]) -> bool:
-    """Report whether one path is given a help flag."""
-    return any(word in _HELP_FLAGS for word in path if word is not None)
 
 
 def _every_arm_asks(
@@ -684,9 +530,7 @@ def _run_compiles(
     plain = list(_probe_words(run, name, launch, constructor))
     paths = _arm_paths(plain, launch, arms)
     if paths is not None:
-        return any(
-            _path_compiles(path) and not _asks_for_help(path) for path in paths.values()
-        )
+        return any(_path_compiles(path) and not _asks_for_help(path) for path in paths)
     unconditional = _cargo_options(plain)
     # A help flag after a separator is not certainly cargo's: on the path that
     # writes the `--`, cargo passes it to the program the command runs.

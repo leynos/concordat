@@ -3310,17 +3310,19 @@ every block open at it is also open at the run's launch, so the branch that
 launches contributes its flags while a sibling block that has already closed
 does not. An option given in a block of its own
 (`if verbose { command.arg("-v") }`) cannot change the subcommand, so it does
-not stop a paired choice beside it being read arm by arm; an option that takes
-a value (`--color`, `--manifest-path`, `--config`, `-C`, `-Z`) is the
-exception, because the next word on that path is its value, so a following
-`["always", "build"]` leaves `build` the subcommand when the block runs. A
-later declaration of the command's name shadows it inside that block only,
-whether the declaration writes the name after `let` or binds it in a
-destructuring pattern (`let (mut command,) = (other,)`), while an assignment to
-it ends the read wherever it sits, because the block that ran it may have been
-entered; a `let` that rebinds the name counts only after its own initializer, so
-`let command = command.arg("build").status().unwrap();` still launches the old
-command; a closure parameter's scope is the closure itself, so
+not stop a paired choice beside it being read arm by arm. An option that takes
+a value (`--color`, `--manifest-path`, `--config`, `-C`, `-Z`) in a block of
+its own may consume whichever arm's word runs after it, so each arm is read
+twice -- once with that block and once without -- and either reading is a path
+to the launch; a following `["always", "build"]` then leaves `build` the
+subcommand when the block runs, and the arm's own word the subcommand when it
+does not. A later declaration of the command's name shadows it inside that
+block only, whether the declaration writes the name after `let` or binds it in
+a destructuring pattern (`let (mut command,) = (other,)`), while an assignment
+to it ends the read wherever it sits, because the block that ran it may have
+been entered; a `let` that rebinds the name counts only after its own
+initializer, so `let command = command.arg("build").status().unwrap();` still
+launches the old command; a closure parameter's scope is the closure itself, so
 `let _noop = |command: &mut Command| {};` does not hide the command from the
 statements after it, and a launch written beside the closure in the same
 statement (`(|command: &mut Command| {}, command.arg("build").status())`) is

@@ -291,14 +291,16 @@ configuration from a repository that needs none:
   on the run's path while one in a sibling block that has already closed is
   not. An option given in a block of its own
   (`if verbose { command.arg("-v") }`) cannot change the subcommand, so it does
-  not stop a paired choice beside it being read arm by arm; an option that
-  takes a value (`--color`, `--manifest-path`, `--config`, `-C`, `-Z`) is the
-  exception, because the next word on that path is its value, so a following
-  `["always", "build"]` leaves `build` the subcommand when the block runs. A
-  flag added on only some paths, behind a `&&`/`||` short circuit or inside a
-  block that may not run, does not make a run a probe -- except when one fully
-  paired `if`/`else` chain gives a probe in every arm, whether that choice is
-  written across statements or on one line
+  not stop a paired choice beside it being read arm by arm. An option that
+  takes a value (`--color`, `--manifest-path`, `--config`, `-C`, `-Z`) in a
+  block of its own may consume whichever arm's word runs after it, so each arm
+  is read twice -- once with that block and once without -- and either reading
+  is a path to the launch; a following `["always", "build"]` then leaves
+  `build` the subcommand when the block runs, and the arm's own word the
+  subcommand when it does not. A flag added on only some paths, behind a
+  `&&`/`||` short circuit or inside a block that may not run, does not make a
+  run a probe -- except when one fully paired `if`/`else` chain gives a probe
+  in every arm, whether that choice is written across statements or on one line
   (`let _ = if c { .. } else { .. };`), since then no path reaches the launch
   without one. Each arm is read with the words given before the branch, so a
   `--print` in one arm and a `cfg` after the choice complete each other; a
