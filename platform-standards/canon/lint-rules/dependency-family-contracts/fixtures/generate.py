@@ -638,6 +638,13 @@ SCENARIOS: dict[str, dict[str, str]] = {
     "split_family": base(CATCH_ALL),
     # A narrow group matches both, but an earlier group takes pyo3 first.
     "shadowed_family": base(SHADOWING + CATCH_ALL),
+    # Every member is held back for its breaking class: nothing can move, so
+    # the missing narrow group is not reported.
+    "family_all_ignored_catch_all": {
+        "Cargo.toml": CARGO,
+        "Cargo.lock": LOCK,
+        ".github/dependabot.yml": dependabot(CATCH_ALL, extra=IGNORE_FAMILY),
+    },
     # An optional member and a target-specific one still count as declared.
     "optional_member": base(
         CATCH_ALL,
