@@ -441,13 +441,18 @@ def _feature_lanes(manifest: dict[str, object], key: str) -> tuple[list[str], bo
 def _implicit_lane(features: dict[str, list[str]], key: str) -> bool:
     """Return whether Cargo creates an implicit feature for the dependency.
 
-    `dep:<key>` anywhere in `[features]` suppresses the implicit feature.
+    Cargo creates the implicit feature only when the dependency is optional,
+    no `dep:<key>` item appears anywhere in `[features]`, and no declared
+    feature already uses that name. An explicit `serde = []` therefore
+    replaces the implicit lane and does not enable the dependency.
 
     Returns
     -------
     bool
         Whether Cargo creates the implicit feature for the dependency.
     """
+    if key in features:
+        return False
     return not any(
         item == f"dep:{key}" for items in features.values() for item in items
     )
