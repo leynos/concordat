@@ -710,7 +710,11 @@ def _spliced(body: str, masked_window: str, end: int) -> str:
 
     A call behind `&&` or `||` may not run at all, so its helper's statements
     are wrapped in a block of their own: a flag the helper adds there does not
-    sit on every path to the caller's launch.
+    sit on every path to the caller's launch. The short circuit must be the
+    call's own operand, not one inside its argument: `setup(&mut command, a
+    && b)` runs the helper whether or not `b` is true, so the helper's
+    statements are on every path. Only a `&&` or `||` written before the call's
+    opening parenthesis, at the statement's top bracket depth, guards the call.
 
     Returns
     -------
@@ -718,9 +722,37 @@ def _spliced(body: str, masked_window: str, end: int) -> str:
         The body, wrapped in braces when the call is short-circuited.
     """
     statement = masked_window.rfind(";", 0, end) + 1
-    if SHORT_CIRCUIT.search(masked_window, statement, end) is None:
-        return f";\n{body};"
-    return f";\n{{{body}}};"
+    if _guards_the_call(masked_window, statement, end):
+        return f";\n{{{body}}};"
+    return f";\n{body};"
+
+
+def _guards_the_call(masked: str, statement: int, end: int) -> bool:
+    """Report whether the call ending at *end* is a short-circuit operand.
+
+    The call is a `&&` or `||` operand only when the operator sits before its
+    own opening parenthesis at the statement's top bracket depth. An operator
+    inside the argument list (`setup(&mut command, a && b)`) does not guard the
+    call, because Rust evaluates the helper's argument and then always calls it.
+
+    Returns
+    -------
+    bool
+        True when a short circuit at the statement's own depth precedes the
+        call.
+    """
+    opened = masked.find("(", statement, end)
+    limit = end if opened < 0 else opened
+    depth = 0
+    for index in range(statement, limit):
+        char = masked[index]
+        if char in "([{":
+            depth += 1
+        elif char in ")]}":
+            depth = max(depth - 1, 0)
+        elif depth == 0 and masked.startswith(("&&", "||"), index):
+            return True
+    return False
 
 
 def _bound_name(masked: str, start: int) -> str | None:

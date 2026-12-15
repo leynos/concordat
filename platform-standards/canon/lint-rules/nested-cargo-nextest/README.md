@@ -86,9 +86,12 @@ configuration from a repository that needs none:
   on the command keeps its braces in the order they were written, with the
   `else` between them, so the arms still pair rather than reading as code that
   runs one after the other, and a `return` stays inside the block it was
-  written in, because after that block it would end every path. A call that is
-  the `return`'s own expression (`return target.arg("--help")`, or the same
-  call parenthesized) runs before control leaves, so it is not guarded with the
+  written in, because after that block it would end every path. A helper body
+  is made conditional only when the call itself is a `&&`/`||` operand; a short
+  circuit inside the call's argument (`setup(&mut command, a && b)`) does not
+  guard it, because the helper runs either way. A call that is the `return`'s
+  own expression (`return target.arg("--help")`, or the same call
+  parenthesized) runs before control leaves, so it is not guarded with the
   tail: the expression ends only at a `;` at its own level or at a closer that
   ends a bracket opened before the `return`. A block-level `return` also marks
   the statements after it as the code of the path that skipped it; when the

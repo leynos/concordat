@@ -5346,6 +5346,50 @@ def test_a_range_is_not_a_field_separator(tmp_path: pathlib.Path) -> None:
     assert ids(tmp_path) == {"NC-004"}
 
 
+SHORT_CIRCUIT_INSIDE_A_HELPER_ARGUMENT = (
+    "use std::process::Command;\n"
+    "fn probe(a: bool, b: bool) {\n"
+    '    let mut command = Command::new(env!("RUSTC"));\n'
+    "    setup(&mut command, a && b);\n"
+    "    command.status().unwrap();\n"
+    "}\n"
+    "fn setup(target: &mut Command, flag: bool) {\n"
+    '    target.arg("--version");\n'
+    "}\n"
+)
+
+
+def test_a_short_circuit_inside_a_helper_argument_does_not_guard_it(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`setup` runs whatever `b` is, so its `--version` is on every path."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", SHORT_CIRCUIT_INSIDE_A_HELPER_ARGUMENT)
+    assert ids(tmp_path) == set()
+
+
+HELPER_CALL_AS_A_SHORT_CIRCUIT_OPERAND = (
+    "use std::process::Command;\n"
+    "fn probe(a: bool, b: bool) {\n"
+    '    let mut command = Command::new(env!("RUSTC"));\n'
+    "    a && setup(&mut command);\n"
+    "    command.status().unwrap();\n"
+    "}\n"
+    "fn setup(target: &mut Command) {\n"
+    '    target.arg("--version");\n'
+    "}\n"
+)
+
+
+def test_a_helper_call_as_a_short_circuit_operand_is_still_guarded(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The call itself is the operand, so its `--version` may be skipped."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", HELPER_CALL_AS_A_SHORT_CIRCUIT_OPERAND)
+    assert ids(tmp_path) == {"NC-004"}
+
+
 def test_a_two_argument_helper_call_is_spliced_after_the_call() -> None:
     """The helper's statements follow the call, not its first argument."""
     source = (

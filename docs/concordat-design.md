@@ -3183,20 +3183,23 @@ open cannot hide a later unconditional flag, and a spliced fragment with no
 call on the command keeps its braces in the order they were written, with the
 `else` between them, so the arms still pair rather than reading as code that
 runs one after the other, and a `return` stays inside the block it was written
-in, because moved after that block it would end every path. A call that is the
-`return`'s own expression (`return target.arg("--help")`) runs before control
-leaves, so it is not guarded with the tail. The expression ends only at a `;`
-at its own level or at a closer that ends a bracket opened before the `return`,
-so brackets around the call (`return (target.arg("--help"));`) do not make it a
-statement after the return. A block-level `return` also marks the statements
-that follow it as the code of the path that skipped it; when the helper is
-spliced, that tail is wrapped in a block of its own and the keyword is blanked
-in the masked form, so the tail stays conditional and the caller's own
-statements after the call stay in the run the early-return path reached. A
-`return` with no block open before it in its statement ends every path through
-the helper, so the statements after it are dropped rather than guarded: nothing
-after an unconditional return runs. A helper's statements are split at a `;`
-only at bracket depth zero, so a `;` inside a block argument
+in, because moved after that block it would end every path. A helper body is
+made conditional only when the call itself is a `&&`/`||` operand; a short
+circuit inside the call's argument (`setup(&mut command, a && b)`) does not
+guard it, because the helper runs either way. A call that is the `return`'s own
+expression (`return target.arg("--help")`) runs before control leaves, so it is
+not guarded with the tail. The expression ends only at a `;` at its own level
+or at a closer that ends a bracket opened before the `return`, so brackets
+around the call (`return (target.arg("--help"));`) do not make it a statement
+after the return. A block-level `return` also marks the statements that follow
+it as the code of the path that skipped it; when the helper is spliced, that
+tail is wrapped in a block of its own and the keyword is blanked in the masked
+form, so the tail stays conditional and the caller's own statements after the
+call stay in the run the early-return path reached. A `return` with no block
+open before it in its statement ends every path through the helper, so the
+statements after it are dropped rather than guarded: nothing after an
+unconditional return runs. A helper's statements are split at a `;` only at
+bracket depth zero, so a `;` inside a block argument
 (`target.arg({ let flag = "--quiet"; flag }).status()`) keeps the launch
 chained after it on the same statement. A parameter list is split on its own
 commas, so a struct pattern

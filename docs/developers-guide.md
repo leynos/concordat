@@ -797,45 +797,46 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
   the read, a `CARGO` lookup passed to `Command::new(..)` counted as that
   constructor's argument rather than as a new window so the chain's own calls
   are still read, 1 MiB cap), what a found command does with its arguments —
-  including a helper's body spliced in at the call site, a helper's tail after
-  a block-level return guarded so the caller's continuation stays on the
-  returning path, a read that restarts for each branch the command runs on or
-  after a branch that returns, a read that stops at the command's first launch
-  unless a `&&`/`||` before it may skip it, in which case the skipping path
-  continues to the next run (but only within the operand the short circuit
-  governs, since a comma at the launch's own level ends it, so a tuple's later
-  element runs either way, while an outer operator that still holds the launch
-  governs it even when the nearest one's operand has ended,
-  `a && (b || c, command.arg(..).status())`), so a later launch of a reused
-  `Command` on the same path is missed and an empty audit is no proof that a
-  test starts no compiler, a word counted as unconditional only where every
-  block open at it is also open at the run's launch, a branch condition's own
-  arguments inherited by every run through it, each arm read with the words
-  given before the branch, a subcommand or help flag read per arm of a fully
-  paired `if`/`else` (a help flag excuses only its own arm, while an arm
-  holding only options is still a path when the choice is fully paired), a help
-  flag read with the conditional subcommand it shares a block with but not one
-  a short circuit can skip (`query && command.arg("--help")`), each path read
-  from the words it gives rather than from one flattened list, a conditional
-  word kept in its position on its own path so a conditional `help` makes the
-  word after it its topic rather than the subcommand, an arm left as the only
-  path after the other arm returns read as given on every path (but not when its
-  `else if` gives the choice a further condition), a run with no unconditional
-  subcommand compiled when any path names one, an option in a block of its own
-  left beside a paired choice unless it takes a value, whose next word on that
-  path is its value (so each arm is read with and without that block), a run
-  that never reaches a launch starting nothing at all (so a `rustc` command is
-  a probe only when its launched runs all ask a question), a `--print` query
-  written to a file in either form, asking for `file-names` or naming the crate
-  (`crate-name`), a help flag after a `--` that only some path gives passed to
-  the program rather than excusing the build (whether the separator is
-  unconditional or given in a conditional block beside the flag), and each word
-  decoded from its literal's escapes, with a Unicode escape's digits allowed to
-  carry separators — is decided by `nested_cargo_arguments`. Its word readers
-  live in `nested_cargo_words`: each argument's literal and decoded escapes,
-  the split between options and option values (with a conditional word passed
-  over rather than taken as a value), the words after a `--`, and the `--print`
-  query forms. That module reads the statements through
+  including a helper's body spliced in at the call site (guarded only when the
+  call itself is a `&&`/`||` operand, not when the short circuit sits inside
+  its argument), a helper's tail after a block-level return guarded so the
+  caller's continuation stays on the returning path, a read that restarts for
+  each branch the command runs on or after a branch that returns, a read that
+  stops at the command's first launch unless a `&&`/`||` before it may skip it,
+  in which case the skipping path continues to the next run (but only within
+  the operand the short circuit governs, since a comma at the launch's own
+  level ends it, so a tuple's later element runs either way, while an outer
+  operator that still holds the launch governs it even when the nearest one's
+  operand has ended, `a && (b || c, command.arg(..).status())`), so a later
+  launch of a reused `Command` on the same path is missed and an empty audit is
+  no proof that a test starts no compiler, a word counted as unconditional only
+  where every block open at it is also open at the run's launch, a branch
+  condition's own arguments inherited by every run through it, each arm read
+  with the words given before the branch, a subcommand or help flag read per
+  arm of a fully paired `if`/`else` (a help flag excuses only its own arm,
+  while an arm holding only options is still a path when the choice is fully
+  paired), a help flag read with the conditional subcommand it shares a block
+  with but not one a short circuit can skip (`query && command.arg("--help")`),
+  each path read from the words it gives rather than from one flattened list, a
+  conditional word kept in its position on its own path so a conditional `help`
+  makes the word after it its topic rather than the subcommand, an arm left as
+  the only path after the other arm returns read as given on every path (but
+  not when its `else if` gives the choice a further condition), a run with no
+  unconditional subcommand compiled when any path names one, an option in a
+  block of its own left beside a paired choice unless it takes a value, whose
+  next word on that path is its value (so each arm is read with and without
+  that block), a run that never reaches a launch starting nothing at all (so a
+  `rustc` command is a probe only when its launched runs all ask a question), a
+  `--print` query written to a file in either form, asking for `file-names` or
+  naming the crate (`crate-name`), a help flag after a `--` that only some path
+  gives passed to the program rather than excusing the build (whether the
+  separator is unconditional or given in a conditional block beside the flag),
+  and each word decoded from its literal's escapes, with a Unicode escape's
+  digits allowed to carry separators — is decided by `nested_cargo_arguments`.
+  Its word readers live in `nested_cargo_words`: each argument's literal and
+  decoded escapes, the split between options and option values (with a
+  conditional word passed over rather than taken as a value), the words after a
+  `--`, and the `--print` query forms. That module reads the statements through
   `nested_cargo_statements`, which decides which statements are the command's,
   follows an `else` arm from the `if` beside it (inline as well as across
   statements) so a word given in every arm covers both paths, keeps a `;`
