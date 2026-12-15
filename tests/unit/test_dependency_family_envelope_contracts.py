@@ -488,3 +488,42 @@ def test_a_dep_item_suppresses_the_implicit_feature(tmp_path: pathlib.Path) -> N
     sha2 = _by_package(build_dependency_family_envelope(tmp_path))["Cargo.toml", "sha2"]
 
     assert sha2["activating_features"] == ["legacy"]
+
+
+def test_a_same_name_feature_replaces_the_implicit_lane(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Record a same-name feature as replacing Cargo's implicit lane.
+
+    An explicit `serde = []` takes that name, so enabling it does not enable
+    the optional dependency; a strong `serde/derive` lane still does.
+    """
+    _write(
+        tmp_path,
+        "Cargo.toml",
+        '[package]\nname = "demo"\nversion = "0.1.0"\n\n'
+        '[dependencies]\nserde = { version = "1.0.0", optional = true }\n\n'
+        '[features]\nserde = []\nderive-all = ["serde/derive"]\n',
+    )
+    _write(
+        tmp_path,
+        "Cargo.lock",
+        'version = 4\n\n[[package]]\nname = "serde"\nversion = "1.0.0"\n',
+    )
+    _write(
+        tmp_path,
+        ".github/dependabot.yml",
+        "version: 2\nupdates:\n  - package-ecosystem: cargo\n    directory: /\n"
+        "    schedule:\n      interval: daily\n    groups:\n"
+        "      minor-and-patch:\n        patterns: ['*']\n"
+        "        update-types: [minor, patch]\n",
+    )
+
+    serde = _by_package(build_dependency_family_envelope(tmp_path))[
+        "Cargo.toml", "serde"
+    ]
+
+    # `derive-all` is a strong `serde/derive` lane and still enables it, while
+    # the same-name `serde = []` feature does not.
+    assert serde["activating_features"] == ["derive-all"]
+    assert serde["in_default_feature"] is False
