@@ -257,6 +257,10 @@ SCENARIOS: typ.Final[dict[str, Scenario]] = {
     # assignments and a subshell, and both remain valid enumeration.
     "pipeline_env_prefix": Scenario(makefile="pipeline-env-prefix"),
     "pipeline_subshell": Scenario(makefile="pipeline-subshell"),
+    # A subshell after `||` is skipped by the shell, and a trailing unresolved
+    # reference must keep its closing parenthesis.
+    "pipeline_skipped_subshell": Scenario(makefile="pipeline-skipped-subshell"),
+    "pipeline_trailing_reference": Scenario(makefile="pipeline-trailing-reference"),
     "pipeline_stdin": Scenario(makefile="pipeline-stdin"),
     "guarded_mktemp_dir": Scenario(makefile="guarded-mktemp-dir"),
     "oneshell_guarded": Scenario(makefile="oneshell-guarded"),

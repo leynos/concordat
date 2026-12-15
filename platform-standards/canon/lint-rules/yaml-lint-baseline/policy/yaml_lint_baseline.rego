@@ -916,8 +916,14 @@ xargs_has_null_delimiter(text) if {
 # assignments (`LC_ALL=C git ls-files ...`); both are ordinary command
 # positions, like the recipe prefixes. The alternatives are non-capturing so
 # the match indexes below keep their meaning.
+# A producer is a command position when it begins the recipe, follows `;` or
+# `&`, or opens a subshell. It is deliberately not accepted directly after a
+# pipe: `||` skips what follows when the first command succeeds, and a single
+# `|` cannot be told from `||` without lookbehind, so only the proven
+# positions are listed. The alternatives are non-capturing so the match
+# indexes keep their meaning.
 pipeline_start := sprintf(
-	`(?:^|[;&(]|[^|]\|)[[:space:]]*[-@+]*[[:space:]]*(?:%s)*`,
+	`(?:^|[;&])[[:space:]]*(?:\([[:space:]]*)?[-@+]*[[:space:]]*(?:%s)*`,
 	[env_assignment_prefix],
 )
 
@@ -934,9 +940,16 @@ fed_argument_tail := `([^;|&]*)`
 
 # The arguments with a trailing subshell close, and the blank before it,
 # removed. A `)` inside an argument is kept.
-fed_arguments(match) := trimmed if {
-	arguments := match[count(match) - 1]
-	trimmed := trim_space(trim_suffix(trim_space(arguments), ")"))
+fed_arguments(match) := joined if {
+	tokens := [token |
+		some token in split(trim_space(match[count(match) - 1]), " ")
+		token != ""
+		# A subshell's closing `)` is a word of its own; the `)` inside
+		# `$(FLAGS)` is not, and dropping it would hide an unresolved
+		# reference the indeterminate finding must name.
+		token != ")"
+	]
+	joined := concat(" ", tokens)
 }
 
 git_fed_yamllint_pattern := sprintf("%s%s", [git_fed_pipeline_prefix, fed_argument_tail])

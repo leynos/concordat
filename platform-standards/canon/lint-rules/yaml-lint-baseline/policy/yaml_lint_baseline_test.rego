@@ -1139,6 +1139,24 @@ test_pipeline_subshell if {
   count(findings) == 0
 }
 
+# A subshell after `||` is skipped by the shell when the first command
+# succeeds, so it enumerates nothing either.
+test_pipeline_skipped_subshell if {
+  findings := policy.deny with input as data.fixtures.pipeline_skipped_subshell
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint without a `git ls-files` list covering *.yml and *.yaml; select tracked YAML only"],
+  }
+}
+
+# A trailing unresolved reference keeps its closing parenthesis, so the
+# indeterminate finding can still name it.
+test_pipeline_trailing_reference if {
+  findings := policy.deny with input as data.fixtures.pipeline_trailing_reference
+  profile(findings) == {
+    ["YL-001", "indeterminate", "Makefile", 8, "\"lint\"-path recipe runs yamllint with unresolved Make variables: FLAGS; its flags cannot be proven"],
+  }
+}
+
 # A producer after `||` is skipped when the first command succeeds, so it
 # enumerates nothing.
 test_pipeline_skipped if {
