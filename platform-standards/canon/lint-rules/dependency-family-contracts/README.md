@@ -24,9 +24,6 @@ contacts no registry.
   the eligible members can still update while the held-back ones stay behind.
   Holding every member back is not a finding. Repair: add a group for the
   family, or hold the whole family back together.
-- **DF-006** also covers a `type-identity` member whose own declaration the lock
-  cannot resolve to one identity, even when another member records an edge to
-  it: one resolved boundary does not settle a contradictory declaration.
 - **DF-002** A `tuple` of independently versioned packages (for example maturin
   with PyO3) with no upper bound and no `ignore` rule that holds a member back.
   A group cannot select mutually compatible latest versions, an exact pin is
@@ -38,6 +35,11 @@ contacts no registry.
   requirement floor or locked version of that member is at or above it needs no
   bound. An unknown version is not enough, so a repository with no floor and no
   lock is still reported.
+- A `type-identity` member whose own declaration the lock cannot resolve to one
+  identity is DF-006, even when another member records an edge to it: one
+  resolved boundary does not settle a contradictory declaration. A family whose
+  every member a breaking-class `ignore` rule holds back draws no grouping
+  finding, because nothing can move.
 - **DF-003** A narrow group matches every member of a family, but an earlier
   group takes one of them first. Repair: move it ahead of the shadowing group.
 - **DF-004** A derived input declared in `.concordat` no longer matches its
