@@ -24,6 +24,9 @@ from tests.unit.test_dependency_family_envelope import (
 )
 
 if typ.TYPE_CHECKING:
+    from concordat.rules.dependency_family_facts import Declaration
+
+if typ.TYPE_CHECKING:
     import pathlib
 
 
@@ -372,7 +375,7 @@ def _feature_manifest(dependency: str, features: str) -> str:
 
 def _feature_facts(
     tmp_path: pathlib.Path, manifest: str, package: str, version: str
-) -> dict[str, object]:
+) -> Declaration:
     """Write a one-dependency checkout and return its declaration facts."""
     _write(tmp_path, "Cargo.toml", manifest)
     _write(
