@@ -37,6 +37,9 @@ _SEMICOLON: typ.Final = "guarded-after-failure.mk"
 _JOINED: typ.Final = "guarded-joined-pathspec.mk"
 _QUOTED_FLAG: typ.Final = "guarded-quoted-flag.mk"
 _COMMENTED_REDIRECTION: typ.Final = "guarded-comment-redirection.mk"
+_OPERAND: typ.Final = "guarded-xargs-option-operand.mk"
+_STRICT_AFTER_SEPARATOR: typ.Final = "guarded-strict-after-separator.mk"
+_EXIT_OVERFLOW: typ.Final = "guarded-exit-overflow.mk"
 
 _FAKE_GIT: typ.Final = """#!/bin/sh
 # Record the arguments Git receives, so a test can see how the shell split the
@@ -256,3 +259,62 @@ def test_a_comment_swallows_the_redirection(tmp_path: pathlib.Path) -> None:
     assert result.returncode == 0, result
     assert _linter_arguments(tmp_path) is None, result
     _assert_scratch_is_clean(tmp_path)
+
+
+@_needs_tools
+def test_an_option_operand_stops_the_null_delimiter_applying(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`xargs -P -0` reads `-0` as the parallelism count, not as `--null`.
+
+    xargs then splits the NUL-delimited listing on blanks, warns, and passes
+    only the first name to the linter.
+    """
+    result = _run(tmp_path, _OPERAND)
+
+    assert result.returncode == 0, result
+    assert _linter_arguments(tmp_path) == [
+        "--strict",
+        "--",
+        "alpha.yml",
+    ], result
+    assert "NUL character" in result.stderr, result
+    _assert_scratch_is_clean(tmp_path)
+
+
+@_needs_tools
+def test_strict_after_the_separator_is_a_file_name(tmp_path: pathlib.Path) -> None:
+    """`yamllint -- --strict` names a file called `--strict`."""
+    result = _run(tmp_path, _STRICT_AFTER_SEPARATOR)
+
+    assert result.returncode == 0, result
+    arguments = _linter_arguments(tmp_path) or []
+    assert "--" in arguments, result
+    separator = arguments.index("--")
+    assert "--strict" in arguments[separator + 1 :], result
+    assert "--strict" not in arguments[:separator], result
+    _assert_scratch_is_clean(tmp_path)
+
+
+@_needs_tools
+def test_exit_256_succeeds_when_mktemp_fails(tmp_path: pathlib.Path) -> None:
+    """A shell keeps the low eight bits, so `exit 256` is success.
+
+    With `mktemp` pointed at a directory that does not exist, the guarded
+    recipe's `|| exit 256` returns zero, so Make runs the rest of the line
+    with an empty variable and the target ``still reports success.
+    """
+    environment = _prepare_environment(tmp_path, _EXIT_OVERFLOW)
+    broken = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - fixed argv, no shell
+        [_make_executable(), "--no-print-directory", "yamllint"],
+        cwd=tmp_path,
+        env={**environment, "TMPDIR": str(tmp_path / "missing")},
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+
+    assert broken.returncode == 0, broken
+    assert _linter_arguments(tmp_path) is None, broken

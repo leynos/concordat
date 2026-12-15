@@ -922,6 +922,104 @@ test_guarded_joined_pathspec if {
   not mentions_mktemp(findings)
 }
 
+# `xargs -P -0` reads `-0` as the parallelism count, so the listing is not
+# split on NUL and the remaining options do not prove a null-delimited read.
+test_xargs_option_operand if {
+  findings := policy.deny with input as data.fixtures.xargs_option_operand
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint without a `git ls-files` list covering *.yml and *.yaml; select tracked YAML only"],
+  }
+}
+
+test_guarded_xargs_option_operand if {
+  findings := policy.deny with input as data.fixtures.guarded_xargs_option_operand
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint without a `git ls-files` list covering *.yml and *.yaml; select tracked YAML only"],
+  }
+  not mentions_mktemp(findings)
+}
+
+# After `--` a word is a file name, so `yamllint -- --strict` names a file and
+# leaves strict mode off.
+test_strict_after_separator if {
+  findings := policy.deny with input as data.fixtures.strict_after_separator
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint without --strict; warnings would not fail the target"],
+  }
+}
+
+test_guarded_strict_after_separator if {
+  findings := policy.deny with input as data.fixtures.guarded_strict_after_separator
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint without --strict; warnings would not fail the target"],
+  }
+  not mentions_mktemp(findings)
+}
+
+# The command word must end at the tool name, so `yamllint-helper` is another
+# executable and does not run yamllint at all.
+test_tool_name_suffix if {
+  findings := policy.deny with input as data.fixtures.tool_name_suffix
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 0, "no recipe reachable from \"lint\" runs yamllint"],
+  }
+}
+
+test_guarded_tool_name_suffix if {
+  findings := policy.deny with input as data.fixtures.guarded_tool_name_suffix
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 0, "no recipe reachable from \"lint\" runs yamllint"],
+  }
+  not mentions_mktemp(findings)
+}
+
+# An unquoted glob is expanded by the shell, so `--*` can become `--help`.
+test_tool_glob_flag if {
+  findings := policy.deny with input as data.fixtures.tool_glob_flag
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint without a `git ls-files` list covering *.yml and *.yaml; select tracked YAML only"],
+  }
+}
+
+test_guarded_tool_glob_flag if {
+  findings := policy.deny with input as data.fixtures.guarded_tool_glob_flag
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint without a `git ls-files` list covering *.yml and *.yaml; select tracked YAML only"],
+  }
+  not mentions_mktemp(findings)
+}
+
+# After `--`, `-z` is a pathspec, so Git writes newline-delimited names.
+test_ls_files_z_after_separator if {
+  findings := policy.deny with input as data.fixtures.ls_files_z_after_separator
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint without a `git ls-files` list covering *.yml and *.yaml; select tracked YAML only"],
+  }
+}
+
+test_guarded_ls_files_z_after_separator if {
+  findings := policy.deny with input as data.fixtures.guarded_ls_files_z_after_separator
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint without a `git ls-files` list covering *.yml and *.yaml; select tracked YAML only"],
+  }
+  not mentions_mktemp(findings)
+}
+
+# A shell keeps the low eight bits of an exit status, so `exit 256` succeeds.
+test_guarded_exit_overflow if {
+  findings := policy.deny with input as data.fixtures.guarded_exit_overflow
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint without a `git ls-files` list covering *.yml and *.yaml; select tracked YAML only"],
+  }
+  not mentions_mktemp(findings)
+}
+
+# `exit 127` is an ordinary failing status and remains accepted.
+test_guarded_exit_small if {
+  findings := policy.deny with input as data.fixtures.guarded_exit_small
+  count(findings) == 0
+}
+
 # Only a continuation that already has a proven argument boundary is folded.
 # A backslash-newline inside a word is left as it is, because the shell joins
 # the words on either side rather than separating them.

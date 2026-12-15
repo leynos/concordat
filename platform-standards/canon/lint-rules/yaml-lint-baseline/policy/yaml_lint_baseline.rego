@@ -446,8 +446,11 @@ closure_provable(root) if {
 # expands to that probe in command position. The probe's fallback may name
 # one nested Make reference such as `$(HOME)`, so one level of parentheses
 # is allowed inside it before the closing parenthesis.
+# The command word must end where the name ends. Without this boundary a
+# different executable whose name begins with the tool's, such as
+# `yamllint-helper`, would match and its arguments would be read as the tool's.
 bare_tool_word(tool) := sprintf(
-	`(?:(?:[^[:space:];|&()]*/)?%s|\$\(shell[[:space:]]+(?:command -v|which)[[:space:]]+%s(?:[^()]|\([^()]*\))*\))`,
+	`(?:(?:[^[:space:];|&()]*/)?%s|\$\(shell[[:space:]]+(?:command -v|which)[[:space:]]+%s(?:[^()]|\([^()]*\))*\))(?:[^A-Za-z0-9_.-]|$)`,
 	[tool, tool],
 )
 
@@ -523,6 +526,18 @@ argument_tokens(text) := [token |
 	some token in split(trim_space(text), " ")
 	token != ""
 ]
+
+# A list's first position holding *value*, so a separator's meaning can be read
+# from where it sits rather than merely that it occurs.
+index_of(items, value) := index if {
+	some index, item in items
+	item == value
+}
+
+lists_contain(items, value) if {
+	some item in items
+	item == value
+}
 
 # A token such as `$(YAMLLINT_PATHS)` left in the argument list names a
 # variable the policy could not resolve; the flags behind it are unproven.
@@ -629,19 +644,20 @@ informational(tool, tokens) if {
 # plain NUL-terminated names. Selection modes such as `--others`, `--deleted`,
 # `-m` or `-i`, and annotation modes such as `-s`, `-t` or `--stage`, either
 # enumerate another set or prefix each name, so they cannot prove that the
-# tracked YAML was listed.
-ls_files_safe_options := {"-z", "-c", "--cached", "--full-name", "--"}
+# tracked YAML was listed. `--` is not an option: it ends option parsing, so it
+# is handled by the split below rather than by this set.
+ls_files_safe_options := {"-z", "-c", "--cached", "--full-name"}
 
 # Arguments as shell words with exactly one matching outer quote pair removed,
 # so `'*.yml'`, `"*.yml"` and `*.yml` name the same pathspec. `trim` would
 # remove every quote character, letting `"'*.yml'"` compare equal to `*.yml`
 # even though the shell passes the inner apostrophes to Git. The pathspecs are
 # matched as whole words: a file named `*.yml.bak` is not a YAML pathspec.
-ls_files_arguments(text) := {argument |
+ls_files_arguments(text) := [argument |
 	some token in split(trim_space(text), " ")
 	argument := shell_unquote(token)
 	argument != ""
-}
+]
 
 # Matching quotes keep the shell from expanding a glob before Git sees it.
 is_shell_quoted(token) if {
@@ -669,16 +685,45 @@ ls_files_has_unquoted_glob(text) if {
 	unquoted_glob(token)
 }
 
+# Before `--`, a dash-prefixed word is an option and anything else is a
+# pathspec. At and after `--`, every word is a pathspec, so a `-z` written
+# there is a file name and must not count as the option. This keeps the check
+# in the order Git itself reads the words.
+word_follows_separator(arguments, index) if {
+	some position, word in arguments
+	word == "--"
+	position < index
+}
+
+ls_files_option_at(arguments, index, word) if {
+	startswith(word, "-")
+	not word_follows_separator(arguments, index)
+}
+
+ls_files_options(arguments) := [word |
+	some index, word in arguments
+	word != "--"
+	ls_files_option_at(arguments, index, word)
+]
+
+ls_files_pathspecs(arguments) := [word |
+	some index, word in arguments
+	word != "--"
+	not ls_files_option_at(arguments, index, word)
+]
+
 # True when the arguments select exactly the configured YAML pathspecs, with
 # no additional pathspec that could narrow the walk, and no option that
 # changes the selection.
 ls_files_covers_tracked_yaml(text) if {
 	not ls_files_has_unquoted_glob(text)
 	arguments := ls_files_arguments(text)
-	options := {argument | some argument in arguments; startswith(argument, "-")}
-	count(options - ls_files_safe_options) == 0
+	options := ls_files_options(arguments)
+	every option in options {
+		option in ls_files_safe_options
+	}
 	"-z" in options
-	pathspecs := {argument | some argument in arguments; not startswith(argument, "-")}
+	pathspecs := ls_files_pathspecs(arguments)
 	count(pathspecs) == count(yaml_pathspecs)
 	every pathspec in yaml_pathspecs {
 		pathspec in pathspecs
@@ -700,15 +745,53 @@ xargs_safe_options := {
 	"--max-procs", "--max-chars", "--verbose", "--exit",
 }
 
-xargs_safe_token(token) if token in xargs_safe_options
+# Options whose value is a separate word. `xargs -P -0` reads `-0` as the
+# parallelism count rather than as the NUL delimiter, so the operand must be
+# consumed where it stands, not merely matched somewhere in the list.
+xargs_operand_options := {
+	"-n", "-L", "-P", "-s",
+	"--max-args", "--max-lines", "--max-procs", "--max-chars",
+}
 
-# A bare number is the operand of the option spelled before it.
-xargs_safe_token(token) if regex.match(`^[0-9]+$`, token)
+xargs_option_takes_operand(token) if token in xargs_operand_options
+
+xargs_operand_is_number(token) if regex.match(`^[0-9]+$`, token)
+
+# A bare number is the operand of the option immediately before it, and an
+# option that takes an operand must be followed by one. Checking only one
+# direction would let `-P -0` through: `-0` would be read as the operand of
+# `-P`, leaving the listing split on blanks.
+xargs_token_is_safe(tokens, index, token) if token in xargs_safe_options
+
+xargs_token_is_safe(tokens, index, token) if {
+	xargs_operand_is_number(token)
+	xargs_option_takes_operand(tokens[index - 1])
+}
+
+xargs_token_has_operand(tokens, index, token) if {
+	not xargs_option_takes_operand(token)
+}
+
+xargs_token_has_operand(tokens, index, token) if {
+	xargs_option_takes_operand(token)
+	xargs_operand_is_number(tokens[index + 1])
+}
 
 xargs_options_are_safe(text) if {
-	every token in argument_tokens(text) {
-		xargs_safe_token(token)
+	tokens := argument_tokens(text)
+	every index, token in tokens {
+		xargs_token_is_safe(tokens, index, token)
+		xargs_token_has_operand(tokens, index, token)
 	}
+}
+
+# The producer emits NUL-terminated names, so xargs must be told to split on
+# NUL. With the token checks above, `-0` and `--null` can only appear as
+# options, never as an operand.
+xargs_has_null_delimiter(text) if {
+	xargs_options_are_safe(text)
+	some token in argument_tokens(text)
+	token in {"-0", "--null"}
 }
 
 # `git ls-files` must feed yamllint through `xargs`, with every pathspec in the
@@ -717,7 +800,7 @@ xargs_options_are_safe(text) if {
 # list could be discarded and one file linted by name.
 # The final capture holds the arguments of the yamllint invocation that the
 # listing is piped to, so those flags are judged against that invocation alone.
-git_fed_pipeline_prefix := `git[[:space:]]+ls-files([^;|&]*)\|[[:space:]]*xargs(([[:space:]]+-[^[:space:]]+([[:space:]]+[0-9]+)?)*)[[:space:]]+([^[:space:];|&()]*/)?yamllint([[:space:]]|$)`
+git_fed_pipeline_prefix := `git[[:space:]]+ls-files([^;|&]*)\|[[:space:]]*xargs(([[:space:]]+-[^[:space:]]+([[:space:]]+[0-9]+)?)*)[[:space:]]+([^[:space:];|&()]*/)?yamllint(?:[^A-Za-z0-9_.-]|$)`
 
 git_fed_yamllint_pattern := sprintf("%s([^;|&]*)", [git_fed_pipeline_prefix])
 
@@ -735,11 +818,9 @@ git_fed_binding_pattern := sprintf(
 # splits on blanks and misreads any name with a space, quote or backslash.
 pipeline_match_arguments(match) := tokens if {
 	ls_files_covers_tracked_yaml(match[1])
-	xargs_options_are_safe(match[2])
-	some option in argument_tokens(match[2])
-	option in {"-0", "--null"}
-	tool_arguments_are_plain(match[7])
-	tokens := argument_tokens(match[7])
+	xargs_has_null_delimiter(match[2])
+	tool_arguments_are_plain(match[6])
+	tokens := argument_tokens(match[6])
 }
 
 pipeline_enumeration_arguments(recipe) := {tokens |
@@ -796,8 +877,18 @@ guarded_redirection := sprintf(
 # `-t yaml.XXXXXX` are fine, but a command separator or a redirection inside
 # the parentheses would leave the variable holding something other than the
 # temporary file's name, and the listing would be written elsewhere.
+#
+# The status must also actually fail. A shell keeps the low eight bits of an
+# exit status, so `exit 256` is `exit 0`; only 1 to 255 are non-zero. A leading
+# zero would make the literal octal, so the accepted spellings are exactly
+# 1-9, 10-99, 100-199, 200-249 and 250-255, followed by a non-digit or the end
+# so `256` cannot pass as `25`.
+#
+# The optional separators before and after `exit N` let the following `;` be
+# spaced or not, and a `;` written immediately after the number is consumed by
+# the match rather than being read as part of it.
 guarded_assignment := sprintf(
-	`%s=%s\(mktemp[^;|&<>\x60]*\)[[:space:]]*\|\|[[:space:]]*exit[[:space:]]+[1-9][0-9]*[[:space:]]*;[[:space:]]*`,
+	`%s=%s\(mktemp[^;|&<>\x60]*\)[[:space:]]*\|\|[[:space:]]*exit[[:space:]]+(?:[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])(?:[^0-9]|$)[[:space:]]*;?[[:space:]]*`,
 	[guarded_name, shell_dollar_pattern],
 )
 
@@ -836,11 +927,13 @@ guarded_arguments_are_literal(text) if {
 }
 
 # A tool argument must be a plain word. The shell removes quotes, so
-# `--strict --"help"` reaches yamllint as `--help`, and a `#` at the start of a
-# word begins a comment that can swallow the redirection feeding xargs. Both
-# pass an exact-spelling check that reads the recorded text.
+# `--strict --"help"` reaches yamllint as `--help`; a `#` at the start of a
+# word begins a comment that can swallow the redirection feeding xargs; and an
+# unquoted glob is expanded first, so with a file named `--help` in the working
+# directory `--*` becomes `--help`. All three pass an exact-spelling check that
+# reads the recorded text, so every one of their characters is refused.
 tool_argument_is_plain(token) if {
-	every character in {"#", "'", `"`} {
+	every character in {"#", "'", `"`, "*", "?", "["} {
 		not contains(token, character)
 	}
 }
@@ -886,9 +979,7 @@ guarded_enumeration_arguments(recipe, tool) := {tokens |
 	ls_files_covers_tracked_yaml(match[3])
 	guarded_arguments_are_literal(match[3])
 	options := trim_space(match[6])
-	option_tokens := argument_tokens(options)
-	"-0" in option_tokens
-	xargs_options_are_safe(options)
+	xargs_has_null_delimiter(options)
 	tool_arguments_are_plain(match[7])
 	tokens := argument_tokens(match[7])
 }
@@ -902,9 +993,17 @@ yamllint_evidence(recipe) := union({
 	guarded_enumeration_arguments(recipe, "yamllint"),
 })
 
-strict_flag(tokens) if "--strict" in tokens
+# The tokens after `--` are file names, not options, so `yamllint -- --strict`
+# names a file called `--strict` and does not enable strict mode.
+tool_option_tokens(tokens) := [token |
+	some position, token in tokens
+	not word_follows_separator(tokens, position)
+	token != "--"
+]
 
-strict_flag(tokens) if "-s" in tokens
+strict_flag(tokens) if "--strict" in tool_option_tokens(tokens)
+
+strict_flag(tokens) if "-s" in tool_option_tokens(tokens)
 
 recipe_satisfies("YL-001", recipe) if {
 	some tokens in yamllint_evidence(recipe)

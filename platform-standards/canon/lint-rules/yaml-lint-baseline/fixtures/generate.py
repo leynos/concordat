@@ -204,6 +204,28 @@ SCENARIOS: typ.Final[dict[str, Scenario]] = {
     # A backslash-newline with no blank joins the two pathspecs, so the parser
     # cannot recover the recipe and the check fails closed.
     "guarded_joined_pathspec": Scenario(makefile="guarded-joined-pathspec"),
+    # -0 after an option that takes an operand is that operand, and --strict
+    # after -- is a file name; both stop proving what they appear to.
+    "xargs_option_operand": Scenario(makefile="xargs-option-operand"),
+    "guarded_xargs_option_operand": Scenario(makefile="guarded-xargs-option-operand"),
+    "strict_after_separator": Scenario(makefile="strict-after-separator"),
+    "guarded_strict_after_separator": Scenario(
+        makefile="guarded-strict-after-separator"
+    ),
+    # A trailing suffix such as `yamllint-helper`, and an unquoted glob among
+    # the tool arguments, each name a different command or flag.
+    "tool_name_suffix": Scenario(makefile="tool-name-suffix"),
+    "guarded_tool_name_suffix": Scenario(makefile="guarded-tool-name-suffix"),
+    "tool_glob_flag": Scenario(makefile="tool-glob-flag"),
+    "guarded_tool_glob_flag": Scenario(makefile="guarded-tool-glob-flag"),
+    # -z after -- is a pathspec, so Git writes newline-delimited names.
+    "ls_files_z_after_separator": Scenario(makefile="ls-files-z-after-separator"),
+    "guarded_ls_files_z_after_separator": Scenario(
+        makefile="guarded-ls-files-z-after-separator"
+    ),
+    # A shell keeps the low eight bits of an exit status, so `exit 256` is 0.
+    "guarded_exit_overflow": Scenario(makefile="guarded-exit-overflow"),
+    "guarded_exit_small": Scenario(makefile="guarded-exit-small"),
     "config_file_other": Scenario(makefile="config-file-other"),
     "config_file_attached": Scenario(makefile="config-file-attached"),
     "config_short_attached": Scenario(makefile="config-short-attached"),

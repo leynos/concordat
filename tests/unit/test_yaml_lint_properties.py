@@ -66,8 +66,17 @@ _YAMLLINT_FLAGS: typ.Final = (
     (" $${YAMLLINT_FLAGS}", True),
     (' --"help"', True),
     (" -- #", True),
+    (" --*", True),
+    # `--strict` after `--` is a file name, so it does not enable strict mode.
+    (" -- --strict", True),
 )
 _STRICT_SPELLINGS: typ.Final = ("--strict", "-s", "")
+# xargs option tails that look like a null-delimited read but are not: `-0`
+# consumed as the operand of `-P`, and `-z` after `--` in the producer.
+_XARGS_TAILS: typ.Final = (
+    ("-0 -r", True),
+    ("-P -0 -r", False),
+)
 _INVOCATIONS: typ.Final = (
     # (shell prefix of the make command, runs the gate)
     ("make lint", True),
@@ -92,6 +101,7 @@ class GateChoice:
     feeder: str
     flags: tuple[str, bool]
     soft: bool
+    xargs_tail: tuple[str, bool]
 
     def provides_yamllint(self) -> bool:
         """Return whether the policy should accept this yamllint recipe."""
@@ -101,13 +111,15 @@ class GateChoice:
             and self.feeder in {"pipeline", "guarded"}
             and not self.flags[1]
             and not self.soft
+            and self.xargs_tail[1]
         )
 
     def _recipe_lines(self, arguments: str) -> list[str]:
         """Render the recipe body for the chosen feeder form."""
         prefix = "-" if self.soft else ""
+        tail = self.xargs_tail[0]
         if self.feeder == "pipeline":
-            return [f"\t{prefix}{_PIPE} $(YAMLLINT) {arguments}"]
+            return [f"\t{prefix}{_PIPE.replace('-0 -r', tail)} $(YAMLLINT) {arguments}"]
         if self.feeder == "unfed":
             return [f"\t{prefix}true && $(YAMLLINT) {arguments}"]
         separator = "&&" if self.feeder == "guarded" else ";"
@@ -115,7 +127,7 @@ class GateChoice:
             f"\t{prefix}@tmp=$$(mktemp) || exit 1; \\",
             "\ttrap 'rm -f \"$$tmp\"' EXIT; \\",
             f"\tgit ls-files -z '*.yml' '*.yaml' >\"$$tmp\" {separator} \\",
-            f'\txargs -0 -r $(YAMLLINT) {arguments} <"$$tmp"',
+            f'\txargs {tail} $(YAMLLINT) {arguments} <"$$tmp"',
         ]
 
     def makefile(self) -> str:
@@ -188,6 +200,7 @@ _GATES = st.builds(
     feeder=st.sampled_from(_FEEDERS),
     flags=st.sampled_from(_YAMLLINT_FLAGS),
     soft=st.booleans(),
+    xargs_tail=st.sampled_from(_XARGS_TAILS),
 )
 _CI = st.builds(
     CiChoice,
@@ -238,6 +251,7 @@ _COMPLIANT_GATE: typ.Final = GateChoice(
     feeder="pipeline",
     flags=("", False),
     soft=False,
+    xargs_tail=("-0 -r", True),
 )
 
 
