@@ -4,11 +4,11 @@ Report-only audit of four pinned consumers against the
 `dependency-family-contracts` rule package. No consumer configuration was
 written and no scheduled or estate-wide CI was dispatched.
 
-- Date: 2026-12-11.
-- Rule package: `dependency-family-contracts` v0.4.1.
+- Date: 2026-12-15.
+- Rule package: `dependency-family-contracts` v0.5.0.
 - Relationship data:
   `platform-standards/canon/data/dependency-families.yaml`, SHA-256
-  `530fd6e2d52a6047fe85cd9a7405aff4d39d59ee1e39c5274e7684628abde1a4`.
+  `2571ad9b3e3baa6108cba36ff407d50a12a5e544f6f2ea50c1447fb66da70386`.
 - Ledger: `ledger.jsonl`; rendered report: `report.md`.
 
 ## Input revisions
@@ -56,6 +56,15 @@ unprotected.
 - Confidence: high for the observed configurations, limited to these
   revisions. No repository among the four already protected the relationship,
   so no duplicate rule is proposed.
+- Per consumer, at the pinned revision: cuprum DF-002 (H1 supported);
+  tei-rapporteur DF-002 (H1 supported); femtologging DF-008 plus DF-006 for the
+  unjudgeable tuple (H1 supported for the native-monitoring half, inconclusive
+  for the tuple); netsuke DF-008 (H1 unsupported for type identity, because its
+  `ortho_config`/`fluent-bundle` pair is not reported: the relationship is
+  protected by its lock identity, and only the native Python monitoring is
+  missing). H1 is therefore supported for two of the four consumers and
+  unsupported or inconclusive for the other two, rather than uniformly
+  supported.
 
 ### H2: matching the policy prevents relevant failures
 

@@ -407,6 +407,37 @@ def _cargo_features(
     return features, default is not False
 
 
+def _feature_lanes(
+    manifest: dict[str, object], key: str, package: str
+) -> tuple[list[str], bool]:
+    """Return the project features that activate one dependency.
+
+    A Cargo feature may name a dependency directly, name it through the
+    `dep:` prefix, or pull in a feature of it (`pyo3-serde?/serde`). An
+    optional dependency is therefore not necessarily absent from a default
+    build: `[features] default = [...]` can select the lane that turns it on.
+
+    Returns
+    -------
+    tuple[list[str], bool]
+        The activating feature names, and whether `default` is among them.
+    """
+    features = mapping(manifest.get("features")) or {}
+    wanted = {key, f"dep:{key}", package}
+    lanes = sorted(
+        str(name)
+        for name, items in features.items()
+        if any(_feature_activates(item, wanted) for item in strings(items))
+    )
+    return lanes, "default" in lanes
+
+
+def _feature_activates(item: str, wanted: set[str]) -> bool:
+    """Return whether one `[features]` item activates the wanted dependency."""
+    base = item.split("/", 1)[0].rstrip("?")
+    return base in wanted
+
+
 def cargo_declarations(
     checkout: pathlib.Path,
     config: ConfigFile | None,
@@ -421,7 +452,7 @@ def cargo_declarations(
     # The workspace reader resolves inheritance against the nearest workspace,
     # honouring `package.workspace`, and refuses a root it cannot reach safely.
     inherited_by_path = inherited_tables(checkout, surfaces, problems)
-    context = SurfaceContext(checkout, config, membership, scope.members)
+    context = SurfaceContext(checkout, config, membership, scope.members, problems)
     declarations: list[Declaration] = []
     monitoring: list[Monitoring] = []
     for surface in sorted(surfaces, key=lambda item: str(item["path"])):
@@ -504,12 +535,13 @@ def _requirements_by_package(
 
 
 class SurfaceContext(typ.NamedTuple):
-    """The checkout and configuration one Cargo surface is read against."""
+    """The checkout, configuration and problem list one surface is read against."""
 
     checkout: pathlib.Path
     config: ConfigFile | None
     membership: dict[pathlib.PurePosixPath, set[pathlib.Path]]
     member_names: cabc.Collection[str]
+    problems: list[str]
 
 
 def _cargo_resolutions(
@@ -533,6 +565,12 @@ def _cargo_resolutions(
     }
     document, reason = read_lock(lock)
     if reason is not None:
+        # A missing or unreadable lock is a problem fact of its own. Returning
+        # only per-declaration reasons would let a family whose coverage is
+        # grouped report clean, because the policy judges update classes from
+        # the manifest requirement instead. The envelope then carries the
+        # failure as indeterminate evidence rather than a pass.
+        context.problems.append(f"{manifest} cannot be judged: {reason}")
         return {key: no_resolution(reason, None) for key in keys}
     package = mapping(parsed.get("package")) or {}
     lock_name = lock.relative_to(context.checkout).as_posix()
@@ -576,6 +614,7 @@ def _surface_declarations(
         _cargo_declaration(
             context,
             manifest,
+            parsed,
             CargoEntry(section, target, key, value, inherited),
             resolutions,
         )
@@ -598,6 +637,8 @@ class _CargoEdge(typ.NamedTuple):
     optional: bool
     features: list[str]
     default_features: bool
+    activating_features: list[str]
+    in_default_feature: bool
     version: str | None
 
 
@@ -606,6 +647,7 @@ def _cargo_edge(
     value: object,
     inherited: dict[str, object],
     resolutions: dict[tuple[str, str], Resolution],
+    feature_lanes: tuple[list[str], bool] = ([], False),
 ) -> _CargoEdge:
     """Return the requirement, identity and features of one Cargo entry."""
     package, requirement, workspace = _package_requirement(key, value, inherited)
@@ -615,6 +657,7 @@ def _cargo_edge(
     kind, bounded = classify(requirement)
     optional = (mapping(value) or {}).get("optional") is True
     features, default_features = _cargo_features(value, key, inherited)
+    lanes, default_lane = feature_lanes if optional else ([], False)
     return _CargoEdge(
         requirement=requirement,
         workspace=workspace,
@@ -626,6 +669,8 @@ def _cargo_edge(
         optional=optional,
         features=features,
         default_features=default_features,
+        activating_features=lanes,
+        in_default_feature=default_lane,
         version=representative(requirement, resolved),
     )
 
@@ -633,22 +678,33 @@ def _cargo_edge(
 def _cargo_declaration(
     context: SurfaceContext,
     manifest: str,
+    parsed: dict[str, object],
     entry: CargoEntry,
     resolutions: dict[tuple[str, str], Resolution],
 ) -> Declaration:
     """Return one Cargo dependency edge as a declaration fact."""
     section, target = entry.section, entry.target
     key, value, inherited = entry.key, entry.value, entry.inherited
-    edge = _cargo_edge(key, value, inherited, resolutions)
+    # Only an optional dependency's activation depends on the project's
+    # feature lanes; a required one is always built.
+    optional = (mapping(value) or {}).get("optional") is True
+    lanes = (
+        _feature_lanes(parsed, key, published_name(key, value, inherited))
+        if optional
+        else ([], False)
+    )
+    edge = _cargo_edge(key, value, inherited, resolutions, lanes)
+    in_default = section in _DEFAULT_SECTIONS and target is None
     return {
         "manifest": manifest,
         "ecosystem": "cargo",
         "section": section,
         "target": target,
         "optional": edge.optional,
-        "in_default": (
-            section in _DEFAULT_SECTIONS and target is None and not edge.optional
-        ),
+        "in_default": in_default
+        and (edge.in_default_feature if edge.optional else True),
+        "activating_features": edge.activating_features,
+        "in_default_feature": edge.in_default_feature,
         "default_features": edge.default_features,
         "requested_features": edge.features,
         "extras": [],

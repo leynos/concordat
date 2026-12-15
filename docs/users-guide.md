@@ -444,18 +444,20 @@ A relationship applies only where the repository declares every member:
   (DF-001), while an `ignore` rule covering every member is not a finding
   because nothing can move;
 - independently versioned packages (for example maturin with PyO3) need an upper
-  bound or an `ignore` rule on a member, or every member in one multi-ecosystem
-  group (DF-002); an exact pin is not one. A relationship may record
+  bound, a breaking-class `ignore` rule, or a documented `fixed_from` floor on
+  a member (DF-002); an exact pin is not one. A relationship may record
   `fixed_from`, the release after which its incompatibility ended: a
   declaration of that member whose requirement floor or locked version is at or
   above it needs no ceiling, while an unknown version is not enough. A
-  multi-ecosystem group counts only when its whole chain holds: each member's
-  entry names a group the file defines under `multi-ecosystem-groups`, the
-  entry's `patterns` take the member, and all members name the same group.
-  Dependabot then raises one pull request for the group, so one CI run sees the
-  tuple; it does not choose compatible versions. The same shared group also
-  takes a family together (DF-001 and DF-003). Dependabot builds one job per
-  entry, and an entry that joins a group runs only that group, over the
+  multi-ecosystem group is not protection for a tuple: it counts only when its
+  whole chain holds (each member's entry names a group the file defines under
+  `multi-ecosystem-groups`, the entry's `patterns` take the member, and all
+  members name the same group), and even then Dependabot only raises one pull
+  request, so one CI run sees the pair; it does not choose compatible versions
+  and proves no ABI compatibility, so the tuple is still reported unless a
+  bound, ignore rule or `fixed_from` floor protects it. The same shared group
+  does take a family together (DF-001 and DF-003). Dependabot builds one job
+  per entry, and an entry that joins a group runs only that group, over the
   dependencies its `patterns` take, so the rule reads the first entry covering
   a directory that actually processes each package: a group entry for what its
   `patterns` take, otherwise the first entry that does not ignore it. An

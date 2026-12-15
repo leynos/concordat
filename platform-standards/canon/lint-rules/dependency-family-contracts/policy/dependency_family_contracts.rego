@@ -200,9 +200,10 @@ eligible_packages(rel) := sort([d["package"] |
 
 # Every member of the relationship joins one defined multi-ecosystem group
 # whose patterns take it. Dependabot then opens a single pull request for the
-# group, so one CI run sees the whole relationship; that coordinates the update
-# but does not choose compatible versions, which is why it protects a tuple
-# without an upper bound and why it only counts when every member is in it.
+# group, so one CI run sees the whole relationship. That coordinates delivery;
+# it does not select mutually compatible versions and establishes no ABI
+# compatibility, so it is recorded as evidence for a family but never as proof
+# that an independently versioned tuple is supported.
 shared_multi_group(rel) if {
 	multi_groups := {d.coverage.multi_group | some d in member_declarations(rel)}
 	count(multi_groups) == 1
@@ -494,10 +495,12 @@ deny contains finding("DF-007", "noncompliant", first_path(rel), msg) if {
 
 # ---------------------------------------------------------------------------
 # DF-002: independently versioned tuples. A group cannot select mutually
-# compatible latest versions, so a member needs an upper bound or an `ignore`
-# rule; alternatively every member joins one multi-ecosystem group, so the
-# update arrives as one pull request. An exact pin is the thing a version
-# update replaces.
+# compatible latest versions, so a member needs an upper bound, a
+# breaking-class `ignore` rule, or a recorded `fixed_from` release the
+# declaration is known to be at or above. An exact pin is the thing a version
+# update replaces. A shared multi-ecosystem group is not protection here: it
+# coordinates delivery but selects no compatible versions and proves no ABI
+# compatibility, so a grouped tuple without other evidence is reported.
 # ---------------------------------------------------------------------------
 
 protecting_ignore(d) if {
@@ -557,10 +560,6 @@ protected_tuple(rel) if {
 # `semver.compare` wants three release segments.
 pad_version(version) := concat(".", array.slice(array.concat(split(version, "."), ["0", "0"]), 0, 3))
 
-protected_tuple(rel) if {
-	shared_multi_group(rel)
-}
-
 deny contains finding("DF-002", "noncompliant", first_path(rel), msg) if {
 	some rel in applicable
 	rel.kind == "tuple"
@@ -570,7 +569,7 @@ deny contains finding("DF-002", "noncompliant", first_path(rel), msg) if {
 	count(unknown_breaking(rel)) == 0
 	not protected_tuple(rel)
 	msg := sprintf(
-		"%s: %s are independently versioned and no member is protected in every declaration by an upper bound, an ignore rule, or a breaking-class ignore rule; add a documented bound, join the members to one multi-ecosystem group, or record a reviewed exception%s",
+		"%s: %s are independently versioned and no member is protected in every declaration by an upper bound, an ignore rule, or a breaking-class ignore rule; add a documented bound or record a reviewed exception (a shared multi-ecosystem group coordinates delivery but does not establish compatibility)%s",
 		[rel.id, member_list(rel), migration_note(rel)],
 	)
 }

@@ -193,11 +193,12 @@ test_wrong_kind if {
   profile(findings) == {["DF-006", "indeterminate"]}
 }
 
-# maturin and PyO3 join one multi-ecosystem group: they arrive in one pull
-# request, so the tuple is protected without a bound or an ignore rule.
+# maturin and PyO3 join one multi-ecosystem group. That arrives in one pull
+# request but selects no compatible versions and proves no ABI compatibility,
+# so it is not protection for an independently versioned tuple.
 test_maturin_multi_group if {
   findings := policy.deny with input as data.fixtures.maturin_multi_group
-  count(findings) == 0
+  ids(findings) == {"DF-002"}
 }
 
 # Only one member joins the group, so the other still arrives alone.
@@ -224,6 +225,16 @@ test_maturin_multi_group_patterns_miss if {
   ids(findings) == {"DF-002"}
 }
 
+# A tuple grouped only by a shared multi-ecosystem group, with no bound or
+# ignore rule, is reported: the group coordinates delivery but does not select
+# compatible versions.
+test_maturin_multi_group_only_is_unprotected if {
+  findings := policy.deny with input as data.fixtures.maturin_multi_group
+  some finding in findings
+  finding.rule_id == "DF-002"
+  finding.verdict == "noncompliant"
+}
+
 # A member of the root workspace is read through the governed root, so a split
 # PyO3 family in the member is reported with the member's path.
 test_workspace_member_split if {
@@ -240,10 +251,10 @@ test_workspace_member_grouped if {
 
 # The shape Dependabot needs: the group entry takes pyo3, its build crate and
 # maturin into one pull request, and a plain entry ignores them and keeps the
-# rest. One group takes the family together and protects the tuple.
+# rest. The family is grouped, and the breaking-class ignores protect the tuple.
 test_maturin_two_entries if {
   findings := policy.deny with input as data.fixtures.maturin_two_entries
-  count(findings) == 0
+  ids(findings) == {"DF-002"}
 }
 
 # A lone group entry takes only pyo3, so the family is split: its build crate
