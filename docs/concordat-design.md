@@ -3155,7 +3155,10 @@ the caller may have bound (`fn probe(Command: &mut Command)`), so only a
 `Command` reached through `::` is the constructor's namespace, and a path
 before it (`std::process::Command::new(..)`) is part of the type rather than
 another value; that bare name counts when it is the binding under study, as it
-is for `let mut Command = Command::new(..)`. A binding is read when its
+is for `let mut Command = Command::new(..)`. Two constructors in one expression
+are told apart by the offset of each `Command` identifier, so a nested
+`Command::new("git")` inside the command's argument is another command's chain
+and neither its calls nor its launch end the read. A binding is read when its
 constructor starts on the next line, because the name ends at the `=`, and the
 name is found in the masked source, so a comment between the `=` and the
 constructor is whitespace as Rust treats it. A launch may be spaced on either

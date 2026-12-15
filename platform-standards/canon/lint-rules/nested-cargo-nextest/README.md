@@ -55,10 +55,13 @@ configuration from a repository that needs none:
   value: `fn probe(Command: &mut Command)` makes `Command.arg(..)` that
   parameter's call, not the command being built, while
   `let mut Command = Command::new(..)` makes `Command.arg(..)` the binding's
-  own call. A `let` binding is read when its constructor starts on the next
-  line, because the name ends at the `=`, and the name is found in the masked
-  source, so a comment between the `=` and the constructor is whitespace as
-  Rust treats it. A launch may be spaced on either side of its dot or before
+  own call. Two constructors in one expression are told apart by the offset of
+  each `Command` identifier, so a nested `Command::new("git")` inside the
+  command's argument is another command's chain and neither its calls nor its
+  launch end the read. A `let` binding is read when its constructor starts on
+  the next line, because the name ends at the `=`, and the name is found in the
+  masked source, so a comment between the `=` and the constructor is whitespace
+  as Rust treats it. A launch may be spaced on either side of its dot or before
   its parenthesis (`command . status ()`). A `CARGO` lookup passed to the
   constructor (`Command::new(env::var_os("CARGO").unwrap())`, with or without
   whitespace around the lookup's `::`) is that constructor's argument rather

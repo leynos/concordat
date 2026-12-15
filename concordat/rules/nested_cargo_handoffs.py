@@ -170,10 +170,17 @@ class Window(typ.NamedTuple):
         The same statements with comments and literal bodies blanked, so a
         brace or semicolon in a literal neither opens a block nor ends a
         statement.
+    base:
+        The offset in the file's masked source where *text* begins. A window
+        built from a command's constructor starts at that constructor, while a
+        spliced helper body or a test window may begin elsewhere; the reader
+        uses it to compare a constructor's offset against the command under
+        review.
     """
 
     text: str
     masked: str
+    base: int = 0
 
 
 def _identifier(pattern: str) -> str:
@@ -668,7 +675,7 @@ def command_window(
     masked_window = masked[start : start + length]
     name = _bound_name(masked, start)
     if name is None:
-        return Window(window, masked_window)
+        return Window(window, masked_window, start)
     pieces: list[str] = []
     masked_pieces: list[str] = []
     previous = 0
@@ -686,7 +693,7 @@ def command_window(
         previous = at
     pieces.append(window[previous:])
     masked_pieces.append(masked_window[previous:])
-    return Window("".join(pieces), "".join(masked_pieces))
+    return Window("".join(pieces), "".join(masked_pieces), start)
 
 
 def _spliced(body: str, masked_window: str, end: int) -> str:

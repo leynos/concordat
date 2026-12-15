@@ -316,10 +316,13 @@ class _StatementRead:
         that moves the name for good.
     """
 
-    def __init__(self, window: Window, name: str | None) -> None:
+    def __init__(
+        self, window: Window, name: str | None, constructor: int | None
+    ) -> None:
         """Start reading *window* for the command bound to *name*."""
         self._window = window
         self._name = name
+        self._constructor = constructor
         self._rebinding = _rebinding(name)
         # Every closure in the window, blanked once: each statement then reads
         # its own slice of the blanked text, so reading a statement does not
@@ -532,7 +535,9 @@ class _StatementRead:
             offset == 0 or _owns_statement(read_window.masked, offset, end, self._name)
         )
         launch = (
-            launch_at(read_window.masked, offset, end, self._name) if owned else None
+            launch_at(read_window.masked, offset, end, self._name, self._constructor)
+            if owned
+            else None
         )
         if self._boundary is not None and not _starts_a_run(
             masked_statement,
@@ -743,7 +748,10 @@ def own_statements(masked: str, start: int, window: Window) -> CommandRead:
     CommandRead
         The statements, grouped by the run they belong to.
     """
-    read = _StatementRead(window, _bound_name(masked, start))
+    # The constructor's offset within the window's own text names the command
+    # under review: a nested `Command::new` in its argument starts elsewhere
+    # and is another command's chain.
+    read = _StatementRead(window, _bound_name(masked, start), start - window.base)
     for at in [*_statement_ends(window.masked), len(window.masked)]:
         if not read.feed(at):
             break

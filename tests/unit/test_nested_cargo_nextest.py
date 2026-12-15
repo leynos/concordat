@@ -1986,6 +1986,27 @@ def test_a_helper_stops_at_a_later_unconditional_return(
     assert ids(tmp_path) == set()
 
 
+NESTED_CONSTRUCTOR_BEFORE_A_PROBE = (
+    "use std::process::Command;\n"
+    "fn probe() {\n"
+    '    Command::new("rustc")\n'
+    '        .env("X", Command::new("git").status().unwrap().is_ok())\n'
+    '        .arg("--version")\n'
+    "        .status()\n"
+    "        .unwrap();\n"
+    "}\n"
+)
+
+
+def test_a_nested_constructor_does_not_own_the_outer_launch(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The `git` launch is another command's, so the `--version` is still read."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/ui.rs", NESTED_CONSTRUCTOR_BEFORE_A_PROBE)
+    assert ids(tmp_path) == set()
+
+
 def test_a_qualified_receiver_does_not_own_the_chain() -> None:
     """`support::command.arg(..)` calls a path item, not the local binding."""
     qualified = 'support::command.arg("build").status()'

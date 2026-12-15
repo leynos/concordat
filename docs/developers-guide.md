@@ -911,7 +911,9 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
   `if` or loop block is not), and attributes them through
   `nested_cargo_receivers` (declining fields, path items and namespace roots,
   with a `Command` reached through `::` the constructor and a bare `Command`
-  counted only as the binding under study), and the bracket-depth reading of a
+  counted only as the binding under study, and two constructors in one
+  expression told apart by the offset of each `Command` identifier so a nested
+  constructor is another command's chain), and the bracket-depth reading of a
   signature and its body lives in `nested_cargo_syntax` (where a struct
   pattern's field comma stays inside its parameter, a const-block comparison is
   an operator rather than a generic, a pipe after an operand is bitwise or

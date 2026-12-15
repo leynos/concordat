@@ -112,8 +112,11 @@ def _may_wrap(masked_pieces: list[str], index: int, name: str) -> bool:
     bool
         True when no piece up to *index* launches the command on *name*.
     """
+    # The spliced pieces are read for a bound command, so a launch is the
+    # command's only when it is called on *name*; no constructor is the
+    # caller's own within a helper's body.
     return not any(
-        launch_at(before, 0, len(before), name) is not None
+        launch_at(before, 0, len(before), name, None) is not None
         for before in masked_pieces[: index + 1]
     )
 

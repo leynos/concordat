@@ -18,14 +18,20 @@ arguments there. So is a receiver that is not a plain name
 a command that is never bound to a name can be called on, so the constructor
 counts as the command's own receiver -- but only when `Command` is reached
 through `::`, and a path before it (`std::process::Command::new(..)`) is part
-of the type rather than another value. A bare `Command` receiver is an ordinary
-name the caller may have bound (`fn probe(Command: &mut Command)`), so it
-counts only when that is the binding under study, as it is for
-`let mut Command = Command::new(..)`.
+of the type rather than another value. Two constructors in one expression
+(`Command::new("cargo").env("X", Command::new("git").status())`) are two
+different commands, so the constructor is identified by the offset of its
+`Command` identifier and matched against the command under review's own: a
+nested constructor's calls are another command's. A bare `Command` receiver is
+an ordinary name the caller may have bound (`fn probe(Command: &mut
+Command)`), so it counts only when that is the binding under study, as it is
+for `let mut Command = Command::new(..)`.
 
 A launch is the command's `.status()`, `.output()` or `.spawn()`, with or
 without whitespace on either side of the dot or before the parenthesis, since
-Rust allows `command . status ()`.
+Rust allows `command . status ()`. A nested constructor's launch
+(`Command::new("git").status()`) is not the command's, so it does not end the
+read before a later flag or launch.
 
 A statement that calls the command is also the only place its block depth can
 be read: the chain's text before the call says which blocks the call sits in,
@@ -110,7 +116,20 @@ def _skip_space(masked: str, index: int) -> int:
     return index
 
 
-def _receiver_of(masked: str, at: int) -> str | None:
+class Receiver(typ.NamedTuple):
+    """The name a call is chained on, and its constructor's offset.
+
+    *root* is the name the chain starts at, or :data:`_CONSTRUCTOR` when it
+    starts at a `Command::new(..)` chain. *constructor* is the offset of the
+    `Command` identifier the chain starts at, so two constructors in one
+    expression are told apart, or None when the chain starts at a plain name.
+    """
+
+    root: str
+    constructor: int | None
+
+
+def _receiver_of(masked: str, at: int) -> Receiver | None:
     """Return the name the method call at *at* is chained on.
 
     `command.arg(..)` is called on `command`, and
@@ -121,20 +140,23 @@ def _receiver_of(masked: str, at: int) -> str | None:
     is the `Command` namespace itself, because `command::factory().arg(..)`
     calls a function on a type or module rather than on the binding. Only a
     `Command` reached through `::` is that namespace, and it is reported as
-    :data:`_CONSTRUCTOR`; a name before it in the path
-    (`std::process::Command::new(..)`) does not change which type it is. A bare
-    `Command` is an ordinary name the caller may have bound
-    (`fn probe(Command: &mut Command)`, or `let mut Command =
-    Command::new(..)`), so it is reported like any other name and matched
-    against the binding under study. Rust allows whitespace around `.` and
-    `::`, so `holder . command` is read the same way as `holder.command`; a
-    single colon is a field initializer, not a separator, so
+    :data:`_CONSTRUCTOR` with the offset of the `Command` identifier that
+    starts the chain: another constructor in the same expression
+    (`Command::new("cargo").env("X", Command::new("git").status())`) is a
+    different command, so the two are told apart by where they start. A name
+    before the constructor in the path (`std::process::Command::new(..)`)
+    does not change which type it is. A bare `Command` is an ordinary name the
+    caller may have bound (`fn probe(Command: &mut Command)`, or `let mut
+    Command = Command::new(..)`), so it is reported like any other name and
+    matched against the binding under study. Rust allows whitespace around `.`
+    and `::`, so `holder . command` is read the same way as `holder.command`;
+    a single colon is a field initializer, not a separator, so
     `Settings { status: command }` keeps the binding.
 
     Returns
     -------
-    str | None
-        The receiver's name, :data:`_CONSTRUCTOR`, or None when the text does
+    Receiver | None
+        The receiver's name and constructor offset, or None when the text does
         not name a plain one.
     """
     index = at - 1
@@ -188,31 +210,37 @@ def _receiver_of(masked: str, at: int) -> str | None:
             # `std::process::Command::new(..)` is the constructor, and it is
             # the only path root that is this command's own receiver. The
             # path before the name is part of the type, not another value.
-            return _CONSTRUCTOR if name == "Command" else None
+            return Receiver(_CONSTRUCTOR, index + 1) if name == "Command" else None
         if qualified:
             return None
-        return name
+        return Receiver(name, None)
     return None
 
 
-def owns_call(masked: str, at: int, name: str | None) -> bool:
+def owns_call(masked: str, at: int, name: str | None, constructor: int | None) -> bool:
     """Report whether the call at *at* is made on the command under study.
 
     A command that is not bound to a name is only ever the `Command::new(..)`
     chain being built, so the constructor is its owner. A bound command is
     called by its binding, and its own construction chain stays its first
     statement. Another command in the same expression (`other.arg("build")`)
-    belongs to neither, so its arguments are not read as this command's.
+    belongs to neither, so its arguments are not read as this command's. A
+    constructor is the command's own only when it starts at *constructor*, the
+    offset of the command under review's own `Command::new(..)`: a nested
+    `Command::new("git")` inside the command's argument is a different
+    command's chain, and its launch must not end the read.
 
     Returns
     -------
     bool
-        True when the receiver is the command's name or its constructor.
+        True when the receiver is the command's name or its own constructor.
     """
-    root = _receiver_of(masked, at)
-    if root is None:
+    receiver = _receiver_of(masked, at)
+    if receiver is None:
         return False
-    return root in (_CONSTRUCTOR, name)
+    if receiver.root == _CONSTRUCTOR:
+        return constructor is not None and receiver.constructor == constructor
+    return name is not None and receiver.root == name
 
 
 def _statement_end(masked: str, start: int, end: int) -> int:
@@ -301,12 +329,17 @@ def reaches_through(masked: str, at: int) -> bool:
     return index > 0 and masked[index] == ":" and masked[index - 1] == ":"
 
 
-def launch_at(masked: str, start: int, end: int, name: str | None) -> int | None:
+def launch_at(
+    masked: str, start: int, end: int, name: str | None, constructor: int | None
+) -> int | None:
     """Return the offset of the first launch the command itself makes.
 
     A launch reached through another receiver (`other.status()`, or
     `command.env("P", other.output())`) belongs to something else, so it does
-    not end the arguments of the command under study.
+    not end the arguments of the command under study. So does a launch on a
+    nested constructor (`command.env("P", Command::new("git").status())`),
+    which is found by matching the constructor's offset rather than by the
+    shared namespace.
 
     Returns
     -------
@@ -315,6 +348,6 @@ def launch_at(masked: str, start: int, end: int, name: str | None) -> int | None
         not launched in the statement.
     """
     for found in LAUNCH.finditer(masked, start, end):
-        if owns_call(masked, found.start(), name):
+        if owns_call(masked, found.start(), name, constructor):
             return found.start()
     return None

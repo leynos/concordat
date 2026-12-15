@@ -163,7 +163,7 @@ def _launch_of(run: Run) -> tuple[int, ...] | None:
 
 
 def _probe_words(
-    run: Run, name: str | None, launch: tuple[int, ...] | None
+    run: Run, name: str | None, launch: tuple[int, ...] | None, constructor: int | None
 ) -> typ.Iterator[str | ConditionalWord | None]:
     """Yield the words a run gives the command, conditional ones marked.
 
@@ -197,7 +197,14 @@ def _probe_words(
                 statement.start + seen,
             )
             seen = found.start()
-            if not owns_call(statement.masked, found.start(), name):
+            # The receiver's offsets are read in the statement's own text,
+            # while the constructor is named in the window's.
+            if not owns_call(
+                statement.masked,
+                found.start(),
+                name,
+                None if constructor is None else constructor - statement.start,
+            ):
                 continue
             # The surviving arm is on every path that launches, so its brace
             # is not a choice: a word inside it is given whenever the command
@@ -499,7 +506,9 @@ def is_probe(masked: str, start: int, window: Window) -> bool:
             continue
         launched = True
         if not _asks_a_question(
-            list(_probe_words(run, name, launch)), launch, read.arms
+            list(_probe_words(run, name, launch, start - window.base)),
+            launch,
+            read.arms,
         ):
             return False
     return launched
@@ -634,7 +643,9 @@ def _a_path_asks(helping: list[tuple[int, ...]], word: ConditionalWord) -> bool:
     return any(word.blocks[: len(blocks)] == blocks for blocks in helping)
 
 
-def _run_compiles(run: Run, name: str | None, arms: ArmChoices) -> bool:
+def _run_compiles(
+    run: Run, name: str | None, arms: ArmChoices, constructor: int | None
+) -> bool:
     """Report whether one run of the command adds compiling work before it launches.
 
     A help flag makes cargo print its help and exit, so a run that is given one
@@ -670,7 +681,7 @@ def _run_compiles(run: Run, name: str | None, arms: ArmChoices) -> bool:
     launch = _launch_of(run)
     if launch is None:
         return False
-    plain = list(_probe_words(run, name, launch))
+    plain = list(_probe_words(run, name, launch, constructor))
     paths = _arm_paths(plain, launch, arms)
     if paths is not None:
         return any(
@@ -766,7 +777,8 @@ def compiles(
     window = command_window(text, masked, closers, start, index)
     name = _bound_name(masked, start)
     read = own_statements(masked, start, window)
-    return any(_run_compiles(run, name, read.arms) for run in read.runs)
+    constructor = start - window.base
+    return any(_run_compiles(run, name, read.arms, constructor) for run in read.runs)
 
 
 def launches(masked: str, start: int, window: Window) -> bool:
