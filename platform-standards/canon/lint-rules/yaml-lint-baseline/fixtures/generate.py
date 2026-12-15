@@ -253,6 +253,10 @@ SCENARIOS: typ.Final[dict[str, Scenario]] = {
     "actionlint_separator": Scenario(makefile="actionlint-separator"),
     "yamllint_separator": Scenario(makefile="yamllint-separator"),
     "pipeline_skipped": Scenario(makefile="pipeline-skipped"),
+    # The producer's command position also allows leading environment
+    # assignments and a subshell, and both remain valid enumeration.
+    "pipeline_env_prefix": Scenario(makefile="pipeline-env-prefix"),
+    "pipeline_subshell": Scenario(makefile="pipeline-subshell"),
     "pipeline_stdin": Scenario(makefile="pipeline-stdin"),
     "guarded_mktemp_dir": Scenario(makefile="guarded-mktemp-dir"),
     "oneshell_guarded": Scenario(makefile="oneshell-guarded"),

@@ -912,22 +912,42 @@ xargs_has_null_delimiter(text) if {
 # second `|` of `||`, so `true || git ls-files ... | xargs ... yamllint` is not
 # read as enumeration: the shell skips that pipeline entirely. Its own groups
 # are non-capturing so the match indexes below keep their meaning.
-pipeline_start := `(?:^|[;&]|[^|]\|)[[:space:]]*[-@+]*[[:space:]]*`
-
-git_fed_pipeline_prefix := sprintf(
-	`%sgit[[:space:]]+ls-files([^;|&]*)\|[[:space:]]*xargs(([[:space:]]+-[^[:space:]]+([[:space:]]+[0-9]+)?)*)[[:space:]]+([^[:space:];|&()]*/)?yamllint%s`,
-	[pipeline_start, tool_word_boundary],
+# A command may also begin a subshell, and it may carry leading environment
+# assignments (`LC_ALL=C git ls-files ...`); both are ordinary command
+# positions, like the recipe prefixes. The alternatives are non-capturing so
+# the match indexes below keep their meaning.
+pipeline_start := sprintf(
+	`(?:^|[;&(]|[^|]\|)[[:space:]]*[-@+]*[[:space:]]*(?:%s)*`,
+	[env_assignment_prefix],
 )
 
-git_fed_yamllint_pattern := sprintf("%s([^;|&]*)", [git_fed_pipeline_prefix])
+git_fed_pipeline_prefix := sprintf(
+	`%sgit[[:space:]]+ls-files([^;|&]*)\|[[:space:]]*xargs(([[:space:]]+-[^[:space:]]+([[:space:]]+[0-9]+)?)*)[[:space:]]+([^[:space:];|&()]*/)?yamllint[[:space:]]`,
+	[pipeline_start],
+)
+
+# A subshell's closing `)` follows the arguments, so it is trimmed from them
+# afterwards rather than excluded from the capture: `$(VAR)` also contains
+# `)`, and excluding the character would drop an unresolved reference the
+# indeterminate finding must still name.
+fed_argument_tail := `([^;|&]*)`
+
+# The arguments with a trailing subshell close, and the blank before it,
+# removed. A `)` inside an argument is kept.
+fed_arguments(match) := trimmed if {
+	arguments := match[count(match) - 1]
+	trimmed := trim_space(trim_suffix(trim_space(arguments), ")"))
+}
+
+git_fed_yamllint_pattern := sprintf("%s%s", [git_fed_pipeline_prefix, fed_argument_tail])
 
 # The same shape, anchored so that only `&&` tails may follow the fed
 # invocation: that invocation's status is then the one reaching Make. Matching
 # its argument tokens against another invocation's tokens is not enough,
 # because a later yamllint can repeat the same arguments and supply the status.
 git_fed_binding_pattern := sprintf(
-	"%s([^;|&]*)(?:&&[^;|&]*)*$",
-	[git_fed_pipeline_prefix],
+	"%s%s(?:&&[^;|&]*)*$",
+	[git_fed_pipeline_prefix, fed_argument_tail],
 )
 
 # The checks shared by the existence and binding matches. `-0`/`--null` is
@@ -936,8 +956,9 @@ git_fed_binding_pattern := sprintf(
 pipeline_match_arguments(match) := tokens if {
 	ls_files_covers_tracked_yaml(match[1])
 	xargs_has_null_delimiter(match[2])
-	arguments_are_plain_with_separator(match[6])
-	tokens := argument_tokens(match[6])
+	arguments := fed_arguments(match)
+	arguments_are_plain_with_separator(arguments)
+	tokens := argument_tokens(arguments)
 }
 
 pipeline_enumeration_arguments(recipe) := {tokens |

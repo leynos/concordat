@@ -1125,6 +1125,20 @@ test_yamllint_separator if {
   }
 }
 
+# A leading environment assignment is an ordinary command position, so the
+# producer still enumerates.
+test_pipeline_env_prefix if {
+  findings := policy.deny with input as data.fixtures.pipeline_env_prefix
+  count(findings) == 0
+}
+
+# A pipeline inside a subshell is still one command, and its status is the
+# subshell's.
+test_pipeline_subshell if {
+  findings := policy.deny with input as data.fixtures.pipeline_subshell
+  count(findings) == 0
+}
+
 # A producer after `||` is skipped when the first command succeeds, so it
 # enumerates nothing.
 test_pipeline_skipped if {

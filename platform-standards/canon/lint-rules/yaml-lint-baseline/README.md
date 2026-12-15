@@ -96,25 +96,27 @@ repository root, as the Makefile's recipes do.
   linting. A `<` in the arguments is refused too, because `</dev/null` is
   applied to `xargs`, which then reads no names and lets `-r` exit zero. The
   producer must start a command, so `true || git ls-files ... | xargs ...`
-  describes a pipeline the shell never runs. A tool name must end at a blank:
-  `actionlint; echo done` has no actionlint arguments, and a name glued to a
-  word character, such as `yamllint+helper`, is a different program. `$$` is
-  shell syntax, not a Make reference, so `$$(mktemp)` is not an unresolved
-  variable, but an expansion like `-shellcheck="$${SHELLCHECK}"` is reported as
-  indeterminate because an empty value would switch the integration off. The
-  `mktemp` guard's `exit` status must be 1 to 255: a shell keeps the low eight
-  bits, so `exit 256` is success. A `;` must follow the status, because
-  `exit 1 git ...` is one `exit` call whose extra arguments it refuses, after
-  which the shell continues without running anything. The `mktemp` arguments
-  are the file-creating forms only, because `mktemp -d` makes a directory the
-  listing cannot be written through. A Makefile that sets `.ONESHELL` is
-  indeterminate, because the target's status is then its last line's and a
-  later line can hide a failed enumeration or lint. A backslash-newline
-  continuation is read as the one shell line Make passes it as, and separates
-  words only where a blank or separator already precedes the backslash or
-  blanks follow the newline; a continuation inside a word joins its neighbours,
-  so `'*.yml'` and `'*.yaml'` split only by a backslash-newline form one
-  pathspec and are refused. `-d`/`--config-data` (in every spelling),
+  describes a pipeline the shell never runs. A leading environment assignment
+  (`LC_ALL=C git ls-files ...`), a subshell around the pipeline, and the usual
+  recipe prefixes are command positions too, and remain valid. A tool name must
+  end at a blank: `actionlint; echo done` has no actionlint arguments, and a
+  name glued to a word character, such as `yamllint+helper`, is a different
+  program. `$$` is shell syntax, not a Make reference, so `$$(mktemp)` is not
+  an unresolved variable, but an expansion like `-shellcheck="$${SHELLCHECK}"`
+  is reported as indeterminate because an empty value would switch the
+  integration off. The `mktemp` guard's `exit` status must be 1 to 255: a shell
+  keeps the low eight bits, so `exit 256` is success. A `;` must follow the
+  status, because `exit 1 git ...` is one `exit` call whose extra arguments it
+  refuses, after which the shell continues without running anything. The
+  `mktemp` arguments are the file-creating forms only, because `mktemp -d`
+  makes a directory the listing cannot be written through. A Makefile that sets
+  `.ONESHELL` is indeterminate, because the target's status is then its last
+  line's and a later line can hide a failed enumeration or lint. A
+  backslash-newline continuation is read as the one shell line Make passes it
+  as, and separates words only where a blank or separator already precedes the
+  backslash or blanks follow the newline; a continuation inside a word joins
+  its neighbours, so `'*.yml'` and `'*.yaml'` split only by a backslash-newline
+  form one pathspec and are refused. `-d`/`--config-data` (in every spelling),
   `-c`/`--config-file` naming any file but `.yamllint.yml`, and `--no-warnings`
   are refused, because they replace the estate configuration or hide what
   `--strict` fails on, and so is a recipe that only prints `--version`,
