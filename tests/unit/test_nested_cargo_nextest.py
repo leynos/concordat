@@ -1911,6 +1911,29 @@ def test_a_launch_is_read_at_the_depth_it_reaches(
     assert ids(tmp_path) == {"NC-004"}
 
 
+DOUBLY_NESTED_PROBE = (
+    "use std::process::Command;\n"
+    "fn compile_after_a_nested_probe(outer: bool, inner: bool) {\n"
+    '    let mut command = Command::new(env!("RUSTC"));\n'
+    "    if outer {\n"
+    "        if inner {\n"
+    '            command.arg("--version").status().unwrap();\n'
+    "        }\n"
+    "    }\n"
+    '    command.arg("main.rs").status().unwrap();\n'
+    "}\n"
+)
+
+
+def test_a_nested_arm_does_not_leave_its_launch_to_a_later_run(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The arm sits one block down, so the later run is not that probe's path."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", DOUBLY_NESTED_PROBE)
+    assert ids(tmp_path) == {"NC-004"}
+
+
 def test_a_qualified_receiver_does_not_own_the_chain() -> None:
     """`support::command.arg(..)` calls a path item, not the local binding."""
     qualified = 'support::command.arg("build").status()'

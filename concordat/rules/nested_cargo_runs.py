@@ -274,7 +274,10 @@ def _record_statement(
     every path that reaches the choice, and the arm itself. The condition's
     arguments are then inherited by the run of every arm, as they are at run
     time, rather than being attributed to whichever arm happened to be read
-    first.
+    first. The arm records the blocks open before its brace as its start depth,
+    because its text begins at that brace: an arm nested inside another block
+    is read one block down, not at the depth the statement began at, so a later
+    run that leaves the block does not inherit the arm's launch.
 
     Returns
     -------
@@ -305,13 +308,19 @@ def _record_statement(
         # the launch sits inside the branch itself. Tracking the arm's text
         # again from the statement's start would lose the blocks the statement
         # closed or opened before the branch (`} else {` closes a block the
-        # launch is not in).
+        # launch is not in). Its start depth is the number of those blocks,
+        # because the arm's text begins at the branch's brace and the launch
+        # inside it is that many blocks down whatever the original statement
+        # started at; recording the original depth would place the arm's launch
+        # at a depth no later run shares and let a run that leaves the branch
+        # inherit it.
+        arm_blocks = tuple(launch_blocks[:-1])
         _append_statement(
             statements,
             window,
             (branch, stop),
-            start_depth,
-            tuple(launch_blocks[:-1]),
+            len(arm_blocks),
+            arm_blocks,
             tuple(launch_blocks),
         )
         return _Launch(branch, depth)
