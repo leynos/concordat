@@ -411,7 +411,10 @@ def _a_conditional_word_compiles(
     arg("ripgrep")` gives `install` when only the second block runs). A word
     after an unconditional subcommand is not read, because the subcommand is
     fixed before it (`cargo help build` prints help rather than building). A
-    value-taking option on the path keeps the next word as its value, so
+    word the reader cannot see leaves the subcommand open, so any compiling
+    word on the path is enough: `if enabled { args([flag, "build"]) }` may pass
+    `--quiet` as `flag` and still runs `build`. A value-taking option on the
+    path keeps the next word as its value, so
     `if color { arg("--color") } args(["always", "build"])` still reads
     `build` as the subcommand when the option's block runs.
 
@@ -434,7 +437,7 @@ def _a_conditional_word_compiles(
             continue
         if _a_path_asks(helping, word):
             continue
-        if _first_positional(_words_on_path(listed, word)) in _COMPILING:
+        if _path_compiles(_words_on_path(listed, word)):
             return True
     return False
 
@@ -586,7 +589,7 @@ def _may_compile(
     return any(
         isinstance(word, ConditionalWord)
         and not _a_path_asks(helping, word)
-        and _first_positional(_words_on_path(listed, word)) in _COMPILING
+        and _path_compiles(_words_on_path(listed, word))
         for word in listed
     )
 

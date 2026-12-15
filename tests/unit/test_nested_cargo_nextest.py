@@ -3855,6 +3855,48 @@ def test_a_value_option_beside_a_paired_choice_still_compiles(
     assert ids(tmp_path) == {"NC-004"}
 
 
+UNREADABLE_WORD_BEFORE_A_SUBCOMMAND = (
+    "use std::process::Command;\n"
+    "fn run(enabled: bool, flag: &str) {\n"
+    '    let mut command = Command::new("cargo");\n'
+    "    if enabled {\n"
+    '        command.args([flag, "build"]);\n'
+    "    }\n"
+    "    command.status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_an_unreadable_word_before_a_subcommand_still_compiles(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`flag` may be `--quiet`, so the conditional path still runs `build`."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", UNREADABLE_WORD_BEFORE_A_SUBCOMMAND)
+    assert ids(tmp_path) == {"NC-004"}
+
+
+HELP_BEFORE_A_BUILD_ON_A_CONDITIONAL_PATH = (
+    "use std::process::Command;\n"
+    "fn run(enabled: bool) {\n"
+    '    let mut command = Command::new("cargo");\n'
+    "    if enabled {\n"
+    '        command.args(["help", "build"]);\n'
+    "    }\n"
+    "    command.status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_a_known_help_topic_does_not_compile_on_a_conditional_path(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The subcommand is a known `help`, so `build` is its topic and compiles not."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", HELP_BEFORE_A_BUILD_ON_A_CONDITIONAL_PATH)
+    assert ids(tmp_path) == set()
+
+
 CONST_IN_THE_ARM_THAT_CALLS = (
     "use std::process::Command;\n"
     "fn run(flag: bool) {\n"
