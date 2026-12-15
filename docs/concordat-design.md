@@ -3237,9 +3237,11 @@ function, one declared in an inner block that has closed is out of scope, and a
 sibling block's item is not in scope at the call; an `if let` or `while let`
 binds only inside the block it guards, so a call after that block reaches the
 free function again, and an initializer that is itself a block
-(`if let Some(configure) = { hook() } { .. }`) is skipped to its guard while a
-call written inside it runs before the binding and stays the free function's; a
-block scrutinee (`match { hook() } { .. }`) is skipped to its arm list), and a
+(`if let Some(configure) = { hook() } { .. }`) -- the first thing after the `=`
+-- is skipped to its guard, while a block that merely follows the guard body is
+not taken for the initializer, so the binding is kept; a call written inside
+the initializer runs before the binding and stays the free function's; a block
+scrutinee (`match { hook() } { .. }`) is skipped to its arm list), and a
 borrowed binding such as `let ref configure = ..`), a call written as a path or
 method (`support::configure(..)`, however it is spaced around the separator), a
 name a `use` item could import, or a helper that reassigns the parameter,

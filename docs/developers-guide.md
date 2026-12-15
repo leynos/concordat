@@ -908,37 +908,38 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
   a block enclosing it (a sibling block's item shadows nothing, and a `let`
   counts only from the end of its statement and while its block is open at the
   call, so a call in its initializer is not shadowed and an `if let` binds only
-  inside its block), a call written inside a closure body, and a use of a
-  helper's own parameter inside a closure body or a `match` arm binding its
-  name, all declined, read from the arm patterns and enclosing braces, where
-  only a brace confirmed to open a `match` body is read for arms and an ordinary
-  `if` or loop block is not), and attributes them through
-  `nested_cargo_receivers` (declining fields, path items and namespace roots,
-  with a `Command` reached through `::` the constructor and a bare `Command`
-  counted only as the binding under study, and two constructors in one
-  expression told apart by the offset of each `Command` identifier so a nested
-  constructor is another command's chain), and the bracket-depth reading of a
-  signature and its body lives in `nested_cargo_syntax` (where a struct
-  pattern's field comma stays inside its parameter, a const-block comparison is
-  an operator rather than a generic, a pipe after an operand is bitwise or
-  rather than a closure header with a rejected single pipe resuming at itself
-  so a later closure is still found and a rejected `||` resumed after both its
-  pipes so it is not paired with one, an `async` qualifier before the pipes
-  opening a header even though it ends in a letter, and so does a `return` or
-  `break` that introduces the expression, and a closure's return type is part
-  of its signature rather than its body, with its brackets matched by kind so a
-  shift in an array's length closes nothing early and a `->` before a
-  function-pointer return closing no generic); the envelope reads
-  `.config/nextest.toml` for serial groups, whether an override uses one,
-  `slow-timeout` in any profile or override and `global-timeout` in any
-  profile, and marks each top-level test binary as named or not by the grouped
-  filters, where a negated predicate names nothing, a group of predicates
-  inside one negation excludes every name it holds, nested negations cancel in
-  pairs, a difference excludes its right operand, and a backslash escapes the
-  next character so an escaped parenthesis neither opens nor closes a group,
-  with the parentheses balanced rather than matched lazily, a matcher's
-  `/regex/` text skipped as they are counted, and a `/` opening a regex only at
-  the first non-space character of a matcher's argument, so a slash in a
+  inside its block, where an initializer block is the first thing after the `=`
+  so a block that merely follows the guard body does not lose the binding), a
+  call written inside a closure body, and a use of a helper's own parameter
+  inside a closure body or a `match` arm binding its name, all declined, read
+  from the arm patterns and enclosing braces, where only a brace confirmed to
+  open a `match` body is read for arms and an ordinary `if` or loop block is
+  not), and attributes them through `nested_cargo_receivers` (declining fields,
+  path items and namespace roots, with a `Command` reached through `::` the
+  constructor and a bare `Command` counted only as the binding under study, and
+  two constructors in one expression told apart by the offset of each `Command`
+  identifier so a nested constructor is another command's chain), and the
+  bracket-depth reading of a signature and its body lives in
+  `nested_cargo_syntax` (where a struct pattern's field comma stays inside its
+  parameter, a const-block comparison is an operator rather than a generic, a
+  pipe after an operand is bitwise or rather than a closure header with a
+  rejected single pipe resuming at itself so a later closure is still found and
+  a rejected `||` resumed after both its pipes so it is not paired with one, an
+  `async` qualifier before the pipes opening a header even though it ends in a
+  letter, and so does a `return` or `break` that introduces the expression, and
+  a closure's return type is part of its signature rather than its body, with
+  its brackets matched by kind so a shift in an array's length closes nothing
+  early and a `->` before a function-pointer return closing no generic); the
+  envelope reads `.config/nextest.toml` for serial groups, whether an override
+  uses one, `slow-timeout` in any profile or override and `global-timeout` in
+  any profile, and marks each top-level test binary as named or not by the
+  grouped filters, where a negated predicate names nothing, a group of
+  predicates inside one negation excludes every name it holds, nested negations
+  cancel in pairs, a difference excludes its right operand, and a backslash
+  escapes the next character so an escaped parenthesis neither opens nor closes
+  a group, with the parentheses balanced rather than matched lazily, a matcher's
+  `/regex/` text skipped as they are counted, and a `/` opening a regex only
+  at the first non-space character of a matcher's argument, so a slash in a
   `~contains` argument stays data and hides no bracket or name beside it. It
   runs neither Cargo nor nextest and does not evaluate filtersets.
 - `policy-input/nested-cargo-ci-wiring` —

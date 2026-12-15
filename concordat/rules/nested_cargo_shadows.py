@@ -340,9 +340,13 @@ def _guarded_block(masked: str, after: int, start: int, at: int) -> int | None:
     brackets. An initializer that is itself a block
     (`if let Some(configure) = { hook() } { .. }`) is skipped, because the
     brace that follows it is the guard; a call written inside the initializer
-    still runs before the binding and stays the free function's. A guard whose
-    block has closed before the call does not hold it, so the call after the
-    guard reaches whatever the name meant before it.
+    still runs before the binding and stays the free function's. A block is
+    skipped only while the scan is still in the initializer -- a `=` was read
+    and the guard's `if`/`while` has not been passed -- so the guard body
+    itself is never mistaken for an initializer when a block happens to follow
+    it (`if let Some(configure) = hook { configure(&mut command); } { noop(); }`).
+    A guard whose block has closed before the call does not hold it, so the
+    call after the guard reaches whatever the name meant before it.
 
     Returns
     -------
@@ -351,19 +355,33 @@ def _guarded_block(masked: str, after: int, start: int, at: int) -> int | None:
     """
     open_at = open_braces(masked, start, at)
     depth = 0
+    # A block is an initializer block only when it is the whole initializer,
+    # that is, the first thing after the `=` (allowing whitespace). Once any
+    # other text has been read, the next depth-zero block is the guard's own,
+    # even when another block happens to follow it.
+    seen_initializer = False
     index = after
     while index < at:
         char = masked[index]
         if char in "([":
             depth += 1
+            seen_initializer = True
         elif char in ")]":
             depth = max(depth - 1, 0)
+            seen_initializer = True
         elif char == "{" and depth == 0:
             close = scan_balanced(masked, index)
-            if close is not None and _followed_by_a_brace(masked, close):
+            if (
+                not seen_initializer
+                and close is not None
+                and _followed_by_a_brace(masked, close)
+            ):
                 index = close
+                seen_initializer = True
                 continue
             return index if index in open_at else None
+        elif not char.isspace():
+            seen_initializer = True
         index += 1
     return None
 

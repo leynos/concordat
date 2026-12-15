@@ -32,7 +32,7 @@ from concordat.rules.nested_cargo_receivers import (
 )
 from concordat.rules.nested_cargo_returns import _returning_tail
 from concordat.rules.nested_cargo_runs import Statement, _record_statement
-from concordat.rules.nested_cargo_shadows import file_index
+from concordat.rules.nested_cargo_shadows import _guarded_block, file_index
 from concordat.rules.nested_cargo_source import brace_pairs
 from concordat.rules.nested_cargo_statements import _blank_spans, own_statements
 from concordat.rules.nested_cargo_syntax import closure_spans
@@ -5433,6 +5433,36 @@ def test_a_block_initializer_still_opens_the_guard(tmp_path: pathlib.Path) -> No
     put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
     put(tmp_path, "tests/common/mod.rs", IF_LET_BLOCK_INITIALIZER)
     assert ids(tmp_path) == set()
+
+
+GUARD_BODY_BEFORE_A_SEPARATE_BLOCK = (
+    "if let Some(configure) = hook { configure(&mut command); } { noop(); }"
+)
+BLOCK_INITIALIZER_GUARD = (
+    "if let Some(configure) = { hook() } { configure(&mut command); }"
+)
+
+
+def test_a_guard_body_before_a_separate_block_is_not_an_initializer() -> None:
+    """The binding lives in the guard body, so the separate block is not its value."""
+    masked = mask_literals(GUARD_BODY_BEFORE_A_SEPARATE_BLOCK)
+    binder = masked.index("Some(configure) =") + len("Some(configure) =")
+    call_at = masked.index("configure(&mut")
+    guard = _guarded_block(masked, binder, 0, call_at)
+    assert guard is not None
+    assert masked[guard] == "{"
+    assert masked.index("configure(&mut") > guard
+
+
+def test_a_block_initializer_is_still_an_initializer() -> None:
+    """`= { hook() }` puts the block before the guard, so it is skipped."""
+    masked = mask_literals(BLOCK_INITIALIZER_GUARD)
+    binder = masked.index("Some(configure) =") + len("Some(configure) =")
+    call_at = masked.index("configure(&mut")
+    guard = _guarded_block(masked, binder, 0, call_at)
+    assert guard is not None
+    assert masked[guard] == "{"
+    assert masked[guard + 1 :].lstrip().startswith("configure(&mut")
 
 
 IF_LET_CALL_IN_THE_INITIALIZER = (
