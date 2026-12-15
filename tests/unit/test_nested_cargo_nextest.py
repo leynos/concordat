@@ -19,7 +19,6 @@ from concordat.rules import nested_cargo_statements as statement_reader
 from concordat.rules import packages, runner
 from concordat.rules.nested_cargo_handoffs import (
     Window,
-    _returning_tail,
     command_window,
 )
 from concordat.rules.nested_cargo_nextest_envelope import (
@@ -31,6 +30,7 @@ from concordat.rules.nested_cargo_receivers import (
     call_chains,
     owns_chain,
 )
+from concordat.rules.nested_cargo_returns import _returning_tail
 from concordat.rules.nested_cargo_runs import Statement, _record_statement
 from concordat.rules.nested_cargo_shadows import file_index
 from concordat.rules.nested_cargo_source import brace_pairs
@@ -1932,6 +1932,58 @@ def test_a_nested_arm_does_not_leave_its_launch_to_a_later_run(
     put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
     put(tmp_path, "tests/common/mod.rs", DOUBLY_NESTED_PROBE)
     assert ids(tmp_path) == {"NC-004"}
+
+
+HELPER_RETURN_BESIDE_A_PROBE = (
+    "use std::process::Command;\n"
+    "fn compile_after_a_helper() {\n"
+    '    let mut command = Command::new(env!("RUSTC"));\n'
+    "    setup(&mut command);\n"
+    '    command.arg("main.rs").status().unwrap();\n'
+    "}\n"
+    "fn setup(target: &mut Command) {\n"
+    "    if skip() {\n"
+    '        target.arg("main.rs");\n'
+    "        return;\n"
+    "    }\n"
+    '    target.arg("--version");\n'
+    "}\n"
+)
+
+
+def test_a_return_and_a_later_call_in_one_piece_guard_the_call(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The call after the `return` shares its piece, so the skipping path builds."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", HELPER_RETURN_BESIDE_A_PROBE)
+    assert ids(tmp_path) == {"NC-004"}
+
+
+HELPER_LATER_UNCONDITIONAL_RETURN = (
+    "use std::process::Command;\n"
+    "fn compile_after_a_helper() {\n"
+    '    let mut command = Command::new("cargo");\n'
+    "    setup(&mut command);\n"
+    "    command.status().unwrap();\n"
+    "}\n"
+    "fn setup(target: &mut Command, skip: bool) {\n"
+    "    if skip {\n"
+    "        return;\n"
+    "    }\n"
+    "    return;\n"
+    '    target.arg("build");\n'
+    "}\n"
+)
+
+
+def test_a_helper_stops_at_a_later_unconditional_return(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The `build` after the second return is unreachable, so neither path builds."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", HELPER_LATER_UNCONDITIONAL_RETURN)
+    assert ids(tmp_path) == set()
 
 
 def test_a_qualified_receiver_does_not_own_the_chain() -> None:

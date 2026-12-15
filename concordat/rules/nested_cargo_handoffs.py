@@ -58,9 +58,13 @@ function whose body holds the call, so a function item declared inside the
 caller is not mistaken for its scope. A `return` in a helper is kept where it is
 written. One inside a block ends only that path, so the statements after it are
 wrapped in a block of their own and have the keyword blanked, because they run
-only when the return was skipped; one with no block open before it in its
-statement ends every path, so the statements after it are dropped rather than
-guarded, since nothing after an unconditional return runs. A call that is the
+only when the return was skipped -- including code that shares the return's
+piece (`if skip { target.arg("main.rs"); return; } target.arg("--version")`),
+whose tail runs only on the skipping path; one with no block open before it in
+its piece ends every path, so the statements after it are dropped rather than
+guarded, since nothing after an unconditional return runs. A later conditional
+return is still read after an earlier one, so an unconditional return written
+after it still ends the rest of the helper. A call that is the
 return's own expression (`return target.arg("--help")`, and the same call
 parenthesised) runs before control leaves, so the return statement itself stays
 unconditional and only what follows it is guarded. The
@@ -78,7 +82,9 @@ the masked source, so a `;` or a `{` in a string moves nothing.
 
 :mod:`concordat.rules.nested_cargo_shadows` answers the scope and shadow
 questions a handoff raises -- which function body holds the call, and what else
-the helper's name may denote there -- and
+the helper's name may denote there --
+:mod:`concordat.rules.nested_cargo_returns` makes a helper's code after a
+`return` conditional for the caller, and
 :mod:`concordat.rules.nested_cargo_arguments` decides what the statements this
 module returns mean.
 """
@@ -90,7 +96,8 @@ import re
 import typing as typ
 
 from .nested_cargo_commands import COMMAND_NEW, _constructor_chain
-from .nested_cargo_receivers import launch_at, reaches_through
+from .nested_cargo_receivers import reaches_through
+from .nested_cargo_returns import _returning_tail
 from .nested_cargo_shadows import (
     FUNCTION_BOUNDARY,
     FileIndex,
@@ -101,11 +108,9 @@ from .nested_cargo_shadows import (
 )
 from .nested_cargo_syntax import (
     _RETURN,
-    _blanked_return,
     _body_span,
     _next_at_depth_zero,
     _parameter_at,
-    _returns_unconditionally,
     closure_pairs,
     inside_closure,
 )
@@ -374,73 +379,6 @@ def _receiver_statements(
     unclosed = sum(piece.count("{") - piece.count("}") for piece in guarded)
     closers = "}" * max(unclosed, 0)
     return Window(";\n".join([*pieces, closers]), ";\n".join([*guarded, closers]))
-
-
-def _returning_tail(
-    pieces: list[str], masked_pieces: list[str], name: str
-) -> tuple[list[str], list[str]]:
-    """Make a helper's statements after a `return` conditional for the caller.
-
-    A `return` ends the helper's path where it is written, and the statements
-    after it run only when the return was skipped. Left as they are, the masked
-    form would make the caller's reader start a new run at them and lose the
-    caller's own continuation from the returning path. Blanking the keyword in
-    the masked form (same length, so the two forms still index each other) and
-    wrapping only the statements after it in one block keeps them conditional,
-    while the return statement itself runs whenever control reaches it: a call
-    that is the return's own expression executes before control leaves, so it
-    is not made conditional by the return that follows it. The caller's
-    statements after the call stay in the run they belong to. The wrapper
-    braces are added to both forms at the same offsets, so a literal in a
-    guarded statement is still read from the text it was written in. A `return`
-    with no block open before it in its piece ends every path through the
-    helper, so the statements after it are dropped rather than guarded: nothing
-    after an unconditional return runs. A launch is the command's own only
-    when it is made on *name*, so a call on another receiver
-    (`other.output()`) does not change the guard.
-
-    Returns
-    -------
-    tuple[list[str], list[str]]
-        The statements as written and masked, with the returning path's tail in
-        a block of its own, or dropped when it is unreachable.
-    """
-    for index, piece in enumerate(masked_pieces):
-        returned = _RETURN.search(piece)
-        if returned is None:
-            continue
-        if _returns_unconditionally(piece, returned.start()):
-            return [*pieces[: index + 1]], [
-                *masked_pieces[:index],
-                _blanked_return(piece),
-            ]
-        tail = [_blanked_return(rest) for rest in masked_pieces[index + 1 :]]
-        if not tail:
-            return [*pieces[: index + 1]], [
-                *masked_pieces[:index],
-                _blanked_return(piece),
-            ]
-        text_tail = list(pieces[index + 1 :])
-        # The guard ends at the helper's last statement, so a launch the
-        # command itself makes earlier on the returning path would sit in a
-        # block the guard's opening brace changes the identity of; the caller's
-        # continuation after the call would then be lost to that launch's path.
-        # A launch on another receiver (`other.output()`) is not the command's
-        # and does not stand in the way. Such a helper keeps the reader's own
-        # block boundary and only has the keyword blanked.
-        if not any(
-            launch_at(before, 0, len(before), name) is not None
-            for before in masked_pieces[: index + 1]
-        ):
-            text_tail[0] = "{" + text_tail[0]
-            tail[0] = "{" + tail[0]
-            text_tail[-1] += "}"
-            tail[-1] += "}"
-        return [
-            *pieces[: index + 1],
-            *text_tail,
-        ], [*masked_pieces[:index], _blanked_return(piece), *tail]
-    return pieces, masked_pieces
 
 
 def _receiver_statement(
