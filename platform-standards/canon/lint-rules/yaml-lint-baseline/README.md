@@ -91,7 +91,9 @@ repository root, as the Makefile's recipes do.
   also needs `-0` or `--null`, so the NUL-delimited listing is split as Git
   wrote it. `$$` is shell syntax, not a Make reference, so `$$(mktemp)` is not
   an unresolved variable. The `mktemp` guard's `exit` status must be 1 to 255:
-  a shell keeps the low eight bits, so `exit 256` is success. A
+  a shell keeps the low eight bits, so `exit 256` is success. A `;` must follow
+  the status, because `exit 1 git ...` is one `exit` call whose extra arguments
+  it refuses, after which the shell continues without running anything. A
   backslash-newline continuation is read as the one shell line Make passes it
   as, and separates words only where a blank or separator already precedes the
   backslash or blanks follow the newline; a continuation inside a word joins

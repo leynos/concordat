@@ -446,12 +446,16 @@ closure_provable(root) if {
 # expands to that probe in command position. The probe's fallback may name
 # one nested Make reference such as `$(HOME)`, so one level of parentheses
 # is allowed inside it before the closing parenthesis.
-# The command word must end where the name ends. Without this boundary a
-# different executable whose name begins with the tool's, such as
-# `yamllint-helper`, would match and its arguments would be read as the tool's.
+# The command word must end where the shell word ends. Only a blank or one of
+# the shell's word-terminating metacharacters ends a word, so an ordinary word
+# character such as `+`, `=` or `,` glued to the name makes a different
+# executable: `yamllint+helper` is one command word, not `yamllint` with an
+# argument.
+tool_word_boundary := `(?:[[:space:];|&()<>]|$)`
+
 bare_tool_word(tool) := sprintf(
-	`(?:(?:[^[:space:];|&()]*/)?%s|\$\(shell[[:space:]]+(?:command -v|which)[[:space:]]+%s(?:[^()]|\([^()]*\))*\))(?:[^A-Za-z0-9_.-]|$)`,
-	[tool, tool],
+	`(?:(?:[^[:space:];|&()]*/)?%s|\$\(shell[[:space:]]+(?:command -v|which)[[:space:]]+%s(?:[^()]|\([^()]*\))*\))%s`,
+	[tool, tool, tool_word_boundary],
 )
 
 tool_word(tool) := sprintf("%s%s", [xargs_wrapper, bare_tool_word(tool)])
@@ -800,7 +804,10 @@ xargs_has_null_delimiter(text) if {
 # list could be discarded and one file linted by name.
 # The final capture holds the arguments of the yamllint invocation that the
 # listing is piped to, so those flags are judged against that invocation alone.
-git_fed_pipeline_prefix := `git[[:space:]]+ls-files([^;|&]*)\|[[:space:]]*xargs(([[:space:]]+-[^[:space:]]+([[:space:]]+[0-9]+)?)*)[[:space:]]+([^[:space:];|&()]*/)?yamllint(?:[^A-Za-z0-9_.-]|$)`
+git_fed_pipeline_prefix := sprintf(
+	`git[[:space:]]+ls-files([^;|&]*)\|[[:space:]]*xargs(([[:space:]]+-[^[:space:]]+([[:space:]]+[0-9]+)?)*)[[:space:]]+([^[:space:];|&()]*/)?yamllint%s`,
+	[tool_word_boundary],
+)
 
 git_fed_yamllint_pattern := sprintf("%s([^;|&]*)", [git_fed_pipeline_prefix])
 
@@ -884,11 +891,14 @@ guarded_redirection := sprintf(
 # 1-9, 10-99, 100-199, 200-249 and 250-255, followed by a non-digit or the end
 # so `256` cannot pass as `25`.
 #
-# The optional separators before and after `exit N` let the following `;` be
-# spaced or not, and a `;` written immediately after the number is consumed by
-# the match rather than being read as part of it.
+# A separator must follow the status. Without one, a status and a command on
+# the same line are a single `exit N CMD`, which in a non-interactive shell
+# reports an error, runs nothing and continues, so `xargs` would read the
+# temporary file whether or not it was ever written. Only `;` (or the end of
+# the recipe line, which is a newline) is accepted here; a later command joined
+# by `&&` would also require the `exit` to have failed.
 guarded_assignment := sprintf(
-	`%s=%s\(mktemp[^;|&<>\x60]*\)[[:space:]]*\|\|[[:space:]]*exit[[:space:]]+(?:[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])(?:[^0-9]|$)[[:space:]]*;?[[:space:]]*`,
+	`%s=%s\(mktemp[^;|&<>\x60]*\)[[:space:]]*\|\|[[:space:]]*exit[[:space:]]+(?:[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])[[:space:]]*;[[:space:]]*`,
 	[guarded_name, shell_dollar_pattern],
 )
 

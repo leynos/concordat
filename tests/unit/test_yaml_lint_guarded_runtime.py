@@ -40,6 +40,7 @@ _COMMENTED_REDIRECTION: typ.Final = "guarded-comment-redirection.mk"
 _OPERAND: typ.Final = "guarded-xargs-option-operand.mk"
 _STRICT_AFTER_SEPARATOR: typ.Final = "guarded-strict-after-separator.mk"
 _EXIT_OVERFLOW: typ.Final = "guarded-exit-overflow.mk"
+_EXIT_RUN_ON: typ.Final = "guarded-exit-run-on.mk"
 
 _FAKE_GIT: typ.Final = """#!/bin/sh
 # Record the arguments Git receives, so a test can see how the shell split the
@@ -318,3 +319,22 @@ def test_exit_256_succeeds_when_mktemp_fails(tmp_path: pathlib.Path) -> None:
 
     assert broken.returncode == 0, broken
     assert _linter_arguments(tmp_path) is None, broken
+
+
+@_needs_tools
+def test_an_exit_without_a_separator_runs_no_command(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`exit 1 git ...` is one `exit` call with arguments, not two commands.
+
+    A non-interactive shell refuses the extra arguments, runs no command, and
+    continues, so `git` never writes the temporary file, xargs reads nothing,
+    and the target still exits zero. The trap that would clean up was also
+    never installed, which is why the scratch file is left behind.
+    """
+    result = _run(tmp_path, _EXIT_RUN_ON)
+
+    assert result.returncode == 0, result
+    assert _git_arguments(tmp_path) is None, result
+    assert _linter_arguments(tmp_path) is None, result
+    assert list((tmp_path / "scratch").iterdir()) != [], result

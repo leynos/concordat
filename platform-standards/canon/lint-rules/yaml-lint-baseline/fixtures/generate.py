@@ -226,6 +226,12 @@ SCENARIOS: typ.Final[dict[str, Scenario]] = {
     # A shell keeps the low eight bits of an exit status, so `exit 256` is 0.
     "guarded_exit_overflow": Scenario(makefile="guarded-exit-overflow"),
     "guarded_exit_small": Scenario(makefile="guarded-exit-small"),
+    # Without a separator, `exit 1 git ...` runs nothing and continues.
+    "guarded_exit_run_on": Scenario(makefile="guarded-exit-run-on"),
+    # Only a shell-metacharacter boundary ends the command word, so
+    # `yamllint+helper` is a different executable.
+    "tool_name_plus_suffix": Scenario(makefile="tool-name-plus-suffix"),
+    "guarded_tool_name_plus_suffix": Scenario(makefile="guarded-tool-name-plus-suffix"),
     "config_file_other": Scenario(makefile="config-file-other"),
     "config_file_attached": Scenario(makefile="config-file-attached"),
     "config_short_attached": Scenario(makefile="config-short-attached"),

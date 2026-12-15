@@ -1020,6 +1020,33 @@ test_guarded_exit_small if {
   count(findings) == 0
 }
 
+# Without a separator, `exit 1 git ...` runs nothing and the shell continues,
+# so the listing is never written and the target can succeed without linting.
+test_guarded_exit_run_on if {
+  findings := policy.deny with input as data.fixtures.guarded_exit_run_on
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 8, "\"lint\"-path recipe runs yamllint without a `git ls-files` list covering *.yml and *.yaml; select tracked YAML only"],
+  }
+  not mentions_mktemp(findings)
+}
+
+# Only a shell-metacharacter boundary ends the command word, so a `+` glued to
+# the name makes a different executable.
+test_tool_name_plus_suffix if {
+  findings := policy.deny with input as data.fixtures.tool_name_plus_suffix
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 0, "no recipe reachable from \"lint\" runs yamllint"],
+  }
+}
+
+test_guarded_tool_name_plus_suffix if {
+  findings := policy.deny with input as data.fixtures.guarded_tool_name_plus_suffix
+  profile(findings) == {
+    ["YL-001", "noncompliant", "Makefile", 0, "no recipe reachable from \"lint\" runs yamllint"],
+  }
+  not mentions_mktemp(findings)
+}
+
 # Only a continuation that already has a proven argument boundary is folded.
 # A backslash-newline inside a word is left as it is, because the shell joins
 # the words on either side rather than separating them.

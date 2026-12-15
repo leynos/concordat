@@ -1600,16 +1600,19 @@ the substitution is not), the same shell variable on both redirections, `-z` and
 `-0` keeping the listing NUL-delimited, `&&` so a failed enumeration cannot
 reach the linter, and no trap other than the `rm -f` cleanup (which may be
 omitted). `N` must be 1 to 255, because a shell keeps the low eight bits of an
-exit status and `exit 256` succeeds. The pathspecs must be whole arguments
-after one matching outer quote pair is removed, so `*.yml.bak` does not count as
-`*.yml`, nested quoting such as `"'*.yml'"` is refused, and a wildcard must be
-quoted so the shell does not expand it first. `git ls-files` may use only `-z`,
-`-c`/`--cached` and `--full-name`, and `-z` must come before `--`, since after
-it every word is a pathspec and Git writes newline-delimited names. The command
-word must end at the tool name, so `yamllint-helper` is a different executable.
-`xargs` may use only `-0`/`--null`, `-r`/`--no-run-if-empty`, `-n`, `-L`, `-P`
-or `-s` with a numeric operand, `-t`/`--verbose` and `-x`/`--exit`; anything
-else is refused, because `-a`/`--arg-file` reads another list,
+exit status and `exit 256` succeeds, and a `;` must follow it, because
+`exit 1 git ...` is one `exit` call that refuses its extra arguments and the
+shell then continues without running anything. The pathspecs must be whole
+arguments after one matching outer quote pair is removed, so `*.yml.bak` does
+not count as `*.yml`, nested quoting such as `"'*.yml'"` is refused, and a
+wildcard must be quoted so the shell does not expand it first. `git ls-files`
+may use only `-z`, `-c`/`--cached` and `--full-name`, and `-z` must come before
+`--`, since after it every word is a pathspec and Git writes newline-delimited
+names. The command word must end at the tool name, at a blank or a shell
+metacharacter, so `yamllint-helper` and `yamllint+helper` are different
+executables. `xargs` may use only `-0`/`--null`, `-r`/`--no-run-if-empty`, `-n`,
+`-L`, `-P` or `-s` with a numeric operand, `-t`/`--verbose` and `-x`/`--exit`;
+anything else is refused, because `-a`/`--arg-file` reads another list,
 `-d`/`--delimiter` replaces the NUL delimiter, `-I`/`-i`/`--replace` stops the
 names being appended, and `--help`, `--show-limits` and `--version` exit
 without running the linter. An option's operand is read where it stands, so
