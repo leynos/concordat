@@ -1749,7 +1749,9 @@
           "target": null,
           "optional": true,
           "in_default": false,
-          "activating_features": [],
+          "activating_features": [
+            "pyo3-build-config"
+          ],
           "in_default_feature": false,
           "default_features": true,
           "requested_features": [],

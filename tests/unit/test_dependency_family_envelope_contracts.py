@@ -387,7 +387,9 @@ def test_an_optional_dependency_records_its_feature_lanes(
     declared = _by_package(build_dependency_family_envelope(tmp_path))
 
     pyo3 = declared["Cargo.toml", "pyo3"]
-    assert pyo3["activating_features"] == ["default"]
+    # No `dep:pyo3` appears anywhere, so Cargo also creates the implicit
+    # `pyo3` feature; `default` is the lane that puts it in a default build.
+    assert pyo3["activating_features"] == ["default", "pyo3"]
     assert pyo3["in_default_feature"] is True
     assert pyo3["in_default"] is True
     sha2 = declared["Cargo.toml", "sha2"]
@@ -454,5 +456,35 @@ def test_a_weak_dependency_feature_does_not_enable_it(
         "Cargo.toml", "serde"
     ]
 
-    assert serde["activating_features"] == []
+    # Cargo's implicit feature named after the dependency still enables it,
+    # even though the weak item alone does not.
+    assert serde["activating_features"] == ["serde"]
     assert serde["in_default_feature"] is False
+
+
+def test_a_dep_item_suppresses_the_implicit_feature(tmp_path: pathlib.Path) -> None:
+    """`dep:<key>` anywhere in `[features]` removes Cargo's implicit lane."""
+    _write(
+        tmp_path,
+        "Cargo.toml",
+        '[package]\nname = "demo"\nversion = "0.1.0"\n\n'
+        '[dependencies]\nsha2 = { version = "0.11.0", optional = true }\n\n'
+        '[features]\nlegacy = ["dep:sha2"]\n',
+    )
+    _write(
+        tmp_path,
+        "Cargo.lock",
+        'version = 4\n\n[[package]]\nname = "sha2"\nversion = "0.11.0"\n',
+    )
+    _write(
+        tmp_path,
+        ".github/dependabot.yml",
+        "version: 2\nupdates:\n  - package-ecosystem: cargo\n    directory: /\n"
+        "    schedule:\n      interval: daily\n    groups:\n"
+        "      minor-and-patch:\n        patterns: ['*']\n"
+        "        update-types: [minor, patch]\n",
+    )
+
+    sha2 = _by_package(build_dependency_family_envelope(tmp_path))["Cargo.toml", "sha2"]
+
+    assert sha2["activating_features"] == ["legacy"]
