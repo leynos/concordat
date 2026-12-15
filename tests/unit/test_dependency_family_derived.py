@@ -283,3 +283,82 @@ def test_a_mapping_derived_inputs_section_is_a_problem(
 
     assert found == []
     assert problems == ["dependencies.derived_inputs in .concordat is not a list"]
+
+
+def test_an_unknown_comparison_is_unresolved(tmp_path: pathlib.Path) -> None:
+    """A `satisfies` clause the audit cannot evaluate is DF-006, not a match."""
+    (tmp_path / "Cargo.toml").write_text("", encoding="utf-8")
+    (tmp_path / "Makefile").write_text(
+        "PYO3_VERSION := 0.28.3\n\ncheck:\n\t@echo $(PYO3_VERSION)\n",
+        encoding="utf-8",
+    )
+
+    found = derived_inputs(
+        tmp_path,
+        {
+            "derived_inputs": [
+                {
+                    "id": "pyo3-version",
+                    "comparator": "satisfies",
+                    "canonical": {"manifest": "Cargo.toml", "package": "pyo3"},
+                    "selectors": [
+                        {
+                            "kind": "makefile-variable",
+                            "path": "Makefile",
+                            "variable": "PYO3_VERSION",
+                        }
+                    ],
+                    "rationale": "one PyO3 line across the build",
+                    "review_trigger": "review when PyO3 0.29 is adopted",
+                }
+            ]
+        },
+        [_declaration("pyo3", "!=1.2.*")],
+        [],
+    )
+
+    selector = found[0]["selectors"][0]
+    assert selector["status"] == "unresolved"
+    assert selector["matches"] is None
+    assert "comparison" in (selector["reason"] or "")
+
+
+def test_a_declared_sibling_is_checked_too(tmp_path: pathlib.Path) -> None:
+    """A sibling pin is part of the check set, so drift is not missed."""
+    (tmp_path / "Cargo.toml").write_text("", encoding="utf-8")
+    (tmp_path / "a.mk").write_text("VERSION := 1.2.3\n", encoding="utf-8")
+    (tmp_path / "b.mk").write_text("VERSION := 9.9.9\n", encoding="utf-8")
+
+    found = derived_inputs(
+        tmp_path,
+        {
+            "derived_inputs": [
+                {
+                    "id": "copy",
+                    "comparator": "equal",
+                    "canonical": {"manifest": "Cargo.toml", "package": "maturin"},
+                    "selectors": [
+                        {
+                            "kind": "makefile-variable",
+                            "path": "a.mk",
+                            "variable": "VERSION",
+                        }
+                    ],
+                    "siblings": [
+                        {
+                            "kind": "makefile-variable",
+                            "path": "b.mk",
+                            "variable": "VERSION",
+                        }
+                    ],
+                    "rationale": "one release across both templates",
+                    "review_trigger": "review when the release changes",
+                }
+            ]
+        },
+        [_declaration("maturin", "==1.2.3", ecosystem="uv")],
+        [],
+    )
+
+    kinds = [(s["path"], s["matches"]) for s in found[0]["selectors"]]
+    assert kinds == [("a.mk", True), ("b.mk", False)]

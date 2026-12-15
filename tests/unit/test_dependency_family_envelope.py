@@ -93,6 +93,15 @@ dependencies = ["maturin[patchelf]==1.13.3", "Typing_Extensions>=4,<5"]
 [dependency-groups]
 dev = ["pytest>=8", "pylint~=4.0"]
 """
+_CARGO_FAMILY = """\
+[package]
+name = "demo"
+version = "0.1.0"
+
+[dependencies]
+pyo3 = "0.28.3"
+pyo3-build-config = "0.28.3"
+"""
 _SURFACES = (
     "language:\n  rust:\n    surfaces:\n"
     "      - path: rust/Cargo.toml\n      - path: rust/native/Cargo.toml\n"
@@ -560,3 +569,21 @@ def test_an_ignore_wildcard_and_python_spelling_protect_a_package(
     ]
 
     assert declared["coverage"]["ignored"] is True
+
+
+def test_a_missing_cargo_lock_is_a_problem_fact(tmp_path: pathlib.Path) -> None:
+    """A grouped family without its lock is indeterminate, never a clean pass."""
+    _write(tmp_path, "Cargo.toml", _CARGO_FAMILY)
+    _write(
+        tmp_path,
+        ".github/dependabot.yml",
+        "version: 2\nupdates:\n  - package-ecosystem: cargo\n    directory: /\n"
+        "    schedule:\n      interval: daily\n    groups:\n"
+        "      pyo3:\n        patterns: ['pyo3', 'pyo3-build-config']\n"
+        "      minor-and-patch:\n        patterns: ['*']\n"
+        "        update-types: [minor, patch]\n",
+    )
+
+    problems = build_dependency_family_envelope(tmp_path)["problems"]
+
+    assert any("cannot be judged" in problem for problem in problems), problems

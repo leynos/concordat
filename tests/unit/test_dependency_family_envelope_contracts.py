@@ -351,3 +351,46 @@ def test_an_exception_with_an_unusable_manifest_is_dropped(
 
     assert envelope["exceptions"] == []
     assert "manifest that is not text" in " ".join(envelope["problems"])
+
+
+def test_an_optional_dependency_records_its_feature_lanes(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Record which feature lanes activate an optional dependency.
+
+    `[features] default` turns one on for a default build; a lane no default
+    lists leaves it out.
+    """
+    _write(
+        tmp_path,
+        "Cargo.toml",
+        '[package]\nname = "demo"\nversion = "0.1.0"\n\n'
+        '[dependencies]\npyo3 = { version = "0.28.3", optional = true }\n'
+        'sha2 = { version = "0.11.0", optional = true }\n\n'
+        '[features]\ndefault = ["pyo3"]\nlegacy = ["dep:sha2"]\n',
+    )
+    _write(
+        tmp_path,
+        "Cargo.lock",
+        'version = 4\n\n[[package]]\nname = "pyo3"\nversion = "0.28.3"\n\n'
+        '[[package]]\nname = "sha2"\nversion = "0.11.0"\n',
+    )
+    _write(
+        tmp_path,
+        ".github/dependabot.yml",
+        "version: 2\nupdates:\n  - package-ecosystem: cargo\n    directory: /\n"
+        "    schedule:\n      interval: daily\n    groups:\n"
+        "      minor-and-patch:\n        patterns: ['*']\n"
+        "        update-types: [minor, patch]\n",
+    )
+
+    declared = _by_package(build_dependency_family_envelope(tmp_path))
+
+    pyo3 = declared["Cargo.toml", "pyo3"]
+    assert pyo3["activating_features"] == ["default"]
+    assert pyo3["in_default_feature"] is True
+    assert pyo3["in_default"] is True
+    sha2 = declared["Cargo.toml", "sha2"]
+    assert sha2["activating_features"] == ["legacy"]
+    assert sha2["in_default_feature"] is False
+    assert sha2["in_default"] is False
