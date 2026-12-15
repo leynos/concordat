@@ -41,11 +41,22 @@ _TOOL_VERSION: typ.Final = re.compile(
 def _makefile_facts(
     checkout: pathlib.Path, path: str
 ) -> tuple[MakefileFacts | None, str | None]:
-    """Return a Makefile's facts, or why they could not be read."""
+    """Return a Makefile's facts, or why they could not be read.
+
+    The reason names only the path the selector gave, never the absolute
+    checkout path, so a fact recorded from a scratch directory carries no
+    machine-specific location into the envelope.
+
+    Returns
+    -------
+    tuple[MakefileFacts | None, str | None]
+        The facts, or None and the reason the file could not be read.
+    """
     try:
         return inspect_makefile(checkout / path), None
     except Exception as error:  # noqa: BLE001 - a selector fact, not a crash
-        return None, str(error)
+        detail = str(error).replace(str(checkout), ".").replace(f"{checkout}/", "")
+        return None, f"{path} cannot be read: {detail}"
 
 
 def makefile_variable(checkout: pathlib.Path, table: dict[str, object]) -> Selector:

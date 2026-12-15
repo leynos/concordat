@@ -329,6 +329,19 @@ test_derived_equal_drifted if {
   profile(findings) == {["DF-004", "noncompliant"]}
 }
 
+# A declared sibling file is missing: the canonical value cannot be checked
+# against it, so the derived input is indeterminate.
+test_derived_sibling_missing if {
+  findings := policy.deny with input as data.fixtures.derived_sibling_missing
+  profile(findings) == {["DF-006", "indeterminate"]}
+}
+
+# A declared sibling has drifted from the canonical value.
+test_derived_sibling_drifted if {
+  findings := policy.deny with input as data.fixtures.derived_sibling_drifted
+  profile(findings) == {["DF-004", "noncompliant"]}
+}
+
 # An action pin not in the reviewed SHAs is unapproved.
 test_action_pin_unreviewed if {
   findings := policy.deny with input as data.fixtures.action_pin_unreviewed

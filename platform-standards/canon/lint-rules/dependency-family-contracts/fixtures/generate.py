@@ -388,6 +388,44 @@ dependencies:
       rationale: the wheel template and the build use one maturin release
       review_trigger: review when maturin 1.14 is adopted
 """
+DERIVED_SIBLING_MISSING = """\
+dependencies:
+  derived_inputs:
+    - id: maturin-version
+      comparator: equal
+      canonical:
+        manifest: pyproject.toml
+        package: maturin
+      selectors:
+        - kind: makefile-variable
+          path: Makefile
+          variable: MATURIN_VERSION
+      siblings:
+        - kind: makefile-variable
+          path: absent.mk
+          variable: MATURIN_VERSION
+      rationale: the wheel template and the build use one maturin release
+      review_trigger: review when maturin 1.14 is adopted
+"""
+DERIVED_SIBLING_DRIFTED = """\
+dependencies:
+  derived_inputs:
+    - id: maturin-version
+      comparator: equal
+      canonical:
+        manifest: pyproject.toml
+        package: maturin
+      selectors:
+        - kind: makefile-variable
+          path: Makefile
+          variable: MATURIN_VERSION
+      siblings:
+        - kind: makefile-variable
+          path: other.mk
+          variable: MATURIN_VERSION
+      rationale: the wheel template and the build use one maturin release
+      review_trigger: review when maturin 1.14 is adopted
+"""
 ACTION_SHA = "a" * 40
 REVIEWED_SHA = "b" * 40
 ACTION_PIN = f"""\
@@ -908,6 +946,34 @@ SCENARIOS: dict[str, dict[str, str]] = {
         "uv.lock": UV_LOCK,
         ".concordat": DERIVED_EQUAL,
         "Makefile": MAKEFILE.format(pyo3="0.28.3", maturin="1.14.0"),
+        ".github/dependabot.yml": dependabot(
+            NARROW_FAMILY + CATCH_ALL, extra=IGNORE_FAMILY
+        )
+        + UV_ENTRY
+        + CATCH_ALL,
+    },
+    # A declared sibling file is missing: the canonical value cannot be checked
+    # against it, so the derived input is indeterminate.
+    "derived_sibling_missing": {
+        **base(),
+        "pyproject.toml": MATURIN_PYPROJECT.format(spec="==1.13.3"),
+        "uv.lock": UV_LOCK,
+        ".concordat": DERIVED_SIBLING_MISSING,
+        "Makefile": MAKEFILE.format(pyo3="0.28.3", maturin="1.13.3"),
+        ".github/dependabot.yml": dependabot(
+            NARROW_FAMILY + CATCH_ALL, extra=IGNORE_FAMILY
+        )
+        + UV_ENTRY
+        + CATCH_ALL,
+    },
+    # A declared sibling has drifted from the canonical value.
+    "derived_sibling_drifted": {
+        **base(),
+        "pyproject.toml": MATURIN_PYPROJECT.format(spec="==1.13.3"),
+        "uv.lock": UV_LOCK,
+        ".concordat": DERIVED_SIBLING_DRIFTED,
+        "Makefile": MAKEFILE.format(pyo3="0.28.3", maturin="1.13.3"),
+        "other.mk": "MATURIN_VERSION := 1.14.0\n",
         ".github/dependabot.yml": dependabot(
             NARROW_FAMILY + CATCH_ALL, extra=IGNORE_FAMILY
         )
