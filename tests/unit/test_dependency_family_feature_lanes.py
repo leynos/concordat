@@ -172,7 +172,8 @@ def test_a_direct_dependency_keeps_its_own_default_features(
     `inherited` holds every workspace dependency when the manifest inherits
     any of them, so keying inheritance off that table would let the workspace's
     `default-features = false` override a member's direct declaration. Cargo
-    uses the member's own value.
+    uses the member's own value. `serde` is the inherited dependency, so the
+    table does contain `pyo3`, which the member declares directly.
     """
     _write(
         tmp_path,
@@ -184,7 +185,7 @@ def test_a_direct_dependency_keeps_its_own_default_features(
         tmp_path,
         "native/Cargo.toml",
         '[package]\nname = "native"\nversion = "0.1.0"\n\n'
-        '[dependencies]\npyo3 = { workspace = true }\nserde = "1"\n',
+        '[dependencies]\npyo3 = "0.28.3"\nserde = { workspace = true }\n',
     )
     _write(
         tmp_path,
@@ -198,7 +199,7 @@ def test_a_direct_dependency_keeps_its_own_default_features(
 
     declared = _by_package(build_dependency_family_envelope(tmp_path))
 
-    assert declared["native/Cargo.toml", "pyo3"]["default_features"] is False
+    assert declared["native/Cargo.toml", "pyo3"]["default_features"] is True
     assert declared["native/Cargo.toml", "serde"]["default_features"] is True
 
 
