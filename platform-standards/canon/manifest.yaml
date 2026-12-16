@@ -457,19 +457,19 @@ artifacts:
     path: >-
       platform-standards/canon/lint-rules/tool-acquisition/policy/tool_acquisition.rego
     description: >-
-      Audit-only TA-001 and TA-004 policy reporting a `cargo install` command
+      Audit-only TA-001, TA-004 and TA-005 policy reporting a `cargo install` command
       that compiles a consumed tool, in a workflow, composite action, Makefile
-      or script, and naming the shared-actions action that replaces it, and
+      or script, and naming the shared-actions action that replaces it,
       cargo-binstall installed by a route other than setup-rust or
-      install-binstall, with the repository's own crate exempt and unreadable
+      install-binstall, and a step that installs Mermaid CLI, with the repository's own crate exempt and unreadable
       surfaces indeterminate.
-    sha256: 60bd1c2cd7b63c9b7bad1c5a3e99d73c636c2758faa7a77588cadbf1021e3959
+    sha256: eaa2dba490fab12260dae4b34c5b47af640b0c6b67177b4cbb2d00459e1c0dab
   - id: lint-rule-tool-acquisition-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/tool-acquisition/rule.yaml
     description: >-
       Rule package manifest for the tool-acquisition audit.
-    sha256: 42b202a0bbda889980496f782e7ae93211850c6076513c954c2f72f63731c295
+    sha256: 2f5c1beb3fb0e0e6437ec53680203a46a0a1c70e39bdea2740bb4b82abed180f
   - id: lint-rule-dependabot-update-shape
     type: opa-policy
     path: >-

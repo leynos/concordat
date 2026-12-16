@@ -41,6 +41,18 @@ Feature: Tool acquisition rule run
     When I audit the checkout for tool acquisition
     Then the audit output reports "TA-004" "install-binstall"
 
+  Scenario: Mermaid CLI beside install-nixie blocks and names the Merman route
+    Given a workflow that installs Mermaid CLI beside install-nixie
+    When I audit the checkout for tool acquisition
+    Then the audit exit status is 1
+    And the audit output reports "TA-005" "nixie --renderer merman"
+
+  Scenario: a Merman-only diagram gate with an unrelated browser test is clean
+    Given a workflow that validates diagrams with Merman and tests with Puppeteer
+    When I audit the checkout for tool acquisition
+    Then the audit exit status is 0
+    And the audit table reports zero findings
+
   Scenario: a Whitaker tool is left to the Whitaker rule
     Given a workflow that runs cargo install cargo-dylint
     When I audit the checkout for tool acquisition
