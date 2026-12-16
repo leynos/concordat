@@ -531,3 +531,26 @@ def test_a_same_name_feature_replaces_the_implicit_lane(
     # the same-name `serde = []` feature does not.
     assert serde["activating_features"] == ["derive-all"]
     assert serde["in_default_feature"] is False
+
+
+def test_a_symlinked_pyproject_is_not_read(tmp_path: pathlib.Path) -> None:
+    """A link could point outside the checkout, so it is not evidence."""
+    outside = tmp_path.parent / "outside.toml"
+    outside.write_text(
+        '[project]\nname = "demo"\nversion = "0.1.0"\n'
+        'dependencies = ["typing-extensions>=4,<5"]\n',
+        encoding="utf-8",
+    )
+    nested = tmp_path / "nested"
+    nested.mkdir()
+    (nested / "pyproject.toml").symlink_to(outside)
+    _write(tmp_path, ".github/dependabot.yml", _CATCH_ALL_CONFIG)
+
+    envelope = build_dependency_family_envelope(tmp_path)
+
+    assert any("symbolic link" in problem for problem in envelope["problems"]), (
+        envelope["problems"]
+    )
+    assert "nested/pyproject.toml" not in {
+        d["manifest"] for d in envelope["declarations"]
+    }
