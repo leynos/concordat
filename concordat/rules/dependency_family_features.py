@@ -18,14 +18,17 @@ def cargo_features(
 ) -> tuple[list[str], bool]:
     """Return the features an edge requests and whether defaults stay on.
 
-    A workspace member's `features` are added to the inherited ones and a
-    member's `default-features = false` applies to the inherited dependency
-    too, so both tables are read.
+    A workspace member's `features` are added to the inherited ones. A
+    member's `default-features = false` is an override Cargo honours only from
+    edition 2024 with Rust 1.99 or later; before that it is ignored or
+    rejected unless the workspace table also disables them. The audit cannot
+    establish the member's edition or the toolchain that produced the lock, so
+    this fact is recorded but no finding depends on it.
 
     Returns
     -------
     tuple[list[str], bool]
-        The requested features and whether default features stay enabled.
+        The requested features and whether default features are declared off.
     """
     table = mapping(value) or {}
     parent = mapping(inherited.get(key)) or {}
@@ -102,17 +105,30 @@ def _enables(features: dict[str, list[str]], name: str, key: str) -> bool:
     )
 
 
-def _feature_closure(
-    features: dict[str, list[str]], name: str, seen: set[str] | None = None
-) -> set[str]:
-    """Return *name* and every local feature enabling it reaches, transitively."""
-    found = set() if seen is None else seen
-    if name in found or name not in features:
-        return found
-    found.add(name)
-    for item in features[name]:
-        if _is_local_feature(features, item):
-            _feature_closure(features, item, found)
+def _feature_closure(features: dict[str, list[str]], name: str) -> set[str]:
+    """Return *name* and every local feature enabling it reaches, transitively.
+
+    Traversal uses an explicit stack: a manifest may declare a feature chain
+    longer than Python's recursion limit, and the visited set alone does not
+    bound a chain that never revisits.
+
+    Returns
+    -------
+    set[str]
+        The features reached, including *name* when it is declared.
+    """
+    found: set[str] = set()
+    pending = [name]
+    while pending:
+        current = pending.pop()
+        if current in found or current not in features:
+            continue
+        found.add(current)
+        pending.extend(
+            item
+            for item in features[current]
+            if _is_local_feature(features, item) and item not in found
+        )
     return found
 
 

@@ -347,7 +347,7 @@ def coverage(
         ),
         "ignored": _is_held_back(config, covering, target.package, python=python),
         "held_back_by_breaking": _held_back_by_breaking(
-            covering, target.package, breaking, python=python
+            config, covering, target.package, breaking, python=python
         ),
         "multi_group": _multi_group(config, table, target.package, python=python),
         "ignore_rules": rules,
@@ -355,6 +355,7 @@ def coverage(
 
 
 def _held_back_by_breaking(
+    config: ConfigFile,
     covering: list[tuple[int, dict[str, object]]],
     package: str,
     breaking: str | None,
@@ -375,11 +376,45 @@ def _held_back_by_breaking(
     """
     if breaking is None:
         return False
-    return any(
-        rule["protects_breaking"]
-        for _, entry in covering
-        for rule in ignore_rules(entry, package, python=python, breaking=breaking)
+    # Dependabot builds one job per covering entry and each job applies its own
+    # `ignore` rules. A member is therefore held back for a class only when
+    # every job that can update it ignores it for that class: one ignoring
+    # entry beside another that still takes the package leaves the member free
+    # to move, and the tuple free to drift.
+    scoping = [
+        (index, entry)
+        for index, entry in covering
+        if _scopes(config, entry, package, python=python)
+    ]
+    if not scoping:
+        return False
+    return all(
+        any(
+            rule["protects_breaking"]
+            for rule in ignore_rules(entry, package, python=python, breaking=breaking)
+        )
+        for _, entry in scoping
     )
+
+
+def _scopes(
+    config: ConfigFile, entry: dict[str, object], package: str, *, python: bool
+) -> bool:
+    """Return whether *entry*'s job can update *package* at all.
+
+    A plain entry covers every dependency in its directories. An entry that
+    joins a multi-ecosystem group runs only that group, so it reaches the
+    package only when its `patterns` take it.
+
+    Returns
+    -------
+    bool
+        Whether the entry's job would consider the package before its
+        `ignore` rules are applied.
+    """
+    if entry.get("multi-ecosystem-group") is None:
+        return True
+    return _multi_group(config, entry, package, python=python) is not None
 
 
 def _is_held_back(

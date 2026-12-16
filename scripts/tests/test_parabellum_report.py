@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shlex
 import typing as typ
 
 import pytest
@@ -155,6 +156,26 @@ class TestReport:
 
         assert f"Generated from `{source}` by" in rendered
 
+    def test_the_baseline_command_keeps_custom_paths(
+        self,
+        ledger_path: pathlib.Path,
+    ) -> None:
+        """A baseline rendered from other paths must say so in its command."""
+        ledger_path.write_text(
+            json.dumps(self._record("leynos/alpha", "compliant")) + "\n",
+            encoding="utf-8",
+        )
+        source = "audit runs/ledger.jsonl"
+        output = "audit runs/baseline-report.md"
+
+        rendered = report.render_report(ledger_path, source=source, output=output)
+
+        command = " ".join(rendered.split())
+        # Both paths hold a space, so the command has to quote them; a reader
+        # following it would otherwise pass two arguments.
+        assert shlex.join(["--ledger", source]) in command
+        assert shlex.join(["--output", output]) in command
+
     def test_a_survey_command_names_its_own_ledger_and_output(
         self,
         ledger_path: pathlib.Path,
@@ -299,7 +320,9 @@ class TestReport:
         assert status == 0, f"the report command should succeed, got {status}"
         assert output_path.is_file(), f"{output_path} should have been written"
         assert output_path.read_text(encoding="utf-8") == sweep.render_report(
-            ledger_path, source=ledger_path.as_posix()
+            ledger_path,
+            source=ledger_path.as_posix(),
+            output=output_path.as_posix(),
         ), "the written file should be exactly the rendered report"
 
     @staticmethod

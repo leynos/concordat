@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import itertools as it
 import re
+import shlex
 import textwrap
 import typing as typ
 import unicodedata as ud
@@ -280,14 +281,16 @@ def _command(package: str, source: str | None, output: str | None) -> list[str]:
     list[str]
         The paragraph's remaining lines.
     """
-    if package == RULE_PACKAGE:
-        return ["`python -m scripts.parabellum_sweep report`. Do not edit by hand."]
-    parts = ["python -m scripts.parabellum_sweep report", f"--package {package}"]
+    parts = ["python", "-m", "scripts.parabellum_sweep", "report"]
+    if package != RULE_PACKAGE:
+        parts.extend(["--package", package])
     if source is not None:
-        parts.append(f"--ledger {source}")
+        parts.extend(["--ledger", source])
     if output is not None:
-        parts.append(f"--output {output}")
-    command = "`" + " ".join(parts) + "`."
+        parts.extend(["--output", output])
+    # `shlex.join` quotes a path containing spaces, so the printed command
+    # stays runnable as printed rather than splitting the path in two.
+    command = "`" + shlex.join(parts) + "`."
     return [
         *textwrap.wrap(
             command, width=80, break_long_words=False, break_on_hyphens=False

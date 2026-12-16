@@ -417,13 +417,47 @@ def _manifest_problem(
     inherited = inherited_workspace(
         item.path, documents, query.governed, _named_workspace(item.document)
     )
+    # An inherited alias whose workspace cannot be read resolves to no
+    # published name, so the manifest may declare any relationship member under
+    # it. Reporting the declarations alone would let that silence hide it.
+    unresolved = sorted(_unresolved_inheritance(item.document, inherited))
     related = sorted(_declared_packages(item.document, inherited) & set(query.members))
-    if not related:
+    if not related and not unresolved:
         return None
+    declares = f"declares {', '.join(related)}" if related else "declares none"
+    inherits = (
+        f", and inherits {', '.join(unresolved)} from a workspace that cannot be read"
+        if unresolved
+        else ""
+    )
     return (
-        f"{outside} and declares {', '.join(related)}; "
+        f"{outside} and {declares}{inherits}; "
         "declare language.rust.surfaces in .concordat to read it"
     )
+
+
+def _unresolved_inheritance(
+    parsed: dict[str, object], inherited: dict[str, object]
+) -> set[str]:
+    """Return the inherited dependency keys whose definition is unavailable.
+
+    A table entry written as `key.workspace = true` takes its published name
+    and source from the workspace it belongs to. When that table could not be
+    read, or does not define the key, the alias cannot be resolved to the name
+    a relationship lists.
+
+    Returns
+    -------
+    set[str]
+        The dependency keys whose inherited definition is missing.
+    """
+    return {
+        key
+        for _, _, table in cargo_tables(parsed)
+        for key, value in table.items()
+        if (mapping(value) or {}).get("workspace") is True
+        and inherited.get(key) is None
+    }
 
 
 def _named_workspace(document: dict[str, object]) -> str | None:

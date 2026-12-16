@@ -17,6 +17,7 @@ from __future__ import annotations
 import pathlib
 import posixpath
 import typing as typ
+from urllib.parse import quote
 
 from concordat.errors import OperationalRuleError
 
@@ -131,14 +132,21 @@ def _cargo_lock(
     named = (mapping(parsed.get("package")) or {}).get("workspace")
     if isinstance(named, str):
         directory = pathlib.PurePosixPath(posixpath.normpath(str(parent / named)))
-        if not directory.is_absolute() and ".." not in directory.parts:
-            root = checkout / directory
-            if not root.resolve().is_relative_to(checkout.resolve()):
-                return None, (
-                    f"{directory.as_posix()} is named by package.workspace "
-                    "but resolves outside the checkout"
-                )
-            return root / "Cargo.lock", None
+        if directory.is_absolute() or ".." in directory.parts:
+            # A named workspace outside the checkout is not a fallback: the
+            # manifest belongs to it, so its own lock is not the governing one
+            # and reading it would judge the manifest against the wrong graph.
+            return None, (
+                f"package.workspace names {directory.as_posix()}, "
+                "which is outside the checkout"
+            )
+        root = checkout / directory
+        if not root.resolve().is_relative_to(checkout.resolve()):
+            return None, (
+                f"{directory.as_posix()} is named by package.workspace "
+                "but resolves outside the checkout"
+            )
+        return root / "Cargo.lock", None
     directories = cargo_directories(checkout, manifest, membership)
     owner = directories[1] if len(directories) > 1 else directories[0]
     return checkout / (owner.strip("/") or ".") / "Cargo.lock", None
@@ -459,10 +467,12 @@ def _declared_source(
     git = table.get("git")
     if isinstance(git, str):
         # Cargo records the reference the declaration names as a query on the
-        # locked source, so a different branch of one repository stays a
-        # different source.
+        # locked source, percent-encoding it there, so a different branch of
+        # one repository stays a different source. The reference is encoded
+        # here for the same reason: a raw `#` in a branch name would otherwise
+        # read as the start of the commit fragment when the source is parsed.
         reference = "&".join(
-            f"{kind}={table[kind]}"
+            f"{kind}={quote(str(table[kind]), safe='')}"
             for kind in ("branch", "tag", "rev")
             if isinstance(table.get(kind), str)
         )
