@@ -361,10 +361,14 @@ def test_an_undeclared_nested_cargo_manifest_is_a_problem(
     envelope = build_dependency_family_envelope(tmp_path)
 
     assert envelope["declarations"] == []
+    # `_MEMBER` also inherits `pyo3` from a workspace that is not in the
+    # checkout, so its published name cannot be established; both facts are
+    # reported rather than the declaration alone.
     assert envelope["problems"] == [
         (
             "rust/Cargo.toml is a Cargo manifest outside the governed Rust "
-            "surfaces and declares pyo3, pyo3-build-config, serde-pyobject; declare "
+            "surfaces and declares pyo3, pyo3-build-config, serde-pyobject, and "
+            "inherits pyo3 from a workspace that cannot be read; declare "
             "language.rust.surfaces in .concordat to read it"
         )
     ]

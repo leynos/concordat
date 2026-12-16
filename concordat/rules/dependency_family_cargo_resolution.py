@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 import typing as typ
+from urllib.parse import unquote
 
 from .dependency_family_coverage import sequence
 from .dependency_family_resolution_facts import (
@@ -138,11 +139,16 @@ def _git_matches(entry_source: object, declared: str) -> bool:
         found.group("url")
     ):
         return False
-    recorded = set(filter(None, (found.group("query") or "").split("&")))
+    # Cargo percent-encodes the reference in the lock, so `branch=feature/x`
+    # is recorded as `branch=feature%2Fx`. Comparing the decoded forms keeps a
+    # reference containing `/`, `+`, `#` or `$` matchable.
+    recorded = {
+        unquote(part) for part in filter(None, (found.group("query") or "").split("&"))
+    }
     declared_query = wanted.group("query")
     if declared_query is None:
         return not recorded
-    return set(declared_query.split("&")) <= recorded
+    return {unquote(part) for part in declared_query.split("&")} <= recorded
 
 
 def _source_candidates(
@@ -301,8 +307,17 @@ def _cargo_edge_matches(
     if version is not None and entry_version(entry) != version:
         return False
     if source is not None:
-        return entry.get("source") == source
+        # Cargo writes an edge's source without the resolved `#commit` fragment
+        # the package row carries, so the two are compared up to the fragment.
+        # Without this, two git rows of one name and version both fail to match
+        # their edge and the owner link is lost.
+        return _without_fragment(entry.get("source")) == _without_fragment(source)
     return True
+
+
+def _without_fragment(source: object) -> object:
+    """Return a Cargo source without its `#<commit>` fragment."""
+    return source.split("#", 1)[0] if isinstance(source, str) else source
 
 
 def _cargo_edge(text: str, locked: list[dict[str, object]]) -> dict[str, object] | None:

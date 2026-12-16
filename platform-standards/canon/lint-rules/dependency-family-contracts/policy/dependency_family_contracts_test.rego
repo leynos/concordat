@@ -269,6 +269,13 @@ test_workspace_member_grouped if {
 # maturin into one pull request, and a plain entry ignores them and keeps the
 # rest. The family is grouped, and the plain entries' breaking-class ignores
 # hold every tuple member back.
+# The group entry still takes maturin, so the plain entry's breaking-class
+# ignore protects nothing and the tuple is reported.
+test_maturin_ignore_beside_group if {
+  findings := policy.deny with input as data.fixtures.maturin_ignore_beside_group
+  ids(findings) == {"DF-002"}
+}
+
 test_maturin_two_entries if {
   findings := policy.deny with input as data.fixtures.maturin_two_entries
   count(findings) == 0

@@ -822,16 +822,31 @@ SCENARIOS: dict[str, dict[str, str]] = {
         MULTI_DEFINITION, JOIN_PYO3, JOIN_MATURIN_MISSING
     ),
     # The shape Dependabot needs: an entry that joins a group runs only that
-    # group, so each ecosystem also keeps a plain entry (ignoring the member)
-    # for everything else. The group entry comes first; the plain entry supplies
-    # the groups for the rest. The family is grouped, and the tuple is
-    # protected by the breaking-class ignores, not by the group.
+    # group, so each ecosystem also keeps a plain entry for everything else.
+    # Dependabot runs one job per entry and each job applies its own `ignore`
+    # rules, so every job that reaches a member has to ignore it: the group
+    # entries carry the ignores here, and the plain entries repeat them.
     "maturin_two_entries": {
         **base(),
         "pyproject.toml": MATURIN_PYPROJECT.format(spec="==1.13.3"),
         ".github/dependabot.yml": two_entry_config(
-            CARGO_GROUP_ENTRY + PIP_GROUP_ENTRY,
+            CARGO_GROUP_ENTRY + IGNORE_FAMILY + PIP_GROUP_ENTRY + IGNORE_MATURIN,
             dependabot(NARROW_FAMILY + CATCH_ALL, extra=IGNORE_FAMILY)
+            + PIP_ENTRY
+            + CATCH_ALL
+            + IGNORE_MATURIN,
+        ),
+    },
+    # The group entry takes maturin and does not ignore it, so the plain
+    # entry's breaking-class ignore protects nothing: that job can still move
+    # maturin on its own and the tuple can drift. Neither member is protected
+    # elsewhere, so DF-002 is the only possible finding.
+    "maturin_ignore_beside_group": {
+        **base(),
+        "pyproject.toml": MATURIN_PYPROJECT.format(spec="==1.13.3"),
+        ".github/dependabot.yml": two_entry_config(
+            CARGO_GROUP_ENTRY + PIP_GROUP_ENTRY,
+            dependabot(NARROW_FAMILY + CATCH_ALL)
             + PIP_ENTRY
             + CATCH_ALL
             + IGNORE_MATURIN,

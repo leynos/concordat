@@ -32,7 +32,10 @@ contacts no registry.
   or hold the whole family back together.
 - **DF-002** A `tuple` of independently versioned packages (for example maturin
   with PyO3) with no upper bound and no `ignore` rule that holds a member back
-  for the class that can break it. A group cannot select mutually compatible
+  for the class that can break it. Dependabot runs one job per covering entry
+  and each job applies its own `ignore` rules, so every job that reaches the
+  member must ignore it: an ignore on one entry beside another that still takes
+  the package protects nothing. A group cannot select mutually compatible
   latest versions, an exact pin is the thing a version update replaces, and a
   shared multi-ecosystem group only coordinates delivery: it selects no
   compatible versions and proves no ABI compatibility, so it is not protection.

@@ -259,6 +259,9 @@ def _write_maturin_pyo3(checkout: pathlib.Path, *, joined: bool) -> None:
     )
 
 
+# Dependabot runs one job per entry and each job applies its own `ignore`
+# rules, so every job that reaches a member carries the ignore. The group
+# entries take the family; the plain entries take everything else.
 _TWO_ENTRY_CONFIG: typ.Final = """\
 version: 2
 multi-ecosystem-groups:
@@ -270,10 +273,15 @@ updates:
     directory: /
     multi-ecosystem-group: maturin-pyo3
     patterns: ['pyo3', 'pyo3-build-config']
+    ignore:
+      - dependency-name: pyo3
+      - dependency-name: pyo3-build-config
   - package-ecosystem: uv
     directory: /
     multi-ecosystem-group: maturin-pyo3
     patterns: ['maturin']
+    ignore:
+      - dependency-name: maturin
   - package-ecosystem: cargo
     directory: /
     schedule:
