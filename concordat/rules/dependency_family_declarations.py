@@ -594,20 +594,31 @@ def _lock_document(
     """
     reason = problem or (None if lock is not None else "no lock can be named")
     if lock is not None:
-        if not lock.resolve().is_relative_to(context.checkout.resolve()):
-            # A link in the workspace directory can point the lock outside the
-            # checkout, which would make another repository's versions this
-            # repository's evidence.
-            reason = (
-                f"{_relative(lock, context.checkout)} resolves outside the checkout"
-            )
-        else:
-            document, reason = read_lock(lock)
-            if reason is None:
-                return document, None
+        document, reason = _read_contained(context, lock)
+        if reason is None:
+            return document, None
     reason = reason or "no lock can be named"
     context.problems.append(f"{manifest} cannot be judged: {reason}")
     return None, reason
+
+
+def _read_contained(
+    context: SurfaceContext, lock: pathlib.Path
+) -> tuple[dict[str, object] | None, str | None]:
+    """Return a lock's decoded document, refusing one that leaves the checkout.
+
+    A link in the workspace directory can point the lock outside the checkout,
+    which would make another repository's versions this repository's evidence.
+
+    Returns
+    -------
+    tuple[dict[str, object] | None, str | None]
+        The decoded lock, or None and the reason it cannot be used.
+    """
+    if not lock.resolve().is_relative_to(context.checkout.resolve()):
+        name = _relative(lock, context.checkout)
+        return None, f"{name} resolves outside the checkout"
+    return read_lock(lock)
 
 
 def _relative(path: pathlib.Path, checkout: pathlib.Path) -> str:
