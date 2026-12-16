@@ -617,6 +617,10 @@ IGNORE_FAMILY = (
     "    ignore:\n      - dependency-name: pyo3\n"
     "      - dependency-name: pyo3-build-config\n"
 )
+PATCH_IGNORE = (
+    "    ignore:\n      - dependency-name: pytest-bdd\n"
+    "        update-types: ['version-update:semver-patch']\n"
+)
 IGNORE_MATURIN = "    ignore:\n      - dependency-name: maturin\n"
 PIP_GROUP_ENTRY = (
     "  - package-ecosystem: pip\n    directory: /\n"
@@ -807,8 +811,17 @@ SCENARIOS: dict[str, dict[str, str]] = {
             + "  - package-ecosystem: pip\n    directory: /\n"
             "    schedule:\n      interval: daily\n    groups:\n"
             + CATCH_ALL
-            + "    ignore:\n      - dependency-name: pytest-bdd\n",
+            + "    ignore:\n      - dependency-name: pytest-bdd\n"
+            "        update-types: ['version-update:semver-major']\n",
             MULTI_DEFINITION,
+        ),
+    },
+    # A patch-only ignore rule empties the update but does not protect the
+    # breaking class, so the tuple can still drift apart.
+    "pytest_bdd_patch_ignored": {
+        "pyproject.toml": PYTEST_PYPROJECT,
+        ".github/dependabot.yml": dependabot(
+            CATCH_ALL, Location(ecosystem="pip"), extra=PATCH_IGNORE
         ),
     },
     # The merged cuprum shape: a lone group entry leaves the rest of the

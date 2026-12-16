@@ -258,10 +258,11 @@ test_workspace_member_grouped if {
 
 # The shape Dependabot needs: the group entry takes pyo3, its build crate and
 # maturin into one pull request, and a plain entry ignores them and keeps the
-# rest. The family is grouped, and the breaking-class ignores protect the tuple.
+# rest. The family is grouped, and the plain entries' breaking-class ignores
+# hold every tuple member back.
 test_maturin_two_entries if {
   findings := policy.deny with input as data.fixtures.maturin_two_entries
-  ids(findings) == {"DF-002"}
+  count(findings) == 0
 }
 
 # Both members join one multi-ecosystem group, but their entry-level groups do
@@ -278,12 +279,18 @@ test_family_lone_group_entry if {
   ids(findings) == {"DF-001"}
 }
 
-# pytest-bdd is ignored in the plain entry and the group entry does not take it:
-# nothing updates it, so the pytest tuple is held back. The maturin tuple is not
-# declared (no PyO3), so only the pytest relationship applies.
+# pytest-bdd's breaking class is ignored in the plain entry and the group entry
+# does not take it: nothing updates it, so the pytest tuple is held back.
 test_pytest_bdd_ignored_beside_group_entry if {
   findings := policy.deny with input as data.fixtures.pytest_bdd_ignored_beside_group_entry
   count(findings) == 0
+}
+
+# A patch-only ignore rule empties the update but leaves the breaking class
+# free, so it does not protect the tuple.
+test_pytest_bdd_patch_ignored if {
+  findings := policy.deny with input as data.fixtures.pytest_bdd_patch_ignored
+  ids(findings) == {"DF-002"}
 }
 
 

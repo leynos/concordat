@@ -72,6 +72,7 @@ class Coverage(typ.TypedDict):
     matching: list[str]
     matching_narrow: list[str]
     ignored: bool
+    held_back_by_breaking: bool
     multi_group: str | None
     reason: str | None
     by_update_type: dict[str, GroupMatch | None]
@@ -297,6 +298,7 @@ def _missing_coverage(reason: str, breaking: str | None) -> Coverage:
         "matching": [],
         "matching_narrow": [],
         "ignored": False,
+        "held_back_by_breaking": False,
         "multi_group": None,
         "reason": reason,
         "by_update_type": _empty_types(),
@@ -390,9 +392,40 @@ def coverage(
             _EntryQuery(ecosystem, directories, target, breaking, None),
         ),
         "ignored": _is_held_back(config, covering, target.package, python=python),
+        "held_back_by_breaking": _held_back_by_breaking(
+            covering, target.package, breaking, python=python
+        ),
         "multi_group": _multi_group(config, table, target.package, python=python),
         "ignore_rules": rules,
     }
+
+
+def _held_back_by_breaking(
+    covering: list[tuple[int, dict[str, object]]],
+    package: str,
+    breaking: str | None,
+    *,
+    python: bool,
+) -> bool:
+    """Return whether an `ignore` rule holds *package* back for its breaking class.
+
+    `ignored` records that every covering entry leaves the package alone, but a
+    patch-only or version-limited rule can do that too. Only a rule that covers
+    the breaking class keeps a tuple from drifting, so this is the fact the
+    tuple check reads.
+
+    Returns
+    -------
+    bool
+        Whether a covering entry's ignore rule protects the breaking class.
+    """
+    if breaking is None:
+        return False
+    return any(
+        rule["protects_breaking"]
+        for _, entry in covering
+        for rule in _ignore_rules(entry, package, python=python, breaking=breaking)
+    )
 
 
 def _is_held_back(
@@ -641,6 +674,7 @@ def _entry_coverage(
         "matching": matching,
         "matching_narrow": narrow,
         "ignored": False,
+        "held_back_by_breaking": False,
         "multi_group": None,
         "reason": None,
         "by_update_type": by_type,

@@ -27,7 +27,7 @@ description: >-
   is judged in every update class its members can receive. A repository may
   record a reviewed exception in `.concordat`. Report-only: this rule
   declares no mutations and writes no configuration.
-version: 0.6.1
+version: 0.6.2
 sensor:
   type: conftest
   input: policy-input/dependency-family-contracts
