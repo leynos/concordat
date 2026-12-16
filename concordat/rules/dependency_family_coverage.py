@@ -216,10 +216,23 @@ def _missing_coverage(reason: str, breaking: str | None) -> Coverage:
 
 
 def _entry_covers(entry: object, ecosystem: str, directory: str) -> bool:
-    """Return whether an `updates` entry updates *ecosystem* in *directory*."""
+    """Return whether an `updates` entry updates *ecosystem* in *directory*.
+
+    An entry with a `target-branch` updates the manifests on that branch, not
+    the default branch's. The audit reads the checked-out default branch, so
+    such an entry neither covers the manifest nor protects it with an ignore
+    rule: a release-branch job that ignores a member says nothing about the
+    job that can still update it on the default branch.
+
+    Returns
+    -------
+    bool
+        Whether the entry's job applies to this checkout's manifests.
+    """
     table = mapping(entry)
     return (
         table is not None
+        and table.get("target-branch") is None
         and table.get("package-ecosystem") == ecosystem
         and any(directory_matches(p, directory) for p in entry_directories(table))
     )

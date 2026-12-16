@@ -203,11 +203,17 @@ def _project_declarations(
     )
     directory = "/" if str(parent) == "." else f"/{parent.as_posix()}"
     directories = _directories(directory, workspace_root)
+    # Dependabot merges every requirement of one package in a project into one
+    # dependency, which then reads the groups of all of them. A package named
+    # in both `dependencies` and an extra is therefore production, and
+    # classifying each row alone would let a development-only group appear to
+    # take it.
+    kinds = _effective_kinds(ecosystem, valid)
     declarations = [
         _python_declaration(
             (match, section, extra),
             (config, ecosystem, resolutions),
-            (manifest, directories),
+            (manifest, directories, kinds[normalise(match.group("name"))]),
         )
         for match, section, extra in valid
     ]
@@ -468,15 +474,40 @@ def _read_governing_lock(
     return document, reason
 
 
+def _effective_kinds(
+    ecosystem: str, rows: list[tuple[re.Match[str], str, str | None]]
+) -> dict[str, str | None]:
+    """Return the dependency type Dependabot reads for each package.
+
+    One package may be declared in several places, and Dependabot merges its
+    requirements into one dependency whose groups are the union. A package in
+    a production group anywhere in the project is therefore production.
+
+    Returns
+    -------
+    dict[str, str | None]
+        Each normalised package name's effective type.
+    """
+    kinds: dict[str, str | None] = {}
+    for match, section, extra in rows:
+        package = normalise(match.group("name"))
+        kind = declaration_type(
+            ecosystem, section if extra is None else f"{section}:{extra}"
+        )
+        if kinds.get(package) != "production":
+            kinds[package] = kind
+    return kinds
+
+
 def _python_declaration(
     requirement: tuple[re.Match[str], str, str | None],
     evidence: tuple[ConfigFile | None, str, dict[ResolutionKey, Resolution]],
-    where: tuple[str, cabc.Sequence[str]],
+    where: tuple[str, cabc.Sequence[str], str | None],
 ) -> Declaration:
     """Return one `pyproject.toml` requirement as a declaration fact."""
     match, section, extra = requirement
     config, ecosystem, resolutions = evidence
-    manifest, directories = where
+    manifest, directories, dependency_type = where
     package = normalise(match.group("name"))
     spec = match.group("spec")
     kind, bounded = classify(spec)
@@ -515,12 +546,6 @@ def _python_declaration(
             config,
             ecosystem,
             directories,
-            Target(
-                package,
-                version,
-                declaration_type(
-                    ecosystem, section if extra is None else f"{section}:{extra}"
-                ),
-            ),
+            Target(package, version, dependency_type),
         ),
     }

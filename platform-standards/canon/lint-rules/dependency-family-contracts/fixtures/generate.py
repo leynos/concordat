@@ -15,6 +15,7 @@ Run from the repository root::
 from __future__ import annotations
 
 import json
+import re
 import tempfile
 import typing as typ
 from pathlib import Path
@@ -90,6 +91,16 @@ class Location(typ.NamedTuple):
 
 
 _DEFAULT_LOCATION: typ.Final = Location()
+
+
+def on_branch(entries: str, branch: str) -> str:
+    """Return *entries* (the `updates` items only) retargeted at *branch*."""
+    return re.sub(
+        r"^(  - package-ecosystem: .*)$",
+        rf"\1\n    target-branch: {branch}",
+        entries,
+        flags=re.MULTILINE,
+    )
 
 
 def dependabot(
@@ -835,6 +846,23 @@ SCENARIOS: dict[str, dict[str, str]] = {
             + PIP_ENTRY
             + CATCH_ALL
             + IGNORE_MATURIN,
+        ),
+    },
+    # A `target-branch` entry updates another branch's manifests, so its
+    # breaking-class ignore says nothing about the job that can still take the
+    # update on the default branch. Crediting it would call the tuple
+    # protected; the plain default-branch entry can still move maturin.
+    "maturin_release_branch_ignore": {
+        **base(),
+        "pyproject.toml": MATURIN_PYPROJECT.format(spec="==1.13.3"),
+        ".github/dependabot.yml": dependabot(NARROW_FAMILY + CATCH_ALL)
+        + PIP_ENTRY
+        + CATCH_ALL
+        + on_branch(
+            entries_of(
+                dependabot(CATCH_ALL, Location(ecosystem="uv"), extra=IGNORE_MATURIN)
+            ).replace("package-ecosystem: pip", "package-ecosystem: uv"),
+            "release",
         ),
     },
     # The group entry is the job that handles maturin and it ignores the

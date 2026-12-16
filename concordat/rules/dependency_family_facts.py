@@ -191,6 +191,9 @@ def covered_ecosystems(
         for entry in updates
         if (table := mapping(entry)) is not None
         and isinstance(table.get("package-ecosystem"), str)
+        # A `target-branch` entry updates another branch's manifests, so it does
+        # not monitor this checkout's.
+        and table.get("target-branch") is None
         and _entry_covers(table, directories)
     })
 

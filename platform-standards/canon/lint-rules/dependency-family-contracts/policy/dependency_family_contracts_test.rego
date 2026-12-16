@@ -283,6 +283,13 @@ test_maturin_ignore_on_group_only if {
   ids(findings) == {"DF-002"}
 }
 
+# The release-branch entry ignores maturin, but the default-branch entries that
+# can still update it do not, so counting that rule would suppress DF-002.
+test_maturin_release_branch_ignore if {
+  findings := policy.deny with input as data.fixtures.maturin_release_branch_ignore
+  ids(findings) == {"DF-002"}
+}
+
 test_maturin_two_entries if {
   findings := policy.deny with input as data.fixtures.maturin_two_entries
   count(findings) == 0
