@@ -300,12 +300,25 @@ class TestReportCommandPackageFlag:
         )
         return status
 
-    def test_the_package_reaches_render_report(
+    @pytest.mark.parametrize(
+        ("arguments", "expected"),
+        [
+            pytest.param(
+                ["--package", "nested-cargo-offline-tests"],
+                "nested-cargo-offline-tests",
+                id="named-package",
+            ),
+            pytest.param([], sweep.RULE_PACKAGE, id="campaign-default"),
+        ],
+    )
+    def test_the_report_forwards_its_package_to_the_renderer(
         self,
         monkeypatch: pytest.MonkeyPatch,
         tmp_path: pathlib.Path,
+        arguments: list[str],
+        expected: str,
     ) -> None:
-        """The report command forwards its package selection to the renderer."""
+        """The report command forwards its package selection, or the default."""
         seen: list[str] = []
 
         def fake_render(
@@ -313,9 +326,11 @@ class TestReportCommandPackageFlag:
             package: str = sweep.RULE_PACKAGE,
             *,
             source: str | None = None,
+            output: str | None = None,
         ) -> str:
             """Record the package the renderer is asked for and return a stub."""
             assert source == ledger_path.as_posix()
+            assert output is not None
             seen.append(package)
             return "report\n"
 
@@ -323,44 +338,12 @@ class TestReportCommandPackageFlag:
         output_path = tmp_path / "report.md"
 
         status = self._invoke(
-            ["--package", "nested-cargo-offline-tests"],
-            ledger=tmp_path / "ledger.jsonl",
-            output=output_path,
+            arguments, ledger=tmp_path / "ledger.jsonl", output=output_path
         )
 
         assert status == 0, status
-        assert seen == ["nested-cargo-offline-tests"], seen
+        assert seen == [expected], seen
         assert output_path.read_text(encoding="utf-8") == "report\n"
-
-    def test_the_report_defaults_to_the_campaign_package(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-        tmp_path: pathlib.Path,
-    ) -> None:
-        """Without a package the renderer is asked for the baseline campaign."""
-        seen: list[str] = []
-
-        def fake_render(
-            ledger_path: pathlib.Path,
-            package: str = sweep.RULE_PACKAGE,
-            *,
-            source: str | None = None,
-        ) -> str:
-            """Record the package the renderer is asked for and return a stub."""
-            assert source == ledger_path.as_posix()
-            seen.append(package)
-            return "report\n"
-
-        monkeypatch.setattr(sweep, "render_report", fake_render)
-
-        status = self._invoke(
-            [],
-            ledger=tmp_path / "ledger.jsonl",
-            output=tmp_path / "report.md",
-        )
-
-        assert status == 0, status
-        assert seen == [sweep.RULE_PACKAGE], seen
 
     def test_a_survey_package_will_not_overwrite_the_baseline_report(
         self,
@@ -386,6 +369,7 @@ class TestReportCommandPackageFlag:
             package: str = sweep.RULE_PACKAGE,
             *,
             source: str | None = None,
+            output: str | None = None,
         ) -> str:
             """Record the ledger path if the renderer runs, returning a stub."""
             rendered.append(_ledger_path)
@@ -424,6 +408,7 @@ class TestReportCommandPackageFlag:
             package: str = sweep.RULE_PACKAGE,
             *,
             source: str | None = None,
+            output: str | None = None,
         ) -> str:
             """Record the package the renderer is asked for and return a stub."""
             assert source == ledger_path.as_posix()

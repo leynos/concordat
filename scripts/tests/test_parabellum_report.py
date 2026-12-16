@@ -155,6 +155,33 @@ class TestReport:
 
         assert f"Generated from `{source}` by" in rendered
 
+    def test_a_survey_command_names_its_own_ledger_and_output(
+        self,
+        ledger_path: pathlib.Path,
+    ) -> None:
+        """Following the regeneration line must not write the campaign baseline.
+
+        A pilot keeps its report beside its own ledger, so a command naming
+        the campaign ledger or the shared survey path sends a reader to files
+        this report did not come from.
+        """
+        ledger_path.write_text(
+            json.dumps(self._record("leynos/alpha", "compliant")) + "\n",
+            encoding="utf-8",
+        )
+        source = "docs/parabellum/dependency-family-pilot/ledger.jsonl"
+        output = "docs/parabellum/dependency-family-pilot/report.md"
+
+        rendered = report.render_report(
+            ledger_path, package=SURVEY_PACKAGE, source=source, output=output
+        )
+
+        # The command wraps at the paragraph width, so compare its words.
+        command = " ".join(rendered.split())
+        assert f"--ledger {source}" in command
+        assert f"--output {output}" in command
+        assert f"docs/parabellum/{SURVEY_PACKAGE}-survey.md" not in command
+
     @staticmethod
     def _row_cells(report: str, repository: str) -> list[str]:
         """Return the data cells of *repository*'s row in the rendered table."""

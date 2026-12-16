@@ -288,7 +288,7 @@ def _cargo_surfaces(
         ungoverned_problems(
             checkout,
             ungoverned,
-            ProblemQuery(scope.members, governed_table, scope.unmonitored),
+            ProblemQuery(scope.members, governed_table, scope.unmonitored, documents),
         )
     )
     members = _member_surfaces(checkout, listed, documents, problems)

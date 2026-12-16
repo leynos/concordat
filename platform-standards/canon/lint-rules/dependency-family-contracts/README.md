@@ -74,7 +74,10 @@ contacts no registry.
   ecosystem, or the same Python requirements are covered by both `pip` and `uv`
   entries. Repair: keep one native entry per surface. A pip group's
   `dependency-type` is read against the declaration's own kind, so a group
-  restricted to development dependencies does not cover a runtime one.
+  restricted to development dependencies does not cover a runtime one; an
+  optional dependency is development unless its extra is named `default`,
+  `install_requires` or `dependencies`, which Dependabot's pip production check
+  treats as production.
 - **DF-009** An action a `dependencies.derived_inputs` entry declares as its
   canonical value is not among that entry's reviewed SHAs. Only registered
   actions are checked: a SHA-pinned action no derived input names is outside

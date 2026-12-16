@@ -117,10 +117,11 @@ def _git_matches(entry_source: object, declared: str) -> bool:
 
     Cargo appends the reference it resolved as a query and the exact commit as
     a fragment, so a lock source is `git+URL?branch=main#<sha>` where the
-    declaration names only `git = "URL"` and `branch = "main"`. The base URLs
-    are compared in Cargo's canonical form, and a reference the declaration
-    names must appear in the query: a different branch of the same repository
-    is a different source.
+    declaration names `git = "URL"` and `branch = "main"`. A declaration that
+    names no reference tracks the default branch, which Cargo records with no
+    query at all, so a locked `?branch=next` is a different source even when it
+    is the only entry the repository has. The base URLs are compared in Cargo's
+    canonical form, and the declared reference must be the recorded one.
 
     Returns
     -------
@@ -137,11 +138,11 @@ def _git_matches(entry_source: object, declared: str) -> bool:
         found.group("url")
     ):
         return False
-    wanted_query = wanted.group("query")
-    if wanted_query is None:
-        return True
-    recorded = set((found.group("query") or "").split("&"))
-    return set(wanted_query.split("&")) <= recorded
+    recorded = set(filter(None, (found.group("query") or "").split("&")))
+    declared_query = wanted.group("query")
+    if declared_query is None:
+        return not recorded
+    return set(declared_query.split("&")) <= recorded
 
 
 def _source_candidates(

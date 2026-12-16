@@ -343,6 +343,7 @@ class ProblemQuery(typ.NamedTuple):
     members: cabc.Collection[str]
     governed: dict[str, object]
     unmonitored: cabc.Collection[str]
+    documents: dict[pathlib.PurePosixPath, dict[str, object]]
 
 
 class _LoadedManifest(typ.NamedTuple):
@@ -367,7 +368,9 @@ def ungoverned_problems(
     relationship could apply to it and its absence from the audit hides
     nothing. A manifest the repository has listed under
     `dependencies.unmonitored_manifests` is deliberately outside the audit and
-    draws no problem.
+    draws no problem. Workspace inheritance is resolved against every document
+    the caller read, governed and ungoverned alike, because an inherited alias
+    is defined by the workspace rather than by the manifest that uses it.
 
     Returns
     -------
@@ -381,7 +384,14 @@ def ungoverned_problems(
         )
         for path in nested
     ]
-    documents = {item.path: item.document for item in loaded if item.error is None}
+    # The governed surfaces' documents join the candidates': an inherited
+    # alias is defined by a workspace that may itself be governed, and reading
+    # only the ungoverned manifests would leave that alias unresolved and the
+    # manifest unreported.
+    documents = {
+        **query.documents,
+        **{item.path: item.document for item in loaded if item.error is None},
+    }
     return [
         problem
         for item in sorted(loaded, key=lambda entry: entry.path)

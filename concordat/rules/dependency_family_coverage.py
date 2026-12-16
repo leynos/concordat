@@ -239,6 +239,13 @@ def _covering_directory(
     )
 
 
+_PRODUCTION_GROUPS: typ.Final = frozenset({
+    "default",
+    "install_requires",
+    "dependencies",
+})
+
+
 class Target(typ.NamedTuple):
     """The published package one declaration is matched as.
 
@@ -263,13 +270,14 @@ def declaration_type(ecosystem: str, section: str) -> str | None:
     development. `build-system.requires` is not a production group either.
 
     An optional dependency is read as Dependabot's implementation reads it:
-    `optional-dependencies` members are recorded under their extra's name,
-    which is not one of the production groups, so they are development. The
-    documentation says otherwise and the disagreement is an open bug
+    `optional-dependencies` members are recorded under their extra's name, and
+    the pip production check treats `default`, `install_requires` and
+    `dependencies` as production groups, so an extra named any of those is
+    production and every other extra is development. The documentation calls
+    all optional dependencies production, and that disagreement is an open bug
     (dependabot-core#10606); until it is fixed, the implementation is what the
-    service does, so a production-only group does not cover an extra. Cargo and
-    uv groups do not support `dependency-type` grouping, so those declarations
-    match any group.
+    service does. Cargo and uv groups do not support `dependency-type`
+    grouping, so those declarations match any group.
 
     Returns
     -------
@@ -279,7 +287,9 @@ def declaration_type(ecosystem: str, section: str) -> str | None:
     """
     if ecosystem != "pip":
         return None
-    if section.split(":", 1)[0] == "dependencies":
+    name = section.split(":", 1)[0]
+    extra = section.split(":", 1)[1] if ":" in section else None
+    if name == "dependencies" or extra in _PRODUCTION_GROUPS:
         return "production"
     return "development"
 

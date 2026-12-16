@@ -507,6 +507,45 @@ def test_a_sibling_named_workspace_resolves_an_inherited_alias(
     ), envelope["problems"]
 
 
+def test_a_sibling_named_workspace_resolves_an_inherited_rename(
+    repository: pathlib.Path,
+) -> None:
+    """A governed sibling root supplies the published name behind an alias.
+
+    The ungoverned manifest inherits `pyo3-serde.workspace = true`; only the
+    governed workspace's table says that alias is published as
+    `serde-pyobject`, which is the name a recorded relationship lists. If that
+    text came from the ungoverned candidate alone, this manifest would be
+    passed over and the missing surface declaration never reported.
+    """
+    _write(repository, ".github/dependabot.yml", _CONFIG)
+    _write(
+        repository,
+        ".concordat",
+        "language:\n  rust:\n    surfaces:\n      - path: rust/Cargo.toml\n",
+    )
+    _write(
+        repository,
+        "rust/Cargo.toml",
+        '[workspace]\nmembers = ["native"]\n\n[workspace.dependencies]\n'
+        'pyo3 = "0.28.3"\n'
+        'pyo3-serde = { package = "serde-pyobject", version = "0.9.0" }\n',
+    )
+    _write(
+        repository,
+        "tools/Cargo.toml",
+        '[package]\nname = "tool"\nversion = "0.1.0"\nworkspace = "../rust"\n\n'
+        "[dependencies]\npyo3-serde.workspace = true\n",
+    )
+
+    problems = build_dependency_family_envelope(repository)["problems"]
+
+    assert any(
+        "tools/Cargo.toml" in problem and "serde-pyobject" in problem
+        for problem in problems
+    ), problems
+
+
 def test_a_named_workspace_lock_outside_the_checkout_is_not_read(
     tmp_path: pathlib.Path,
 ) -> None:
