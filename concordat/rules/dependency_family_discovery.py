@@ -211,7 +211,7 @@ def inherited_workspace(
         The workspace dependency table a member of *manifest* inherits from.
     """
     if named is not None:
-        return _named_table(manifest, documents, fallback, named)
+        return _named_table(manifest, documents, named)
     for directory in manifest.parents:
         listed = _workspace_dependencies(directory, documents)
         if listed is not None:
@@ -222,10 +222,20 @@ def inherited_workspace(
 def _named_table(
     manifest: pathlib.PurePosixPath,
     documents: dict[pathlib.PurePosixPath, dict[str, object]],
-    fallback: dict[str, object] | None,
     named: str,
 ) -> dict[str, object]:
-    """Return the table of the workspace a `package.workspace` value names."""
+    """Return the table of the workspace a `package.workspace` value names.
+
+    The owning workspace is the only source. A root fallback describes a
+    different workspace, and merging it would resolve an inherited key the
+    owner never defined.
+
+    Returns
+    -------
+    dict[str, object]
+        The named workspace's dependency table, or an empty one when it cannot
+        be read.
+    """
     target = pathlib.PurePosixPath(posixpath.normpath(str(manifest.parent / named)))
     if target.is_absolute() or ".." in target.parts:
         # A named workspace outside the checkout is not this repository's; the
@@ -235,7 +245,10 @@ def _named_table(
     listed = _workspace_dependencies(target, documents)
     if listed is None:
         return {}
-    return {**(fallback or {}), **listed}
+    # Cargo inherits from the named workspace alone: the checkout root's table
+    # describes a different workspace, so merging it in would resolve a key the
+    # owning workspace never defines.
+    return dict(listed)
 
 
 def _workspace_dependencies(

@@ -837,6 +837,18 @@ SCENARIOS: dict[str, dict[str, str]] = {
             + IGNORE_MATURIN,
         ),
     },
+    # The group entry is the job that handles maturin and it ignores the
+    # breaking class, but the plain pip entry does not. Reading the handling
+    # entry's rules alone would call the tuple protected; the plain job can
+    # still move maturin, so it must be reported.
+    "maturin_ignore_on_group_only": {
+        **base(),
+        "pyproject.toml": MATURIN_PYPROJECT.format(spec="==1.13.3"),
+        ".github/dependabot.yml": two_entry_config(
+            CARGO_GROUP_ENTRY + PIP_GROUP_ENTRY + IGNORE_MATURIN,
+            dependabot(NARROW_FAMILY + CATCH_ALL) + PIP_ENTRY + CATCH_ALL,
+        ),
+    },
     # The group entry takes maturin and does not ignore it, so the plain
     # entry's breaking-class ignore protects nothing: that job can still move
     # maturin on its own and the tuple can drift. Neither member is protected

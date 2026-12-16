@@ -276,6 +276,13 @@ test_maturin_ignore_beside_group if {
   ids(findings) == {"DF-002"}
 }
 
+# The handling group entry ignores maturin but the plain pip entry does not, so
+# that job can still move it alone and the tuple is reported.
+test_maturin_ignore_on_group_only if {
+  findings := policy.deny with input as data.fixtures.maturin_ignore_on_group_only
+  ids(findings) == {"DF-002"}
+}
+
 test_maturin_two_entries if {
   findings := policy.deny with input as data.fixtures.maturin_two_entries
   count(findings) == 0

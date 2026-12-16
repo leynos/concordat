@@ -177,6 +177,44 @@ def test_an_unavailable_named_workspace_reports_its_inherited_alias(
     ), problems
 
 
+def test_a_named_workspace_is_not_widened_by_the_root_table(
+    repository: pathlib.Path,
+) -> None:
+    """An inherited key the owning workspace lacks is unresolved, not borrowed.
+
+    Cargo resolves `workspace = true` from the named workspace alone. Reading
+    the checkout root's table as a fallback would resolve a key the owner
+    never defines, so the manifest would be passed over as unrelated.
+    """
+    _write(repository, ".github/dependabot.yml", _CONFIG)
+    _write(
+        repository,
+        ".concordat",
+        "language:\n  rust:\n    surfaces:\n      - path: rust/Cargo.toml\n",
+    )
+    _write(
+        repository,
+        "Cargo.toml",
+        '[package]\nname = "root"\nversion = "0.1.0"\n\n'
+        "[workspace]\nmembers = []\n\n[workspace.dependencies]\n"
+        'pyo3-serde = { package = "serde-pyobject", version = "0.9.0" }\n',
+    )
+    _write(repository, "rust/Cargo.toml", _WORKSPACE)
+    _write(
+        repository,
+        "tools/Cargo.toml",
+        '[package]\nname = "tool"\nversion = "0.1.0"\nworkspace = "../rust"\n\n'
+        "[dependencies]\npyo3-serde.workspace = true\n",
+    )
+
+    problems = build_dependency_family_envelope(repository)["problems"]
+
+    assert any(
+        "tools/Cargo.toml" in problem and "pyo3-serde" in problem
+        for problem in problems
+    ), problems
+
+
 @pytest.mark.parametrize(
     "order",
     [
