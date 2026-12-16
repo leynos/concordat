@@ -23028,9 +23028,7 @@
             "package_id": "fluent-bundle 0.17.0",
             "member_edges": {
               "digest": [],
-              "fluent-bundle": [
-                "fluent-bundle 0.16.0"
-              ],
+              "fluent-bundle": [],
               "md-5": [],
               "ortho_config": [],
               "pyo3": [],
@@ -29918,9 +29916,7 @@
             "package_id": "fluent-bundle 0.16.0",
             "member_edges": {
               "digest": [],
-              "fluent-bundle": [
-                "fluent-bundle 0.16.0"
-              ],
+              "fluent-bundle": [],
               "md-5": [],
               "ortho_config": [],
               "pyo3": [],

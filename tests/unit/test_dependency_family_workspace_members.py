@@ -293,3 +293,60 @@ def test_an_implicit_path_dependency_member_uses_the_owning_workspace(
     assert declared["resolved"]["lock"] == "Cargo.lock"
     assert declared["resolved"]["package_id"] == "pyo3 0.28.3"
     assert declared["coverage"]["entry"] is not None
+
+
+def test_a_member_glob_does_not_match_a_path_suffix(
+    repository: pathlib.Path,
+) -> None:
+    """`packages/*` selects `packages/demo`, not `extras/packages/demo`."""
+    _write(repository, "Cargo.toml", _workspace('["packages/*"]'))
+    _write(repository, "packages/demo/Cargo.toml", _member(name="demo"))
+    _write(repository, "extras/packages/demo/Cargo.toml", _member(name="demo"))
+
+    manifests = _manifests(repository)
+
+    assert "packages/demo/Cargo.toml" in manifests
+    assert "extras/packages/demo/Cargo.toml" not in manifests
+
+
+def test_an_exclude_glob_does_not_match_a_path_suffix(
+    repository: pathlib.Path,
+) -> None:
+    """An exclude for `packages/demo` does not drop `extras/packages/demo`."""
+    _write(
+        repository,
+        "Cargo.toml",
+        _workspace(
+            '["packages/*", "extras/packages/*"]', 'exclude = ["packages/demo"]\n'
+        ),
+    )
+    _write(repository, "packages/demo/Cargo.toml", _member(name="demo"))
+    _write(repository, "extras/packages/demo/Cargo.toml", _member(name="demo"))
+
+    manifests = _manifests(repository)
+
+    assert "packages/demo/Cargo.toml" not in manifests
+    assert "extras/packages/demo/Cargo.toml" in manifests
+
+
+def test_an_implicit_path_member_is_read_as_a_member(
+    repository: pathlib.Path,
+) -> None:
+    """A listed member's in-tree path dependency is read, not called ungoverned."""
+    _write(repository, "Cargo.toml", _workspace('["native"]'))
+    _write(
+        repository,
+        "native/Cargo.toml",
+        _member(dependencies='helper = { path = "../tools/helper" }'),
+    )
+    _write(repository, "tools/helper/Cargo.toml", _member(name="helper"))
+    _write(repository, "Cargo.lock", _lock())
+
+    envelope = build_dependency_family_envelope(repository)
+
+    assert "tools/helper/Cargo.toml" in {
+        d["manifest"] for d in envelope["declarations"]
+    }
+    assert not [
+        p for p in envelope["problems"] if p.startswith("tools/helper/Cargo.toml")
+    ]

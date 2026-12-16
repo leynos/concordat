@@ -34,8 +34,6 @@ from .dependency_family_discovery import (
     nested_files,
     published_name,
     ungoverned_problems,
-    workspace_info,
-    workspace_member_manifests,
 )
 from .dependency_family_facts import (
     Declaration,
@@ -48,6 +46,11 @@ from .dependency_family_facts import (
     strings,
     text,
 )
+from .dependency_family_membership import (
+    all_member_manifests,
+    cargo_directories,
+    membership_by_root,
+)
 from .dependency_family_resolution import (
     CargoScope,
     Resolution,
@@ -57,7 +60,6 @@ from .dependency_family_resolution import (
 from .dependency_family_versions import known_floor
 from .dependency_family_workspaces import inherited_tables
 from .fs_probe import probe_file
-from .nested_cargo import rooted_member_directories
 from .rust_surfaces import resolve_rust_surfaces
 
 if typ.TYPE_CHECKING:
@@ -125,7 +127,7 @@ def _cargo_lock(
         directory = pathlib.PurePosixPath(posixpath.normpath(str(parent / named)))
         if not directory.is_absolute() and ".." not in directory.parts:
             return checkout / directory / "Cargo.lock"
-    directories = _cargo_directories(checkout, manifest, membership)
+    directories = cargo_directories(checkout, manifest, membership)
     owner = directories[1] if len(directories) > 1 else directories[0]
     return checkout / (owner.strip("/") or ".") / "Cargo.lock"
 
@@ -266,7 +268,7 @@ def _cargo_surfaces(
         return [], {}
     surfaces, declared = resolved
     documents = _workspace_documents(checkout, surfaces, problems)
-    listed = workspace_member_manifests(checkout, surfaces)
+    listed = all_member_manifests(checkout, surfaces, documents)
     governed = {str(surface["path"]) for surface in surfaces}
     ungoverned = _ungoverned_candidates(checkout, governed, listed, problems)
     governed_table = inherited_workspace(pathlib.PurePosixPath("Cargo.toml"), documents)
@@ -325,63 +327,6 @@ def _member_surfaces(
             "parsed": document,
         })
     return surfaces
-
-
-def _membership_by_root(
-    checkout: pathlib.Path,
-    documents: dict[pathlib.PurePosixPath, dict[str, object]],
-) -> dict[pathlib.PurePosixPath, set[pathlib.Path]]:
-    """Return each workspace root's member directories, resolved.
-
-    Cargo adds a path dependency of a member to the workspace even when no
-    `members` glob names it, so membership is read through Cargo's own rules
-    rather than by matching the globs here. Each root is resolved once so a
-    declaration does not repeat the estate-wide walk.
-
-    Returns
-    -------
-    dict[pathlib.PurePosixPath, set[pathlib.Path]]
-        Each root manifest's directory, keyed by the root's relative
-        directory, mapped to the directories it owns.
-    """
-    manifests = {checkout / path: document for path, document in documents.items()}
-    found: dict[pathlib.PurePosixPath, set[pathlib.Path]] = {}
-    for path, document in documents.items():
-        if workspace_info(document) is None:
-            continue
-        root = checkout / path.parent
-        found[path.parent] = rooted_member_directories(checkout, root, manifests)
-    return found
-
-
-def _cargo_directories(
-    checkout: pathlib.Path,
-    manifest: str,
-    membership: dict[pathlib.PurePosixPath, set[pathlib.Path]],
-) -> list[str]:
-    """Return the directories Dependabot may update a Cargo manifest through.
-
-    The manifest's own directory always covers it. An ancestor covers it only
-    when that ancestor defines a workspace that owns the manifest as a member,
-    explicitly or implicitly, and does not exclude it, since Dependabot updates
-    a member through the workspace root it belongs to and not through an
-    unrelated parent.
-
-    Returns
-    -------
-    list[str]
-        The covering directories, nearest first, without duplicates.
-    """
-    path = pathlib.PurePosixPath(manifest)
-    directory = (checkout / path).parent.resolve()
-    found = [directories_of(manifest)[0]]
-    for root in path.parents:
-        if directory not in membership.get(root, set()):
-            continue
-        covered = "/" + str(root).strip("./") if str(root) != "." else "/"
-        if covered not in found:
-            found.append(covered)
-    return found
 
 
 def _cargo_features(
@@ -519,7 +464,7 @@ def cargo_declarations(
     surfaces, documents = _cargo_surfaces(checkout, problems, scope)
     # Membership feeds both the lock a manifest resolves against and the
     # Dependabot entry that covers it, so it is resolved once for the run.
-    membership = _membership_by_root(checkout, documents)
+    membership = membership_by_root(checkout, documents)
     # The workspace reader resolves inheritance against the nearest workspace,
     # honouring `package.workspace`, and refuses a root it cannot reach safely.
     inherited_by_path = inherited_tables(checkout, surfaces, problems)
@@ -542,7 +487,7 @@ def cargo_declarations(
                 "directory": directories_of(manifest)[0],
                 "native": "cargo",
                 "covered": covered_ecosystems(
-                    config, _cargo_directories(checkout, manifest, membership)
+                    config, cargo_directories(checkout, manifest, membership)
                 ),
                 "duplicate": False,
             })
@@ -787,7 +732,7 @@ def _cargo_declaration(
         "coverage": coverage(
             context.config,
             "cargo",
-            _cargo_directories(context.checkout, manifest, context.membership),
+            cargo_directories(context.checkout, manifest, context.membership),
             Target(edge.package, edge.version),
         ),
     }

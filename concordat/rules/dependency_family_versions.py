@@ -188,13 +188,22 @@ def upper_bound(requirement: str, ecosystem: str) -> UpperBound | None:
     ]
     if not bounds:
         return None
+    # Endpoints compare with the same zero padding as `compare`, so `<=2` and
+    # `<2.0` are one limit; on a tie the exclusive limit is the tighter one.
+    # Endpoints compare with `compare`'s zero padding, so `<=2` and `<2.0` are
+    # one limit; on a tie the exclusive limit is the tighter one.
     return min(
         bounds,
-        key=lambda bound: (
-            bound.version,
-            not bound.inclusive,
-        ),
+        key=lambda bound: (_stripped(bound.version), bound.inclusive),
     )
+
+
+def _stripped(parts: tuple[int, ...]) -> tuple[int, ...]:
+    """Return *parts* without trailing zero segments, as `compare` reads them."""
+    end = len(parts)
+    while end > 1 and parts[end - 1] == 0:
+        end -= 1
+    return parts[:end]
 
 
 def _bare_cargo_satisfied(

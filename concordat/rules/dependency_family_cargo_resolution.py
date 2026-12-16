@@ -217,17 +217,35 @@ def _cargo_edge_matches(
 
 
 def _cargo_edge(text: str, locked: list[dict[str, object]]) -> dict[str, object] | None:
-    """Return the package entry one Cargo lock dependency edge names."""
+    """Return the package entry one Cargo lock dependency edge names.
+
+    A source-less edge can name a crate the lock records twice, once from a
+    local path and once from a registry at the same name and version. Cargo
+    selects the unique local entry, so the edge never depends on which table
+    row happens to come first: a unique match is taken, otherwise the single
+    source-less entry, and only genuine ambiguity resolves to nothing.
+
+    Returns
+    -------
+    dict[str, object] | None
+        The entry the edge names, or None when it is genuinely ambiguous.
+    """
     match = _CARGO_EDGE.match(text.strip())
     if match is None:
         return None
-    name = match.group("name")
-    wanted_version = match.group("version")
-    wanted_source = match.group("source")
-    for entry in locked:
-        if _cargo_edge_matches(entry, name, wanted_version, wanted_source):
-            return entry
-    return None
+    wanted = (match.group("name"), match.group("version"), match.group("source"))
+    matches = [entry for entry in locked if _cargo_edge_matches(entry, *wanted)]
+    if len(matches) == 1:
+        return matches[0]
+    if wanted[2] is not None:
+        return None
+    return _unique_local(matches)
+
+
+def _unique_local(matches: list[dict[str, object]]) -> dict[str, object] | None:
+    """Return the one source-less entry, as Cargo's path rule reads it."""
+    local = [entry for entry in matches if entry.get("source") is None]
+    return local[0] if len(local) == 1 else None
 
 
 def _edge_identity(
