@@ -201,6 +201,16 @@ def _entry_problem(problems: list[str], label: str) -> None:
     )
 
 
+class _ContainerQuery(typ.NamedTuple):
+    """One selector container of a derived input and the facts it is read with."""
+
+    table: dict[str, object]
+    key: str
+    identifier: str
+    canonical: Canonical
+    comparator: str
+
+
 class _InputReader:
     """Build one derived-input fact from its declared entry."""
 
@@ -229,13 +239,13 @@ class _InputReader:
             self.declarations,
             comparator,
         )
-        declared = self._selectors(
-            table, "selectors", identifier, canonical_fact, comparator
-        )
-        siblings = self._selectors(
-            table, "siblings", identifier, canonical_fact, comparator
-        )
-        selectors = declared + siblings
+        selectors = [
+            found
+            for key in ("selectors", "siblings")
+            for found in self._selectors(
+                _ContainerQuery(table, key, identifier, canonical_fact, comparator)
+            )
+        ]
         return {
             "id": identifier,
             "comparator": comparator,
@@ -246,14 +256,7 @@ class _InputReader:
             "review_trigger": review_trigger,
         }
 
-    def _selectors(
-        self,
-        table: dict[str, object],
-        key: str,
-        identifier: str,
-        canonical_fact: Canonical,
-        comparator: str,
-    ) -> list[Selector]:
+    def _selectors(self, query: _ContainerQuery) -> list[Selector]:
         """Return one container's selectors, reporting what it drops.
 
         An omitted or empty container is valid. A container that is present but
@@ -265,21 +268,23 @@ class _InputReader:
         list[Selector]
             The declared selectors whose kind the audit recognises.
         """
-        value = table.get(key)
+        value = query.table.get(query.key)
         if value is None:
             return []
         listed = sequence(value)
         if listed is None:
             self.problems.append(
-                f"a dependencies.derived_inputs entry {identifier} has a "
-                f"{key} value that is not a list"
+                f"a dependencies.derived_inputs entry {query.identifier} has a "
+                f"{query.key} value that is not a list"
             )
             return []
-        selectors = selector_list(self.checkout, listed, canonical_fact, comparator)
+        selectors = selector_list(
+            self.checkout, listed, query.canonical, query.comparator
+        )
         unknown = len(listed) - len(selectors)
         if unknown:
             self.problems.append(
-                f"a dependencies.derived_inputs entry {identifier} has "
+                f"a dependencies.derived_inputs entry {query.identifier} has "
                 f"{unknown} selector(s) with an unknown kind"
             )
         return selectors

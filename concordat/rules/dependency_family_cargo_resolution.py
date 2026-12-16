@@ -113,13 +113,22 @@ def _source_candidates(
     return [entry for entry in candidates if entry.get("source") == source]
 
 
+class Wanted(typ.NamedTuple):
+    """One declaration the lock is asked to resolve.
+
+    `source` is the alternative source the declaration names, as `git+URL` or
+    `registry:name`; it keeps two aliases of one package apart.
+    """
+
+    name: str
+    requirement: str | None
+    source: str | None = None
+
+
 def _unique_entry(
     locked: list[dict[str, object]],
-    name: str,
-    requirement: str | None,
+    wanted: Wanted,
     preferred: cabc.Sequence[dict[str, object]] = (),
-    *,
-    source: str | None = None,
 ) -> tuple[dict[str, object] | None, str | None]:
     """Return the one entry for *name* that satisfies *requirement*, or why not.
 
@@ -127,40 +136,34 @@ def _unique_entry(
     ----------
     locked:
         The lock's package entries.
-    name:
-        The declared package name.
-    requirement:
-        The declared requirement, used to reject a stale singleton as well as
-        to narrow several locked versions.
+    wanted:
+        The declared package, its requirement and its declared source.
     preferred:
         The entries the declaring package's own lock edges name. When several
         entries share a name, the one the manifest actually depends on wins,
         provided the declaration still admits it; a stale owner edge never
         overrides the declaration.
-    source:
-        The alternative source the declaration names, as `git+URL` or
-        `registry:name`, which keeps two aliases of one package apart.
 
     Returns
     -------
     tuple[dict[str, object] | None, str | None]
         The entry and None, or None and the reason the identity is unknown.
     """
-    named = _candidates(locked, name)
-    candidates = _source_candidates(named, source)
+    named = _candidates(locked, wanted.name)
+    candidates = _source_candidates(named, wanted.source)
     if not candidates:
         if named:
-            return None, f"{name} is not in the lock from {source}"
-        return None, f"{name} is not in the lock"
+            return None, f"{wanted.name} is not in the lock from {wanted.source}"
+        return None, f"{wanted.name} is not in the lock"
     if len(candidates) == 1:
-        return _validated_candidate(candidates[0], name, requirement)
-    found = _preferred_entry(candidates, preferred, requirement)
+        return _validated_candidate(candidates[0], wanted.name, wanted.requirement)
+    found = _preferred_entry(candidates, preferred, wanted.requirement)
     if found is not None:
         return found, None
-    found = _specifier_entry(candidates, requirement)
+    found = _specifier_entry(candidates, wanted.requirement)
     if found is not None:
         return found, None
-    return None, f"{name} has more than one locked version"
+    return None, f"{wanted.name} has more than one locked version"
 
 
 def _preferred_entry(
@@ -378,11 +381,9 @@ def _owner(
 def resolve_cargo(
     document: dict[str, object],
     lock: str,
-    requirements: cabc.Mapping[str, str],
+    requirements: cabc.Mapping[tuple[str, str | None], str],
     scope: CargoScope,
-    *,
-    source: str | None = None,
-) -> dict[str, Resolution]:
+) -> dict[tuple[str, str | None], Resolution]:
     """Return each declared package's locked identity and the owner's edges.
 
     Parameters
@@ -392,39 +393,39 @@ def resolve_cargo(
     lock:
         The lock path relative to the checkout, recorded as evidence.
     requirements:
-        Declared package name to requirement, used to disambiguate a package
-        the lock records at more than one version.
+        Declared package and source to requirement, used to disambiguate a
+        package the lock records at more than one version or from more than
+        one source.
     scope:
         The reading manifest's package identity and the members whose edges
         are recorded.
-    source:
-        The alternative source the declarations name, when they name one.
 
     Returns
     -------
-    dict[str, Resolution]
-        One resolution per declared package. `member_edges` records the edge
-        from the declaring package to the package being resolved, plus the
+    dict[tuple[str, str | None], Resolution]
+        One resolution per declared package and source. `member_edges` records
+        the edge from the declaring package to the package being resolved, plus the
         resolved entry's own edges to the other members. Edges to unrelated
         siblings are not repeated: two members that merely coexist in one
         manifest do not show that either links the other.
     """
     locked = entries(document)
     owner, _ = _owner(locked, scope.manifest_name, scope.manifest_version)
-    results: dict[str, Resolution] = {}
-    for name, requirement in requirements.items():
+    results: dict[tuple[str, str | None], Resolution] = {}
+    for (name, source), requirement in requirements.items():
         preferred = _owner_targets(owner, locked, name)
         entry, reason = _unique_entry(
-            locked, name, requirement, preferred, source=source
+            locked, Wanted(name, requirement, source), preferred
         )
+        key = (name, source)
         if entry is None:
-            results[name] = {
+            results[key] = {
                 **unresolved(reason or f"{name} is not in the lock", lock),
                 "member_edges": merge_edges(scope.members),
             }
             continue
         version = entry_version(entry) or ""
-        results[name] = {
+        results[key] = {
             "versions": [version],
             "lock": lock,
             "reason": None,

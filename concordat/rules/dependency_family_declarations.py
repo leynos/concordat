@@ -43,9 +43,9 @@ from .dependency_family_facts import (
     no_resolution,
     read_lock,
     representative,
-    strings,
     text,
 )
+from .dependency_family_features import cargo_features, feature_lanes
 from .dependency_family_membership import (
     all_member_manifests,
     cargo_directories,
@@ -336,131 +336,6 @@ def _member_surfaces(
     return surfaces
 
 
-def _cargo_features(
-    value: object, key: str, inherited: dict[str, object]
-) -> tuple[list[str], bool]:
-    """Return the features an edge requests and whether defaults stay on.
-
-    A workspace member's `features` are added to the inherited ones and a
-    member's `default-features = false` applies to the inherited dependency
-    too, so both tables are read.
-
-    Returns
-    -------
-    tuple[list[str], bool]
-        The requested features and whether default features stay enabled.
-    """
-    table = mapping(value) or {}
-    parent = mapping(inherited.get(key)) or {}
-    features = sorted(
-        set(strings(table.get("features"))) | set(strings(parent.get("features")))
-    )
-    default = table.get("default-features", parent.get("default-features", True))
-    return features, default is not False
-
-
-def _feature_lanes(manifest: dict[str, object], key: str) -> tuple[list[str], bool]:
-    """Return the project features that enable one optional dependency.
-
-    Cargo's feature semantics are recorded as Cargo reads them, not as a
-    textual keyword match:
-
-    - a bare item or `dep:<key>` enables the dependency;
-    - `<key>/<feature>` enables the dependency and one of its features;
-    - `<key>?/<feature>` enables that feature only if another lane already
-      enabled the dependency, so it does not enable the dependency itself;
-    - an item naming another feature of this package enables that feature's
-      own items, so activation is transitive (`default = ["legacy"]` with
-      `legacy = ["dep:sha2"]` does put `sha2` in a default build);
-    - Cargo also creates an implicit feature named after the optional
-      dependency, unless some declared feature references it as `dep:<key>`.
-      Enabling that implicit lane (`--features sha2`) builds the dependency.
-
-    Returns
-    -------
-    tuple[list[str], bool]
-        The feature lanes whose enabling activates the dependency, including
-        the implicit one when Cargo creates it, and whether `default` is one
-        of them.
-    """
-    features = _feature_items(manifest)
-    lanes = {name for name in features if _enables(features, name, key)}
-    if _implicit_lane(features, key):
-        lanes.add(key)
-    return sorted(lanes), "default" in lanes
-
-
-def _implicit_lane(features: dict[str, list[str]], key: str) -> bool:
-    """Return whether Cargo creates an implicit feature for the dependency.
-
-    Cargo creates the implicit feature only when the dependency is optional,
-    no `dep:<key>` item appears anywhere in `[features]`, and no declared
-    feature already uses that name. An explicit `serde = []` therefore
-    replaces the implicit lane and does not enable the dependency.
-
-    Returns
-    -------
-    bool
-        Whether Cargo creates the implicit feature for the dependency.
-    """
-    if key in features:
-        return False
-    return not any(
-        item == f"dep:{key}" for items in features.values() for item in items
-    )
-
-
-def _feature_items(manifest: dict[str, object]) -> dict[str, list[str]]:
-    """Return each declared feature and the items it lists."""
-    features = mapping(manifest.get("features")) or {}
-    return {str(name): strings(items) for name, items in features.items()}
-
-
-def _enables(features: dict[str, list[str]], name: str, key: str) -> bool:
-    """Return whether enabling feature *name* enables dependency *key*."""
-    return any(
-        _enables_dependency(item, key, features)
-        for enabled in _feature_closure(features, name)
-        for item in features.get(enabled, ())
-    )
-
-
-def _feature_closure(
-    features: dict[str, list[str]], name: str, seen: set[str] | None = None
-) -> set[str]:
-    """Return *name* and every local feature enabling it reaches, transitively."""
-    found = set() if seen is None else seen
-    if name in found or name not in features:
-        return found
-    found.add(name)
-    for item in features[name]:
-        if _is_local_feature(features, item):
-            _feature_closure(features, item, found)
-    return found
-
-
-def _is_local_feature(features: dict[str, list[str]], item: str) -> bool:
-    """Return whether *item* names another feature of this package."""
-    if "/" in item or item.startswith("dep:"):
-        return False
-    return item in features
-
-
-def _enables_dependency(item: str, key: str, features: dict[str, list[str]]) -> bool:
-    """Return whether one feature item enables dependency *key*."""
-    if item == f"dep:{key}":
-        return True
-    if "/" in item:
-        # A weak `key?/feature` only reaches into an already-enabled
-        # dependency; a strong `key/feature` enables it.
-        if item.startswith(f"{key}?"):
-            return False
-        return item.startswith(f"{key}/")
-    # A bare item names a local feature when one exists, else the optional
-    # dependency.
-    return item == key and item not in features
-
-
 def cargo_declarations(
     checkout: pathlib.Path,
     config: ConfigFile | None,
@@ -615,40 +490,107 @@ def _cargo_resolutions(
         The resolution keyed by published package, requirement and source.
     """
     lock, problem = _cargo_lock(context.checkout, manifest, parsed, context.membership)
-    keys = {
+    keys = _resolution_keys(requirements)
+    document, reason = _lock_document(context, manifest, lock, problem)
+    if document is None:
+        # A missing or unreadable lock is a problem fact of its own, recorded
+        # by `_lock_document`. Returning only per-declaration reasons would let
+        # a family whose coverage is grouped report clean, because the policy
+        # judges update classes from the manifest requirement instead.
+        unknown = reason or "the lock was not read"
+        return {key: no_resolution(unknown, None) for key in keys}
+    resolvable = _Resolvable(
+        document,
+        typ.cast("pathlib.Path", lock),
+        context.checkout,
+        _cargo_scope(context, parsed),
+    )
+    return _resolved_keys(resolvable, keys)
+
+
+def _resolution_keys(
+    requirements: dict[tuple[str, str | None], set[str]],
+) -> set[tuple[str, str | None, str]]:
+    """Return every package, source and range one manifest declares.
+
+    Returns
+    -------
+    set[tuple[str, str | None, str]]
+        One key per distinct declaration, unmatched to any locked entry yet.
+    """
+    return {
         (package, source, requirement)
         for (package, source), declared in requirements.items()
         for requirement in declared
     }
-    if lock is None:
-        reason = problem or "no lock can be named"
-        context.problems.append(f"{manifest} cannot be judged: {reason}")
-        return {key: no_resolution(reason, None) for key in keys}
-    document, reason = read_lock(lock)
-    if reason is not None:
-        # A missing or unreadable lock is a problem fact of its own. Returning
-        # only per-declaration reasons would let a family whose coverage is
-        # grouped report clean, because the policy judges update classes from
-        # the manifest requirement instead. The envelope then carries the
-        # failure as indeterminate evidence rather than a pass.
-        context.problems.append(f"{manifest} cannot be judged: {reason}")
-        return {key: no_resolution(reason, None) for key in keys}
+
+
+def _cargo_scope(context: SurfaceContext, parsed: dict[str, object]) -> CargoScope:
+    """Return the reading manifest's own package identity and members."""
     package = mapping(parsed.get("package")) or {}
-    lock_name = lock.relative_to(context.checkout).as_posix()
+    return CargoScope(
+        text(package.get("name")),
+        parse_cargo_version(package.get("version")),
+        context.member_names,
+    )
+
+
+class _Resolvable(typ.NamedTuple):
+    """One decoded lock, where it sits, and what its readings are keyed by."""
+
+    document: dict[str, object]
+    lock: pathlib.Path
+    checkout: pathlib.Path
+    scope: CargoScope
+
+
+def _resolved_keys(
+    resolvable: _Resolvable,
+    keys: cabc.Collection[tuple[str, str | None, str]],
+) -> dict[tuple[str, str | None, str], Resolution]:
+    """Return each requirement key resolved against *document*.
+
+    Returns
+    -------
+    dict[tuple[str, str | None, str], Resolution]
+        The keyed resolutions, in a stable order.
+    """
+    lock_name = resolvable.lock.relative_to(resolvable.checkout).as_posix()
     return {
         key: resolve_cargo(
-            document,
+            resolvable.document,
             lock_name,
-            {key[0]: key[2]},
-            CargoScope(
-                text(package.get("name")),
-                parse_cargo_version(package.get("version")),
-                context.member_names,
-            ),
-            source=key[1],
-        )[key[0]]
+            {(key[0], key[1]): key[2]},
+            resolvable.scope,
+        )[key[0], key[1]]
         for key in sorted(keys, key=lambda item: (item[0], item[2], item[1] or ""))
     }
+
+
+def _lock_document(
+    context: SurfaceContext,
+    manifest: str,
+    lock: pathlib.Path | None,
+    problem: str | None,
+) -> tuple[dict[str, object] | None, str | None]:
+    """Return a manifest's decoded lock, reporting why it has none.
+
+    The reason is reported once, as a problem fact, so the policy judges the
+    manifest indeterminate rather than falling back to the declared range.
+
+    Returns
+    -------
+    tuple[dict[str, object] | None, str | None]
+        The decoded lock and None, or None and the reason it is unknown.
+    """
+    reason = problem or (None if lock is not None else "no lock can be named")
+    if lock is not None:
+        document, reason = read_lock(lock)
+        if reason is None:
+            return document, None
+    reason = reason or "no lock can be named"
+    context.problems.append(f"{manifest} cannot be judged: {reason}")
+    return None, reason
 
 
 class CargoEntry(typ.NamedTuple):
@@ -718,7 +660,7 @@ def _cargo_edge(
     )
     kind, bounded = classify(requirement)
     optional = (mapping(value) or {}).get("optional") is True
-    features, default_features = _cargo_features(value, key, inherited)
+    features, default_features = cargo_features(value, key, inherited)
     return _CargoEdge(
         requirement=requirement,
         workspace=workspace,
@@ -749,7 +691,7 @@ def _cargo_declaration(
     # Only an optional dependency's activation depends on the project's
     # feature lanes; a required one is always built.
     lanes, default_lane = (
-        _feature_lanes(entry.manifest, key) if edge.optional else ([], False)
+        feature_lanes(entry.manifest, key) if edge.optional else ([], False)
     )
     # A required dependency in a default table is always built; an optional
     # one is built only when a default feature activates it.

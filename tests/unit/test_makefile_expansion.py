@@ -23,18 +23,27 @@ def _variable(
     name: str,
     value: str,
     *,
-    conditions: list[object] | None = None,
-    define: bool = False,
     operator: str = "=",
+    **extra: object,
 ) -> MakeVariable:
-    """Return a variable as `makeutil` reports it."""
+    """Return a variable as `makeutil` reports it.
+
+    `extra` carries the shape flags a test needs (`conditions`, `define_block`),
+    so adding one does not widen this helper's signature.
+
+    Returns
+    -------
+    MakeVariable
+        The variable as `makeutil` reports it.
+    """
+    conditions = typ.cast("list[object] | None", extra.get("conditions"))
     return typ.cast(
         "MakeVariable",
         {
             "name": name,
             "raw_value": value,
             "conditions": conditions or [],
-            "define_block": define,
+            "define_block": bool(extra.get("define_block")),
             "operator": operator,
         },
     )
@@ -53,7 +62,7 @@ def test_ambiguous_assignments_are_left_out() -> None:
         _variable("TWICE", "a"),
         _variable("TWICE", "b"),
         _variable("COND", "c", conditions=[{"kind": "ifeq"}]),
-        _variable("DEF", "d", define=True),
+        _variable("DEF", "d", define_block=True),
     ])
 
     assert values == {}

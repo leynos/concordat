@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import typing as typ
 
+import pytest
+
 from concordat.rules.dependency_family_resolution import (
     CargoScope,
     Lane,
@@ -18,6 +20,9 @@ from concordat.rules.dependency_family_resolution import (
     resolve_cargo,
     resolve_python,
 )
+
+if typ.TYPE_CHECKING:
+    from concordat.rules.dependency_family_resolution_facts import Resolution
 
 _LOCK: typ.Final[dict[str, object]] = {
     "version": 4,
@@ -44,11 +49,11 @@ def test_a_package_is_resolved_to_the_one_entry_its_requirement_admits() -> None
     resolved = resolve_cargo(
         _LOCK,
         "Cargo.lock",
-        {"serde-pyobject": "0.8.0"},
+        {("serde-pyobject", None): "0.8.0"},
         CargoScope("demo", "0.1.0", {"pyo3", "serde-pyobject"}),
     )
 
-    bridge = resolved["serde-pyobject"]
+    bridge = resolved["serde-pyobject", None]
     assert bridge["package_id"] == "serde-pyobject 0.8.0"
     assert bridge["reason"] is None
     # The owner links the 0.9.0 entry, so the declaration's direct identity is
@@ -63,12 +68,12 @@ def test_an_ambiguous_package_is_not_silently_chosen() -> None:
     resolved = resolve_cargo(
         _LOCK,
         "Cargo.lock",
-        {"serde-pyobject": "*"},
+        {("serde-pyobject", None): "*"},
         CargoScope(None, None, {"serde-pyobject"}),
     )
 
-    assert resolved["serde-pyobject"]["package_id"] is None
-    assert resolved["serde-pyobject"]["reason"] == (
+    assert resolved["serde-pyobject", None]["package_id"] is None
+    assert resolved["serde-pyobject", None]["reason"] == (
         "serde-pyobject has more than one locked version"
     )
 
@@ -101,9 +106,9 @@ def test_the_owner_edge_selects_between_identical_versions() -> None:
     resolved = resolve_cargo(
         lock,
         "Cargo.lock",
-        {"serde-pyobject": "0.9.0"},
+        {("serde-pyobject", None): "0.9.0"},
         CargoScope("demo", "0.1.0", {"serde-pyobject"}),
-    )["serde-pyobject"]
+    )["serde-pyobject", None]
 
     assert resolved["reason"] is None
     assert resolved["package_id"] == (
@@ -116,12 +121,12 @@ def test_a_package_absent_from_the_lock_says_so() -> None:
     resolved = resolve_cargo(
         _LOCK,
         "Cargo.lock",
-        {"sha2": "0.10.0"},
+        {("sha2", None): "0.10.0"},
         CargoScope("demo", "0.1.0", {"sha2"}),
     )
 
-    assert resolved["sha2"]["versions"] == []
-    assert resolved["sha2"]["reason"] == "sha2 is not in the lock"
+    assert resolved["sha2", None]["versions"] == []
+    assert resolved["sha2", None]["reason"] == "sha2 is not in the lock"
 
 
 def test_a_virtual_workspace_links_members_through_the_resolved_entry() -> None:
@@ -146,16 +151,16 @@ def test_a_virtual_workspace_links_members_through_the_resolved_entry() -> None:
     resolved = resolve_cargo(
         lock,
         "Cargo.lock",
-        {"pyo3": "0.28.3", "pyo3-build-config": "0.28.3"},
+        {("pyo3", None): "0.28.3", ("pyo3-build-config", None): "0.28.3"},
         CargoScope("native", "0.1.0", {"pyo3", "pyo3-build-config"}),
     )
 
-    assert resolved["pyo3"]["member_edges"]["pyo3-build-config"] == [
+    assert resolved["pyo3", None]["member_edges"]["pyo3-build-config"] == [
         "pyo3-build-config 0.28.3"
     ]
     # The owner depends on both, but that only shows coexistence: the
     # declaration of pyo3-build-config records no link to pyo3.
-    assert resolved["pyo3-build-config"]["member_edges"]["pyo3"] == []
+    assert resolved["pyo3-build-config", None]["member_edges"]["pyo3"] == []
 
 
 def test_python_names_are_resolved_in_their_normalised_form() -> None:
@@ -213,9 +218,9 @@ def test_a_stale_single_locked_version_is_not_resolved() -> None:
     resolved = resolve_cargo(
         lock,
         "Cargo.lock",
-        {"foo": "2.0.0"},
+        {("foo", None): "2.0.0"},
         CargoScope("demo", "0.1.0", {"foo"}),
-    )["foo"]
+    )["foo", None]
 
     assert resolved["package_id"] is None
     assert resolved["reason"] == "foo 1.0.0 in the lock does not satisfy 2.0.0"
@@ -262,36 +267,6 @@ def test_a_uv_identity_and_edge_keep_the_entry_source() -> None:
     assert resolved["reason"] is None
     assert resolved["package_id"] == identity
     assert resolved["member_edges"]["foo"] == [identity]
-
-
-def test_a_source_less_edge_prefers_the_local_entry_whatever_the_order() -> None:
-    """A source-less edge names the unique local crate, not the first row."""
-    lock: dict[str, object] = {
-        "version": 4,
-        "package": [
-            {
-                "name": "demo",
-                "version": "0.1.0",
-                "dependencies": ["bridge 1.0.0"],
-            },
-            {
-                "name": "bridge",
-                "version": "1.0.0",
-                "source": "registry+https://example.test/index",
-            },
-            {"name": "bridge", "version": "1.0.0"},
-        ],
-    }
-
-    resolved = resolve_cargo(
-        lock,
-        "Cargo.lock",
-        {"bridge": "1.0.0"},
-        CargoScope("demo", "0.1.0", {"bridge", "demo"}),
-    )["bridge"]
-
-    assert resolved["reason"] is None
-    assert resolved["package_id"] == "bridge 1.0.0"
 
 
 def test_an_extra_lane_edge_selects_the_extra_version() -> None:
@@ -368,114 +343,106 @@ def test_a_marker_specific_edge_selects_its_lane() -> None:
     assert newer["package_id"] == "dep 1.4.0"
 
 
-def test_the_local_owner_entry_is_preferred_over_a_registry_one() -> None:
-    """A local package and a registry crate can share a name and version."""
-    lock: dict[str, object] = {
+@pytest.mark.parametrize(
+    "packages",
+    [
+        pytest.param(
+            [
+                {"name": "demo", "version": "0.1.0", "dependencies": ["bridge 1.0.0"]},
+                {
+                    "name": "bridge",
+                    "version": "1.0.0",
+                    "source": "registry+https://example.test/index",
+                },
+                {"name": "bridge", "version": "1.0.0"},
+            ],
+            id="edge-prefers-local",
+        ),
+        pytest.param(
+            [
+                {"name": "demo", "version": "0.1.0", "dependencies": ["bridge 1.0.0"]},
+                {"name": "demo", "version": "0.1.0", "source": "registry+https://x"},
+                {"name": "bridge", "version": "1.0.0"},
+            ],
+            id="owner-prefers-local",
+        ),
+    ],
+)
+def test_the_local_entry_is_preferred_over_a_registry_one(
+    packages: list[dict[str, object]],
+) -> None:
+    """A local crate and a registry one can share a name and version.
+
+    Cargo omits `source` for a local package, so a source-less entry is the
+    local one whether it is the owner being read or the entry an edge names.
+    Table order must not decide it.
+    """
+    resolved = resolve_cargo(
+        {"version": 4, "package": packages},
+        "Cargo.lock",
+        {("bridge", None): "1.0.0"},
+        CargoScope("demo", "0.1.0", {"bridge", "demo"}),
+    )["bridge", None]
+
+    assert resolved["reason"] is None
+    assert resolved["package_id"] == "bridge 1.0.0"
+    assert resolved["member_edges"]["bridge"] == ["bridge 1.0.0"]
+
+
+_GIT_BRIDGE: typ.Final = "git+https://example.test/bridge?rev=abc"
+_REGISTRY_ENTRY: typ.Final[dict[str, object]] = {
+    "name": "bridge",
+    "version": "1.0.0",
+    "source": "registry+https://example.test/index",
+}
+
+
+def _bridge_lock(*entries: dict[str, object]) -> dict[str, object]:
+    """Return a lock whose owner depends on one bridge entry."""
+    return {
         "version": 4,
         "package": [
-            {
-                "name": "demo",
-                "version": "0.1.0",
-                "dependencies": ["bridge 1.0.0"],
-            },
-            {"name": "demo", "version": "0.1.0", "source": "registry+https://x"},
-            {"name": "bridge", "version": "1.0.0"},
+            {"name": "demo", "version": "0.1.0", "dependencies": ["bridge 1.0.0"]},
+            *entries,
         ],
     }
 
-    resolved = resolve_cargo(
+
+def _resolve_bridge(lock: dict[str, object], source: str | None) -> Resolution:
+    """Return the resolution of the bridge package from *source*."""
+    return resolve_cargo(
         lock,
         "Cargo.lock",
-        {"bridge": "1.0.0"},
-        CargoScope("demo", "0.1.0", {"bridge", "demo"}),
-    )["bridge"]
-
-    assert resolved["reason"] is None
-    assert resolved["member_edges"]["bridge"] == ["bridge 1.0.0"]
+        {("bridge", source): "1.0.0"},
+        CargoScope("demo", "0.1.0", {"bridge"}),
+    )["bridge", source]
 
 
 def test_a_git_source_selects_the_entry_the_declaration_names() -> None:
     """Two sources serve one name; the declaration's `git` picks its own entry."""
-    lock: dict[str, object] = {
-        "version": 4,
-        "package": [
-            {"name": "demo", "version": "0.1.0"},
-            {
-                "name": "bridge",
-                "version": "1.0.0",
-                "source": "git+https://example.test/bridge?rev=abc",
-            },
-            {
-                "name": "bridge",
-                "version": "1.0.0",
-                "source": "registry+https://example.test/index",
-            },
-        ],
+    git_entry: dict[str, object] = {
+        "name": "bridge",
+        "version": "1.0.0",
+        "source": _GIT_BRIDGE,
     }
 
-    resolved = resolve_cargo(
-        lock,
-        "Cargo.lock",
-        {"bridge": "1.0.0"},
-        CargoScope("demo", "0.1.0", set()),
-        source="git+https://example.test/bridge?rev=abc",
-    )["bridge"]
+    resolved = _resolve_bridge(_bridge_lock(git_entry, _REGISTRY_ENTRY), _GIT_BRIDGE)
 
     assert resolved["reason"] is None
-    assert resolved["package_id"] == (
-        "bridge 1.0.0 (git+https://example.test/bridge?rev=abc)"
-    )
+    assert resolved["package_id"] == f"bridge 1.0.0 ({_GIT_BRIDGE})"
 
 
 def test_a_git_source_that_the_lock_does_not_record_is_unresolved() -> None:
     """A declared source with no matching entry never falls back to a registry."""
-    lock: dict[str, object] = {
-        "version": 4,
-        "package": [
-            {"name": "demo", "version": "0.1.0"},
-            {
-                "name": "bridge",
-                "version": "1.0.0",
-                "source": "registry+https://example.test/index",
-            },
-        ],
-    }
-
-    resolved = resolve_cargo(
-        lock,
-        "Cargo.lock",
-        {"bridge": "1.0.0"},
-        CargoScope("demo", "0.1.0", set()),
-        source="git+https://example.test/bridge?rev=abc",
-    )["bridge"]
+    resolved = _resolve_bridge(_bridge_lock(_REGISTRY_ENTRY), _GIT_BRIDGE)
 
     assert resolved["package_id"] is None
-    assert resolved["reason"] == (
-        "bridge is not in the lock from git+https://example.test/bridge?rev=abc"
-    )
+    assert resolved["reason"] == f"bridge is not in the lock from {_GIT_BRIDGE}"
 
 
 def test_a_named_registry_stays_indeterminate_rather_than_narrowing() -> None:
     """A registry name is not a lock URL, so it never rejects a lone entry."""
-    lock: dict[str, object] = {
-        "version": 4,
-        "package": [
-            {"name": "demo", "version": "0.1.0"},
-            {
-                "name": "bridge",
-                "version": "1.0.0",
-                "source": "registry+https://example.test/index",
-            },
-        ],
-    }
-
-    resolved = resolve_cargo(
-        lock,
-        "Cargo.lock",
-        {"bridge": "1.0.0"},
-        CargoScope("demo", "0.1.0", set()),
-        source="registry:internal",
-    )["bridge"]
+    resolved = _resolve_bridge(_bridge_lock(_REGISTRY_ENTRY), "registry:internal")
 
     assert resolved["reason"] is None
     assert resolved["package_id"] == (

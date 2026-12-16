@@ -306,13 +306,7 @@ def _typed_config() -> ConfigFile:
 
 def test_a_production_declaration_skips_a_development_only_group() -> None:
     """A pip production dependency is not taken by a development group."""
-    fact = coverage(
-        _typed_config(),
-        "pip",
-        ["/"],
-        Target("pytest"),
-        dependency_type="production",
-    )
+    fact = coverage(_typed_config(), "pip", ["/"], Target("pytest", kind="production"))
 
     assert fact["group"] == "prod"
     assert fact["matching"] == ["prod", "any"]
@@ -340,9 +334,7 @@ def test_a_development_declaration_skips_a_production_only_group() -> None:
         "group_order": [list(groups)],
     }
 
-    fact = coverage(
-        config, "pip", ["/"], Target("pytest"), dependency_type="development"
-    )
+    fact = coverage(config, "pip", ["/"], Target("pytest", kind="development"))
 
     assert fact["group"] == "dev"
     assert fact["matching"] == ["dev"]
@@ -351,9 +343,7 @@ def test_a_development_declaration_skips_a_production_only_group() -> None:
 def test_a_group_without_dependency_type_takes_either_kind() -> None:
     """A group naming no type stays eligible, as Dependabot reads it."""
     for kind in ("production", "development"):
-        fact = coverage(
-            _typed_config(), "pip", ["/"], Target("pytest"), dependency_type=kind
-        )
+        fact = coverage(_typed_config(), "pip", ["/"], Target("pytest", kind=kind))
         assert "any" in fact["matching"]
 
 

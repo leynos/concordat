@@ -515,9 +515,12 @@ def _python_declaration(
             config,
             ecosystem,
             directories,
-            Target(package, version),
-            declaration_type(
-                ecosystem, section if extra is None else f"{section}:{extra}"
+            Target(
+                package,
+                version,
+                declaration_type(
+                    ecosystem, section if extra is None else f"{section}:{extra}"
+                ),
             ),
         ),
     }

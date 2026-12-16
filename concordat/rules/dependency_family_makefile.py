@@ -128,15 +128,14 @@ def _segment_versions(
     list[tuple[str, str]]
         Each version and the recipe line that runs it.
     """
-    found: list[tuple[str, str]] = []
-    for words in segments:
-        if not executes_segment(words):
-            continue
-        for word in words[command_start(words) :]:
-            match = _TOOL_VERSION.match(word)
-            if match is not None and match.group("tool") == tool:
-                found.append((match.group("version"), where))
-    return found
+    return [
+        (match.group("version"), where)
+        for words in segments
+        if executes_segment(words)
+        for word in words[command_start(words) :]
+        if (match := _TOOL_VERSION.match(word)) is not None
+        and match.group("tool") == tool
+    ]
 
 
 def _recipe_values(

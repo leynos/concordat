@@ -240,10 +240,17 @@ def _covering_directory(
 
 
 class Target(typ.NamedTuple):
-    """The published package Dependabot matches and its representative version."""
+    """The published package one declaration is matched as.
+
+    `version` is the resolved or declared representative release, which
+    identifies the update class that can break the current line, and `kind` is
+    the dependency type Dependabot reads for the declaration, which a group's
+    `dependency-type` filters on. Either may be unknown.
+    """
 
     package: str
     version: str | None = None
+    kind: str | None = None
 
 
 def declaration_type(ecosystem: str, section: str) -> str | None:
@@ -284,7 +291,6 @@ def coverage(
     ecosystem: str,
     directories: cabc.Sequence[str],
     target: Target,
-    dependency_type: str | None = None,
 ) -> Coverage:
     """Return how Dependabot's configuration treats one published package.
 
@@ -297,12 +303,9 @@ def coverage(
     directories:
         The directories that may cover the manifest, nearest first.
     target:
-        The published package name Dependabot matches and the resolved or
-        declared representative version, which identifies the update class
-        that can break the current line.
-    dependency_type:
-        The type Dependabot reads for the declaration, which a group's
-        `dependency-type` filters on. None leaves groups naming one eligible.
+        The published package name Dependabot matches, the resolved or
+        declared representative version, and the dependency type it reads for
+        the declaration.
 
     Returns
     -------
@@ -332,9 +335,7 @@ def coverage(
             config,
             index,
             table,
-            _EntryQuery(
-                ecosystem, directories, target, breaking, None, dependency_type
-            ),
+            _EntryQuery(ecosystem, directories, target, breaking, None),
         ),
         "ignored": _is_held_back(config, covering, target.package, python=python),
         "held_back_by_breaking": _held_back_by_breaking(
@@ -487,20 +488,16 @@ def _multi_group(
 
 
 def _matching_groups(
-    groups: dict[str, object] | None,
-    order: list[str] | None,
-    package: str,
-    *,
-    dependency_type: str | None = None,
+    groups: dict[str, object] | None, order: list[str] | None, target: Target
 ) -> tuple[list[str], list[str], dict[str, dict[str, object]]]:
-    """Return groups that take *package*, the narrow ones, and their bodies."""
+    """Return groups that take the target package, the narrow ones, and bodies."""
     matching: list[str] = []
     narrow: list[str] = []
     bodies: dict[str, dict[str, object]] = {}
     for name in order or []:
         group = mapping((groups or {}).get(name))
         if group is None or not _group_takes(
-            group, package, dependency_type=dependency_type
+            group, target.package, dependency_type=target.kind
         ):
             continue
         bodies[name] = group
@@ -520,7 +517,7 @@ def _narrow_takes(
     if group is None or _is_catch_all(group):
         return False
     return _group_takes(
-        group, query.package, query.update_type, dependency_type=query.dependency_type
+        group, query.package, query.update_type, dependency_type=query.kind
     )
 
 
@@ -533,7 +530,7 @@ class _MatchQuery(typ.NamedTuple):
     update_type: str
     index: int
     directory: str
-    dependency_type: str | None
+    kind: str | None
 
 
 def _narrow_for_type(query: _MatchQuery, multi: GroupMatch | None) -> list[GroupMatch]:
@@ -556,7 +553,6 @@ class _EntryQuery(typ.NamedTuple):
     target: Target
     breaking: str | None
     multi: GroupMatch | None
-    dependency_type: str | None
 
 
 def _type_maps(
@@ -583,7 +579,7 @@ def _type_maps(
             update_type,
             index,
             directory,
-            query.dependency_type,
+            query.target.kind,
         )
         by_type[update_type] = _first_group(match) or query.multi
         narrow_by_type[update_type] = _narrow_for_type(match, query.multi)
@@ -606,10 +602,7 @@ def _entry_coverage(
     """
     order = config["group_order"][index] if index < len(config["group_order"]) else None
     matching, narrow, _ = _matching_groups(
-        mapping(entry.get("groups")),
-        order,
-        query.target.package,
-        dependency_type=query.dependency_type,
+        mapping(entry.get("groups")), order, query.target
     )
     directory = _covering_directory(entry, query.directories)
     multi = _multi_ecosystem_match(
@@ -664,7 +657,7 @@ def _first_group(query: _MatchQuery) -> GroupMatch | None:
             group,
             query.package,
             query.update_type,
-            dependency_type=query.dependency_type,
+            dependency_type=query.kind,
         ):
             return _group_match(query.index, name, query.directory, group)
     return None
