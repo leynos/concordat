@@ -674,7 +674,7 @@ test_mentions_and_other_packages_are_not_mermaid_cli_installs if {
 		"npm exec -- npm view @mermaid-js/mermaid-cli version",
 		"npm view install @mermaid-js/mermaid-cli",
 		"bun x prettier --check mmdc",
-		"npx --package prettier mmdc",
+		"npx --package=prettier mmdc",
 		"command -v mmdc",
 	] {
 		count(findings(one(command))) == 0
