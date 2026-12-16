@@ -272,11 +272,15 @@ class TestLedgerSelection:
     ) -> None:
         """`_already_ledgered` agrees with a direct scan of the history.
 
-        A commit SHA asks "has this exact commit, under this package version,
-        been recorded"; `None` asks the different question "is this repository
-        excluded from this package's campaign". Both are scoped to the package,
-        so a history mixing two campaigns must not answer either question from
-        the other one's records.
+        A commit SHA asks "does the record the report would show for this
+        repository name that commit and package version"; `None` asks the
+        different question "is this repository excluded from this package's
+        campaign". Both are scoped to the package, so a history mixing two
+        campaigns must not answer either question from the other one's records.
+
+        The commit question reads the last record, not any record: an earlier
+        row is not what a reader of the report sees, so a sweep resumed at a
+        commit the ledger recorded before a later one must not skip its audit.
         """
         for package in _PACKAGES:
             for repository in _REPOS:
@@ -292,14 +296,18 @@ class TestLedgerSelection:
                     )
                     == excluded
                 ), f"{repository} in {package}"
+                history = [
+                    r
+                    for r in ledger
+                    if r["repository"] == repository and r["rule_package"] == package
+                ]
+                latest = history[-1] if history else None
                 for sha in ("a" * 40, "b" * 40):
                     for version in _VERSIONS:
-                        seen = any(
-                            r["repository"] == repository
-                            and r["commit_sha"] == sha
-                            and r["rule_package"] == package
-                            and r["rule_version"] == version
-                            for r in ledger
+                        seen = (
+                            latest is not None
+                            and latest["commit_sha"] == sha
+                            and latest["rule_version"] == version
                         )
                         assert (
                             sweep._already_ledgered(

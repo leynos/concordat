@@ -2346,12 +2346,15 @@ package and package version** is skipped unless `--force` is given, so an
 interrupted sweep resumes by re-running the same command. Records written by
 another package never satisfy the check, and bumping a package's manifest
 version re-opens every repository it had covered, because a policy change can
-change the verdict for the same commit. The `report` subcommand regenerates a
-report from the ledger, filtering to the selected package before choosing each
-repository's latest record. It reports both occurrence counts and, per rule,
-the number of distinct repositories with noncompliant evidence, the number with
-indeterminate-only evidence, and how many would fail if the package's findings
-were promoted to error severity.
+change the verdict for the same commit. The check reads the record the report
+would show — the latest for that repository and package — so re-pinning an
+estate to a commit the ledger recorded before a later one re-audits it rather
+than leaving the report describing the later revision. The `report` subcommand
+regenerates a report from the ledger, filtering to the selected package before
+choosing each repository's latest record. It reports both occurrence counts
+and, per rule, the number of distinct repositories with noncompliant evidence,
+the number with indeterminate-only evidence, and how many would fail if the
+package's findings were promoted to error severity.
 
 `--estate` and `--ledger` point the sweep at another manifest and ledger. Each
 ledger record names the evaluated package and the version read from that

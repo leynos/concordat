@@ -218,6 +218,31 @@ def test_python_requirements_are_normalised_and_classified(
     assert declared["ecosystem"] == "pip"
 
 
+def test_an_unreadable_uv_lock_is_not_reclassified_as_pip(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A lock that exists but cannot be read leaves the ecosystem unknown.
+
+    Treating it as absent would call the project `pip` and resolve its
+    requirements from nothing, hiding the unreadable lock behind a
+    plausible-looking classification.
+    """
+    _write(
+        tmp_path,
+        "pyproject.toml",
+        '[project]\nname = "demo"\nversion = "0.1.0"\n'
+        'dependencies = ["maturin==1.13.3"]\n',
+    )
+    (tmp_path / "uv.lock").mkdir()
+
+    envelope = build_dependency_family_envelope(tmp_path)
+    declared = envelope["declarations"][0]
+
+    assert declared["ecosystem"] == "uv"
+    assert declared["resolved"]["package_id"] is None
+    assert any("uv.lock" in problem for problem in envelope["problems"])
+
+
 @pytest.mark.parametrize(
     ("requirement", "locked", "expected"),
     [

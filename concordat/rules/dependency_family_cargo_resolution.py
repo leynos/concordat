@@ -92,11 +92,34 @@ def _matching_cargo(
     ]
 
 
+def _source_candidates(
+    candidates: list[dict[str, object]], source: str | None
+) -> list[dict[str, object]]:
+    """Return the candidates a declared source selects, when it can select.
+
+    A `git+URL` declaration names the exact source its lock entry records, so
+    the entries from any other source are not candidates. A named registry
+    declaration gives only a registry name; the lock records the registry's
+    URL, which comes from the Cargo configuration this audit does not read, so
+    the name cannot narrow the entries and they are left as they are.
+
+    Returns
+    -------
+    list[dict[str, object]]
+        The candidates the declaration could resolve to.
+    """
+    if source is None or not source.startswith("git+"):
+        return candidates
+    return [entry for entry in candidates if entry.get("source") == source]
+
+
 def _unique_entry(
     locked: list[dict[str, object]],
     name: str,
     requirement: str | None,
     preferred: cabc.Sequence[dict[str, object]] = (),
+    *,
+    source: str | None = None,
 ) -> tuple[dict[str, object] | None, str | None]:
     """Return the one entry for *name* that satisfies *requirement*, or why not.
 
@@ -114,14 +137,20 @@ def _unique_entry(
         entries share a name, the one the manifest actually depends on wins,
         provided the declaration still admits it; a stale owner edge never
         overrides the declaration.
+    source:
+        The alternative source the declaration names, as `git+URL` or
+        `registry:name`, which keeps two aliases of one package apart.
 
     Returns
     -------
     tuple[dict[str, object] | None, str | None]
         The entry and None, or None and the reason the identity is unknown.
     """
-    candidates = _candidates(locked, name)
+    named = _candidates(locked, name)
+    candidates = _source_candidates(named, source)
     if not candidates:
+        if named:
+            return None, f"{name} is not in the lock from {source}"
         return None, f"{name} is not in the lock"
     if len(candidates) == 1:
         return _validated_candidate(candidates[0], name, requirement)
@@ -306,12 +335,27 @@ def _owner_matches(entry: dict[str, object], name: str, version: str | None) -> 
     return version is None or entry_version(entry) == version
 
 
+def _owner_source(entry: dict[str, object]) -> object:
+    """Return a lock entry's source, which Cargo omits for a local package."""
+    return entry.get("source")
+
+
 def _owner(
     locked: list[dict[str, object]],
     manifest_name: str | None,
     manifest_version: str | None,
 ) -> tuple[dict[str, object] | None, str | None]:
-    """Return the lock entry for the manifest's own package, or why not."""
+    """Return the lock entry for the manifest's own package, or why not.
+
+    Cargo omits `source` for a local path package, so a source-less entry is the
+    manifest's own package even when a registry crate shares its name and
+    version. Registry entries are considered only when no local one exists.
+
+    Returns
+    -------
+    tuple[dict[str, object] | None, str | None]
+        The owning entry, or None and the reason it is unknown.
+    """
     if manifest_name is None:
         return None, "the manifest does not name a package"
     matches = [
@@ -319,6 +363,11 @@ def _owner(
         for entry in locked
         if _owner_matches(entry, manifest_name, manifest_version)
     ]
+    local = [entry for entry in matches if _owner_source(entry) is None]
+    if len(local) == 1:
+        return local[0], None
+    if len(local) > 1:
+        return None, f"{manifest_name} has more than one locked version"
     if len(matches) == 1:
         return matches[0], None
     if len(matches) > 1:
@@ -331,6 +380,8 @@ def resolve_cargo(
     lock: str,
     requirements: cabc.Mapping[str, str],
     scope: CargoScope,
+    *,
+    source: str | None = None,
 ) -> dict[str, Resolution]:
     """Return each declared package's locked identity and the owner's edges.
 
@@ -346,6 +397,8 @@ def resolve_cargo(
     scope:
         The reading manifest's package identity and the members whose edges
         are recorded.
+    source:
+        The alternative source the declarations name, when they name one.
 
     Returns
     -------
@@ -361,7 +414,9 @@ def resolve_cargo(
     results: dict[str, Resolution] = {}
     for name, requirement in requirements.items():
         preferred = _owner_targets(owner, locked, name)
-        entry, reason = _unique_entry(locked, name, requirement, preferred)
+        entry, reason = _unique_entry(
+            locked, name, requirement, preferred, source=source
+        )
         if entry is None:
             results[name] = {
                 **unresolved(reason or f"{name} is not in the lock", lock),

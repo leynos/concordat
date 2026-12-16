@@ -5,7 +5,7 @@ Report-only audit of four pinned consumers against the
 written and no scheduled or estate-wide CI was dispatched.
 
 - Date: 2026-12-15.
-- Rule package: `dependency-family-contracts` v0.6.2.
+- Rule package: `dependency-family-contracts` v0.6.3.
 - Relationship data:
   `platform-standards/canon/data/dependency-families.yaml`, SHA-256
   `2571ad9b3e3baa6108cba36ff407d50a12a5e544f6f2ea50c1447fb66da70386`.
@@ -32,10 +32,11 @@ head, so the result can be reproduced after the branches move.
 | tei-rapporteur | noncompliant | DF-002: no `maturin-pyo3` member is protected in every declaration by a bound, an `ignore` rule or a breaking-class `ignore` rule |
 | netsuke        | noncompliant | DF-008: no native `pip` entry                                                                                                     |
 
-The v0.4.1 run, which includes the rebased #456 floor evidence, reproduces
-these verdicts at the same pinned revisions: the collector corrections changed
-how facts are established, not which relationship these four repositories leave
-unprotected.
+Every run since v0.4.1, including the rebased #456 floor evidence and the
+v0.6.3 corrections to source, lane, class-specific ignore and `dependency-type`
+handling, reproduces these verdicts at the same pinned revisions: the collector
+corrections changed how facts are established, not which relationship these
+four repositories leave unprotected.
 
 ## Hypothesis assessment
 

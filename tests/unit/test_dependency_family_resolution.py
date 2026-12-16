@@ -366,3 +366,118 @@ def test_a_marker_specific_edge_selects_its_lane() -> None:
 
     assert older["package_id"] == "dep 1.2.0"
     assert newer["package_id"] == "dep 1.4.0"
+
+
+def test_the_local_owner_entry_is_preferred_over_a_registry_one() -> None:
+    """A local package and a registry crate can share a name and version."""
+    lock: dict[str, object] = {
+        "version": 4,
+        "package": [
+            {
+                "name": "demo",
+                "version": "0.1.0",
+                "dependencies": ["bridge 1.0.0"],
+            },
+            {"name": "demo", "version": "0.1.0", "source": "registry+https://x"},
+            {"name": "bridge", "version": "1.0.0"},
+        ],
+    }
+
+    resolved = resolve_cargo(
+        lock,
+        "Cargo.lock",
+        {"bridge": "1.0.0"},
+        CargoScope("demo", "0.1.0", {"bridge", "demo"}),
+    )["bridge"]
+
+    assert resolved["reason"] is None
+    assert resolved["member_edges"]["bridge"] == ["bridge 1.0.0"]
+
+
+def test_a_git_source_selects_the_entry_the_declaration_names() -> None:
+    """Two sources serve one name; the declaration's `git` picks its own entry."""
+    lock: dict[str, object] = {
+        "version": 4,
+        "package": [
+            {"name": "demo", "version": "0.1.0"},
+            {
+                "name": "bridge",
+                "version": "1.0.0",
+                "source": "git+https://example.test/bridge?rev=abc",
+            },
+            {
+                "name": "bridge",
+                "version": "1.0.0",
+                "source": "registry+https://example.test/index",
+            },
+        ],
+    }
+
+    resolved = resolve_cargo(
+        lock,
+        "Cargo.lock",
+        {"bridge": "1.0.0"},
+        CargoScope("demo", "0.1.0", set()),
+        source="git+https://example.test/bridge?rev=abc",
+    )["bridge"]
+
+    assert resolved["reason"] is None
+    assert resolved["package_id"] == (
+        "bridge 1.0.0 (git+https://example.test/bridge?rev=abc)"
+    )
+
+
+def test_a_git_source_that_the_lock_does_not_record_is_unresolved() -> None:
+    """A declared source with no matching entry never falls back to a registry."""
+    lock: dict[str, object] = {
+        "version": 4,
+        "package": [
+            {"name": "demo", "version": "0.1.0"},
+            {
+                "name": "bridge",
+                "version": "1.0.0",
+                "source": "registry+https://example.test/index",
+            },
+        ],
+    }
+
+    resolved = resolve_cargo(
+        lock,
+        "Cargo.lock",
+        {"bridge": "1.0.0"},
+        CargoScope("demo", "0.1.0", set()),
+        source="git+https://example.test/bridge?rev=abc",
+    )["bridge"]
+
+    assert resolved["package_id"] is None
+    assert resolved["reason"] == (
+        "bridge is not in the lock from git+https://example.test/bridge?rev=abc"
+    )
+
+
+def test_a_named_registry_stays_indeterminate_rather_than_narrowing() -> None:
+    """A registry name is not a lock URL, so it never rejects a lone entry."""
+    lock: dict[str, object] = {
+        "version": 4,
+        "package": [
+            {"name": "demo", "version": "0.1.0"},
+            {
+                "name": "bridge",
+                "version": "1.0.0",
+                "source": "registry+https://example.test/index",
+            },
+        ],
+    }
+
+    resolved = resolve_cargo(
+        lock,
+        "Cargo.lock",
+        {"bridge": "1.0.0"},
+        CargoScope("demo", "0.1.0", set()),
+        source="registry:internal",
+    )["bridge"]
+
+    assert resolved["reason"] is None
+    assert resolved["package_id"] == (
+        "bridge 1.0.0 (registry+https://example.test/index)"
+    )

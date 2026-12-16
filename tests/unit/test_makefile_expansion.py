@@ -25,6 +25,7 @@ def _variable(
     *,
     conditions: list[object] | None = None,
     define: bool = False,
+    operator: str = "=",
 ) -> MakeVariable:
     """Return a variable as `makeutil` reports it."""
     return typ.cast(
@@ -34,6 +35,7 @@ def _variable(
             "raw_value": value,
             "conditions": conditions or [],
             "define_block": define,
+            "operator": operator,
         },
     )
 
@@ -422,3 +424,24 @@ def test_a_home_fallback_or_firstword_search_reads_as_cargo(value: str) -> None:
 def test_a_fallback_that_may_name_another_command_keeps_its_value(value: str) -> None:
     """A fallback printing another name, or more than a path, is not read."""
     assert _read(_variable("CARGO", value)) == {"CARGO": value}
+
+
+def test_an_eager_value_does_not_read_a_later_assignment() -> None:
+    r"""Make expanded `:= $(LATER)` before `LATER` was assigned, so it is empty."""
+    values = single_assignments([
+        _variable("TOOL_VERSION", "$(LATER)", operator=":="),
+        _variable("LATER", "1.13.3"),
+    ])
+
+    assert values == {"LATER": "1.13.3"}
+
+
+def test_an_eager_value_naming_an_earlier_variable_keeps_its_text() -> None:
+    """A probe assigned after its inputs still forks into readings at use."""
+    values = single_assignments([
+        _variable("CARGO", "cargo"),
+        _variable("TEST_CMD", "$(CARGO) nextest run", operator=":="),
+    ])
+
+    assert values["TEST_CMD"] == "$(CARGO) nextest run"
+    assert expand(values["TEST_CMD"], values).text == "cargo nextest run"

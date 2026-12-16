@@ -20,25 +20,27 @@ contacts no registry.
 
 - **DF-001** A `family` or `type-identity` relationship whose members no single
   narrow Dependabot group takes ahead of the catch-all, and no narrow group
-  could, or whose members a breaking-class `ignore` rule holds back unevenly:
-  the eligible members can still update while the held-back ones stay behind.
-  Holding every member back is not a finding. Every update class a member can
-  receive is checked, not only the one that breaks the current line. A family
-  whose members join one multi-ecosystem group while their entry-level groups
-  disagree is indeterminate (DF-006), because Dependabot does not document
-  which selection wins. Repair: add a group for the family, or hold the whole
-  family back together.
+  could, or whose members an `ignore` rule holds back unevenly: the eligible
+  members can still update while the held-back ones stay behind. An ignore rule
+  is read per update class, so a rule covering only minor updates splits the
+  family in the minor class and leaves the others as the groups left them.
+  Holding every member back within a class is not a finding. Every update class
+  a member can receive is checked, not only the one that breaks the current
+  line. A family whose members join one multi-ecosystem group while their
+  entry-level groups disagree is indeterminate (DF-006), because Dependabot
+  does not document which selection wins. Repair: add a group for the family,
+  or hold the whole family back together.
 - **DF-002** A `tuple` of independently versioned packages (for example maturin
-  with PyO3) with no upper bound and no `ignore` rule that holds a member back.
-  A group cannot select mutually compatible latest versions, an exact pin is
-  the thing a version update replaces, and a shared multi-ecosystem group only
-  coordinates delivery: it selects no compatible versions and proves no ABI
-  compatibility, so it is not protection. An `ignore` rule must name the
-  published package, not an alias. A relationship may record `fixed_from` (a
-  member and the release that ended the incompatibility): a repository whose
-  requirement floor or locked version of that member is at or above it needs no
-  bound. An unknown version is not enough, so a repository with no floor and no
-  lock is still reported.
+  with PyO3) with no upper bound and no `ignore` rule that holds a member back
+  for the class that can break it. A group cannot select mutually compatible
+  latest versions, an exact pin is the thing a version update replaces, and a
+  shared multi-ecosystem group only coordinates delivery: it selects no
+  compatible versions and proves no ABI compatibility, so it is not protection.
+  An `ignore` rule must name the published package, not an alias. A
+  relationship may record `fixed_from` (a member and the release that ended the
+  incompatibility): a repository whose requirement floor or locked version of
+  that member is at or above it needs no bound. An unknown version is not
+  enough, so a repository with no floor and no lock is still reported.
 - A declaration the lock cannot resolve to one identity makes its family
   DF-006, even when another member records an edge to it: one resolved boundary
   does not settle a contradictory declaration. Pip's normal absence of a lock
@@ -62,13 +64,17 @@ contacts no registry.
   rationale and a review trigger, or a type identity whose members the lock
   records only as siblings under one project, with no edge from one member to
   another. Always indeterminate, never compliant.
-- **DF-007** A `type-identity` relationship whose lock resolves an exchanged
-  type at more than one identity, or whose declaration resolves to a different
-  identity from the one the lock links. Repair: align the requirement with the
-  version the other members were built against.
+- **DF-007** A `type-identity` relationship whose lock links its members and
+  resolves an exchanged type at more than one identity, or whose declaration
+  resolves to a different identity from the one the lock links. A relationship
+  the lock does not link stays DF-006: two standalone manifests that both
+  depend on a crate say nothing about one exchanged type. Repair: align the
+  requirement with the version the other members were built against.
 - **DF-008** A Python or Cargo surface is not monitored by its native
   ecosystem, or the same Python requirements are covered by both `pip` and `uv`
-  entries. Repair: keep one native entry per surface.
+  entries. Repair: keep one native entry per surface. A pip group's
+  `dependency-type` is read against the declaration's own kind, so a group
+  restricted to development dependencies does not cover a runtime one.
 - **DF-009** An action the repository pins by full SHA is not in the reviewed
   SHAs recorded in `.concordat`. Repair: record the review that approved the
   pin, or move to a reviewed commit.
