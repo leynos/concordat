@@ -60,7 +60,7 @@ class Declaration(typ.TypedDict):
     # can turn it on, so both facts are recorded rather than inferred.
     activating_features: list[str]
     in_default_feature: bool
-    default_features: bool
+    default_features: bool | None
     requested_features: list[str]
     extras: list[str]
     markers: str | None

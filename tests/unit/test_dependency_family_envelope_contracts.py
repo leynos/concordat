@@ -590,3 +590,77 @@ def test_a_symlinked_pyproject_is_not_read(tmp_path: pathlib.Path) -> None:
     assert "nested/pyproject.toml" not in {
         d["manifest"] for d in envelope["declarations"]
     }
+
+
+@pytest.mark.parametrize(
+    ("member", "workspace", "expected"),
+    [
+        # `expected` is a value under test, not a mode flag, so the boolean
+        # parameter is compared rather than used to branch.
+        pytest.param({}, {}, True, id="neither-mentions-it"),
+        pytest.param({"default-features": False}, {}, False, id="both-disable-it"),
+        pytest.param(
+            {"default-features": False},
+            {"default-features": False},
+            False,
+            id="workspace-disables-it",
+        ),
+        pytest.param(
+            {"default-features": False},
+            {"default-features": True},
+            None,
+            id="member-override-cargo-may-ignore",
+        ),
+    ],
+)
+def test_an_inherited_default_features_override_that_cargo_may_ignore_is_unknown(
+    tmp_path: pathlib.Path,
+    member: dict[str, object],
+    workspace: dict[str, object],
+    *,
+    expected: bool | None,
+) -> None:
+    """Cargo honours a member's override only from edition 2024 with Rust 1.99.
+
+    Before that it is ignored or rejected unless the workspace table also
+    disables defaults, and the audit does not read the member's edition or the
+    resolving toolchain. Reporting either answer would be a guess.
+    """
+
+    def table(fields: dict[str, object]) -> str:
+        """Render one dependency table's extra keys as TOML."""
+        return "".join(
+            f", {key} = {str(value).lower()}" for key, value in fields.items()
+        )
+
+    _write(
+        tmp_path,
+        "Cargo.toml",
+        '[workspace]\nmembers = ["native"]\n\n[workspace.dependencies]\n'
+        f'pyo3 = {{ version = "0.28.3"{table(workspace)} }}\n',
+    )
+    _write(
+        tmp_path,
+        "native/Cargo.toml",
+        '[package]\nname = "native"\nversion = "0.1.0"\n\n'
+        f"[dependencies]\npyo3 = {{ workspace = true{table(member)} }}\n",
+    )
+    _write(
+        tmp_path,
+        "Cargo.lock",
+        'version = 4\n\n[[package]]\nname = "native"\nversion = "0.1.0"\n'
+        'dependencies = ["pyo3"]\n\n[[package]]\nname = "pyo3"\nversion = "0.28.3"\n',
+    )
+    _write(
+        tmp_path,
+        ".github/dependabot.yml",
+        "version: 2\nupdates:\n  - package-ecosystem: cargo\n    directory: /\n"
+        "    schedule:\n      interval: daily\n    groups:\n"
+        "      minor-and-patch:\n        patterns: ['*']\n"
+        "        update-types: [minor, patch]\n",
+    )
+
+    declared = _by_package(build_dependency_family_envelope(tmp_path))
+    pyo3 = declared["native/Cargo.toml", "pyo3"]
+
+    assert pyo3["default_features"] is expected

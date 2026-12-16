@@ -13,30 +13,58 @@ from .dependency_family_facts import strings
 from .dependency_family_shapes import mapping
 
 
-def cargo_features(
-    value: object, key: str, inherited: dict[str, object]
-) -> tuple[list[str], bool]:
-    """Return the features an edge requests and whether defaults stay on.
+def _defaults_enabled(
+    table: dict[str, object], parent: dict[str, object]
+) -> bool | None:
+    """Return whether an inherited dependency's default features stay enabled.
 
-    A workspace member's `features` are added to the inherited ones. A
-    member's `default-features = false` is an override Cargo honours only from
-    edition 2024 with Rust 1.99 or later; before that it is ignored or
-    rejected unless the workspace table also disables them. The audit cannot
-    establish the member's edition or the toolchain that produced the lock, so
-    this fact is recorded but no finding depends on it.
+    `features` are additive, but `default-features` is not: a member's value
+    overrides the workspace table's. Cargo honours that override only from
+    edition 2024 with Rust 1.99 or later; before then it is ignored or
+    rejected unless the workspace table also disables defaults. The audit does
+    not read the member's edition or the toolchain that resolved the lock, so
+    a member that disables defaults the workspace keeps enabled is unknown
+    rather than either answer.
 
     Returns
     -------
-    tuple[list[str], bool]
-        The requested features and whether default features are declared off.
+    bool | None
+        Whether defaults stay enabled, or None when Cargo's answer depends on
+        the edition and toolchain.
+    """
+    inherited = parent.get("default-features")
+    member = table.get("default-features")
+    if member is not False:
+        return inherited is not False
+    if inherited is False:
+        return False
+    if inherited is None:
+        return False
+    return None
+
+
+def cargo_features(
+    value: object, key: str, inherited: dict[str, object]
+) -> tuple[list[str], bool | None]:
+    """Return the features an edge requests and whether defaults stay on.
+
+    A workspace member's `features` are added to the inherited ones. A
+    member's `default-features` overrides the inherited value only where Cargo
+    applies the override, so the answer is unknown when it cannot be
+    established here.
+
+    Returns
+    -------
+    tuple[list[str], bool | None]
+        The requested features and whether default features stay enabled, or
+        None when that cannot be established.
     """
     table = mapping(value) or {}
     parent = mapping(inherited.get(key)) or {}
     features = sorted(
         set(strings(table.get("features"))) | set(strings(parent.get("features")))
     )
-    default = table.get("default-features", parent.get("default-features", True))
-    return features, default is not False
+    return features, _defaults_enabled(table, parent)
 
 
 def feature_lanes(manifest: dict[str, object], key: str) -> tuple[list[str], bool]:
