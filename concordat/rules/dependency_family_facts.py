@@ -191,11 +191,22 @@ def covered_ecosystems(
         for entry in updates
         if (table := mapping(entry)) is not None
         and isinstance(table.get("package-ecosystem"), str)
-        # A `target-branch` entry updates another branch's manifests, so it does
-        # not monitor this checkout's.
-        and table.get("target-branch") is None
-        and _entry_covers(table, directories)
+        and _monitors(table, directories)
     })
+
+
+def _monitors(entry: dict[str, object], directories: cabc.Sequence[str]) -> bool:
+    """Return whether one `updates` entry monitors this checkout's manifests.
+
+    A `target-branch` entry updates another branch's manifests, so it covers
+    neither those manifests nor their dependency families.
+
+    Returns
+    -------
+    bool
+        Whether the entry applies to the manifests under *directories*.
+    """
+    return entry.get("target-branch") is None and _entry_covers(entry, directories)
 
 
 def _entry_covers(entry: dict[str, object], directories: cabc.Sequence[str]) -> bool:
