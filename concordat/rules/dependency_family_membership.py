@@ -68,24 +68,21 @@ def cargo_directories(
     """
     path = pathlib.PurePosixPath(manifest)
     directory = (checkout / path).parent.resolve()
-    found = [directories_of(manifest)[0]]
-    for root in path.parents:
-        if directory not in membership.get(root, set()):
-            continue
-        _append_root(found, root)
+    owners = {root for root, owned in membership.items() if directory in owned}
     # Cargo lets a workspace list a member outside its own tree, such as
-    # `../tools`; the owner is then not an ancestor and must still cover it.
-    for root, owned in membership.items():
-        if directory in owned:
-            _append_root(found, root)
-    return found
-
-
-def _append_root(found: list[str], root: pathlib.PurePosixPath) -> None:
-    """Append one covering root's directory, once."""
-    covered = "/" + str(root).strip("./") if str(root) != "." else "/"
-    if covered not in found:
-        found.append(covered)
+    # `../tools`; that owner is not an ancestor, so the ordering below is by
+    # proximity rather than by `path.parents` alone.
+    ordered = [root for root in path.parents if root in owners]
+    ordered.extend(sorted(owners.difference(ordered)))
+    return [
+        *dict.fromkeys(
+            directories_of(manifest)[0],
+            *(
+                "/" + str(root).strip("./") if str(root) != "." else "/"
+                for root in ordered
+            ),
+        )
+    ]
 
 
 def all_member_manifests(
