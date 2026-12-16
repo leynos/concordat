@@ -432,6 +432,37 @@ def test_a_git_source_selects_the_entry_the_declaration_names() -> None:
     assert resolved["package_id"] == f"bridge 1.0.0 ({_GIT_BRIDGE})"
 
 
+def test_a_git_source_matches_the_lock_reference_and_commit() -> None:
+    """Cargo locks a git source with its reference as a query and its SHA."""
+    locked: dict[str, object] = {
+        "name": "bridge",
+        "version": "1.0.0",
+        "source": "git+https://example.test/bridge.git?branch=main#abc123",
+    }
+    resolved = _resolve_bridge(
+        _bridge_lock(locked),
+        "git+https://example.test/bridge?branch=main",
+    )
+
+    assert resolved["reason"] is None
+    assert resolved["package_id"] == f"bridge 1.0.0 ({locked['source']})"
+
+
+def test_a_git_source_for_another_branch_is_a_different_source() -> None:
+    """Two branches of one repository are two sources, and one is not the other."""
+    locked: dict[str, object] = {
+        "name": "bridge",
+        "version": "1.0.0",
+        "source": "git+https://example.test/bridge?branch=main#abc123",
+    }
+    resolved = _resolve_bridge(
+        _bridge_lock(locked), "git+https://example.test/bridge?branch=next"
+    )
+
+    assert resolved["package_id"] is None
+    assert "not in the lock" in (resolved["reason"] or "")
+
+
 def test_a_git_source_that_the_lock_does_not_record_is_unresolved() -> None:
     """A declared source with no matching entry never falls back to a registry."""
     resolved = _resolve_bridge(_bridge_lock(_REGISTRY_ENTRY), _GIT_BRIDGE)

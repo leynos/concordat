@@ -268,11 +268,12 @@ class _InputReader:
         list[Selector]
             The declared selectors whose kind the audit recognises.
         """
-        value = query.table.get(query.key)
-        if value is None:
+        if query.key not in query.table:
             return []
-        listed = sequence(value)
+        listed = sequence(query.table[query.key])
         if listed is None:
+            # A present `null` is not an omitted container: it was written, and
+            # reading it as no check would silently drop what it declares.
             self.problems.append(
                 f"a dependencies.derived_inputs entry {query.identifier} has a "
                 f"{query.key} value that is not a list"

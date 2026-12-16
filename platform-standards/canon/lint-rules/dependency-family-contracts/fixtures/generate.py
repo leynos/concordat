@@ -552,6 +552,12 @@ dependencies:
       review_trigger: review when netsuke#477 lands
 """
 )
+BOUNDED_NESTED_MATURIN = """\
+[project]
+name = "nested"
+version = "0.1.0"
+dependencies = ["maturin>=1.13.3,<2"]
+"""
 BOUNDED_MATURIN_PYPROJECT = """\
 [project]
 name = "first"
@@ -634,18 +640,28 @@ IGNORE_FAMILY = (
     "    ignore:\n      - dependency-name: pyo3\n"
     "      - dependency-name: pyo3-build-config\n"
 )
-# A narrow family group that covers the major and patch classes, so the ignore
-# rule below can hold one member back in the minor class alone.
+# A narrow family group covering every class, so the only thing that can split
+# the family in the minor class is the ignore rule below. If the policy stopped
+# reading ignore rules, both members would share this group and the fixture
+# would report nothing.
 CLASS_FAMILY = """\
       family:
         patterns: ['pyo3', 'pyo3-build-config']
-        update-types: [major, patch]
+        update-types: [major, minor, patch]
 """
 CLASS_CATCH_ALL = """\
       minor-and-patch:
         patterns: ['*']
         update-types: [minor, patch]
 """
+# The exemption the tuple fixture records, for the relationship it exercises.
+TUPLE_EXCEPTION = (
+    "dependencies:\n  family_exceptions:\n"
+    "    - relationship: maturin-pyo3\n"
+    "      manifest: native/pyproject.toml\n"
+    "      rationale: the nested project stays on the previous maturin line\n"
+    "      review_trigger: review when maturin 1.14 ships\n"
+)
 MINOR_IGNORE = (
     "    ignore:\n      - dependency-name: pyo3\n"
     "        update-types: ['version-update:semver-minor']\n"
@@ -860,17 +876,26 @@ SCENARIOS: dict[str, dict[str, str]] = {
             CLASS_FAMILY + CLASS_CATCH_ALL, extra=MINOR_IGNORE
         ),
     },
-    # The root declarations carry ceilings while the reviewed-out nested ones
-    # do not. Only the declarations the relationship still judges count, so
-    # both members are protected and the tuple is not reported.
-    "tuple_exemption_protects": {
-        "Cargo.toml": BOUNDED_CARGO,
-        "native/Cargo.toml": NATIVE_UNBOUNDED_CARGO,
+    # The only ceiling on maturin is in the nested manifest the repository has
+    # reviewed out of the tuple. Honouring the exemption leaves the tuple
+    # unprotected, which is DF-002; reading the exempted declaration would
+    # find a bound and report nothing, hiding the lack of protection.
+    "tuple_exemption_elsewhere": {
+        "Cargo.toml": CARGO,
         "Cargo.lock": LOCK,
-        "native/Cargo.lock": LOCK,
-        ".concordat": MANIFEST_EXCEPTION,
-        ".github/dependabot.yml": dependabot(
-            NARROW_FAMILY + CATCH_ALL, Location(directories="['/', '/native']")
+        "pyproject.toml": MATURIN_PYPROJECT.format(spec="==1.13.3"),
+        "uv.lock": UV_LOCK,
+        "native/pyproject.toml": BOUNDED_NESTED_MATURIN,
+        ".concordat": TUPLE_EXCEPTION,
+        ".github/dependabot.yml": define_multi(
+            "version: 2\nupdates:\n"
+            + entries_of(dependabot(NARROW_FAMILY + CATCH_ALL))
+            + "  - package-ecosystem: uv\n    directory: /\n"
+            "    schedule:\n      interval: daily\n    groups:\n"
+            + CATCH_ALL
+            + "  - package-ecosystem: pip\n    directory: /native\n"
+            "    schedule:\n      interval: daily\n    groups:\n" + CATCH_ALL,
+            MULTI_DEFINITION,
         ),
     },
     # A patch-only ignore rule empties the update but does not protect the
@@ -1077,6 +1102,18 @@ SCENARIOS: dict[str, dict[str, str]] = {
         ".concordat": ACTION_PIN,
         ".github/workflows/ci.yml": WORKFLOW,
     },
+    # Duplicate pip/uv coverage beside an unreviewed action pin, so a
+    # wrong-kind envelope has two things a policy could wrongly judge.
+    "duplicate_pip_uv_action_pin": {
+        "pyproject.toml": MATURIN_PYPROJECT.format(spec="==1.13.3"),
+        "uv.lock": UV_LOCK,
+        ".concordat": ACTION_PIN,
+        ".github/workflows/ci.yml": WORKFLOW,
+        ".github/dependabot.yml": dependabot(CATCH_ALL)
+        + PIP_ENTRY
+        + UV_ENTRY
+        + CATCH_ALL,
+    },
     # pip and uv entries over one project update the same requirement twice.
     "duplicate_pip_uv": {
         "pyproject.toml": MATURIN_PYPROJECT.format(spec="==1.13.3"),
@@ -1146,7 +1183,13 @@ def render() -> str:
     # foreign envelope must not reach: DF-008's duplicate coverage and DF-009's
     # unreviewed pin. A policy that judged them anyway would report more than
     # the one rejection.
-    wrong_kind = {**fixtures["duplicate_pip_uv"], "kind": "policy-input/other"}
+    # The wrong-kind payload carries both an unreviewed action pin and duplicate
+    # pip/uv coverage, so a policy that judged either would add a finding beside
+    # the single rejection. With the declared kind it produces both.
+    wrong_kind = {
+        **fixtures["duplicate_pip_uv_action_pin"],
+        "kind": "policy-input/other",
+    }
     fixtures["wrong_kind"] = typ.cast("DependencyFamilyEnvelope", wrong_kind)
     return json.dumps({"fixtures": fixtures}, indent=2, sort_keys=False) + "\n"
 

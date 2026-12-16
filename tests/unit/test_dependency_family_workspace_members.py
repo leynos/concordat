@@ -393,3 +393,49 @@ def test_a_member_outside_the_workspace_tree_is_covered_by_its_root(
 
     assert declared["resolved"]["lock"] == "rust/Cargo.lock"
     assert declared["coverage"]["entry"] is not None
+
+
+def test_a_dotted_workspace_directory_keeps_its_name(
+    repository: pathlib.Path,
+) -> None:
+    """Stripping `.` and `/` from a root would rename `.workspace` to `workspace`."""
+    _write(repository, ".workspace/Cargo.toml", _workspace("[]"))
+    _write(
+        repository,
+        "native/Cargo.toml",
+        '[package]\nname = "native"\nversion = "0.1.0"\nworkspace = "../.workspace"\n\n'
+        '[dependencies]\npyo3 = "0.28.3"\n',
+    )
+    _write(
+        repository,
+        ".workspace/Cargo.lock",
+        'version = 4\n\n[[package]]\nname = "native"\nversion = "0.1.0"\n'
+        'dependencies = ["pyo3 0.28.3"]\n\n'
+        '[[package]]\nname = "pyo3"\nversion = "0.28.3"\n',
+    )
+    _write(
+        repository,
+        ".concordat",
+        "language:\n  rust:\n    surfaces:\n      - path: native/Cargo.toml\n",
+    )
+    _write(
+        repository,
+        ".github/dependabot.yml",
+        "version: 2\nupdates:\n  - package-ecosystem: cargo\n"
+        "    directory: /.workspace\n"
+        "    schedule:\n      interval: daily\n    groups:\n"
+        "      minor-and-patch:\n        patterns: ['*']\n"
+        "        update-types: [minor, patch]\n",
+    )
+
+    envelope = build_dependency_family_envelope(repository)
+    declared = next(
+        item
+        for item in envelope["declarations"]
+        if item["manifest"] == "native/Cargo.toml" and item["package"] == "pyo3"
+    )
+
+    assert declared["resolved"]["lock"] == ".workspace/Cargo.lock"
+    # The named root is not an ancestor of the member, so it is covered by its
+    # own directory; the lock it reads is the named workspace's.
+    assert declared["resolved"]["package_id"] == "pyo3 0.28.3"

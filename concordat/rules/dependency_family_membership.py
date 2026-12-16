@@ -74,10 +74,24 @@ def cargo_directories(
     # proximity rather than by `path.parents` alone.
     ordered = [root for root in path.parents if root in owners]
     ordered.extend(sorted(owners.difference(ordered)))
-    covered = [
-        "/" + str(root).strip("./") if str(root) != "." else "/" for root in ordered
-    ]
+    covered = [_rooted(root) for root in ordered]
     return list(dict.fromkeys([directories_of(manifest)[0], *covered]))
+
+
+def _rooted(root: pathlib.PurePosixPath) -> str:
+    """Return a workspace root as the `/`-rooted directory Dependabot matches.
+
+    Only a leading `./` is removed. Stripping the characters `.` and `/` would
+    turn a directory such as `.workspace` into `/workspace`, which names a
+    different directory and would select the wrong lock and coverage entry.
+
+    Returns
+    -------
+    str
+        The rooted directory, `/` for the checkout root.
+    """
+    text = root.as_posix()
+    return "/" if text == "." else "/" + text.removeprefix("./")
 
 
 def all_member_manifests(
