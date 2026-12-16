@@ -675,7 +675,12 @@ def report_command(
         output = DEFAULT_REPORT_PATH
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(
-        render_report(ledger, package=package, source=ledger.as_posix()),
+        render_report(
+            ledger,
+            package=package,
+            source=ledger.as_posix(),
+            output=output.as_posix(),
+        ),
         encoding="utf-8",
     )
     print(f"wrote {output}")

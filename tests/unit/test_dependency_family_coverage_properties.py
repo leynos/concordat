@@ -14,10 +14,15 @@ import pathlib
 import tempfile
 import typing as typ
 
+import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from concordat.rules.dependency_family_coverage import Target, coverage
+from concordat.rules.dependency_family_coverage import (
+    Target,
+    coverage,
+    declaration_type,
+)
 from concordat.rules.dependency_family_envelope import (
     build_dependency_family_envelope,
 )
@@ -352,3 +357,29 @@ def test_a_declaration_of_unknown_type_keeps_every_group_eligible() -> None:
     fact = coverage(_typed_config(), "pip", ["/"], Target("pytest"))
 
     assert fact["matching"] == ["dev", "prod", "any"]
+
+
+@pytest.mark.parametrize(
+    ("section", "kind"),
+    [
+        ("dependencies", "production"),
+        ("dependency-groups:dev", "development"),
+        ("build-system", "development"),
+        ("optional-dependencies:lint", "development"),
+        ("optional-dependencies:test", "development"),
+        ("optional-dependencies:default", "production"),
+        ("optional-dependencies:install_requires", "production"),
+        ("optional-dependencies:dependencies", "production"),
+    ],
+)
+def test_a_pip_declaration_is_classified_as_dependabot_reads_it(
+    section: str, kind: str
+) -> None:
+    """The pip production check names three groups, and an extra can be one."""
+    assert declaration_type("pip", section) == kind
+
+
+def test_a_non_pip_declaration_has_no_group_type() -> None:
+    """Cargo and uv groups do not support `dependency-type` grouping."""
+    assert declaration_type("cargo", "dependencies") is None
+    assert declaration_type("uv", "dependencies") is None

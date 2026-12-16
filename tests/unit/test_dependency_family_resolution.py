@@ -418,49 +418,75 @@ def _resolve_bridge(lock: dict[str, object], source: str | None) -> Resolution:
     )["bridge", source]
 
 
-def test_a_git_source_selects_the_entry_the_declaration_names() -> None:
-    """Two sources serve one name; the declaration's `git` picks its own entry."""
-    git_entry: dict[str, object] = {
-        "name": "bridge",
-        "version": "1.0.0",
-        "source": _GIT_BRIDGE,
-    }
+_GIT_BASE: typ.Final = "https://example.test/bridge"
 
-    resolved = _resolve_bridge(_bridge_lock(git_entry, _REGISTRY_ENTRY), _GIT_BRIDGE)
+
+def _git_entry(source: str) -> dict[str, object]:
+    """Return a bridge lock entry recorded from *source*."""
+    return {"name": "bridge", "version": "1.0.0", "source": source}
+
+
+@pytest.mark.parametrize(
+    ("declared", "locked", "resolved"),
+    [
+        pytest.param(
+            f"git+{_GIT_BASE}/?rev=abc",
+            _GIT_BRIDGE,
+            f"bridge 1.0.0 ({_GIT_BRIDGE})",
+            id="declared-rev-selects-its-source",
+        ),
+        pytest.param(
+            f"git+{_GIT_BASE}?branch=main",
+            f"git+{_GIT_BASE}.git?branch=main#abc123",
+            f"bridge 1.0.0 (git+{_GIT_BASE}.git?branch=main#abc123)",
+            id="reference-query-and-commit-fragment",
+        ),
+        pytest.param(
+            f"git+{_GIT_BASE}?branch=next",
+            f"git+{_GIT_BASE}?branch=main#abc123",
+            None,
+            id="another-branch-is-another-source",
+        ),
+        pytest.param(
+            f"git+{_GIT_BASE}",
+            f"git+{_GIT_BASE}?branch=next#abc123",
+            None,
+            id="default-branch-does-not-adopt-next",
+        ),
+        pytest.param(
+            f"git+{_GIT_BASE}",
+            f"git+{_GIT_BASE}#abc123",
+            f"bridge 1.0.0 (git+{_GIT_BASE}#abc123)",
+            id="default-branch-records-only-the-commit",
+        ),
+    ],
+)
+def test_a_git_source_matches_the_entry_cargo_records_for_it(
+    declared: str, locked: str, resolved: str | None
+) -> None:
+    """Cargo's git source is the canonical URL, the reference and the commit.
+
+    A declaration names a URL and optionally a `branch`, `tag` or `rev`; the
+    lock records the canonical URL, the reference it resolved as a query and
+    the exact commit as a fragment. A query-less declaration tracks the
+    default branch, whose locked source carries no query at all, so a locked
+    `?branch=next` is a different source even when nothing else matches.
+    """
+    outcome = _resolve_bridge(_bridge_lock(_git_entry(locked)), declared)
+
+    assert outcome["package_id"] == resolved
+    if resolved is None:
+        assert "not in the lock" in (outcome["reason"] or "")
+
+
+def test_a_git_source_selects_between_two_locked_sources() -> None:
+    """A declaration's own source wins over another entry of the same name."""
+    resolved = _resolve_bridge(
+        _bridge_lock(_git_entry(_GIT_BRIDGE), _REGISTRY_ENTRY), _GIT_BRIDGE
+    )
 
     assert resolved["reason"] is None
     assert resolved["package_id"] == f"bridge 1.0.0 ({_GIT_BRIDGE})"
-
-
-def test_a_git_source_matches_the_lock_reference_and_commit() -> None:
-    """Cargo locks a git source with its reference as a query and its SHA."""
-    locked: dict[str, object] = {
-        "name": "bridge",
-        "version": "1.0.0",
-        "source": "git+https://example.test/bridge.git?branch=main#abc123",
-    }
-    resolved = _resolve_bridge(
-        _bridge_lock(locked),
-        "git+https://example.test/bridge?branch=main",
-    )
-
-    assert resolved["reason"] is None
-    assert resolved["package_id"] == f"bridge 1.0.0 ({locked['source']})"
-
-
-def test_a_git_source_for_another_branch_is_a_different_source() -> None:
-    """Two branches of one repository are two sources, and one is not the other."""
-    locked: dict[str, object] = {
-        "name": "bridge",
-        "version": "1.0.0",
-        "source": "git+https://example.test/bridge?branch=main#abc123",
-    }
-    resolved = _resolve_bridge(
-        _bridge_lock(locked), "git+https://example.test/bridge?branch=next"
-    )
-
-    assert resolved["package_id"] is None
-    assert "not in the lock" in (resolved["reason"] or "")
 
 
 def test_a_git_source_that_the_lock_does_not_record_is_unresolved() -> None:

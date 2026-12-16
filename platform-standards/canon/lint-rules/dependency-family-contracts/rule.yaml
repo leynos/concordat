@@ -30,7 +30,7 @@ description: >-
   `dependency-type` is read against each declaration's own kind. A repository may
   record a reviewed exception in `.concordat`. Report-only: this rule
   declares no mutations and writes no configuration.
-version: 0.6.4
+version: 0.6.5
 sensor:
   type: conftest
   input: policy-input/dependency-family-contracts

@@ -263,13 +263,17 @@ def _rule_rows(tallies: dict[str, _RuleTally]) -> list[tuple[str, ...]]:
     return rows
 
 
-def _command(package: str) -> list[str]:
+def _command(package: str, source: str | None, output: str | None) -> list[str]:
     """Return the lines naming the command that regenerates this report.
 
     The default command writes the campaign baseline; a survey must name its
     own package and output, or following it would overwrite the baseline. A
     survey's command is longer than the paragraph width, and Markdown cannot
     break a code span, so the note moves to its own line.
+
+    The ledger and output are the ones the report was actually rendered from,
+    so a pilot that keeps its own ledger regenerates its own report rather
+    than the campaign baseline.
 
     Returns
     -------
@@ -278,10 +282,12 @@ def _command(package: str) -> list[str]:
     """
     if package == RULE_PACKAGE:
         return ["`python -m scripts.parabellum_sweep report`. Do not edit by hand."]
-    command = (
-        f"`python -m scripts.parabellum_sweep report --package {package} "
-        f"--output docs/parabellum/{package}-survey.md`."
-    )
+    parts = ["python -m scripts.parabellum_sweep report", f"--package {package}"]
+    if source is not None:
+        parts.append(f"--ledger {source}")
+    if output is not None:
+        parts.append(f"--output {output}")
+    command = "`" + " ".join(parts) + "`."
     return [
         *textwrap.wrap(
             command, width=80, break_long_words=False, break_on_hyphens=False
@@ -324,6 +330,7 @@ def _tallies(
 def _header_lines(
     package: str,
     source: str | None,
+    output: str | None,
     latest: cabc.Mapping[str, LedgerRecord],
 ) -> list[str]:
     """Return the report's title and provenance lines."""
@@ -331,7 +338,7 @@ def _header_lines(
         _title(package),
         "",
         f"Generated from `{source or 'docs/parabellum/ledger.jsonl'}` by",
-        *_command(package),
+        *_command(package, source, output),
         "",
         (
             f"Rule package: `{package}` {_versions(latest, package)}; "
@@ -403,6 +410,7 @@ def render_report(
     package: str = RULE_PACKAGE,
     *,
     source: str | None = None,
+    output: str | None = None,
 ) -> str:
     """Render the campaign baseline report from the ledger.
 
@@ -419,6 +427,10 @@ def render_report(
         The ledger path the report names as its origin. A survey writes its
         own ledger, and naming the campaign's default would misdescribe the
         provenance of every record in the table.
+    output:
+        The path the report is written to, named in the regeneration command.
+        A pilot keeps its report beside its ledger, so the campaign default
+        would send a reader to the wrong file.
 
     Returns
     -------
@@ -429,7 +441,7 @@ def render_report(
     """
     latest = _latest_records(_records_for_package(_load_ledger(ledger_path), package))
     counts, rule_counts = _tallies(latest)
-    lines = _header_lines(package, source, latest)
+    lines = _header_lines(package, source, output, latest)
     lines.extend(_summary_lines(counts, rule_counts))
     lines.extend([
         "",

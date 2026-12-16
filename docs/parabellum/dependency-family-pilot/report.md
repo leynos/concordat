@@ -2,10 +2,11 @@
 
 Generated from `docs/parabellum/dependency-family-pilot/ledger.jsonl` by
 `python -m scripts.parabellum_sweep report --package dependency-family-contracts
---output docs/parabellum/dependency-family-contracts-survey.md`.
+--ledger docs/parabellum/dependency-family-pilot/ledger.jsonl --output
+docs/parabellum/dependency-family-pilot/report.md`.
 Do not edit by hand.
 
-Rule package: `dependency-family-contracts` v0.6.4; makeutil `d33acd3ecb8d`.
+Rule package: `dependency-family-contracts` v0.6.5; makeutil `d33acd3ecb8d`.
 
 ## Summary
 
