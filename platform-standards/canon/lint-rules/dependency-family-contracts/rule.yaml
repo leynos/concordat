@@ -33,7 +33,7 @@ description: >-
   each declaration's own kind. A repository may record a reviewed exception in
   `.concordat`. Report-only: this rule declares no mutations and writes no
   configuration.
-version: 0.6.7
+version: 0.6.8
 sensor:
   type: conftest
   input: policy-input/dependency-family-contracts

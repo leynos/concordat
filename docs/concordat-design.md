@@ -2348,33 +2348,36 @@ entry's `patterns` take the package), and a pip group's `dependency-type` is
 read against the declaration's own kind: a runtime dependency is production,
 and everything else is development, including an optional dependency, whose
 extra Dependabot's implementation records under the extra's name even though
-its documentation calls optional dependencies production
-(dependabot-core#10606). An extra named `default`, `install_requires` or
+its documentation calls optional dependencies production; that disagreement is
+dependabot-core#10606. An extra named `default`, `install_requires` or
 `dependencies` is the exception, because the pip production check names those
-three groups and Dependabot records an extra under its own name. The audit
-follows the implementation, because that is what the service does. Each
-`pyproject.toml` is read against the `uv.lock` that governs it: its own, or the
-root of the `[tool.uv.workspace]` that lists it as a member, whose entry for
-the member owns the edges its declarations carry. A lock left beside a member
-is stale, exactly as a `Cargo.lock` beside a workspace member is, and the
-workspace root's lock governs. A project with no lock is `pip`; a `uv.lock`
-that is present but unusable stays the governing lock, so the project is still
-`uv` and the lock problem is reported rather than hidden behind a `pip`
-classification. `[build-system].requires` is collected beside runtime, optional
-and group requirements, because a build backend such as maturin drifts from
-PyO3 like any other declaration, and a package declared more than once with
-different specifiers, such as a marker-specific requirement per Python version,
-resolves each specifier separately rather than lending one declaration's
-identity to another, and the resolution is keyed by declaration lane and marker
-as well, because uv resolves per lane: two `pkg>=1` rows with disjoint markers,
-or a normal and an optional declaration of one range, can lock different
-versions. A Cargo requirement is likewise resolved by package name, declared
-requirement and declared source, so two specifiers of one package never share a
-locked identity and two aliases from different sources stay apart; a `git`
-source selects the lock entry from that URL, while a named registry cannot be
-narrowed because its URL lives in the Cargo configuration this audit does not
-read, so it keeps the name distinct without rejecting an entry. The lock is the
-one beside the workspace that actually owns the manifest (honouring
+three groups and Dependabot records an extra under its own name. Dependabot
+also merges one package's requirements in a project into a single dependency
+whose groups are the union, so a package named in a production group anywhere
+in that project is production everywhere. The audit follows the implementation,
+because that is what the service does. Each `pyproject.toml` is read against the
+`uv.lock` that governs it: its own, or the root of the `[tool.uv.workspace]`
+that lists it as a member, whose entry for the member owns the edges its
+declarations carry. A lock left beside a member is stale, exactly as a
+`Cargo.lock` beside a workspace member is, and the workspace root's lock
+governs. A project with no lock is `pip`; a `uv.lock` that is present but
+unusable stays the governing lock, so the project is still `uv` and the lock
+problem is reported rather than hidden behind a `pip` classification.
+`[build-system].requires` is collected beside runtime, optional and group
+requirements, because a build backend such as maturin drifts from PyO3 like any
+other declaration, and a package declared more than once with different
+specifiers, such as a marker-specific requirement per Python version, resolves
+each specifier separately rather than lending one declaration's identity to
+another, and the resolution is keyed by declaration lane and marker as well,
+because uv resolves per lane: two `pkg>=1` rows with disjoint markers, or a
+normal and an optional declaration of one range, can lock different versions. A
+Cargo requirement is likewise resolved by package name, declared requirement
+and declared source, so two specifiers of one package never share a locked
+identity and two aliases from different sources stay apart; a `git` source
+selects the lock entry from that URL, while a named registry cannot be narrowed
+because its URL lives in the Cargo configuration this audit does not read, so
+it keeps the name distinct without rejecting an entry. The lock is the one
+beside the workspace that actually owns the manifest (honouring
 `package.workspace`), not a stale lock closer to it. Ownership is read with
 Cargo's own membership rules, so a path dependency of a member that becomes an
 implicit member counts even when no `members` glob names it, and the same owner

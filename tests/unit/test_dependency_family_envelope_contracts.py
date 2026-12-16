@@ -126,6 +126,42 @@ def test_two_requirements_for_one_cargo_package_resolve_independently(
     assert by_section["dev-dependencies"]["resolved"]["package_id"] == ("pyo3 0.29.1")
 
 
+def test_a_package_in_a_production_group_is_production_in_every_lane(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Dependabot merges one package's requirements into one dependency.
+
+    The merged dependency reads the groups of every requirement, so a package
+    named in `dependencies` and in an extra is production in both. Classifying
+    each row alone would let a development-only group appear to take the extra.
+    """
+    _write(
+        tmp_path,
+        ".github/dependabot.yml",
+        "version: 2\nupdates:\n  - package-ecosystem: pip\n    directory: /\n"
+        "    schedule:\n      interval: daily\n    groups:\n"
+        "      dev:\n        patterns: ['*']\n        dependency-type: development\n"
+        "      prod:\n        patterns: ['*']\n        dependency-type: production\n",
+    )
+    _write(
+        tmp_path,
+        "pyproject.toml",
+        '[project]\nname = "demo"\nversion = "0.1.0"\n'
+        'dependencies = ["maturin==1.13.3"]\n\n'
+        '[project.optional-dependencies]\nci = ["maturin==1.13.3"]\n',
+    )
+
+    declared = {
+        item["section"]: item
+        for item in build_dependency_family_envelope(tmp_path)["declarations"]
+        if item["package"] == "maturin"
+    }
+
+    assert set(declared) == {"dependencies", "optional-dependencies:ci"}
+    for section, item in declared.items():
+        assert item["coverage"]["group"] == "prod", section
+
+
 def test_marker_specific_python_requirements_resolve_independently(
     tmp_path: pathlib.Path,
 ) -> None:
