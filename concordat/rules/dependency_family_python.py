@@ -147,12 +147,34 @@ def _read_pyproject(
         The decoded document, or None when absent or unreadable.
     """
     path = checkout / relative
+    if _escapes(path, checkout):
+        # A link could point outside the checkout, where its contents are not
+        # this repository's evidence.
+        problems.append(f"{relative} is reached through a symbolic link; not read")
+        return None
     probe = probe_file(path)
     if probe.read_error is not None:
         problems.append(f"cannot read {relative}: {probe.read_error}")
         return None
     if not probe.present:
         return None
+    return _decoded(path, relative, problems)
+
+
+def _escapes(path: pathlib.Path, checkout: pathlib.Path) -> bool:
+    """Return whether *path* is reached through a link or leaves the checkout."""
+    if path.is_symlink():
+        return True
+    try:
+        return not path.resolve().is_relative_to(checkout.resolve())
+    except OSError:
+        return True
+
+
+def _decoded(
+    path: pathlib.Path, relative: str, problems: list[str]
+) -> dict[str, object] | None:
+    """Return one decoded TOML document, or record why it could not be read."""
     try:
         return tomllib.loads(path.read_text(encoding="utf-8"))
     except (tomllib.TOMLDecodeError, UnicodeDecodeError, OSError) as error:
@@ -173,7 +195,9 @@ def _project_declarations(
     lock_name, owner, workspace_root = _uv_workspace(checkout, manifest)
     ecosystem = "uv" if lock_name else "pip"
     valid = _requirement_rows(manifest, parsed, problems)
-    resolutions = _resolutions(checkout, (lock_name, owner), valid, member_names)
+    resolutions = _resolutions(
+        checkout, (lock_name, owner), valid, member_names, problems
+    )
     directory = "/" if str(parent) == "." else f"/{parent.as_posix()}"
     directories = _directories(directory, workspace_root)
     declarations = [
@@ -334,6 +358,7 @@ def _resolutions(
     lock: tuple[str, str | None],
     rows: list[tuple[re.Match[str], str, str | None]],
     member_names: cabc.Collection[str],
+    problems: list[str],
 ) -> dict[tuple[str, str], Resolution]:
     """Return the locked identity behind each distinct requirement of a project.
 
@@ -353,8 +378,16 @@ def _resolutions(
     lock_name, owner = lock
     if not lock_name:
         return {key: no_resolution("no supported lock", None) for key in keys}
-    document, reason = read_lock(checkout / lock_name)
+    lock_path = checkout / lock_name
+    if _escapes(lock_path, checkout):
+        reason = f"{lock_name} is reached through a symbolic link; not read"
+        problems.append(reason)
+        return {key: no_resolution(reason, None) for key in keys}
+    document, reason = read_lock(lock_path)
     if reason is not None:
+        # A governing lock that cannot be read leaves the identity unknown, so
+        # the family is indeterminate rather than judged from the requirement.
+        problems.append(f"{lock_name} cannot be read: {reason}")
         return {key: no_resolution(reason, None) for key in keys}
     return {
         key: resolve_python(
