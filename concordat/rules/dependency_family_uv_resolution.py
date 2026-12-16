@@ -221,10 +221,59 @@ def _uv_owner_entry(
     return entry
 
 
+class Lane(typ.NamedTuple):
+    """The declaration lane whose lock edges own one requirement."""
+
+    section: str | None = None
+    name: str | None = None
+    marker: str | None = None
+
+
+_NO_LANE: typ.Final = Lane()
+
+
+def _lane_edges(owner: dict[str, object], lane: Lane) -> list[object]:
+    """Return the owner's edges for the lane the declaration sits in.
+
+    A normal dependency reads `dependencies`; an extra or dependency group
+    reads only its own lane, so a normal edge never answers for an extra. A
+    marker-specific declaration considers the edges recorded for its marker,
+    falling back to untagged edges when the lock records no tagged ones.
+
+    Returns
+    -------
+    list[object]
+        The owner's dependency edges for that lane.
+    """
+    if lane.section in {"optional-dependencies", "dependency-groups"}:
+        table = mapping(owner.get(lane.section)) or {}
+        edges = sequence(table.get(lane.name or "")) or []
+    else:
+        edges = sequence(owner.get("dependencies")) or []
+    return _for_marker(edges, lane.marker)
+
+
+def _marker(edge: object) -> str | None:
+    """Return the marker text a uv lock edge records, when it has one."""
+    value = (mapping(edge) or {}).get("marker")
+    return value if isinstance(value, str) else None
+
+
+def _for_marker(edges: list[object], marker: str | None) -> list[object]:
+    """Return the edges that apply to the declaration's marker context."""
+    tagged = [edge for edge in edges if _marker(edge) is not None]
+    if marker is not None:
+        matching = [edge for edge in tagged if _marker(edge) == marker]
+        if matching:
+            return matching
+    return [edge for edge in edges if edge not in tagged]
+
+
 def _uv_owner_targets(
     owner: dict[str, object] | None,
     locked: list[dict[str, object]],
     wanted: str,
+    lane: Lane = _NO_LANE,
 ) -> list[dict[str, object]]:
     """Return the entries the owning project's uv edges name for *wanted*.
 
@@ -236,7 +285,7 @@ def _uv_owner_targets(
     if owner is None:
         return []
     found: list[dict[str, object]] = []
-    for value in sequence(owner.get("dependencies")) or []:
+    for value in _lane_edges(owner, lane):
         entry = _uv_owner_entry(value, locked, wanted)
         if entry is None:
             continue
@@ -337,18 +386,29 @@ class _PythonContext(typ.NamedTuple):
     requirement_names: set[str]
 
 
+class PythonLookup(typ.NamedTuple):
+    """One requirement's name, specifier, lock path and declaring lane."""
+
+    name: str
+    requirement: str
+    lock: str
+    lane: Lane = _NO_LANE
+
+
 def _python_resolution(
     context: _PythonContext,
-    name: str,
-    requirement: str,
-    lock: str,
+    lookup: PythonLookup,
 ) -> Resolution:
     """Return one Python requirement's locked identity and member edges."""
+    name, requirement = lookup.name, lookup.requirement
+    lock = lookup.lock
     wanted = normalise(name)
     candidates = _python_candidates(context.locked, wanted)
     if not candidates:
         return unresolved(f"{name} is not in uv.lock", lock)
-    preferred = _uv_owner_targets(context.owner_entry, context.locked, wanted)
+    preferred = _uv_owner_targets(
+        context.owner_entry, context.locked, wanted, lookup.lane
+    )
     entry, reason = _unique_python(
         candidates,
         PythonPick(wanted, requirement, preferred, context.root_reason),
@@ -389,10 +449,11 @@ def _python_fact(
 
 
 class PythonScope(typ.NamedTuple):
-    """The relationship members and owning project a uv lock is read for."""
+    """The relationship members, owning project and lane a lock is read for."""
 
     members: cabc.Collection[str]
     owner: str | None = None
+    lane: Lane = _NO_LANE
 
 
 def resolve_python(
@@ -430,6 +491,8 @@ def resolve_python(
         set(requirements),
     )
     return {
-        name: _python_resolution(context, name, requirement, lock)
+        name: _python_resolution(
+            context, PythonLookup(name, requirement, lock, scope.lane)
+        )
         for name, requirement in requirements.items()
     }

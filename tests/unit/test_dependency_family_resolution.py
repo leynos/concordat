@@ -11,6 +11,7 @@ import typing as typ
 
 from concordat.rules.dependency_family_resolution import (
     CargoScope,
+    Lane,
     PythonScope,
     package_id,
     parse_cargo_version,
@@ -291,3 +292,77 @@ def test_a_source_less_edge_prefers_the_local_entry_whatever_the_order() -> None
 
     assert resolved["reason"] is None
     assert resolved["package_id"] == "bridge 1.0.0"
+
+
+def test_an_extra_lane_edge_selects_the_extra_version() -> None:
+    """A `test` extra's own lock edge selects its version, not a normal one."""
+    document: dict[str, object] = {
+        "version": 1,
+        "package": [
+            {
+                "name": "demo",
+                "version": "0.1.0",
+                "source": {"virtual": "."},
+                "dependencies": [{"name": "dep", "version": "1.4.0"}],
+                "optional-dependencies": {
+                    "test": [{"name": "dep", "version": "1.2.0"}],
+                },
+            },
+            {"name": "dep", "version": "1.2.0"},
+            {"name": "dep", "version": "1.4.0"},
+        ],
+    }
+
+    resolved = resolve_python(
+        document,
+        "uv.lock",
+        {"dep": ">=1,<2"},
+        PythonScope({"dep"}, None, Lane("optional-dependencies", "test")),
+    )["dep"]
+
+    assert resolved["reason"] is None
+    assert resolved["package_id"] == "dep 1.2.0"
+
+
+def test_a_marker_specific_edge_selects_its_lane() -> None:
+    """Two markers on one specifier keep their own lock edges."""
+    document: dict[str, object] = {
+        "version": 1,
+        "package": [
+            {
+                "name": "demo",
+                "version": "0.1.0",
+                "source": {"virtual": "."},
+                "dependencies": [
+                    {
+                        "name": "dep",
+                        "version": "1.2.0",
+                        "marker": "python_version < '3.13'",
+                    },
+                    {
+                        "name": "dep",
+                        "version": "1.4.0",
+                        "marker": "python_version >= '3.13'",
+                    },
+                ],
+            },
+            {"name": "dep", "version": "1.2.0"},
+            {"name": "dep", "version": "1.4.0"},
+        ],
+    }
+
+    older = resolve_python(
+        document,
+        "uv.lock",
+        {"dep": ">=1,<2"},
+        PythonScope({"dep"}, None, Lane(marker="python_version < '3.13'")),
+    )["dep"]
+    newer = resolve_python(
+        document,
+        "uv.lock",
+        {"dep": ">=1,<2"},
+        PythonScope({"dep"}, None, Lane(marker="python_version >= '3.13'")),
+    )["dep"]
+
+    assert older["package_id"] == "dep 1.2.0"
+    assert newer["package_id"] == "dep 1.4.0"

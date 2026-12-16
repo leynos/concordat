@@ -43,6 +43,7 @@ from .dependency_family_resolution import (
     Resolution,
     resolve_python,
 )
+from .dependency_family_uv_resolution import _NO_LANE, Lane
 from .dependency_family_versions import known_floor
 from .fs_probe import probe_file
 
@@ -196,7 +197,7 @@ def _project_declarations(
     ecosystem = "uv" if lock_name else "pip"
     valid = _requirement_rows(manifest, parsed, problems)
     resolutions = _resolutions(
-        checkout, (lock_name, owner), valid, member_names, problems
+        _LockContext(checkout, (lock_name, owner), problems), valid, member_names
     )
     directory = "/" if str(parent) == "." else f"/{parent.as_posix()}"
     directories = _directories(directory, workspace_root)
@@ -353,12 +354,18 @@ def _requirement_rows(
     return [(match, section, extra) for match, section, extra in matches if match]
 
 
+class _LockContext(typ.NamedTuple):
+    """The checkout, governing lock and problem list one project resolves with."""
+
+    checkout: pathlib.Path
+    lock: tuple[str, str | None]
+    problems: list[str]
+
+
 def _resolutions(
-    checkout: pathlib.Path,
-    lock: tuple[str, str | None],
+    context: _LockContext,
     rows: list[tuple[re.Match[str], str, str | None]],
     member_names: cabc.Collection[str],
-    problems: list[str],
 ) -> dict[tuple[str, str], Resolution]:
     """Return the locked identity behind each distinct requirement of a project.
 
@@ -375,29 +382,59 @@ def _resolutions(
     keys = sorted({
         (normalise(match.group("name")), match.group("spec")) for match, _, _ in rows
     })
-    lock_name, owner = lock
+    lane = _lane_for(rows)
+    lock_name, owner = context.lock
     if not lock_name:
         return {key: no_resolution("no supported lock", None) for key in keys}
-    lock_path = checkout / lock_name
-    if _escapes(lock_path, checkout):
-        reason = f"{lock_name} is reached through a symbolic link; not read"
-        problems.append(reason)
-        return {key: no_resolution(reason, None) for key in keys}
-    document, reason = read_lock(lock_path)
+    document, reason = _read_governing_lock(context, lock_name)
     if reason is not None:
-        # A governing lock that cannot be read leaves the identity unknown, so
-        # the family is indeterminate rather than judged from the requirement.
-        problems.append(f"{lock_name} cannot be read: {reason}")
         return {key: no_resolution(reason, None) for key in keys}
     return {
         key: resolve_python(
             document,
             lock_name,
             {key[0]: key[1]},
-            PythonScope(member_names, owner),
+            PythonScope(member_names, owner, lane),
         )[key[0]]
         for key in keys
     }
+
+
+def _read_governing_lock(
+    context: _LockContext, lock_name: str
+) -> tuple[dict[str, object], str | None]:
+    """Return a project's governing lock, or why it could not be read.
+
+    A governing lock that cannot be read leaves the identity unknown, so the
+    family is indeterminate rather than judged from the manifest requirement.
+
+    Returns
+    -------
+    tuple[dict[str, object], str | None]
+        The decoded lock, or an empty one and the reason it is unknown.
+    """
+    lock_path = context.checkout / lock_name
+    if _escapes(lock_path, context.checkout):
+        reason = f"{lock_name} is reached through a symbolic link; not read"
+        context.problems.append(reason)
+        return {}, reason
+    document, reason = read_lock(lock_path)
+    if reason is not None:
+        context.problems.append(f"{lock_name} cannot be read: {reason}")
+    return document, reason
+
+
+def _lane_for(
+    rows: list[tuple[re.Match[str], str, str | None]],
+) -> Lane:
+    """Return the declaration lane the rows share, when they share one."""
+    sections = {(section, extra) for _, section, extra in rows}
+    if len(sections) != 1:
+        return _NO_LANE
+    section, extra = sections.pop()
+    markers = {match.group("marker") for match, _, _ in rows}
+    marker = markers.pop() if len(markers) == 1 else None
+    return Lane(section, extra, marker)
 
 
 def _python_declaration(
