@@ -274,7 +274,11 @@ def _matches_any(path: pathlib.PurePosixPath, patterns: cabc.Iterable[str]) -> b
     """
     for pattern in patterns:
         try:
-            if path.match(pattern):
+            # `full_match` anchors at the workspace root. `match` would also
+            # accept a suffix, so `members = ["packages/*"]` could select
+            # `extras/packages/demo` and an exclude could drop a crate it
+            # never named.
+            if path.full_match(pattern):
                 return True
         except ValueError:
             continue

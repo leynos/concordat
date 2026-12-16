@@ -618,12 +618,25 @@ def _head(gitdir: pathlib.Path) -> tuple[str | None, str | None]:
         return None, f"cannot read HEAD: {error}"
 
 
-def _ref_sha(common: pathlib.Path, ref: str) -> str:
-    """Return the SHA a loose ref or packed ref records, or the empty string."""
+def _ref_sha(common: pathlib.Path, ref: str) -> tuple[str, str | None]:
+    """Return a ref's SHA and, when it is unknown, why.
+
+    A packed ref is consulted only when no loose ref file exists. A loose ref
+    that exists but cannot be read must not fall back to an older packed
+    value, which would record a different revision as the audited one.
+
+    Returns
+    -------
+    tuple[str, str | None]
+        The SHA and None, or the empty string and the reason it is unknown.
+    """
+    loose = common / ref
+    if not loose.exists():
+        return _packed_ref(common, ref) or "", None
     try:
-        return (common / ref).read_text(encoding="utf-8").strip()
-    except (OSError, UnicodeDecodeError):
-        return _packed_ref(common, ref) or ""
+        return loose.read_text(encoding="utf-8").strip(), None
+    except (OSError, UnicodeDecodeError) as error:
+        return "", f"cannot read {ref}: {error}"
 
 
 def _revision(
@@ -649,10 +662,10 @@ def _revision(
     if not head.startswith("ref:"):
         return None, None, f"HEAD is neither a SHA nor a ref: {head!r}"
     ref = head.split(":", 1)[1].strip()
-    sha = _ref_sha(_common_git_directory(gitdir), ref)
+    sha, reason = _ref_sha(_common_git_directory(gitdir), ref)
     if _SHA.match(sha):
         return sha, ref, None
-    return None, ref, f"{ref} does not name a revision"
+    return None, ref, reason or f"{ref} does not name a revision"
 
 
 def _relationship_packages(relationship: dict[str, object]) -> set[str]:

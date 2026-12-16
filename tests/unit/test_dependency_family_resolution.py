@@ -261,3 +261,33 @@ def test_a_uv_identity_and_edge_keep_the_entry_source() -> None:
     assert resolved["reason"] is None
     assert resolved["package_id"] == identity
     assert resolved["member_edges"]["foo"] == [identity]
+
+
+def test_a_source_less_edge_prefers_the_local_entry_whatever_the_order() -> None:
+    """A source-less edge names the unique local crate, not the first row."""
+    lock: dict[str, object] = {
+        "version": 4,
+        "package": [
+            {
+                "name": "demo",
+                "version": "0.1.0",
+                "dependencies": ["bridge 1.0.0"],
+            },
+            {
+                "name": "bridge",
+                "version": "1.0.0",
+                "source": "registry+https://example.test/index",
+            },
+            {"name": "bridge", "version": "1.0.0"},
+        ],
+    }
+
+    resolved = resolve_cargo(
+        lock,
+        "Cargo.lock",
+        {"bridge": "1.0.0"},
+        CargoScope("demo", "0.1.0", {"bridge", "demo"}),
+    )["bridge"]
+
+    assert resolved["reason"] is None
+    assert resolved["package_id"] == "bridge 1.0.0"

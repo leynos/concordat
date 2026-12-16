@@ -96,3 +96,29 @@ def test_a_documented_bound_is_held_only_while_the_declaration_stays_below(
 ) -> None:
     """Relaxing or removing the ceiling is a compatibility change."""
     assert bound_status(recorded, current, ecosystem) == expected
+
+
+@pytest.mark.parametrize(
+    ("requirement", "expected", "inclusive"),
+    [
+        ("<=2,<2", (2,), False),
+        ("<=2,<2.0", (2, 0), False),
+        ("<2,<=2", (2,), False),
+        ("<=2", (2,), True),
+        ("<2.0.0", (2, 0, 0), False),
+    ],
+)
+def test_equivalent_ceilings_prefer_the_exclusive_one(
+    requirement: str, expected: tuple[int, ...], *, inclusive: bool
+) -> None:
+    """`<=2` and `<2.0` are one ceiling; the exclusive clause is the tighter."""
+    bound = upper_bound(requirement, "pip")
+
+    assert bound is not None
+    assert bound.version == expected
+    assert bound.inclusive is inclusive
+
+
+def test_an_unchanged_ceiling_is_not_relaxed() -> None:
+    """`(<=2,<2)` still excludes 2, so a recorded `<2` bound is held."""
+    assert bound_status("<2", "<=2,<2", "pip") == HELD
