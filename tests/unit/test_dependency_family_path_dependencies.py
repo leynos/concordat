@@ -146,6 +146,75 @@ def test_inheritance_is_resolved_from_each_members_own_workspace(
     assert manifests == {f"{versioned}/Cargo.toml"}
 
 
+def test_an_unavailable_named_workspace_reports_its_inherited_alias(
+    repository: pathlib.Path,
+) -> None:
+    """An inherited alias with no readable workspace is unknown, not unrelated.
+
+    The manifest's `pyo3-serde` alias could be published as any name a
+    relationship lists, so passing over it would hide a missing surface
+    declaration.
+    """
+    _write(repository, ".github/dependabot.yml", _CONFIG)
+    _write(
+        repository,
+        ".concordat",
+        "language:\n  rust:\n    surfaces:\n      - path: rust/Cargo.toml\n",
+    )
+    _write(repository, "rust/Cargo.toml", _WORKSPACE)
+    _write(
+        repository,
+        "tools/Cargo.toml",
+        '[package]\nname = "tool"\nversion = "0.1.0"\nworkspace = "../missing"\n\n'
+        "[dependencies]\npyo3-serde.workspace = true\n",
+    )
+
+    problems = build_dependency_family_envelope(repository)["problems"]
+
+    assert any(
+        "tools/Cargo.toml" in problem and "pyo3-serde" in problem
+        for problem in problems
+    ), problems
+
+
+def test_a_named_workspace_is_not_widened_by_the_root_table(
+    repository: pathlib.Path,
+) -> None:
+    """An inherited key the owning workspace lacks is unresolved, not borrowed.
+
+    Cargo resolves `workspace = true` from the named workspace alone. Reading
+    the checkout root's table as a fallback would resolve a key the owner
+    never defines, so the manifest would be passed over as unrelated.
+    """
+    _write(repository, ".github/dependabot.yml", _CONFIG)
+    _write(
+        repository,
+        ".concordat",
+        "language:\n  rust:\n    surfaces:\n      - path: rust/Cargo.toml\n",
+    )
+    _write(
+        repository,
+        "Cargo.toml",
+        '[package]\nname = "root"\nversion = "0.1.0"\n\n'
+        "[workspace]\nmembers = []\n\n[workspace.dependencies]\n"
+        'pyo3-serde = { package = "serde-pyobject", version = "0.9.0" }\n',
+    )
+    _write(repository, "rust/Cargo.toml", _WORKSPACE)
+    _write(
+        repository,
+        "tools/Cargo.toml",
+        '[package]\nname = "tool"\nversion = "0.1.0"\nworkspace = "../rust"\n\n'
+        "[dependencies]\npyo3-serde.workspace = true\n",
+    )
+
+    problems = build_dependency_family_envelope(repository)["problems"]
+
+    assert any(
+        "tools/Cargo.toml" in problem and "pyo3-serde" in problem
+        for problem in problems
+    ), problems
+
+
 @pytest.mark.parametrize(
     "order",
     [
@@ -374,9 +443,11 @@ def test_a_malformed_ancestor_is_not_probed_for_a_member_naming_its_workspace(
 
     envelope = build_dependency_family_envelope(repository)
 
-    assert not any("a/Cargo.toml" in p for p in envelope["problems"]), envelope[
-        "problems"
-    ]
+    # An unreadable manifest can hide a relationship whatever owns it, so it
+    # is reported rather than passed over.
+    assert any(
+        "a/Cargo.toml" in p and "cannot be read" in p for p in envelope["problems"]
+    ), envelope["problems"]
     assert {d["package"] for d in envelope["declarations"]} == {"serde"}
 
 
@@ -395,8 +466,9 @@ def test_discovery_stops_at_the_nearest_workspace(
 
     envelope = build_dependency_family_envelope(repository)
 
-    assert not any(
-        problem.startswith("Cargo.toml") for problem in envelope["problems"]
+    assert any(
+        problem.startswith("Cargo.toml") and "cannot be read" in problem
+        for problem in envelope["problems"]
     ), envelope["problems"]
     assert {d["package"] for d in envelope["declarations"]} == {"serde"}
 
@@ -468,6 +540,158 @@ def test_a_surface_that_inherits_nothing_probes_no_ancestors(
 
     envelope = build_dependency_family_envelope(repository)
 
-    assert not any("a/Cargo.toml" in p for p in envelope["problems"]), envelope[
-        "problems"
-    ]
+    assert any(
+        "a/Cargo.toml" in p and "cannot be read" in p for p in envelope["problems"]
+    ), envelope["problems"]
+
+
+def test_a_sibling_named_workspace_resolves_an_inherited_alias(
+    repository: pathlib.Path,
+) -> None:
+    """`package.workspace` may name a sibling root, which supplies the alias."""
+    _write(repository, ".github/dependabot.yml", _CONFIG)
+    _write(
+        repository,
+        ".concordat",
+        "language:\n  rust:\n    surfaces:\n      - path: rust/Cargo.toml\n",
+    )
+    _write(
+        repository,
+        "rust/Cargo.toml",
+        '[workspace]\nmembers = ["native"]\n\n[workspace.dependencies]\n'
+        'pyo3 = "0.28.3"\npyo3-build-config = "0.28.3"\n',
+    )
+    _write(
+        repository,
+        "tools/Cargo.toml",
+        '[package]\nname = "tool"\nversion = "0.1.0"\nworkspace = "../rust"\n\n'
+        "[dependencies]\npyo3.workspace = true\n",
+    )
+
+    envelope = build_dependency_family_envelope(repository)
+
+    assert any(
+        "tools/Cargo.toml" in problem and "pyo3" in problem
+        for problem in envelope["problems"]
+    ), envelope["problems"]
+
+
+def test_a_sibling_named_workspace_resolves_an_inherited_rename(
+    repository: pathlib.Path,
+) -> None:
+    """A governed sibling root supplies the published name behind an alias.
+
+    The ungoverned manifest inherits `pyo3-serde.workspace = true`; only the
+    governed workspace's table says that alias is published as
+    `serde-pyobject`, which is the name a recorded relationship lists. If that
+    text came from the ungoverned candidate alone, this manifest would be
+    passed over and the missing surface declaration never reported.
+    """
+    _write(repository, ".github/dependabot.yml", _CONFIG)
+    _write(
+        repository,
+        ".concordat",
+        "language:\n  rust:\n    surfaces:\n      - path: rust/Cargo.toml\n",
+    )
+    _write(
+        repository,
+        "rust/Cargo.toml",
+        '[workspace]\nmembers = ["native"]\n\n[workspace.dependencies]\n'
+        'pyo3 = "0.28.3"\n'
+        'pyo3-serde = { package = "serde-pyobject", version = "0.9.0" }\n',
+    )
+    _write(
+        repository,
+        "tools/Cargo.toml",
+        '[package]\nname = "tool"\nversion = "0.1.0"\nworkspace = "../rust"\n\n'
+        "[dependencies]\npyo3-serde.workspace = true\n",
+    )
+
+    problems = build_dependency_family_envelope(repository)["problems"]
+
+    assert any(
+        "tools/Cargo.toml" in problem and "serde-pyobject" in problem
+        for problem in problems
+    ), problems
+
+
+def test_a_named_workspace_lock_outside_the_checkout_is_not_read(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A linked workspace directory must not supply the lock's versions."""
+    checkout = tmp_path / "checkout"
+    outside = tmp_path / "outside"
+    _write(checkout, ".github/dependabot.yml", _CONFIG)
+    _write(
+        checkout,
+        ".concordat",
+        "language:\n  rust:\n    surfaces:\n      - path: Cargo.toml\n",
+    )
+    _write(
+        checkout,
+        "Cargo.toml",
+        '[package]\nname = "demo"\nversion = "0.1.0"\nworkspace = "ws"\n\n'
+        '[dependencies]\nserde = "1"\n',
+    )
+    _write(
+        outside,
+        "Cargo.toml",
+        "[workspace]\nmembers = []\n\n[workspace.dependencies]\n",
+    )
+    _write(
+        outside,
+        "Cargo.lock",
+        'version = 4\n\n[[package]]\nname = "serde"\nversion = "1.0.999"\n',
+    )
+    (checkout / "ws").symlink_to(outside, target_is_directory=True)
+
+    envelope = build_dependency_family_envelope(checkout)
+    serde = next(
+        item for item in envelope["declarations"] if item["package"] == "serde"
+    )
+
+    assert serde["resolved"]["package_id"] is None
+    assert "outside the checkout" in (serde["resolved"]["reason"] or "")
+    assert any(
+        "Cargo.toml" in problem and "outside the checkout" in problem
+        for problem in envelope["problems"]
+    ), envelope["problems"]
+
+
+def test_a_workspace_lock_that_links_outside_the_checkout_is_not_read(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A lock file that is itself a link out of the checkout is refused."""
+    checkout = tmp_path / "checkout"
+    outside = tmp_path / "outside"
+    _write(checkout, ".github/dependabot.yml", _CONFIG)
+    _write(
+        checkout,
+        ".concordat",
+        "language:\n  rust:\n    surfaces:\n      - path: Cargo.toml\n",
+    )
+    _write(
+        checkout,
+        "Cargo.toml",
+        '[package]\nname = "demo"\nversion = "0.1.0"\nworkspace = "ws"\n\n'
+        '[dependencies]\nserde = "1"\n',
+    )
+    _write(
+        checkout,
+        "ws/Cargo.toml",
+        "[workspace]\nmembers = []\n\n[workspace.dependencies]\n",
+    )
+    _write(
+        outside,
+        "Cargo.lock",
+        'version = 4\n\n[[package]]\nname = "serde"\nversion = "1.0.999"\n',
+    )
+    (checkout / "ws" / "Cargo.lock").symlink_to(outside / "Cargo.lock")
+
+    envelope = build_dependency_family_envelope(checkout)
+    serde = next(
+        item for item in envelope["declarations"] if item["package"] == "serde"
+    )
+
+    assert serde["resolved"]["package_id"] is None
+    assert "outside the checkout" in (serde["resolved"]["reason"] or "")

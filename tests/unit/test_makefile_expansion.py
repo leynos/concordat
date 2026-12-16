@@ -23,17 +23,28 @@ def _variable(
     name: str,
     value: str,
     *,
-    conditions: list[object] | None = None,
-    define: bool = False,
+    operator: str = "=",
+    **extra: object,
 ) -> MakeVariable:
-    """Return a variable as `makeutil` reports it."""
+    """Return a variable as `makeutil` reports it.
+
+    `extra` carries the shape flags a test needs (`conditions`, `define_block`),
+    so adding one does not widen this helper's signature.
+
+    Returns
+    -------
+    MakeVariable
+        The variable as `makeutil` reports it.
+    """
+    conditions = typ.cast("list[object] | None", extra.get("conditions"))
     return typ.cast(
         "MakeVariable",
         {
             "name": name,
             "raw_value": value,
             "conditions": conditions or [],
-            "define_block": define,
+            "define_block": bool(extra.get("define_block")),
+            "operator": operator,
         },
     )
 
@@ -51,7 +62,7 @@ def test_ambiguous_assignments_are_left_out() -> None:
         _variable("TWICE", "a"),
         _variable("TWICE", "b"),
         _variable("COND", "c", conditions=[{"kind": "ifeq"}]),
-        _variable("DEF", "d", define=True),
+        _variable("DEF", "d", define_block=True),
     ])
 
     assert values == {}
@@ -422,3 +433,24 @@ def test_a_home_fallback_or_firstword_search_reads_as_cargo(value: str) -> None:
 def test_a_fallback_that_may_name_another_command_keeps_its_value(value: str) -> None:
     """A fallback printing another name, or more than a path, is not read."""
     assert _read(_variable("CARGO", value)) == {"CARGO": value}
+
+
+def test_an_eager_value_does_not_read_a_later_assignment() -> None:
+    r"""Make expanded `:= $(LATER)` before `LATER` was assigned, so it is empty."""
+    values = single_assignments([
+        _variable("TOOL_VERSION", "$(LATER)", operator=":="),
+        _variable("LATER", "1.13.3"),
+    ])
+
+    assert values == {"LATER": "1.13.3"}
+
+
+def test_an_eager_value_naming_an_earlier_variable_keeps_its_text() -> None:
+    """A probe assigned after its inputs still forks into readings at use."""
+    values = single_assignments([
+        _variable("CARGO", "cargo"),
+        _variable("TEST_CMD", "$(CARGO) nextest run", operator=":="),
+    ])
+
+    assert values["TEST_CMD"] == "$(CARGO) nextest run"
+    assert expand(values["TEST_CMD"], values).text == "cargo nextest run"

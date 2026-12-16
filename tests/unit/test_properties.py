@@ -245,6 +245,38 @@ _LEDGER = st.lists(
 )
 
 
+def _assert_lookup_matches(ledger: sweep.Ledger, package: str, repository: str) -> None:
+    """Assert both lookups answer from the records the report would show."""
+    records = [
+        r
+        for r in ledger
+        if r["repository"] == repository and r["rule_package"] == package
+    ]
+    excluded = any(r["verdict"] == "excluded" for r in records)
+    assert (
+        sweep._already_ledgered(ledger, repository, commit_sha=None, package=package)
+        == excluded
+    ), f"{repository} in {package}"
+    latest = records[-1] if records else None
+    for sha in ("a" * 40, "b" * 40):
+        for version in _VERSIONS:
+            seen = (
+                latest is not None
+                and latest["commit_sha"] == sha
+                and latest["rule_version"] == version
+            )
+            assert (
+                sweep._already_ledgered(
+                    ledger,
+                    repository,
+                    commit_sha=sha,
+                    package=package,
+                    package_version=version,
+                )
+                == seen
+            ), f"{repository}@{sha[:6]} in {package} v{version}"
+
+
 class TestLedgerSelection:
     """Latest-record selection and the idempotency lookup over a history."""
 
@@ -272,42 +304,16 @@ class TestLedgerSelection:
     ) -> None:
         """`_already_ledgered` agrees with a direct scan of the history.
 
-        A commit SHA asks "has this exact commit, under this package version,
-        been recorded"; `None` asks the different question "is this repository
-        excluded from this package's campaign". Both are scoped to the package,
-        so a history mixing two campaigns must not answer either question from
-        the other one's records.
+        A commit SHA asks "does the record the report would show for this
+        repository name that commit and package version"; `None` asks the
+        different question "is this repository excluded from this package's
+        campaign". Both are scoped to the package, so a history mixing two
+        campaigns must not answer either question from the other one's records.
+
+        The commit question reads the last record, not any record: an earlier
+        row is not what a reader of the report sees, so a sweep resumed at a
+        commit the ledger recorded before a later one must not skip its audit.
         """
         for package in _PACKAGES:
             for repository in _REPOS:
-                excluded = any(
-                    r["repository"] == repository
-                    and r["verdict"] == "excluded"
-                    and r["rule_package"] == package
-                    for r in ledger
-                )
-                assert (
-                    sweep._already_ledgered(
-                        ledger, repository, commit_sha=None, package=package
-                    )
-                    == excluded
-                ), f"{repository} in {package}"
-                for sha in ("a" * 40, "b" * 40):
-                    for version in _VERSIONS:
-                        seen = any(
-                            r["repository"] == repository
-                            and r["commit_sha"] == sha
-                            and r["rule_package"] == package
-                            and r["rule_version"] == version
-                            for r in ledger
-                        )
-                        assert (
-                            sweep._already_ledgered(
-                                ledger,
-                                repository,
-                                commit_sha=sha,
-                                package=package,
-                                package_version=version,
-                            )
-                            == seen
-                        ), f"{repository}@{sha[:6]} in {package} v{version}"
+                _assert_lookup_matches(ledger, package, repository)
