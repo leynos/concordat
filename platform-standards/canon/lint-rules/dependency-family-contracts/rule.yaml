@@ -20,11 +20,13 @@ description: >-
   group coordinates delivery but is not compatibility evidence. A relationship
   that records the release which ended its incompatibility (`fixed_from`) lets
   a requirement floor or locked version at or above that release stand in for
-  a bound. A declaration whose lock is absent or unreadable, a derived-input
-  comparison this audit cannot evaluate, and a version with a pre-release or
-  build suffix are indeterminate rather than clean. A repository may record a
-  reviewed exception in `.concordat`. Report-only: this rule declares no
-  mutations and writes no configuration.
+  a bound. A declaration whose lock is absent or unreadable, a family whose
+  shared multi-ecosystem group disagrees with its entry-level groups, a
+  derived-input comparison this audit cannot evaluate, and a version with a
+  pre-release or build suffix are indeterminate rather than clean; a family
+  is judged in every update class its members can receive. A repository may
+  record a reviewed exception in `.concordat`. Report-only: this rule
+  declares no mutations and writes no configuration.
 version: 0.6.1
 sensor:
   type: conftest
