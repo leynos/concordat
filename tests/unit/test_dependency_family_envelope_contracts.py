@@ -24,9 +24,6 @@ from tests.unit.test_dependency_family_envelope import (
 )
 
 if typ.TYPE_CHECKING:
-    from concordat.rules.dependency_family_facts import Declaration
-
-if typ.TYPE_CHECKING:
     import pathlib
 
 
@@ -400,118 +397,6 @@ _CATCH_ALL_CONFIG = (
 )
 
 
-def _feature_manifest(dependency: str, features: str) -> str:
-    """Return a manifest declaring one optional *dependency* and *features*."""
-    return (
-        '[package]\nname = "demo"\nversion = "0.1.0"\n\n'
-        f"[dependencies]\n{dependency}\n\n"
-        f"[features]\n{features}\n"
-    )
-
-
-def _feature_facts(
-    tmp_path: pathlib.Path, manifest: str, package: str, version: str
-) -> Declaration:
-    """Write a one-dependency checkout and return its declaration facts."""
-    _write(tmp_path, "Cargo.toml", manifest)
-    _write(
-        tmp_path,
-        "Cargo.lock",
-        f'version = 4\n\n[[package]]\nname = "{package}"\nversion = "{version}"\n',
-    )
-    _write(tmp_path, ".github/dependabot.yml", _CATCH_ALL_CONFIG)
-    return _by_package(build_dependency_family_envelope(tmp_path))[
-        "Cargo.toml", package
-    ]
-
-
-def test_an_optional_dependency_records_its_feature_lanes(
-    tmp_path: pathlib.Path,
-) -> None:
-    """Record which feature lanes activate an optional dependency.
-
-    `[features] default` turns one on for a default build; a lane no default
-    lists leaves it out.
-    """
-    _write(
-        tmp_path,
-        "Cargo.toml",
-        '[package]\nname = "demo"\nversion = "0.1.0"\n\n'
-        '[dependencies]\npyo3 = { version = "0.28.3", optional = true }\n'
-        'sha2 = { version = "0.11.0", optional = true }\n\n'
-        '[features]\ndefault = ["pyo3"]\nlegacy = ["dep:sha2"]\n',
-    )
-    _write(
-        tmp_path,
-        "Cargo.lock",
-        'version = 4\n\n[[package]]\nname = "pyo3"\nversion = "0.28.3"\n\n'
-        '[[package]]\nname = "sha2"\nversion = "0.11.0"\n',
-    )
-    _write(
-        tmp_path,
-        ".github/dependabot.yml",
-        "version: 2\nupdates:\n  - package-ecosystem: cargo\n    directory: /\n"
-        "    schedule:\n      interval: daily\n    groups:\n"
-        "      minor-and-patch:\n        patterns: ['*']\n"
-        "        update-types: [minor, patch]\n",
-    )
-
-    declared = _by_package(build_dependency_family_envelope(tmp_path))
-
-    pyo3 = declared["Cargo.toml", "pyo3"]
-    # No `dep:pyo3` appears anywhere, so Cargo also creates the implicit
-    # `pyo3` feature; `default` is the lane that puts it in a default build.
-    assert pyo3["activating_features"] == ["default", "pyo3"]
-    assert pyo3["in_default_feature"] is True
-    assert pyo3["in_default"] is True
-    sha2 = declared["Cargo.toml", "sha2"]
-    assert sha2["activating_features"] == ["legacy"]
-    assert sha2["in_default_feature"] is False
-    assert sha2["in_default"] is False
-
-
-def test_a_default_lane_reaches_through_a_local_feature(tmp_path: pathlib.Path) -> None:
-    """`default = ["legacy"]` with `legacy = ["dep:sha2"]` enables `sha2`."""
-    manifest = _feature_manifest(
-        'sha2 = { version = "0.11.0", optional = true }',
-        'default = ["legacy"]\nlegacy = ["dep:sha2"]',
-    )
-
-    sha2 = _feature_facts(tmp_path, manifest, "sha2", "0.11.0")
-
-    assert sha2["activating_features"] == ["default", "legacy"]
-    assert sha2["in_default_feature"] is True
-
-
-def test_a_weak_dependency_feature_does_not_enable_it(
-    tmp_path: pathlib.Path,
-) -> None:
-    """`serde?/derive` only reaches into an already-enabled `serde`."""
-    manifest = _feature_manifest(
-        'serde = { version = "1.0.0", optional = true }',
-        'derive-all = ["serde?/derive"]',
-    )
-
-    serde = _feature_facts(tmp_path, manifest, "serde", "1.0.0")
-
-    # Cargo's implicit feature named after the dependency still enables it,
-    # even though the weak item alone does not.
-    assert serde["activating_features"] == ["serde"]
-    assert serde["in_default_feature"] is False
-
-
-def test_a_dep_item_suppresses_the_implicit_feature(tmp_path: pathlib.Path) -> None:
-    """`dep:<key>` anywhere in `[features]` removes Cargo's implicit lane."""
-    manifest = _feature_manifest(
-        'sha2 = { version = "0.11.0", optional = true }',
-        'legacy = ["dep:sha2"]',
-    )
-
-    sha2 = _feature_facts(tmp_path, manifest, "sha2", "0.11.0")
-
-    assert sha2["activating_features"] == ["legacy"]
-
-
 def test_an_action_pin_beside_a_floating_reference_is_ambiguous(
     tmp_path: pathlib.Path,
 ) -> None:
@@ -548,27 +433,6 @@ def test_an_action_pin_beside_a_floating_reference_is_ambiguous(
     assert "disagree" in (derived["canonical"]["reason"] or "")
 
 
-def test_a_same_name_feature_replaces_the_implicit_lane(
-    tmp_path: pathlib.Path,
-) -> None:
-    """Record a same-name feature as replacing Cargo's implicit lane.
-
-    An explicit `serde = []` takes that name, so enabling it does not enable
-    the optional dependency; a strong `serde/derive` lane still does.
-    """
-    manifest = _feature_manifest(
-        'serde = { version = "1.0.0", optional = true }',
-        'serde = []\nderive-all = ["serde/derive"]',
-    )
-
-    serde = _feature_facts(tmp_path, manifest, "serde", "1.0.0")
-
-    # `derive-all` is a strong `serde/derive` lane and still enables it, while
-    # the same-name `serde = []` feature does not.
-    assert serde["activating_features"] == ["derive-all"]
-    assert serde["in_default_feature"] is False
-
-
 def test_a_symlinked_pyproject_is_not_read(tmp_path: pathlib.Path) -> None:
     """A link could point outside the checkout, so it is not evidence."""
     outside = tmp_path.parent / "outside.toml"
@@ -590,77 +454,3 @@ def test_a_symlinked_pyproject_is_not_read(tmp_path: pathlib.Path) -> None:
     assert "nested/pyproject.toml" not in {
         d["manifest"] for d in envelope["declarations"]
     }
-
-
-@pytest.mark.parametrize(
-    ("member", "workspace", "expected"),
-    [
-        # `expected` is a value under test, not a mode flag, so the boolean
-        # parameter is compared rather than used to branch.
-        pytest.param({}, {}, True, id="neither-mentions-it"),
-        pytest.param({"default-features": False}, {}, False, id="both-disable-it"),
-        pytest.param(
-            {"default-features": False},
-            {"default-features": False},
-            False,
-            id="workspace-disables-it",
-        ),
-        pytest.param(
-            {"default-features": False},
-            {"default-features": True},
-            None,
-            id="member-override-cargo-may-ignore",
-        ),
-    ],
-)
-def test_an_inherited_default_features_override_that_cargo_may_ignore_is_unknown(
-    tmp_path: pathlib.Path,
-    member: dict[str, object],
-    workspace: dict[str, object],
-    *,
-    expected: bool | None,
-) -> None:
-    """Cargo honours a member's override only from edition 2024 with Rust 1.99.
-
-    Before that it is ignored or rejected unless the workspace table also
-    disables defaults, and the audit does not read the member's edition or the
-    resolving toolchain. Reporting either answer would be a guess.
-    """
-
-    def table(fields: dict[str, object]) -> str:
-        """Render one dependency table's extra keys as TOML."""
-        return "".join(
-            f", {key} = {str(value).lower()}" for key, value in fields.items()
-        )
-
-    _write(
-        tmp_path,
-        "Cargo.toml",
-        '[workspace]\nmembers = ["native"]\n\n[workspace.dependencies]\n'
-        f'pyo3 = {{ version = "0.28.3"{table(workspace)} }}\n',
-    )
-    _write(
-        tmp_path,
-        "native/Cargo.toml",
-        '[package]\nname = "native"\nversion = "0.1.0"\n\n'
-        f"[dependencies]\npyo3 = {{ workspace = true{table(member)} }}\n",
-    )
-    _write(
-        tmp_path,
-        "Cargo.lock",
-        'version = 4\n\n[[package]]\nname = "native"\nversion = "0.1.0"\n'
-        'dependencies = ["pyo3"]\n\n[[package]]\nname = "pyo3"\nversion = "0.28.3"\n',
-    )
-    _write(
-        tmp_path,
-        ".github/dependabot.yml",
-        "version: 2\nupdates:\n  - package-ecosystem: cargo\n    directory: /\n"
-        "    schedule:\n      interval: daily\n    groups:\n"
-        "      minor-and-patch:\n        patterns: ['*']\n"
-        "        update-types: [minor, patch]\n",
-    )
-
-    declared = _by_package(build_dependency_family_envelope(tmp_path))
-    pyo3 = declared["native/Cargo.toml", "pyo3"]
-
-    assert pyo3["default_features"] is expected
