@@ -505,3 +505,46 @@ def test_a_sibling_named_workspace_resolves_an_inherited_alias(
         "tools/Cargo.toml" in problem and "pyo3" in problem
         for problem in envelope["problems"]
     ), envelope["problems"]
+
+
+def test_a_named_workspace_lock_outside_the_checkout_is_not_read(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A linked workspace directory must not supply the lock's versions."""
+    checkout = tmp_path / "checkout"
+    outside = tmp_path / "outside"
+    _write(checkout, ".github/dependabot.yml", _CONFIG)
+    _write(
+        checkout,
+        ".concordat",
+        "language:\n  rust:\n    surfaces:\n      - path: Cargo.toml\n",
+    )
+    _write(
+        checkout,
+        "Cargo.toml",
+        '[package]\nname = "demo"\nversion = "0.1.0"\nworkspace = "ws"\n\n'
+        '[dependencies]\nserde = "1"\n',
+    )
+    _write(
+        outside,
+        "Cargo.toml",
+        "[workspace]\nmembers = []\n\n[workspace.dependencies]\n",
+    )
+    _write(
+        outside,
+        "Cargo.lock",
+        'version = 4\n\n[[package]]\nname = "serde"\nversion = "1.0.999"\n',
+    )
+    (checkout / "ws").symlink_to(outside, target_is_directory=True)
+
+    envelope = build_dependency_family_envelope(checkout)
+    serde = next(
+        item for item in envelope["declarations"] if item["package"] == "serde"
+    )
+
+    assert serde["resolved"]["package_id"] is None
+    assert "outside the checkout" in (serde["resolved"]["reason"] or "")
+    assert any(
+        "Cargo.toml" in problem and "outside the checkout" in problem
+        for problem in envelope["problems"]
+    ), envelope["problems"]

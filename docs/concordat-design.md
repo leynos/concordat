@@ -2297,58 +2297,74 @@ report-only) checks the relationships the estate has recorded in
 configuration, following leynos/concordat#270. Five kinds of contract exist,
 and a version group serves only some of them: a release family and a resolved
 type identity need their members taken together by one narrow group ahead of
-the catch-all (DF-001, and DF-003 when an earlier group shadows it), and a
-breaking-class `ignore` rule that holds back only some members splits the
-family just as a missing group does, because the rest still update; holding
-every member back is not a finding, since nothing can move; independently
-versioned packages such as maturin and PyO3 form a supported tuple that a group
-cannot select, so a member needs an upper bound, a breaking-class `ignore` rule
-or a recorded `fixed_from` release (DF-002); an exact pin is not protection,
-and a shared multi-ecosystem group is not either: it delivers the members in
-one pull request but selects no compatible versions and proves no ABI
-compatibility, so it is recorded as family-coordination evidence and never as
-tuple protection. A relationship may record `fixed_from`, the release of one
-member after which its incompatibility ended: a declaration of that member
-whose requirement floor or locked version is at or above it is protected
-without a ceiling, while an unknown version is never enough. Dependabot builds
-one job per entry and an entry that joins a group runs only that group, so the
-collector reads, among the entries covering a directory, the first that
-processes each package: a group entry for what its `patterns` take, otherwise
-one that does not ignore it; a tool pin and its generated inputs are compared
-directly, so a copied value that drifts is DF-004, and a documented
-compatibility bound a declaration no longer holds is DF-005, which makes a
-behavioural migration reviewable rather than inferred. Type identity is checked
-against the lock: members whose exchanged type resolves at more than one
-identity, or whose declaration resolves to a different identity from the one
-the lock links, are DF-007. The recorded edges are the declaring package's own
-edge to the package being resolved plus the resolved entry's own edges to the
-other members; an owner edge to a sibling is not repeated, because two packages
-that merely coexist under one project do not show that either links the other,
-so a type identity the lock connects only that way is DF-006 rather than
-compliant. DF-008 requires each Python and Cargo surface to be monitored by its
-native ecosystem without duplicate `pip` and `uv` coverage, and DF-009 requires
-a SHA-pinned action to be among the reviewed pins recorded in `.concordat`. The
-envelope builder collects the facts outside policy evaluation: declarations
-from every governed Cargo surface (reusing the nested surface resolver) and
-every `pyproject.toml`, each with its section, target, optionality, published
-package identity (a renamed dependency resolves to the name Dependabot
-matches), requirement, locked versions, and the covering `updates` entry,
-first-matching group, `ignore` rule and the multi-ecosystem group the entry
-joins for the package (named only when the file defines the group and the
-entry's `patterns` take the package). Each `pyproject.toml` is read against the
-`uv.lock` that governs it: its own, or the root of the `[tool.uv.workspace]`
-that lists it as a member, whose entry for the member owns the edges its
-declarations carry. A lock left beside a member is stale, exactly as a
-`Cargo.lock` beside a workspace member is, and the workspace root's lock
-governs. A project with no lock is `pip`. `[build-system].requires` is
-collected beside runtime, optional and group requirements, because a build
-backend such as maturin drifts from PyO3 like any other declaration, and a
-package declared more than once with different specifiers, such as a
-marker-specific requirement per Python version, resolves each specifier
-separately rather than lending one declaration's identity to another. A Cargo
-requirement is likewise resolved by package name and declared requirement, so
-two specifiers of one package never share a locked identity, and the lock is
-the one beside the workspace that actually owns the manifest (honouring
+the catch-all (DF-001, and DF-003 when an earlier group shadows it), and an
+`ignore` rule that holds back only some members splits the family just as a
+missing group does, because the rest still update; holding every member back is
+not a finding, since nothing can move. An ignore rule is read per update class,
+because it removes a member from the classes it lists and no others: a rule
+covering only minor updates splits the family in the minor class and leaves a
+narrow group's major and patch coordination intact. Independently versioned
+packages such as maturin and PyO3 form a supported tuple that a group cannot
+select, so a member needs an upper bound, a breaking-class `ignore` rule or a
+recorded `fixed_from` release (DF-002); an exact pin is not protection, and a
+shared multi-ecosystem group is not either: it delivers the members in one pull
+request but selects no compatible versions and proves no ABI compatibility, so
+it is recorded as family-coordination evidence and never as tuple protection. A
+relationship may record `fixed_from`, the release of one member after which its
+incompatibility ended: a declaration of that member whose requirement floor or
+locked version is at or above it is protected without a ceiling, while an
+unknown version is never enough. Dependabot builds one job per entry and an
+entry that joins a group runs only that group, so the collector reads, among
+the entries covering a directory, the first that processes each package: a
+group entry for what its `patterns` take, otherwise one that does not ignore
+it; a tool pin and its generated inputs are compared directly, so a copied
+value that drifts is DF-004, and a documented compatibility bound a declaration
+no longer holds is DF-005, which makes a behavioural migration reviewable
+rather than inferred. Type identity is checked against the lock: members whose
+exchanged type resolves at more than one identity, or whose declaration
+resolves to a different identity from the one the lock links, are DF-007. The
+recorded edges are the declaring package's own edge to the package being
+resolved plus the resolved entry's own edges to the other members; an owner
+edge to a sibling is not repeated, because two packages that merely coexist
+under one project do not show that either links the other, so a type identity
+the lock connects only that way is DF-006 rather than compliant. DF-008
+requires each Python and Cargo surface to be monitored by its native ecosystem
+without duplicate `pip` and `uv` coverage, and DF-009 requires a SHA-pinned
+action to be among the reviewed pins recorded in `.concordat`. The envelope
+builder collects the facts outside policy evaluation: declarations from every
+governed Cargo surface (reusing the nested surface resolver) and every
+`pyproject.toml`, each with its section, target, optionality, published package
+identity (a renamed dependency resolves to the name Dependabot matches),
+requirement, locked versions, and the covering `updates` entry, first-matching
+group, `ignore` rule and the multi-ecosystem group the entry joins for the
+package (named only when the file defines the group and the entry's `patterns`
+take the package), and a pip group's `dependency-type` is read against the
+declaration's own kind: a `dependency-groups` member is development, a runtime
+dependency is production, and an optional dependency's extra stays unknown
+because Dependabot's documentation and implementation disagree about it, so it
+is not credited to a group that names a type. Each `pyproject.toml` is read
+against the `uv.lock` that governs it: its own, or the root of the
+`[tool.uv.workspace]` that lists it as a member, whose entry for the member
+owns the edges its declarations carry. A lock left beside a member is stale,
+exactly as a `Cargo.lock` beside a workspace member is, and the workspace
+root's lock governs. A project with no lock is `pip`; a `uv.lock` that is
+present but unusable stays the governing lock, so the project is still `uv` and
+the lock problem is reported rather than hidden behind a `pip` classification.
+`[build-system].requires` is collected beside runtime, optional and group
+requirements, because a build backend such as maturin drifts from PyO3 like any
+other declaration, and a package declared more than once with different
+specifiers, such as a marker-specific requirement per Python version, resolves
+each specifier separately rather than lending one declaration's identity to
+another, and the resolution is keyed by declaration lane and marker as well,
+because uv resolves per lane: two `pkg>=1` rows with disjoint markers, or a
+normal and an optional declaration of one range, can lock different versions. A
+Cargo requirement is likewise resolved by package name, declared requirement
+and declared source, so two specifiers of one package never share a locked
+identity and two aliases from different sources stay apart; a `git` source
+selects the lock entry from that URL, while a named registry cannot be narrowed
+because its URL lives in the Cargo configuration this audit does not read, so
+it keeps the name distinct without rejecting an entry. The lock is the one
+beside the workspace that actually owns the manifest (honouring
 `package.workspace`), not a stale lock closer to it. Ownership is read with
 Cargo's own membership rules, so a path dependency of a member that becomes an
 implicit member counts even when no `members` glob names it, and the same owner
@@ -2375,8 +2391,11 @@ nearest workspace that defines it, honouring `package.workspace`; a root the
 reader cannot reach safely inside the checkout is a problem fact. A nested
 manifest that cannot be read is reported even when the surface declaration
 excludes it, because nothing can be said about what it declares; only a
-`dependencies.unmonitored_manifests` entry takes a manifest out of the audit.
-Unrelated duplicate crate versions and a copied wheel template in a pure-Python
+`dependencies.unmonitored_manifests` entry silences that diagnostic, and it
+silences only that one. A manifest a declared surface governs is audited
+whatever the list says, and Python projects have no equivalent exclusion, so
+the list cannot take a governed or Python manifest out of the audit. Unrelated
+duplicate crate versions and a copied wheel template in a pure-Python
 repository draw no finding. A repository may stay on an older generation by
 recording an exception in `.concordat` under `dependencies.family_exceptions`,
 naming the relationship, a rationale and a review trigger. A `dependencies` key

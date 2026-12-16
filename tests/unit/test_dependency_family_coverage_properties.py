@@ -282,3 +282,83 @@ def test_a_patch_only_ignore_does_not_protect_the_breaking_class() -> None:
 
     assert fact["ignored"] is True
     assert fact["held_back_by_breaking"] is False
+
+
+def _typed_config() -> ConfigFile:
+    """Return a pip configuration whose development group precedes production."""
+    groups = {
+        "dev": {"patterns": ["*"], "dependency-type": "development"},
+        "prod": {"patterns": ["*"], "dependency-type": "production"},
+        "any": {"patterns": ["*"]},
+    }
+    entry = {
+        "package-ecosystem": "pip",
+        "directory": "/",
+        "groups": groups,
+    }
+    return {
+        "path": ".github/dependabot.yml",
+        "parsed": {"version": 2, "updates": [entry]},
+        "error": None,
+        "group_order": [list(groups)],
+    }
+
+
+def test_a_production_declaration_skips_a_development_only_group() -> None:
+    """A pip production dependency is not taken by a development group."""
+    fact = coverage(
+        _typed_config(),
+        "pip",
+        ["/"],
+        Target("pytest"),
+        dependency_type="production",
+    )
+
+    assert fact["group"] == "prod"
+    assert fact["matching"] == ["prod", "any"]
+
+
+def test_a_development_declaration_skips_a_production_only_group() -> None:
+    """A pip dependency group member is taken by the development group."""
+    groups = {
+        "prod": {"patterns": ["*"], "dependency-type": "production"},
+        "dev": {"patterns": ["*"], "dependency-type": "development"},
+    }
+    config: ConfigFile = {
+        "path": ".github/dependabot.yml",
+        "parsed": {
+            "version": 2,
+            "updates": [
+                {
+                    "package-ecosystem": "pip",
+                    "directory": "/",
+                    "groups": groups,
+                }
+            ],
+        },
+        "error": None,
+        "group_order": [list(groups)],
+    }
+
+    fact = coverage(
+        config, "pip", ["/"], Target("pytest"), dependency_type="development"
+    )
+
+    assert fact["group"] == "dev"
+    assert fact["matching"] == ["dev"]
+
+
+def test_a_group_without_dependency_type_takes_either_kind() -> None:
+    """A group naming no type stays eligible, as Dependabot reads it."""
+    for kind in ("production", "development"):
+        fact = coverage(
+            _typed_config(), "pip", ["/"], Target("pytest"), dependency_type=kind
+        )
+        assert "any" in fact["matching"]
+
+
+def test_a_declaration_of_unknown_type_keeps_every_group_eligible() -> None:
+    """An unestablished type must not exclude a group that names one."""
+    fact = coverage(_typed_config(), "pip", ["/"], Target("pytest"))
+
+    assert fact["matching"] == ["dev", "prod", "any"]

@@ -106,7 +106,7 @@ def _cargo_lock(
     manifest: str,
     parsed: dict[str, object],
     membership: dict[pathlib.PurePosixPath, set[pathlib.Path]],
-) -> pathlib.Path:
+) -> tuple[pathlib.Path | None, str | None]:
     """Return the `Cargo.lock` that governs *manifest*.
 
     Cargo uses the lock of the workspace the manifest belongs to: the root its
@@ -116,20 +116,32 @@ def _cargo_lock(
     A stale lock between a member and its workspace root is not the member's
     lock.
 
+    A named workspace is refused when it resolves outside the checkout. The
+    lexical `..` check alone is not enough: a symbolic link inside the checkout
+    can name an outside directory, and reading that directory's lock would make
+    another repository's versions part of this repository's facts.
+
     Returns
     -------
-    pathlib.Path
-        The governing lock's path, which may not exist.
+    tuple[pathlib.Path | None, str | None]
+        The governing lock's path, which may not exist, or None and the reason
+        the lock cannot be named.
     """
     parent = pathlib.PurePosixPath(manifest).parent
     named = (mapping(parsed.get("package")) or {}).get("workspace")
     if isinstance(named, str):
         directory = pathlib.PurePosixPath(posixpath.normpath(str(parent / named)))
         if not directory.is_absolute() and ".." not in directory.parts:
-            return checkout / directory / "Cargo.lock"
+            root = checkout / directory
+            if not root.resolve().is_relative_to(checkout.resolve()):
+                return None, (
+                    f"{directory.as_posix()} is named by package.workspace "
+                    "but resolves outside the checkout"
+                )
+            return root / "Cargo.lock", None
     directories = cargo_directories(checkout, manifest, membership)
     owner = directories[1] if len(directories) > 1 else directories[0]
-    return checkout / (owner.strip("/") or ".") / "Cargo.lock"
+    return checkout / (owner.strip("/") or ".") / "Cargo.lock", None
 
 
 def _loose_documents(
@@ -515,20 +527,21 @@ def _requirements_by_package(
     table_rows: list[tuple[str, str | None, dict[str, object]]],
     inherited: dict[str, object],
     problems: list[str],
-) -> dict[str, set[str]]:
+) -> dict[tuple[str, str | None], set[str]]:
     """Return every requirement each published package has in one manifest.
 
     A package may appear in several tables, such as a normal dependency and a
     target-specific or development one, with a different requirement each. The
     set keeps them apart so each declaration resolves against its own range
-    rather than borrowing the last one read.
+    rather than borrowing the last one read. The key carries the declared
+    source too: two aliases of one package can name different registries.
 
     Returns
     -------
-    dict[str, set[str]]
-        Each published package's distinct declared requirements.
+    dict[tuple[str, str | None], set[str]]
+        Each published package and source's distinct declared requirements.
     """
-    requirements: dict[str, set[str]] = {}
+    requirements: dict[tuple[str, str | None], set[str]] = {}
     for _, _, table in table_rows:
         for key, value in table.items():
             if _is_path_only(value, inherited, key):
@@ -541,8 +554,37 @@ def _requirements_by_package(
                     f"{manifest} inherits {key} from its workspace, "
                     "but no ancestor defines it"
                 )
-            requirements.setdefault(package, set()).add(requirement)
+            source = _declared_source(value, inherited, key)
+            requirements.setdefault((package, source), set()).add(requirement)
     return requirements
+
+
+def _declared_source(
+    value: object, inherited: dict[str, object], key: str
+) -> str | None:
+    """Return the alternative source a dependency table names, canonicalised.
+
+    Cargo names an alternative source with `git` or `registry`, and its lock
+    records one as `git+URL` or `registry+URL`. The git form is the URL itself,
+    so it can be matched against a lock entry. A registry name is not a URL:
+    the lock's URL comes from the Cargo configuration, which this audit does
+    not read, so the name distinguishes declarations without narrowing the
+    entries they may resolve to.
+
+    Returns
+    -------
+    str | None
+        `git+URL` or `registry:name`, or None when the dependency comes from
+        the default source.
+    """
+    table = mapping(value) or {}
+    if table.get("workspace") is True:
+        table = mapping(inherited.get(key)) or table
+    git = table.get("git")
+    if isinstance(git, str):
+        return f"git+{git}"
+    registry = table.get("registry")
+    return f"registry:{registry}" if isinstance(registry, str) else None
 
 
 class SurfaceContext(typ.NamedTuple):
@@ -559,21 +601,29 @@ def _cargo_resolutions(
     context: SurfaceContext,
     manifest: str,
     parsed: dict[str, object],
-    requirements: dict[str, set[str]],
-) -> dict[tuple[str, str], Resolution]:
+    requirements: dict[tuple[str, str | None], set[str]],
+) -> dict[tuple[str, str | None, str], Resolution]:
     """Return the locked identity behind each distinct requirement of a manifest.
+
+    The key carries the declared source as well as the package and range: two
+    tables can name the same package and range through different aliases from
+    different registries, and Cargo treats the source as part of the identity.
 
     Returns
     -------
-    dict[tuple[str, str], Resolution]
-        The resolution keyed by published package name and declared requirement.
+    dict[tuple[str, str | None, str], Resolution]
+        The resolution keyed by published package, requirement and source.
     """
-    lock = _cargo_lock(context.checkout, manifest, parsed, context.membership)
+    lock, problem = _cargo_lock(context.checkout, manifest, parsed, context.membership)
     keys = {
-        (package, requirement)
-        for package, declared in requirements.items()
+        (package, source, requirement)
+        for (package, source), declared in requirements.items()
         for requirement in declared
     }
+    if lock is None:
+        reason = problem or "no lock can be named"
+        context.problems.append(f"{manifest} cannot be judged: {reason}")
+        return {key: no_resolution(reason, None) for key in keys}
     document, reason = read_lock(lock)
     if reason is not None:
         # A missing or unreadable lock is a problem fact of its own. Returning
@@ -589,14 +639,15 @@ def _cargo_resolutions(
         key: resolve_cargo(
             document,
             lock_name,
-            {key[0]: key[1]},
+            {key[0]: key[2]},
             CargoScope(
                 text(package.get("name")),
                 parse_cargo_version(package.get("version")),
                 context.member_names,
             ),
+            source=key[1],
         )[key[0]]
-        for key in sorted(keys)
+        for key in sorted(keys, key=lambda item: (item[0], item[2], item[1] or ""))
     }
 
 
@@ -657,11 +708,12 @@ def _cargo_edge(
     key: str,
     value: object,
     inherited: dict[str, object],
-    resolutions: dict[tuple[str, str], Resolution],
+    resolutions: dict[tuple[str, str | None, str], Resolution],
 ) -> _CargoEdge:
     """Return the requirement, identity and features of one Cargo entry."""
     package, requirement, workspace = _package_requirement(key, value, inherited)
-    resolved = resolutions.get((package, requirement)) or no_resolution(
+    source = _declared_source(value, inherited, key)
+    resolved = resolutions.get((package, source, requirement)) or no_resolution(
         f"{package} was not resolved", None
     )
     kind, bounded = classify(requirement)
@@ -688,7 +740,7 @@ def _cargo_declaration(
     context: SurfaceContext,
     manifest: str,
     entry: CargoEntry,
-    resolutions: dict[tuple[str, str], Resolution],
+    resolutions: dict[tuple[str, str | None, str], Resolution],
 ) -> Declaration:
     """Return one Cargo dependency edge as a declaration fact."""
     section, target = entry.section, entry.target

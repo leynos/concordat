@@ -13,10 +13,12 @@ import pathlib
 import re
 import tomllib
 import typing as typ
+from itertools import starmap
 
 from .dependency_family_coverage import (
     Target,
     coverage,
+    declaration_type,
     mapping,
     normalise,
     sequence,
@@ -43,7 +45,7 @@ from .dependency_family_resolution import (
     Resolution,
     resolve_python,
 )
-from .dependency_family_uv_resolution import _NO_LANE, Lane
+from .dependency_family_uv_resolution import Lane
 from .dependency_family_versions import known_floor
 from .fs_probe import probe_file
 
@@ -268,7 +270,12 @@ def _uv_workspace(
     if ancestor is not None:
         return ancestor
     own = parent / "uv.lock"
-    if probe_file(checkout / own).present:
+    probe = probe_file(checkout / own)
+    # An entry that is there but is not a readable file leaves the project's
+    # ecosystem and its resolutions unknown. Calling it `pip` would hide the
+    # lock problem behind a plausible-looking classification, so the lock still
+    # governs and `read_lock` reports why it cannot be used.
+    if probe.present or probe.read_error is not None:
         return own.as_posix(), None, None
     return "", None, None
 
@@ -354,6 +361,10 @@ def _requirement_rows(
     return [(match, section, extra) for match, section, extra in matches if match]
 
 
+type ResolutionKey = tuple[str, str, str, str | None, str | None]
+"""The package, specifier, lane and marker one declaration is resolved under."""
+
+
 class _LockContext(typ.NamedTuple):
     """The checkout, governing lock and problem list one project resolves with."""
 
@@ -362,27 +373,60 @@ class _LockContext(typ.NamedTuple):
     problems: list[str]
 
 
+def _resolution_key(
+    match: re.Match[str], section: str, extra: str | None
+) -> ResolutionKey:
+    """Return the lane-specific key one requirement is resolved under.
+
+    The lane and marker are part of the key because uv resolves per lane: two
+    `pkg>=1` rows with disjoint markers, or a normal and an optional
+    declaration of one range, can legitimately lock different versions. Keying
+    on the specifier alone would give one row the other's identity.
+
+    Returns
+    -------
+    ResolutionKey
+        The package, specifier, lane and marker of one declaration.
+    """
+    return (
+        normalise(match.group("name")),
+        match.group("spec"),
+        section,
+        extra,
+        text(match.group("marker")),
+    )
+
+
+def _resolution_sort(key: ResolutionKey) -> tuple[str, str, str, str, str]:
+    """Return a total order over resolution keys, absent parts sorting first.
+
+    Returns
+    -------
+    tuple[str, str, str, str, str]
+        The key's parts, with the optional lane and marker filled in.
+    """
+    package, spec, section, extra, marker = key
+    return (package, spec, section, extra or "", marker or "")
+
+
 def _resolutions(
     context: _LockContext,
     rows: list[tuple[re.Match[str], str, str | None]],
     member_names: cabc.Collection[str],
-) -> dict[tuple[str, str], Resolution]:
+) -> dict[ResolutionKey, Resolution]:
     """Return the locked identity behind each distinct requirement of a project.
 
-    A package may be declared more than once with different specifiers, such as
-    a marker-specific requirement for each Python version. Each distinct
-    specifier is resolved in its own right, so one declaration's locked
-    identity is never borrowed by another.
+    A package may be declared more than once, in several lanes or with a
+    marker-specific requirement for each Python version. Each declaration is
+    resolved in its own right, against the edges its own lane records, so one
+    declaration's locked identity is never borrowed by another.
 
     Returns
     -------
-    dict[tuple[str, str], Resolution]
-        The resolution keyed by normalised package name and declared specifier.
+    dict[ResolutionKey, Resolution]
+        The resolution keyed by package, specifier, lane and marker.
     """
-    keys = sorted({
-        (normalise(match.group("name")), match.group("spec")) for match, _, _ in rows
-    })
-    lane = _lane_for(rows)
+    keys = sorted(set(starmap(_resolution_key, rows)), key=_resolution_sort)
     lock_name, owner = context.lock
     if not lock_name:
         return {key: no_resolution("no supported lock", None) for key in keys}
@@ -394,7 +438,7 @@ def _resolutions(
             document,
             lock_name,
             {key[0]: key[1]},
-            PythonScope(member_names, owner, lane),
+            PythonScope(member_names, owner, Lane(key[2], key[3], key[4])),
         )[key[0]]
         for key in keys
     }
@@ -424,22 +468,9 @@ def _read_governing_lock(
     return document, reason
 
 
-def _lane_for(
-    rows: list[tuple[re.Match[str], str, str | None]],
-) -> Lane:
-    """Return the declaration lane the rows share, when they share one."""
-    sections = {(section, extra) for _, section, extra in rows}
-    if len(sections) != 1:
-        return _NO_LANE
-    section, extra = sections.pop()
-    markers = {match.group("marker") for match, _, _ in rows}
-    marker = markers.pop() if len(markers) == 1 else None
-    return Lane(section, extra, marker)
-
-
 def _python_declaration(
     requirement: tuple[re.Match[str], str, str | None],
-    evidence: tuple[ConfigFile | None, str, dict[tuple[str, str], Resolution]],
+    evidence: tuple[ConfigFile | None, str, dict[ResolutionKey, Resolution]],
     where: tuple[str, cabc.Sequence[str]],
 ) -> Declaration:
     """Return one `pyproject.toml` requirement as a declaration fact."""
@@ -449,9 +480,13 @@ def _python_declaration(
     package = normalise(match.group("name"))
     spec = match.group("spec")
     kind, bounded = classify(spec)
-    resolved = resolutions.get((package, spec)) or no_resolution(
-        f"{package} was not resolved", None
-    )
+    resolved = resolutions.get((
+        package,
+        spec,
+        section,
+        extra,
+        text(match.group("marker")),
+    )) or no_resolution(f"{package} was not resolved", None)
     extras = strings(match.group("extras").split(",") if match.group("extras") else [])
     marker = text(match.group("marker"))
     version = representative(spec, resolved)
@@ -481,5 +516,8 @@ def _python_declaration(
             ecosystem,
             directories,
             Target(package, version),
+            declaration_type(
+                ecosystem, section if extra is None else f"{section}:{extra}"
+            ),
         ),
     }

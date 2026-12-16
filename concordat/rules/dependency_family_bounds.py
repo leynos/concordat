@@ -125,6 +125,11 @@ def _protected_bound(
     if problem is not None:
         problems.append(f"{_BOUND_LABEL} {problem}")
         return None
+    if "manifest" in table and text(table.get("manifest")) is None:
+        # A present but unusable manifest must not widen the bound to every
+        # manifest, which would let an unrelated declaration make it read held.
+        problems.append(f"{_BOUND_LABEL} has a manifest that is not text")
+        return None
     current, status = _bound_status(table, package, bound, declarations)
     return {
         "relationship": relationship,

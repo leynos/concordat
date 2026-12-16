@@ -342,10 +342,27 @@ EXCEPTION = (
     "      rationale: the extension stays on the 0.28 generation\n"
     "      review_trigger: review when PyO3 0.30 ships\n"
 )
+# One manifest's declaration is reviewed out of the relationship. The other
+# member still has no bound, so the tuple is unprotected: the exemption is
+# evidence about that declaration only, not a protection for the family.
+MANIFEST_EXCEPTION = (
+    "language:\n  rust:\n    surfaces:\n"
+    "      - path: Cargo.toml\n      - path: native/Cargo.toml\n"
+    "dependencies:\n  family_exceptions:\n"
+    "    - relationship: pyo3-build-config-family\n"
+    "      manifest: native/Cargo.toml\n"
+    "      rationale: the native crate stays on the 0.28 generation\n"
+    "      review_trigger: review when PyO3 0.30 ships\n"
+)
 INCOMPLETE_EXCEPTION = (
     "dependencies:\n  family_exceptions:\n"
     "    - relationship: pyo3-build-config-family\n"
     "      rationale: the extension stays on the 0.28 generation\n"
+)
+BOUNDED_CARGO = CARGO.replace('"0.28.3"', '">=0.28.3,<0.29"')
+NATIVE_UNBOUNDED_CARGO = (
+    '[package]\nname = "native"\nversion = "0.1.0"\n\n'
+    '[dependencies]\npyo3 = "0.28.3"\npyo3-build-config = "0.28.3"\n'
 )
 PYO3_029_CARGO = CARGO.replace("0.28.3", "0.29.1")
 PYO3_029_LOCK = LOCK.replace("0.28.3", "0.29.1")
@@ -617,6 +634,22 @@ IGNORE_FAMILY = (
     "    ignore:\n      - dependency-name: pyo3\n"
     "      - dependency-name: pyo3-build-config\n"
 )
+# A narrow family group that covers the major and patch classes, so the ignore
+# rule below can hold one member back in the minor class alone.
+CLASS_FAMILY = """\
+      family:
+        patterns: ['pyo3', 'pyo3-build-config']
+        update-types: [major, patch]
+"""
+CLASS_CATCH_ALL = """\
+      minor-and-patch:
+        patterns: ['*']
+        update-types: [minor, patch]
+"""
+MINOR_IGNORE = (
+    "    ignore:\n      - dependency-name: pyo3\n"
+    "        update-types: ['version-update:semver-minor']\n"
+)
 PATCH_IGNORE = (
     "    ignore:\n      - dependency-name: pytest-bdd\n"
     "        update-types: ['version-update:semver-patch']\n"
@@ -814,6 +847,30 @@ SCENARIOS: dict[str, dict[str, str]] = {
             + "    ignore:\n      - dependency-name: pytest-bdd\n"
             "        update-types: ['version-update:semver-major']\n",
             MULTI_DEFINITION,
+        ),
+    },
+    # One member ignores only the minor class, which a narrow group covers for
+    # the major and patch classes. The ignore splits the family in the minor
+    # class alone; treating it as a hold-back in every class would report the
+    # patch class, where the narrow group takes both members, as split.
+    "family_minor_ignore_patch_grouped": {
+        "Cargo.toml": CARGO,
+        "Cargo.lock": LOCK,
+        ".github/dependabot.yml": dependabot(
+            CLASS_FAMILY + CLASS_CATCH_ALL, extra=MINOR_IGNORE
+        ),
+    },
+    # The root declarations carry ceilings while the reviewed-out nested ones
+    # do not. Only the declarations the relationship still judges count, so
+    # both members are protected and the tuple is not reported.
+    "tuple_exemption_protects": {
+        "Cargo.toml": BOUNDED_CARGO,
+        "native/Cargo.toml": NATIVE_UNBOUNDED_CARGO,
+        "Cargo.lock": LOCK,
+        "native/Cargo.lock": LOCK,
+        ".concordat": MANIFEST_EXCEPTION,
+        ".github/dependabot.yml": dependabot(
+            NARROW_FAMILY + CATCH_ALL, Location(directories="['/', '/native']")
         ),
     },
     # A patch-only ignore rule empties the update but does not protect the
@@ -1085,7 +1142,11 @@ def build_scenario(files: dict[str, str]) -> DependencyFamilyEnvelope:
 def render() -> str:
     """Return the bundled fixtures document as text."""
     fixtures = {name: build_scenario(files) for name, files in SCENARIOS.items()}
-    wrong_kind = {**fixtures["compliant_family"], "kind": "policy-input/other"}
+    # Base the wrong-kind case on a scenario that also exercises the paths a
+    # foreign envelope must not reach: DF-008's duplicate coverage and DF-009's
+    # unreviewed pin. A policy that judged them anyway would report more than
+    # the one rejection.
+    wrong_kind = {**fixtures["duplicate_pip_uv"], "kind": "policy-input/other"}
     fixtures["wrong_kind"] = typ.cast("DependencyFamilyEnvelope", wrong_kind)
     return json.dumps({"fixtures": fixtures}, indent=2, sort_keys=False) + "\n"
 

@@ -179,32 +179,49 @@ shared_narrow_group(rel, update_type) if {
 	not catch_all_selected(rel, update_type)
 }
 
-# A breaking-class `ignore` rule removes one member from every update in that
-# class. Only the members it leaves eligible can move, so a family needs every
+# An `ignore` rule removes one member from every update in the classes it
+# lists, so a finding about one class must read only the rules that cover that
+# class. A rule with no `update-types` covers every class; a rule that also
+# lists `versions` is partial evidence and is never counted here.
+ignored_for(d, update_type) if {
+	some rule in d.coverage.ignore_rules
+	rule.partial == false
+	count(rule.update_types) == 0
+}
+
+ignored_for(d, update_type) if {
+	some rule in d.coverage.ignore_rules
+	rule.partial == false
+	update_type in rule.update_types
+}
+
+# Only the members a rule leaves eligible can move, so a family needs every
 # member held back to be safe; holding back some of them splits it just as a
 # missing group would.
-held_back(rel) := [d |
+held_back(rel, update_type) := [d |
 	some d in checked_declarations(rel)
-	protecting_ignore(d)
+	ignored_for(d, update_type)
 ]
 
-partially_held_back(rel) if {
-	count(held_back(rel)) > 0
-	count(held_back(rel)) < count(checked_declarations(rel))
+partially_held_back(rel, update_type) if {
+	count(held_back(rel, update_type)) > 0
+	count(held_back(rel, update_type)) < count(checked_declarations(rel))
 }
 
-# Every member is held back for its breaking class, so nothing in the family
-# can move and no grouping finding applies.
-fully_held_back(rel) if {
+# Every member is held back for this class, so nothing in the family can move
+# in it and no grouping finding applies to it.
+fully_held_back(rel, update_type) if {
 	count(checked_declarations(rel)) > 0
-	count(held_back(rel)) == count(checked_declarations(rel))
+	count(held_back(rel, update_type)) == count(checked_declarations(rel))
 }
 
-held_back_packages(rel) := sort([d["package"] | some d in held_back(rel)])
+held_back_packages(rel, update_type) := sort([d["package"] |
+	some d in held_back(rel, update_type)
+])
 
-eligible_packages(rel) := sort([d["package"] |
+eligible_packages(rel, update_type) := sort([d["package"] |
 	some d in checked_declarations(rel)
-	not protecting_ignore(d)
+	not ignored_for(d, update_type)
 ])
 
 # Every member of the relationship joins one defined multi-ecosystem group
@@ -395,8 +412,8 @@ deny contains finding("DF-001", "noncompliant", first_path(rel), msg) if {
 	some update_type in {"major", "minor", "patch"}
 	activation(rel, update_type)
 	not shared_narrow_group(rel, update_type)
-	not partially_held_back(rel)
-	not fully_held_back(rel)
+	not partially_held_back(rel, update_type)
+	not fully_held_back(rel, update_type)
 	count(common_narrow(rel, update_type)) == 0
 	msg := sprintf(
 		"%s: the %s update class of %s is not taken together by one narrow Dependabot group ahead of the catch-all (taken by: %s); add a group for the family, or record a reviewed exception%s",
@@ -420,14 +437,14 @@ deny contains finding("DF-001", "noncompliant", first_path(rel), msg) if {
 	count(unknown_breaking(rel)) == 0
 	some update_type in {"major", "minor", "patch"}
 	activation(rel, update_type)
-	partially_held_back(rel)
+	partially_held_back(rel, update_type)
 	msg := sprintf(
 		"%s: %s is held back by a breaking-class ignore rule for the %s update class while %s can still update; hold the whole family back together or let every member move%s",
 		[
 			rel.id,
-			concat(", ", held_back_packages(rel)),
+			concat(", ", held_back_packages(rel, update_type)),
 			update_type,
-			concat(", ", eligible_packages(rel)),
+			concat(", ", eligible_packages(rel, update_type)),
 			migration_note(rel),
 		],
 	)
@@ -442,8 +459,8 @@ deny contains finding("DF-003", "noncompliant", first_path(rel), msg) if {
 	some update_type in {"major", "minor", "patch"}
 	activation(rel, update_type)
 	not shared_narrow_group(rel, update_type)
-	not partially_held_back(rel)
-	not fully_held_back(rel)
+	not partially_held_back(rel, update_type)
+	not fully_held_back(rel, update_type)
 	count(common_narrow(rel, update_type)) > 0
 	msg := sprintf(
 		"%s: group %s matches every member for the %s update class, but another group takes one of them first (taken by: %s); move it ahead of the shadowing group%s",
@@ -514,10 +531,15 @@ deny contains finding("DF-006", "indeterminate", first_path(rel), msg) if {
 	)
 }
 
+# Without a link the identities are not a statement about one exchanged type:
+# two standalone manifests that merely depend on the same crate can hold
+# different versions of it. That case is DF-006's indeterminate finding, so
+# the identity comparison applies only where a link exists.
 deny contains finding("DF-007", "noncompliant", first_path(rel), msg) if {
 	some rel in applicable
 	rel.kind == "type-identity"
 	count(uncovered(rel)) == 0
+	linkable(rel)
 	some member in rel.members
 	identities := identity_edges(rel, member["package"])
 	count(identities) > 1
@@ -536,6 +558,7 @@ deny contains finding("DF-007", "noncompliant", first_path(rel), msg) if {
 	some rel in applicable
 	rel.kind == "type-identity"
 	count(uncovered(rel)) == 0
+	linkable(rel)
 	some member in rel.members
 	identities := identity_edges(rel, member["package"])
 	count(identities) > 0
@@ -591,8 +614,18 @@ declaration_protected(d) if {
 	d.coverage.held_back_by_breaking
 }
 
-member_protected(name, ecosystem) if {
-	decls := declarations_of(name, ecosystem)
+# Only the declarations the relationship still judges count. An exempted
+# declaration is evidence the repository has reviewed out of it, so reading it
+# here would let an exemption on one manifest protect or unprotect the tuple on
+# another member's behalf.
+checked_of(rel, name, ecosystem) := [d |
+	some d in checked_declarations(rel)
+	d["package"] == name
+	ecosystem_matches(d.ecosystem, ecosystem)
+]
+
+member_protected(rel, name, ecosystem) if {
+	decls := checked_of(rel, name, ecosystem)
 	count(decls) > 0
 	every d in decls {
 		declaration_protected(d)
@@ -601,7 +634,7 @@ member_protected(name, ecosystem) if {
 
 protected_tuple(rel) if {
 	some member in rel.members
-	member_protected(member["package"], member.ecosystem)
+	member_protected(rel, member["package"], member.ecosystem)
 }
 
 # The relationship records the release after which its incompatibility is gone;
@@ -611,7 +644,7 @@ protected_tuple(rel) if {
 	fixed := rel.fixed_from
 	some member in rel.members
 	member["package"] == fixed["package"]
-	decls := declarations_of(member["package"], member.ecosystem)
+	decls := checked_of(rel, member["package"], member.ecosystem)
 	count(decls) > 0
 	every d in decls {
 		d.lowest_known != null
@@ -649,6 +682,7 @@ bound_path(bound) := "." if {
 }
 
 deny contains finding("DF-005", "noncompliant", bound_path(bound), msg) if {
+	envelope_ok
 	some bound in input.protected_bounds
 	bound.status in {"relaxed", "open"}
 	msg := sprintf(
@@ -658,6 +692,7 @@ deny contains finding("DF-005", "noncompliant", bound_path(bound), msg) if {
 }
 
 deny contains finding("DF-006", "indeterminate", bound_path(bound), msg) if {
+	envelope_ok
 	some bound in input.protected_bounds
 	bound.status == "unknown"
 	msg := sprintf(
@@ -698,6 +733,7 @@ unreviewed_override(selector) if {
 }
 
 deny contains finding("DF-004", "noncompliant", path, msg) if {
+	envelope_ok
 	some derived in input.derived_inputs
 	derived.canonical.status == "resolved"
 	some selector in derived.selectors
@@ -715,6 +751,7 @@ deny contains finding("DF-004", "noncompliant", path, msg) if {
 }
 
 deny contains finding("DF-006", "indeterminate", path, msg) if {
+	envelope_ok
 	some derived in input.derived_inputs
 	derived.canonical.status != "resolved"
 	path := derived.canonical.location
@@ -725,6 +762,7 @@ deny contains finding("DF-006", "indeterminate", path, msg) if {
 }
 
 deny contains finding("DF-006", "indeterminate", path, msg) if {
+	envelope_ok
 	some derived in input.derived_inputs
 	some selector in derived.selectors
 	bad_selector(selector)
@@ -736,6 +774,7 @@ deny contains finding("DF-006", "indeterminate", path, msg) if {
 }
 
 deny contains finding("DF-006", "indeterminate", path, msg) if {
+	envelope_ok
 	some derived in input.derived_inputs
 	some selector in derived.selectors
 	unreviewed_override(selector)
@@ -747,6 +786,7 @@ deny contains finding("DF-006", "indeterminate", path, msg) if {
 }
 
 deny contains finding("DF-009", "noncompliant", path, msg) if {
+	envelope_ok
 	some derived in input.derived_inputs
 	derived.canonical.kind == "action"
 	derived.canonical.status == "resolved"
@@ -768,6 +808,7 @@ reviewed_sha(derived) if {
 # ---------------------------------------------------------------------------
 
 config_readable if {
+	envelope_ok
 	input.config != null
 	input.config.error == null
 }

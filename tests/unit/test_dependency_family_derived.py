@@ -231,7 +231,8 @@ def test_two_disagreeing_occurrences_are_ambiguous(
 ) -> None:
     """A selector with more than one distinct value has no single answer."""
     (tmp_path / "Makefile").write_text(
-        "a:\n\techo pyo3==0.28.3\n\nb:\n\techo pyo3==0.29.0\n",
+        "a:\n\tpython -m pip install pyo3==0.28.3\n\n"
+        "b:\n\tpython -m pip install pyo3==0.29.0\n",
         encoding="utf-8",
     )
     (tmp_path / "Cargo.toml").write_text("", encoding="utf-8")
@@ -349,3 +350,75 @@ def test_a_declared_sibling_is_checked_too(tmp_path: pathlib.Path) -> None:
 
     kinds = [(s["path"], s["matches"]) for s in found[0]["selectors"]]
     assert kinds == [("a.mk", True), ("b.mk", False)]
+
+
+def test_a_bound_with_an_unusable_manifest_is_dropped() -> None:
+    """A non-text manifest must not widen a bound to every manifest."""
+    problems: list[str] = []
+    entry = _bound("<0.29") | {"manifest": 42}
+
+    found = protected_bounds(
+        {"protected_bounds": [entry]},
+        [_declaration("pyo3", ">=0.28,<0.29")],
+        _RELATIONSHIPS,
+        problems,
+    )
+
+    assert found == []
+    assert any("manifest that is not text" in p for p in problems), problems
+
+
+@pytest.mark.parametrize("key", ["selectors", "siblings"])
+def test_a_container_that_is_not_a_list_is_a_problem(
+    tmp_path: pathlib.Path, key: str
+) -> None:
+    """A table where a list belongs must not read as an absent check."""
+    problems: list[str] = []
+    entry = {
+        "id": "copy",
+        "comparator": "equal",
+        "canonical": {"manifest": "Cargo.toml", "package": "maturin"},
+        "rationale": "one release across both templates",
+        "review_trigger": "review when the release changes",
+        key: {"kind": "makefile-variable", "path": "a.mk", "variable": "VERSION"},
+    }
+
+    found = derived_inputs(
+        tmp_path,
+        {"derived_inputs": [entry]},
+        [_declaration("maturin", "==1.2.3", ecosystem="uv")],
+        problems,
+    )
+
+    assert found[0]["selectors"] == []
+    assert any(key in problem for problem in problems), problems
+
+
+def test_a_diagnostic_echo_does_not_pin_the_tool(tmp_path: pathlib.Path) -> None:
+    """A recipe that only prints a version names no installed version."""
+    (tmp_path / "Makefile").write_text("show:\n\techo pyo3==0.28.3\n", encoding="utf-8")
+    (tmp_path / "Cargo.toml").write_text("", encoding="utf-8")
+
+    found = derived_inputs(
+        tmp_path,
+        {
+            "derived_inputs": [
+                {
+                    "id": "pyo3-copy",
+                    "comparator": "equal",
+                    "canonical": {"manifest": "Cargo.toml", "package": "pyo3"},
+                    "selectors": [
+                        {"kind": "makefile-recipe", "path": "Makefile", "tool": "pyo3"}
+                    ],
+                    "rationale": "one PyO3 line across the build",
+                    "review_trigger": "review when PyO3 0.29 is adopted",
+                }
+            ]
+        },
+        [_declaration("pyo3", "==0.28.3")],
+        [],
+    )
+
+    selector = found[0]["selectors"][0]
+    assert selector["status"] == "missing"
+    assert selector["matches"] is None

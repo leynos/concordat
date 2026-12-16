@@ -229,13 +229,13 @@ class _InputReader:
             self.declarations,
             comparator,
         )
-        declared = selector_list(
-            self.checkout, table.get("selectors"), canonical_fact, comparator
+        declared = self._selectors(
+            table, "selectors", identifier, canonical_fact, comparator
         )
-        selectors = declared + selector_list(
-            self.checkout, table.get("siblings"), canonical_fact, comparator
+        siblings = self._selectors(
+            table, "siblings", identifier, canonical_fact, comparator
         )
-        self._report_unknown_selectors(table, identifier, selectors)
+        selectors = declared + siblings
         return {
             "id": identifier,
             "comparator": comparator,
@@ -246,21 +246,43 @@ class _InputReader:
             "review_trigger": review_trigger,
         }
 
-    def _report_unknown_selectors(
+    def _selectors(
         self,
         table: dict[str, object],
+        key: str,
         identifier: str,
-        selectors: list[Selector],
-    ) -> None:
-        """Report selectors whose kind the audit does not recognise."""
-        declared = len(sequence(table.get("selectors")) or [])
-        declared += len(sequence(table.get("siblings")) or [])
-        malformed = declared - len(selectors)
-        if malformed:
+        canonical_fact: Canonical,
+        comparator: str,
+    ) -> list[Selector]:
+        """Return one container's selectors, reporting what it drops.
+
+        An omitted or empty container is valid. A container that is present but
+        not a list is not: reading it as empty would omit the very check it was
+        written to declare, so it is a problem instead.
+
+        Returns
+        -------
+        list[Selector]
+            The declared selectors whose kind the audit recognises.
+        """
+        value = table.get(key)
+        if value is None:
+            return []
+        listed = sequence(value)
+        if listed is None:
+            self.problems.append(
+                f"a dependencies.derived_inputs entry {identifier} has a "
+                f"{key} value that is not a list"
+            )
+            return []
+        selectors = selector_list(self.checkout, listed, canonical_fact, comparator)
+        unknown = len(listed) - len(selectors)
+        if unknown:
             self.problems.append(
                 f"a dependencies.derived_inputs entry {identifier} has "
-                f"{malformed} selector(s) with an unknown kind"
+                f"{unknown} selector(s) with an unknown kind"
             )
+        return selectors
 
 
 def derived_inputs(

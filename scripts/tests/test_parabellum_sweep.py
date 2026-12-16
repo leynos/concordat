@@ -442,6 +442,59 @@ class TestSweep:
         assert calls == [("leynos", "cuprum", _PIN)], calls
         assert appended[0]["commit_sha"] == _PIN, appended[0]
 
+    def test_a_pinned_revision_is_reaudited_after_a_later_one(
+        self,
+        tmp_path: pathlib.Path,
+        ledger_path: pathlib.Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Re-pinning to an older commit re-audits, so the report names it.
+
+        The report shows the last record for a repository. Skipping a pinned
+        audit because an earlier record names that commit would leave the
+        report describing the later revision instead.
+        """
+        calls: list[str | None] = []
+        first, second = "a" * 40, "b" * 40
+
+        def fake_clone(
+            owner: str,
+            name: str,
+            package: str = sweep.RULE_PACKAGE,
+            revision: str | None = None,
+            **_kwargs: object,
+        ) -> tuple[str, sweep.RuleRunResult]:
+            """Record the revision and return the resolved head."""
+            calls.append(revision)
+            return revision or "", _fake_result("compliant")
+
+        monkeypatch.setattr(sweep, "clone_and_audit", fake_clone)
+        monkeypatch.setattr(
+            sweep, "resolve_head", lambda owner, name, revision=None: revision
+        )
+
+        def pin(revision: str) -> pathlib.Path:
+            """Write an estate pinned to *revision*."""
+            estate_path = tmp_path / f"{revision[:4]}.yaml"
+            estate_path.write_text(
+                "schema_version: 1\nowner: leynos\nrepositories:\n"
+                f"  - name: cuprum\n    revision: {revision}\n",
+                encoding="utf-8",
+            )
+            return estate_path
+
+        sweep.run_sweep(estate_path=pin(first), ledger_path=ledger_path)
+        sweep.run_sweep(estate_path=pin(second), ledger_path=ledger_path)
+        appended = sweep.run_sweep(estate_path=pin(first), ledger_path=ledger_path)
+
+        assert calls == [first, second, first], calls
+        assert [record["commit_sha"] for record in _ledger_lines(ledger_path)] == [
+            first,
+            second,
+            first,
+        ]
+        assert [record["commit_sha"] for record in appended] == [first]
+
 
 class TestLedgerDecoding:
     """`_load_ledger` validates each line before treating it as a record."""

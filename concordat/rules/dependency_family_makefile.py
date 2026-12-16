@@ -23,7 +23,7 @@ from .dependency_family_selector_facts import (
     single_value,
 )
 from .interrogate_invocation import lex_segments
-from .make_commands import blank_references, command_start
+from .make_commands import blank_references, command_start, executes_segment
 from .makefile_expansion import expand, shown, single_assignments
 from .makefile_facts import MakefileFacts, inspect_makefile
 
@@ -117,9 +117,21 @@ def _rule_selected(rule: dict[str, object], target: str | None) -> bool:
 def _segment_versions(
     segments: cabc.Iterable[list[str]], tool: str, where: str
 ) -> list[tuple[str, str]]:
-    """Return the versions *tool* is given in one recipe's shell segments."""
+    """Return the versions *tool* is given in one recipe's shell segments.
+
+    Only a segment that runs its words counts. A diagnostic such as
+    `echo maturin==1.13.3` names the pin without installing it, so reading it
+    as the project's tool version would report a pin the build never uses.
+
+    Returns
+    -------
+    list[tuple[str, str]]
+        Each version and the recipe line that runs it.
+    """
     found: list[tuple[str, str]] = []
     for words in segments:
+        if not executes_segment(words):
+            continue
         for word in words[command_start(words) :]:
             match = _TOOL_VERSION.match(word)
             if match is not None and match.group("tool") == tool:

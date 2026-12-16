@@ -286,6 +286,22 @@ test_pytest_bdd_ignored_beside_group_entry if {
   count(findings) == 0
 }
 
+# An ignore rule covers only the classes it lists. Holding pyo3 back for minor
+# alone splits the family in that class, where the catch-all takes its sibling,
+# while the major and patch classes are still taken together by the narrow
+# group. Reading the rule as a hold-back in every class would hide the minor
+# split; reading the patch class as split would invent one.
+test_family_ignore_is_read_per_class if {
+  findings := policy.deny with input as data.fixtures.family_minor_ignore_patch_grouped
+  matches := [finding |
+    some finding in findings
+    finding.rule_id == "DF-001"
+    contains(finding.msg, "minor update class")
+  ]
+  count(matches) == 1
+  count(findings) == 1
+}
+
 # A patch-only ignore rule empties the update but leaves the breaking class
 # free, so it does not protect the tuple.
 test_pytest_bdd_patch_ignored if {
@@ -370,6 +386,14 @@ test_action_pin_unreviewed if {
 }
 
 # The same project covered by pip and uv is updated twice.
+# A reviewed exception removes that manifest's declarations from the tuple
+# check. Reading them anyway would report the family as unprotected on the
+# strength of evidence the repository has already reviewed out.
+test_tuple_exemption_excludes_its_declarations if {
+  findings := policy.deny with input as data.fixtures.tuple_exemption_protects
+  count(findings) == 0
+}
+
 test_duplicate_pip_uv if {
   findings := policy.deny with input as data.fixtures.duplicate_pip_uv
   profile(findings) == {["DF-008", "noncompliant"]}

@@ -79,7 +79,15 @@ class RelationshipException(typ.TypedDict):
 
 
 class UnmonitoredManifest(typ.TypedDict):
-    """A manifest the repository has deliberately placed outside the audit."""
+    """A manifest the repository has excused from the ungoverned-manifest check.
+
+    The entry suppresses one diagnostic: a nested manifest that no declared
+    surface governs would otherwise be reported whenever it declares a package
+    a relationship names. It is not a general exclusion. A manifest a declared
+    surface does govern is audited whatever this list says, and Python
+    projects have no equivalent exclusion, so an entry naming a
+    `pyproject.toml` is recorded as a fact but changes nothing.
+    """
 
     path: str
     rationale: str

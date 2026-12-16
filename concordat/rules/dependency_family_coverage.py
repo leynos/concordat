@@ -27,6 +27,8 @@ import pathlib
 import re
 import typing as typ
 
+from .dependency_family_ignores import IgnoreRule, ignore_rules, is_ignored
+from .dependency_family_shapes import mapping, normalise, sequence
 from .dependency_family_update_types import (
     UPDATE_TYPES,
     breaking_update_type,
@@ -52,17 +54,6 @@ class GroupMatch(typ.TypedDict):
     selection: str
 
 
-class IgnoreRule(typ.TypedDict):
-    """One `ignore` rule that names the package."""
-
-    rule: int
-    dependency_name: str
-    update_types: list[str]
-    versions: str | None
-    partial: bool
-    protects_breaking: bool
-
-
 class Coverage(typ.TypedDict):
     """How Dependabot treats one declaration's published package name."""
 
@@ -80,21 +71,6 @@ class Coverage(typ.TypedDict):
     breaking_update_type: str | None
     ignore_rules: list[IgnoreRule]
     multi_ecosystem_group: GroupMatch | None
-
-
-def mapping(value: object) -> dict[str, object] | None:
-    """Return *value* as a string-keyed mapping, or None when it is not one."""
-    return typ.cast("dict[str, object]", value) if isinstance(value, dict) else None
-
-
-def sequence(value: object) -> list[object] | None:
-    """Return *value* as a list, or None when it is not one."""
-    return typ.cast("list[object]", value) if isinstance(value, list) else None
-
-
-def normalise(name: str) -> str:
-    """Return a Python package name in its comparison form (PEP 503)."""
-    return re.sub(r"[-_.]+", "-", name).lower()
 
 
 def directory_matches(pattern: str, directory: str) -> bool:
@@ -126,16 +102,12 @@ def entry_directories(entry: dict[str, object]) -> list[str]:
     return [str(single)] if single is not None else []
 
 
-def _update_types(value: object) -> list[str] | None:
-    """Return the update classes a group or ignore rule names, if any."""
+def _group_types(value: object) -> list[str] | None:
+    """Return the update classes a group names, without the semver prefix."""
     listed = sequence(value)
     if listed is None:
         return None
-    classes = []
-    for item in listed:
-        text = str(item)
-        classes.append(text.removeprefix(_SEMVER_PREFIX))
-    return classes
+    return [str(item).removeprefix(_SEMVER_PREFIX) for item in listed]
 
 
 def _patterns_match(group: dict[str, object], package: str) -> bool:
@@ -154,8 +126,31 @@ def _is_catch_all(group: dict[str, object]) -> bool:
     return any(str(pattern) == "*" for pattern in sequence(group.get("patterns")) or [])
 
 
+def _takes_type(group: dict[str, object], dependency_type: str | None) -> bool:
+    """Return whether a group's `dependency-type` admits the declaration.
+
+    A group that names no `dependency-type` takes both kinds, and a declaration
+    whose kind the audit cannot establish is not excluded by one. Dependabot
+    filters only pip groups by `dependency-type`; cargo and uv groups do not
+    support the key, so those declarations pass None here.
+
+    Returns
+    -------
+    bool
+        Whether the group's type, if it names one, matches the declaration.
+    """
+    wanted = group.get("dependency-type")
+    if not isinstance(wanted, str) or dependency_type is None:
+        return True
+    return wanted == dependency_type
+
+
 def _group_takes(
-    group: dict[str, object], package: str, update_type: str | None = None
+    group: dict[str, object],
+    package: str,
+    update_type: str | None = None,
+    *,
+    dependency_type: str | None = None,
 ) -> bool:
     """Return whether *group* takes one update of *package*.
 
@@ -169,101 +164,12 @@ def _group_takes(
         return False
     if not _patterns_match(group, package):
         return False
+    if not _takes_type(group, dependency_type):
+        return False
     if update_type is None:
         return True
-    classes = _update_types(group.get("update-types"))
+    classes = _group_types(group.get("update-types"))
     return classes is None or update_type in classes
-
-
-def _name_matches(name: str, package: str, *, python: bool) -> bool:
-    """Return whether one `dependency-name` pattern names *package*."""
-    return fnmatch.fnmatchcase(package, normalise(name) if python else name)
-
-
-def _ignore_names(entry: dict[str, object]) -> list[str]:
-    """Return the `dependency-name` values of an entry's `ignore` rules."""
-    names = (
-        (mapping(rule) or {}).get("dependency-name")
-        for rule in sequence(entry.get("ignore")) or []
-    )
-    return [name for name in names if isinstance(name, str)]
-
-
-def is_ignored(entry: dict[str, object], package: str, *, python: bool) -> bool:
-    """Return whether an `ignore` rule of *entry* names *package*.
-
-    Dependabot reads `dependency-name` as a pattern in which `*` spans any
-    characters, and compares Python names in their normalised form.
-
-    Returns
-    -------
-    bool
-        Whether a rule's name or pattern covers the package.
-    """
-    return any(
-        _name_matches(name, package, python=python) for name in _ignore_names(entry)
-    )
-
-
-def _ignore_rules(
-    entry: dict[str, object],
-    package: str,
-    *,
-    python: bool,
-    breaking: str | None,
-) -> list[IgnoreRule]:
-    """Return the ignore rules naming *package*, with their protection scope.
-
-    A rule with `versions` protects only the versions it lists, which this
-    audit does not interpret, so it is recorded as partial evidence rather than
-    as a bound. A rule without `update-types` covers every class.
-
-    Returns
-    -------
-    list[IgnoreRule]
-        The matching rules, in document order.
-    """
-    found: list[IgnoreRule] = []
-    for index, raw in enumerate(sequence(entry.get("ignore")) or []):
-        matched = _matching_ignore(raw, package, python=python)
-        if matched is None:
-            continue
-        found.append(_ignore_fact(index, *matched, breaking))
-    return found
-
-
-def _matching_ignore(
-    raw: object, package: str, *, python: bool
-) -> tuple[str, dict[str, object]] | None:
-    """Return an ignore rule's name and table when it names *package*."""
-    rule = mapping(raw) or {}
-    name = rule.get("dependency-name")
-    if not isinstance(name, str) or not _name_matches(name, package, python=python):
-        return None
-    return name, rule
-
-
-def _ignore_fact(
-    index: int,
-    name: str,
-    rule: dict[str, object],
-    breaking: str | None,
-) -> IgnoreRule:
-    """Return one ignore rule's fact and whether it protects the breaking class."""
-    classes = _update_types(rule.get("update-types")) or []
-    versions = rule.get("versions")
-    partial = versions is not None
-    protects = not partial and (
-        not classes or (breaking is not None and breaking in classes)
-    )
-    return {
-        "rule": index,
-        "dependency_name": name,
-        "update_types": classes,
-        "versions": str(versions) if versions is not None else None,
-        "partial": partial,
-        "protects_breaking": protects,
-    }
 
 
 def directories_of(manifest: str) -> list[str]:
@@ -340,11 +246,45 @@ class Target(typ.NamedTuple):
     version: str | None = None
 
 
+def declaration_type(ecosystem: str, section: str) -> str | None:
+    """Return the dependency type Dependabot reads for one declaration.
+
+    Dependabot decides a pip dependency's type from the group its parser
+    recorded, and its production check names only `default`, `install_requires`
+    and `dependencies`. A PEP 621 runtime dependency is therefore production,
+    while a dependency-group entry, whose group is its own name, is
+    development. `build-system.requires` is not a production group either.
+
+    An optional dependency's extra is the case Dependabot's documentation and
+    implementation disagree on: `optional-dependencies` members are recorded
+    under their extra's name, which is not a production group, yet the docs
+    treat optional dependencies as production (dependabot-core#10606). Its type
+    therefore stays unknown rather than claiming either, so a group naming a
+    `dependency-type` is not credited with taking it. Cargo and uv groups do not
+    support `dependency-type` grouping at all.
+
+    Returns
+    -------
+    str | None
+        ``production``, ``development``, or None when the audit cannot
+        establish the type.
+    """
+    if ecosystem != "pip":
+        return None
+    name = section.split(":", 1)[0]
+    if name == "dependencies":
+        return "production"
+    if name in {"dependency-groups", "build-system"}:
+        return "development"
+    return None
+
+
 def coverage(
     config: ConfigFile | None,
     ecosystem: str,
     directories: cabc.Sequence[str],
     target: Target,
+    dependency_type: str | None = None,
 ) -> Coverage:
     """Return how Dependabot's configuration treats one published package.
 
@@ -360,6 +300,9 @@ def coverage(
         The published package name Dependabot matches and the resolved or
         declared representative version, which identifies the update class
         that can break the current line.
+    dependency_type:
+        The type Dependabot reads for the declaration, which a group's
+        `dependency-type` filters on. None leaves groups naming one eligible.
 
     Returns
     -------
@@ -383,13 +326,15 @@ def coverage(
             f"no {ecosystem} entry covers {directories[0]}", breaking
         )
     index, table = _handling_entry(config, covering, target.package, python=python)
-    rules = _ignore_rules(table, target.package, python=python, breaking=breaking)
+    rules = ignore_rules(table, target.package, python=python, breaking=breaking)
     return {
         **_entry_coverage(
             config,
             index,
             table,
-            _EntryQuery(ecosystem, directories, target, breaking, None),
+            _EntryQuery(
+                ecosystem, directories, target, breaking, None, dependency_type
+            ),
         ),
         "ignored": _is_held_back(config, covering, target.package, python=python),
         "held_back_by_breaking": _held_back_by_breaking(
@@ -424,7 +369,7 @@ def _held_back_by_breaking(
     return any(
         rule["protects_breaking"]
         for _, entry in covering
-        for rule in _ignore_rules(entry, package, python=python, breaking=breaking)
+        for rule in ignore_rules(entry, package, python=python, breaking=breaking)
     )
 
 
@@ -542,7 +487,11 @@ def _multi_group(
 
 
 def _matching_groups(
-    groups: dict[str, object] | None, order: list[str] | None, package: str
+    groups: dict[str, object] | None,
+    order: list[str] | None,
+    package: str,
+    *,
+    dependency_type: str | None = None,
 ) -> tuple[list[str], list[str], dict[str, dict[str, object]]]:
     """Return groups that take *package*, the narrow ones, and their bodies."""
     matching: list[str] = []
@@ -550,7 +499,9 @@ def _matching_groups(
     bodies: dict[str, dict[str, object]] = {}
     for name in order or []:
         group = mapping((groups or {}).get(name))
-        if group is None or not _group_takes(group, package):
+        if group is None or not _group_takes(
+            group, package, dependency_type=dependency_type
+        ):
             continue
         bodies[name] = group
         matching.append(name)
@@ -562,14 +513,15 @@ def _matching_groups(
 def _narrow_takes(
     bodies: dict[str, dict[str, object]],
     name: str,
-    package: str,
-    update_type: str,
+    query: _MatchQuery,
 ) -> bool:
-    """Return whether the group *name* takes *package* for *update_type*."""
+    """Return whether the group *name* takes the package for its update class."""
     group = bodies.get(name)
     if group is None or _is_catch_all(group):
         return False
-    return _group_takes(group, package, update_type)
+    return _group_takes(
+        group, query.package, query.update_type, dependency_type=query.dependency_type
+    )
 
 
 class _MatchQuery(typ.NamedTuple):
@@ -581,6 +533,7 @@ class _MatchQuery(typ.NamedTuple):
     update_type: str
     index: int
     directory: str
+    dependency_type: str | None
 
 
 def _narrow_for_type(query: _MatchQuery, multi: GroupMatch | None) -> list[GroupMatch]:
@@ -588,7 +541,7 @@ def _narrow_for_type(query: _MatchQuery, multi: GroupMatch | None) -> list[Group
     found = [
         _group_match(query.index, name, query.directory, query.bodies[name])
         for name in query.order or []
-        if _narrow_takes(query.bodies, name, query.package, query.update_type)
+        if _narrow_takes(query.bodies, name, query)
     ]
     if multi is not None and not multi["catch_all"]:
         found.append(multi)
@@ -603,6 +556,7 @@ class _EntryQuery(typ.NamedTuple):
     target: Target
     breaking: str | None
     multi: GroupMatch | None
+    dependency_type: str | None
 
 
 def _type_maps(
@@ -629,6 +583,7 @@ def _type_maps(
             update_type,
             index,
             directory,
+            query.dependency_type,
         )
         by_type[update_type] = _first_group(match) or query.multi
         narrow_by_type[update_type] = _narrow_for_type(match, query.multi)
@@ -651,7 +606,10 @@ def _entry_coverage(
     """
     order = config["group_order"][index] if index < len(config["group_order"]) else None
     matching, narrow, _ = _matching_groups(
-        mapping(entry.get("groups")), order, query.target.package
+        mapping(entry.get("groups")),
+        order,
+        query.target.package,
+        dependency_type=query.dependency_type,
     )
     directory = _covering_directory(entry, query.directories)
     multi = _multi_ecosystem_match(
@@ -702,7 +660,12 @@ def _first_group(query: _MatchQuery) -> GroupMatch | None:
     """Return the first group in document order that takes one update class."""
     for name in query.order or []:
         group = query.bodies.get(name)
-        if group is not None and _group_takes(group, query.package, query.update_type):
+        if group is not None and _group_takes(
+            group,
+            query.package,
+            query.update_type,
+            dependency_type=query.dependency_type,
+        ):
             return _group_match(query.index, name, query.directory, group)
     return None
 
