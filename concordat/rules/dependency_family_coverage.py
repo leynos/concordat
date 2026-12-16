@@ -347,21 +347,24 @@ def coverage(
         ),
         "ignored": _is_held_back(config, covering, target.package, python=python),
         "held_back_by_breaking": _held_back_by_breaking(
-            config, covering, target.package, breaking, python=python
+            _HeldBackQuery(config, covering, target.package, breaking, python)
         ),
         "multi_group": _multi_group(config, table, target.package, python=python),
         "ignore_rules": rules,
     }
 
 
-def _held_back_by_breaking(
-    config: ConfigFile,
-    covering: list[tuple[int, dict[str, object]]],
-    package: str,
-    breaking: str | None,
-    *,
-    python: bool,
-) -> bool:
+class _HeldBackQuery(typ.NamedTuple):
+    """The covering entries and declaration one held-back check reads."""
+
+    config: ConfigFile
+    covering: list[tuple[int, dict[str, object]]]
+    package: str
+    breaking: str | None
+    python: bool
+
+
+def _held_back_by_breaking(query: _HeldBackQuery) -> bool:
     """Return whether an `ignore` rule holds *package* back for its breaking class.
 
     `ignored` records that every covering entry leaves the package alone, but a
@@ -374,7 +377,7 @@ def _held_back_by_breaking(
     bool
         Whether a covering entry's ignore rule protects the breaking class.
     """
-    if breaking is None:
+    if query.breaking is None:
         return False
     # Dependabot builds one job per covering entry and each job applies its own
     # `ignore` rules. A member is therefore held back for a class only when
@@ -383,15 +386,17 @@ def _held_back_by_breaking(
     # to move, and the tuple free to drift.
     scoping = [
         (index, entry)
-        for index, entry in covering
-        if _scopes(config, entry, package, python=python)
+        for index, entry in query.covering
+        if _scopes(query.config, entry, query.package, python=query.python)
     ]
     if not scoping:
         return False
     return all(
         any(
             rule["protects_breaking"]
-            for rule in ignore_rules(entry, package, python=python, breaking=breaking)
+            for rule in ignore_rules(
+                entry, query.package, python=query.python, breaking=query.breaking
+            )
         )
         for _, entry in scoping
     )

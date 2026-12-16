@@ -135,20 +135,39 @@ def _git_matches(entry_source: object, declared: str) -> bool:
     found = _GIT_URL.match(entry_source)
     if wanted is None or found is None:
         return False
-    if _canonical_git_url(wanted.group("url")) != _canonical_git_url(
-        found.group("url")
-    ):
+    if not _same_repository(wanted.group("url"), found.group("url")):
         return False
-    # Cargo percent-encodes the reference in the lock, so `branch=feature/x`
-    # is recorded as `branch=feature%2Fx`. Comparing the decoded forms keeps a
-    # reference containing `/`, `+`, `#` or `$` matchable.
-    recorded = {
-        unquote(part) for part in filter(None, (found.group("query") or "").split("&"))
-    }
+    recorded = _query_parts(found.group("query"))
     declared_query = wanted.group("query")
     if declared_query is None:
         return not recorded
-    return {unquote(part) for part in declared_query.split("&")} <= recorded
+    return _query_parts(declared_query) <= recorded
+
+
+def _same_repository(left: str, right: str) -> bool:
+    """Return whether two git URLs name the same repository.
+
+    Returns
+    -------
+    bool
+        Whether the URLs are equal in Cargo's canonical form.
+    """
+    return _canonical_git_url(left) == _canonical_git_url(right)
+
+
+def _query_parts(query: str | None) -> set[str]:
+    """Return one git source query's decoded `key=value` parts.
+
+    Cargo percent-encodes the reference in the lock, so `branch=feature/x` is
+    recorded as `branch=feature%2Fx`. Decoding both sides keeps a reference
+    containing `/`, `+`, `#` or `$` matchable.
+
+    Returns
+    -------
+    set[str]
+        The decoded parts, with an absent query giving an empty set.
+    """
+    return {unquote(part) for part in filter(None, (query or "").split("&"))}
 
 
 def _source_candidates(
