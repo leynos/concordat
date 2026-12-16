@@ -686,7 +686,7 @@ class _CargoEdge(typ.NamedTuple):
     lowest_known: str | None
     optional: bool
     features: list[str]
-    default_features: bool
+    default_features: bool | None
     activating_features: list[str]
     in_default_feature: bool
     version: str | None
