@@ -245,12 +245,26 @@ def _lane_edges(owner: dict[str, object], lane: Lane) -> list[object]:
     list[object]
         The owner's dependency edges for that lane.
     """
-    if lane.section in {"optional-dependencies", "dependency-groups"}:
-        table = mapping(owner.get(lane.section)) or {}
-        edges = sequence(table.get(lane.name or "")) or []
-    else:
-        edges = sequence(owner.get("dependencies")) or []
+    match lane.section:
+        case "optional-dependencies":
+            table = mapping(owner.get("optional-dependencies")) or {}
+            edges = sequence(table.get(lane.name or "")) or []
+        case "dependency-groups":
+            # uv writes resolved group edges under `dev-dependencies`, and
+            # accepts `dependency-groups` as an alias, so both are read.
+            edges = _group_edges(owner, lane.name or "")
+        case _:
+            edges = sequence(owner.get("dependencies")) or []
     return _for_marker(edges, lane.marker)
+
+
+def _group_edges(owner: dict[str, object], name: str) -> list[object]:
+    """Return one dependency group's lock edges, under either uv key."""
+    found: list[object] = []
+    for key in ("dev-dependencies", "dependency-groups"):
+        table = mapping(owner.get(key)) or {}
+        found.extend(sequence(table.get(name)) or [])
+    return found
 
 
 def _marker(edge: object) -> str | None:

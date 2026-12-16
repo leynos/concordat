@@ -99,12 +99,23 @@ def _ref_sha(common: pathlib.Path, ref: str) -> tuple[str, str | None]:
         The SHA and None, or the empty string and the reason it is unknown.
     """
     loose = common / ref
-    if not loose.exists():
+    if not _present(loose):
         return _packed_ref(common, ref) or "", None
     try:
         return loose.read_text(encoding="utf-8").strip(), None
     except (OSError, UnicodeDecodeError) as error:
         return "", f"cannot read {ref}: {error}"
+
+
+def _present(path: pathlib.Path) -> bool:
+    """Return whether a directory entry exists for *path*, even a dangling link."""
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    return True
 
 
 def revision(checkout: pathlib.Path) -> tuple[str | None, str | None, str | None]:

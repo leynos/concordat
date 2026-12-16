@@ -259,3 +259,26 @@ def test_every_ungoverned_related_cargo_manifest_is_named_exactly_once(
     marker = " is a Cargo manifest outside"
     named = sorted(p.split(marker, 1)[0] for p in problems if marker in p)
     assert named == expected
+
+
+def test_a_patch_only_ignore_does_not_protect_the_breaking_class() -> None:
+    """`ignored` is true, but only a breaking-class rule protects a tuple."""
+    config = _config([], "/", [], ecosystem="pip")
+    parsed = typ.cast("dict[str, object]", config["parsed"])
+    updates = typ.cast("list[dict[str, object]]", parsed["updates"])
+    updates[0]["ignore"] = [
+        {
+            "dependency-name": "maturin",
+            "update-types": ["version-update:semver-patch"],
+        }
+    ]
+
+    fact = coverage(
+        config,
+        "pip",
+        ["/"],
+        Target("maturin", "1.13.3"),
+    )
+
+    assert fact["ignored"] is True
+    assert fact["held_back_by_breaking"] is False

@@ -72,10 +72,20 @@ def cargo_directories(
     for root in path.parents:
         if directory not in membership.get(root, set()):
             continue
-        covered = "/" + str(root).strip("./") if str(root) != "." else "/"
-        if covered not in found:
-            found.append(covered)
+        _append_root(found, root)
+    # Cargo lets a workspace list a member outside its own tree, such as
+    # `../tools`; the owner is then not an ancestor and must still cover it.
+    for root, owned in membership.items():
+        if directory in owned:
+            _append_root(found, root)
     return found
+
+
+def _append_root(found: list[str], root: pathlib.PurePosixPath) -> None:
+    """Append one covering root's directory, once."""
+    covered = "/" + str(root).strip("./") if str(root) != "." else "/"
+    if covered not in found:
+        found.append(covered)
 
 
 def all_member_manifests(

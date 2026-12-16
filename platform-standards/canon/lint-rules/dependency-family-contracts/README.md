@@ -165,8 +165,10 @@ data carries no estate-wide version number.
   directory (an entry for the root does not cover a nested project).
 - Multi-ecosystem groups are read as coordination evidence: members that all
   join one group the file defines, with `patterns` that take each member,
-  arrive as a single pull request. That takes a family together (DF-001,
-  DF-003) but does not protect a tuple (DF-002), because it selects no
+  arrive as a single pull request. That records coordination but does not clear
+  the family check (DF-001, DF-003) unless the entries' own narrow groups also
+  agree; when they do not, Dependabot's selection is unverified and the family
+  is DF-006. It never protects a tuple (DF-002), because it selects no
   compatible versions and proves no ABI compatibility. An entry that names an
   undefined group, or whose `patterns` miss the member, is left outside it.
   Dependabot builds one job per entry and an entry that joins a group runs only

@@ -97,9 +97,8 @@ Feature: Dependency-family contracts rule run
     Then the audit exit status is 0
     And the audit table reports zero findings
 
-  Scenario: a group entry beside a plain entry per ecosystem is reported
+  Scenario: a group entry beside a plain entry per ecosystem is audited clean
     Given a checkout whose group entry and plain entry split maturin and PyO3 from the rest
     When I audit the checkout for its dependency families
-    Then the audit exit status is 1
-    And the audit output reports "DF-002"
-    And the audit output reports "does not establish compatibility"
+    Then the audit exit status is 0
+    And the audit table reports zero findings

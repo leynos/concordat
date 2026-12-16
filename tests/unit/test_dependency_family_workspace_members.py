@@ -350,3 +350,46 @@ def test_an_implicit_path_member_is_read_as_a_member(
     assert not [
         p for p in envelope["problems"] if p.startswith("tools/helper/Cargo.toml")
     ]
+
+
+def test_a_member_outside_the_workspace_tree_is_covered_by_its_root(
+    repository: pathlib.Path,
+) -> None:
+    """A listed `../tools` member is updated through the workspace root."""
+    _write(
+        repository,
+        ".concordat",
+        "language:\n  rust:\n    surfaces:\n      - path: tools/Cargo.toml\n",
+    )
+    _write(repository, "rust/Cargo.toml", _workspace('["../tools"]'))
+    _write(
+        repository,
+        "tools/Cargo.toml",
+        '[package]\nname = "tool"\nversion = "0.1.0"\nworkspace = "../rust"\n\n'
+        '[dependencies]\npyo3 = "0.28.3"\n',
+    )
+    _write(
+        repository,
+        "rust/Cargo.lock",
+        'version = 4\n\n[[package]]\nname = "tool"\nversion = "0.1.0"\n'
+        'dependencies = ["pyo3 0.28.3"]\n\n'
+        '[[package]]\nname = "pyo3"\nversion = "0.28.3"\n',
+    )
+    _write(
+        repository,
+        ".github/dependabot.yml",
+        "version: 2\nupdates:\n  - package-ecosystem: cargo\n    directory: /rust\n"
+        "    schedule:\n      interval: daily\n    groups:\n"
+        "      minor-and-patch:\n        patterns: ['*']\n"
+        "        update-types: [minor, patch]\n",
+    )
+
+    envelope = build_dependency_family_envelope(repository)
+    declared = next(
+        item
+        for item in envelope["declarations"]
+        if item["manifest"] == "tools/Cargo.toml" and item["package"] == "pyo3"
+    )
+
+    assert declared["resolved"]["lock"] == "rust/Cargo.lock"
+    assert declared["coverage"]["entry"] is not None

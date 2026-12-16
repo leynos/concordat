@@ -581,12 +581,14 @@ declaration_protected(d) if {
 	protecting_ignore(d)
 }
 
-# An ignore rule that holds a declaration back leaves it with no update at all,
-# so the tuple cannot drift apart. This is the fact the registry records across
-# entries: a plain entry may ignore a member the group entry does not take, and
-# the rule that did it need not belong to the handling entry.
+# An ignore rule that holds a declaration back for the class that can break it
+# leaves the tuple with nothing to drift. This is the fact the registry records
+# across entries: a plain entry may ignore a member the group entry does not
+# take, and the rule that did it need not belong to the handling entry. A
+# patch-only or version-limited rule empties `ignored` without protecting the
+# breaking class, so it does not count here.
 declaration_protected(d) if {
-	d.coverage.ignored
+	d.coverage.held_back_by_breaking
 }
 
 member_protected(name, ecosystem) if {
