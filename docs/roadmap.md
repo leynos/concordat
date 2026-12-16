@@ -893,6 +893,12 @@ the Section 2.1.2 format.
   `cargo binstall cargo-binstall` or a fetched installer is reported, naming
   `setup-rust` and `install-binstall` as the routes. Acceptance: the shared
   actions raise nothing, and the Rego suite covers each reported route.
+- [x] Ship TA-005 in `tool-acquisition`
+  ([#487](https://github.com/leynos/concordat/issues/487)): a workflow or
+  composite-action step that installs Mermaid CLI, directly or on demand, is an
+  error that names `install-nixie` and `nixie --renderer merman`. Acceptance:
+  an install beside `install-nixie` still raises; unrelated Puppeteer tests do
+  not; and a justified exception covers its own step and no second one.
 - [ ] Ship the tool-acquisition rule packages (TA-001 to TA-003), per
   [RFC 0001](rfcs/rfc-0001-binary-only-tool-installation-in-ci.md): a
   continuous integration job never builds a tool it merely consumes; a release

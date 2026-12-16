@@ -70,6 +70,22 @@ _TAIKI_BINSTALL: typ.Final = """\
           tool: cargo-binstall@1.20.1
 """
 
+_MERMAID_CLI: typ.Final = f"""\
+{_INSTALL_NIXIE}\
+      - name: Install Mermaid CLI
+        run: |
+          bun install --global @mermaid-js/mermaid-cli@11.9.0
+          bun x @puppeteer/browsers install chrome-headless-shell
+"""
+
+_MERMAN_ONLY: typ.Final = f"""\
+{_INSTALL_NIXIE}\
+      - name: Validate diagrams
+        run: nixie --renderer merman
+      - name: Browser tests
+        run: npx puppeteer browsers install chrome && npm test
+"""
+
 _CARGO_DYLINT: typ.Final = """\
       - name: Install Dylint
         run: cargo install --locked cargo-dylint
@@ -141,6 +157,18 @@ def given_taiki_binstall(acquisition_checkout: pathlib.Path) -> None:
     _write_steps(acquisition_checkout, _TAIKI_BINSTALL)
 
 
+@given("a workflow that installs Mermaid CLI beside install-nixie")
+def given_mermaid_cli(acquisition_checkout: pathlib.Path) -> None:
+    """Write the redundant browser install the rule blocks."""
+    _write_steps(acquisition_checkout, _MERMAID_CLI)
+
+
+@given("a workflow that validates diagrams with Merman and tests with Puppeteer")
+def given_merman_only(acquisition_checkout: pathlib.Path) -> None:
+    """Write a browser-free diagram gate beside an unrelated browser test."""
+    _write_steps(acquisition_checkout, _MERMAN_ONLY)
+
+
 @given("a workflow that runs cargo install cargo-dylint")
 def given_cargo_dylint(acquisition_checkout: pathlib.Path) -> None:
     """Write a Whitaker tool install, which another rule owns."""
@@ -188,7 +216,7 @@ def then_audit_clean(cli_invocation: dict[str, RunResult]) -> None:
     # `noncompliant` contains `compliant`, so the verdict must match as a whole
     # word or a noncompliant row would satisfy this step.
     assert re.search(r"\bcompliant\b", stdout), stdout
-    assert "TA-001" not in stdout, stdout
+    assert "TA-0" not in stdout, stdout
     assert "EN-001" not in stdout, stdout
 
 

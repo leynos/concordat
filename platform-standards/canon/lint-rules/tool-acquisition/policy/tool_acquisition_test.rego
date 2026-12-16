@@ -1,4 +1,4 @@
-# Policy tests for the tool-acquisition rule package (TA-001).
+# Policy tests for the tool-acquisition rule package (TA-001, TA-004 and TA-005).
 #
 # The fixtures are built inline from a run body, so each test names the one
 # fact it changes. Every test runs under the manifest's default parameters.
@@ -559,4 +559,222 @@ test_install_action_tools_separated_by_spaces_raise if {
 
 test_a_near_match_tool_name_does_not_raise if {
 	profile(uses_step({"uses": "taiki-e/install-action@v2", "with": {"tool": "cargo-binstall-extras,my-cargo-binstall"}})) == set()
+}
+
+# -- TA-005: Mermaid CLI and its browser installed in CI ----------------------------
+
+ta005 := {["TA-005", "error", "noncompliant", ".github/workflows/ci.yml"]}
+
+# TA-005 blocks although the rest of the package only warns: `severity` is
+# `warning` in every fixture here.
+test_each_package_manager_install_of_mermaid_cli_is_an_error if {
+	every command in [
+		"npm install -g @mermaid-js/mermaid-cli",
+		"npm i --global @mermaid-js/mermaid-cli@11.9.0",
+		"sudo npm install --prefix tools @mermaid-js/mermaid-cli@^11",
+		"pnpm add -g @mermaid-js/mermaid-cli",
+		"pnpm --dir tools add @mermaid-js/mermaid-cli@11.9.0",
+		"yarn global add @mermaid-js/mermaid-cli@11.9.0",
+		"yarn add --dev @mermaid-js/mermaid-cli",
+		"bun install --no-progress --global @mermaid-js/mermaid-cli@11.9.0",
+		"bun add -g '@mermaid-js/mermaid-cli'",
+		"bun install --global \"@mermaid-js/mermaid-cli@${MMDC_VERSION}\"",
+		"corepack pnpm add -g @mermaid-js/mermaid-cli",
+		"npm install mmdc@npm:@mermaid-js/mermaid-cli@11.9.0",
+		"npm install github:mermaid-js/mermaid-cli#v11.9.0",
+		"yarn workspace docs add @mermaid-js/mermaid-cli",
+		"pnpm add -w @mermaid-js/mermaid-cli",
+	] {
+		profile(one(command)) == ta005
+	}
+}
+
+test_each_on_demand_execution_of_mermaid_cli_is_an_error if {
+	every command in [
+		"npx @mermaid-js/mermaid-cli -i in.mmd -o out.svg",
+		"npx --yes -p @mermaid-js/mermaid-cli@11.9.0 mmdc -i in.mmd",
+		"npx --package=@mermaid-js/mermaid-cli mmdc -i in.mmd",
+		"npx -y mmdc -i in.mmd",
+		"npm exec --package=@mermaid-js/mermaid-cli -- mmdc -i in.mmd",
+		"bun x @mermaid-js/mermaid-cli -i in.mmd",
+		"bunx --bun mmdc -i in.mmd",
+		"pnpm dlx @mermaid-js/mermaid-cli@11.9.0 -i in.mmd",
+		"pnpm dlx mmdc -i in.mmd",
+		"yarn dlx -p @mermaid-js/mermaid-cli mmdc -i in.mmd",
+		"npx --cache /tmp/npm-cache mmdc --version",
+		"npx mmdc -i in.mmd -p puppeteer.json",
+		"npx -y @mermaid-js/mermaid-cli -i in.mmd -p puppeteer.json",
+		"npm exec -- mmdc -i in.mmd -p puppeteer.json",
+		"npx --cache=/tmp/npm-cache --registry https://registry.npmjs.org @mermaid-js/mermaid-cli",
+		"npm --silent exec -- mmdc -i in.mmd",
+		"npx -p prettier -p @mermaid-js/mermaid-cli prettier --check docs",
+	] {
+		profile(one(command)) == ta005
+	}
+}
+
+# The step the estate carried: a continued, chained install followed by the
+# browser download that broke.
+test_a_chained_install_in_a_script_body_is_an_error if {
+	profile(one("set -euxo pipefail\nif ! command -v mmdc; then\n  cd /tmp && bun install \\\n    --global @mermaid-js/mermaid-cli@11.9.0\nfi\nbun x @puppeteer/browsers install chrome-headless-shell\nmmdc --version")) == ta005
+}
+
+test_mermaid_cli_beside_install_nixie_is_still_an_error if {
+	fixture := envelope([
+		steps_at([
+			{"uses": "leynos/shared-actions/.github/actions/install-nixie@0000000000000000000000000000000000000000"},
+			{"name": "Install Mermaid CLI", "run": "bun install --global @mermaid-js/mermaid-cli@11.9.0"},
+			{"run": "nixie --renderer merman"},
+		]),
+	])
+	profile(fixture) == ta005
+}
+
+test_a_composite_action_install_is_an_error if {
+	path := ".github/actions/diagrams/action.yml"
+	fixture := surfaces([action_at(path, "npm install -g @mermaid-js/mermaid-cli")], [])
+	profile(fixture) == {["TA-005", "error", "noncompliant", path]}
+}
+
+test_the_action_repository_is_audited_for_mermaid_cli if {
+	path := ".github/actions/install-nixie/action.yml"
+	fixture := object.union(
+		surfaces([action_at(path, "npm install -g @mermaid-js/mermaid-cli")], []),
+		{"repository": {"name": "leynos/shared-actions"}},
+	)
+	profile(fixture) == {["TA-005", "error", "noncompliant", path]}
+}
+
+test_the_mermaid_finding_names_the_step_and_the_migration if {
+	some message in messages(one("npm install -g @mermaid-js/mermaid-cli"))
+	every fragment in [
+		".github/workflows/ci.yml job lint step Install",
+		"Do not pin, repair or cache the browser install",
+		"leynos/shared-actions/.github/actions/install-nixie@<pin>",
+		"nixie --renderer merman",
+	] {
+		contains(message, fragment)
+	}
+}
+
+test_mentions_and_other_packages_are_not_mermaid_cli_installs if {
+	every command in [
+		"nixie --renderer merman",
+		"echo npm install -g @mermaid-js/mermaid-cli",
+		"echo 'run; npm install -g @mermaid-js/mermaid-cli'",
+		"# npm install -g @mermaid-js/mermaid-cli",
+		"npm ci # not npm install @mermaid-js/mermaid-cli",
+		"npm uninstall -g @mermaid-js/mermaid-cli",
+		"npm view @mermaid-js/mermaid-cli version",
+		"npm install @mermaid-js/mermaid-cli-extras",
+		"npm install mermaid @mermaid-js/parser",
+		"cat <<'DOC'\n```mermaid\ngraph TD; A-->B\n```\nDOC",
+		"bun x @puppeteer/browsers install chrome-headless-shell",
+		"npx puppeteer browsers install chrome && npx playwright test",
+		"npx prettier --check mmdc",
+		"npx prettier --check node_modules/@mermaid-js/mermaid-cli/package.json",
+		"npm exec -- prettier --check node_modules/@mermaid-js/mermaid-cli/package.json",
+		"npm exec -- npm view @mermaid-js/mermaid-cli version",
+		"npm view install @mermaid-js/mermaid-cli",
+		"bun x prettier --check mmdc",
+		"npm exec -- prettier --package=@mermaid-js/mermaid-cli",
+		"npx --package=prettier mmdc",
+		"command -v mmdc",
+	] {
+		count(findings(one(command))) == 0
+	}
+}
+
+# A developer's own script or Makefile is not a CI step.
+test_mermaid_cli_outside_a_step_is_not_reported if {
+	fixture := surfaces([], [script_at("Makefile", "tools:\n\tnpm install -g @mermaid-js/mermaid-cli\n")])
+	count(findings(fixture)) == 0
+}
+
+steps_at(steps) := {
+	"error": null,
+	"path": ".github/workflows/ci.yml",
+	"parsed": {"jobs": {"lint": {"steps": steps}}},
+}
+
+mermaid_exception := {
+	"repository": "leynos/example",
+	"path": ".github/workflows/ci.yml",
+	"job": "lint",
+	"step": "Compare with mmdc",
+	"missing_behaviour": "the test asserts that output matches upstream mmdc, which Merman cannot stand in for",
+	"browser_reason": "upstream mmdc renders through Chrome, and this job is the only one that runs it",
+	"review_trigger": "review when the compatibility suite is retired",
+}
+
+with_exception(changes) := object.union(parameters, {"mermaid_cli_exceptions": [object.union(mermaid_exception, changes)]})
+
+compare_step := {"name": "Compare with mmdc", "run": "npm install -g @mermaid-js/mermaid-cli@11.9.0"}
+
+excepted(steps, changes) := {f.msg |
+	some f in policy.deny with input as envelope([steps_at(steps)]) with data.parameters as with_exception(changes)
+}
+
+test_a_justified_exception_covers_its_step if {
+	count(excepted([compare_step], {})) == 0
+}
+
+test_an_exception_with_a_blank_reason_covers_nothing if {
+	every field in ["missing_behaviour", "browser_reason", "review_trigger"] {
+		count(excepted([compare_step], {field: "  "})) == 1
+	}
+}
+
+test_an_exception_without_a_reason_covers_nothing if {
+	every field in ["missing_behaviour", "browser_reason", "review_trigger"] {
+		incomplete := object.union(parameters, {"mermaid_cli_exceptions": [object.remove(mermaid_exception, [field])]})
+		fs := policy.deny with input as envelope([steps_at([compare_step])]) with data.parameters as incomplete
+		count(fs) == 1
+	}
+}
+
+test_an_exception_for_another_place_covers_nothing if {
+	every changes in [
+		{"repository": "leynos/other"},
+		{"path": ".github/workflows/release.yml"},
+		{"job": "build"},
+		{"step": "Install Mermaid CLI"},
+	] {
+		count(excepted([compare_step], changes)) == 1
+	}
+}
+
+test_a_second_offending_step_is_outside_the_exception if {
+	second := {"name": "Install Mermaid CLI", "run": "npx @mermaid-js/mermaid-cli --version"}
+	some message in excepted([compare_step, second], {})
+	count(excepted([compare_step, second], {})) == 1
+	contains(message, "step Install Mermaid CLI")
+}
+
+# Two steps with one name cannot be told apart, so the exception covers neither.
+test_an_exception_does_not_spread_to_a_namesake_step if {
+	count(excepted([compare_step, compare_step], {})) > 0
+}
+
+test_a_file_exemption_does_not_cover_mermaid_cli if {
+	path := ".github/workflows/smoke.yml"
+	fixture := envelope([workflow_at(path, "npm install -g @mermaid-js/mermaid-cli")])
+	profile(fixture) == {["TA-005", "error", "noncompliant", path]}
+}
+
+test_a_composite_action_exception_names_no_job if {
+	path := ".github/actions/diagrams/action.yml"
+	changes := {"path": path, "step": "Install"}
+	fixture := surfaces([action_at(path, "npm install -g @mermaid-js/mermaid-cli")], [])
+	entry := object.remove(object.union(mermaid_exception, changes), ["job"])
+	fs := policy.deny with input as fixture with data.parameters as {"mermaid_cli_exceptions": [entry]}
+	count(fs) == 0
+	named := policy.deny with input as fixture with data.parameters as with_exception(changes)
+	count(named) == 1
+}
+
+test_the_mermaid_severity_parameter_is_its_own if {
+	relaxed := object.union(parameters, {"mermaid_cli_severity": "warning"})
+	fs := policy.deny with input as one("npx mmdc") with data.parameters as relaxed
+	{f.severity | some f in fs} == {"warning"}
 }

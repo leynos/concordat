@@ -41,10 +41,11 @@
 # `--git` neither raise nor suppress a finding: an exactly versioned source
 # build still costs a compile.
 #
-# This package ships TA-001 only; TA-002 (digest verification) and TA-003
-# (pin form) from RFC 0001 stay proposed. It shares the Whitaker provisioning
-# evidence (workflows and composite actions decoded, Makefiles and scripts as
-# text). A shell or Make command it cannot read is not guessed at: a command
+# This package also ships TA-004 (cargo-binstall bootstraps) and TA-005 (Mermaid
+# CLI installs), described where they are defined. TA-002 (digest verification)
+# and TA-003 (pin form) from RFC 0001 stay proposed. It shares the Whitaker
+# provisioning evidence (workflows and composite actions decoded, Makefiles and
+# scripts as text). A shell or Make command it cannot read is not guessed at: a command
 # assembled at run time from variables is not recognized, and a surface the
 # reader could not decode is indeterminate, never a pass.
 package canon.lint_rules.tool_acquisition
@@ -606,6 +607,153 @@ deny contains f if {
 	some [path, reason] in unestablished
 	read_audited(path)
 	f := finding("TA-001", "indeterminate", path, sprintf("%s %s, so whether it compiles a consumed tool is unknown", [path, reason]))
+}
+
+# -- TA-005: Mermaid CLI and its browser installed in CI ----------------------------
+
+# Mermaid CLI (`mmdc`) renders through a Chrome that Puppeteer downloads. A
+# change to Puppeteer's own command line broke that download and, with it,
+# unrelated builds, in jobs that already had Merman. Each break drew pull
+# requests that repaired the browser install instead of removing it, so the
+# finding says not to, and it blocks although the rest of this package warns.
+#
+# It reads workflow and composite-action steps only: a Makefile or script may be
+# a developer's own set-up. The action repository is audited too, because no
+# shared action installs Mermaid CLI.
+
+default mermaid_cli_severity := "error"
+
+mermaid_cli_severity := data.parameters.mermaid_cli_severity
+
+default mermaid_cli_exceptions := []
+
+mermaid_cli_exceptions := data.parameters.mermaid_cli_exceptions
+
+# The package as one word: scoped or a GitHub shorthand, with any version, behind
+# an alias (`mmdc@npm:`) or an option (`--package=`).
+mermaid_package := `(^|[=:/@])@?mermaid-js/mermaid-cli(\.git)?([@#/].*)?$`
+
+manager_pattern := concat("", [command_position, `(corepack\s+)?(npm|pnpm|yarn|bun)(\s[^;&|)]*)?`])
+
+# The subcommands that install a package, with npm's and Bun's short spellings.
+installing_verbs := {"install", "i", "in", "ins", "add", "a", "install-test", "it"}
+
+execute_pattern := concat("", [
+	command_position,
+	`(corepack\s+)?(npx|pnpx|bunx|npm(\s+-\S+)*\s+(exec|x)|bun(\s+-\S+)*\s+x|(pnpm|yarn)(\s+-\S+)*\s+dlx)(\s[^;&|)]*)?`,
+])
+
+# Package-manager options that take the next word as their value. Only spellings
+# that take a value in every manager belong here: `-w` is a flag to pnpm.
+manager_options := `(^|\s)(--cache|--registry|--prefix|--userconfig|--loglevel|--script-shell|--dir|-C|--cwd|--filter|--call|-c)\s+\S+`
+
+# `--package` names what `npx` and its relatives fetch, and may repeat.
+package_option := `(^|\s)(--package|-p)[\s=](\S+)`
+
+# The options before the command. Later ones belong to the command, which may
+# reuse a spelling: `-p` is also Mermaid CLI's own Puppeteer configuration.
+leading_options := `^((--package|-p)[\s=]\S+(\s+|$)|-\S+(\s+|$))*`
+
+without_manager_options(args) := trim_space(regex.replace(args, manager_options, " "))
+
+runner_options(args) := regex.find_n(leading_options, without_manager_options(args), 1)[0]
+
+words_of(args) := [word | some word in regex.split(`\s+`, args); word != ""]
+
+# The words that are neither options nor the values of options.
+operands(args) := [word |
+	some word in words_of(without_manager_options(args))
+	not startswith(word, "-")
+]
+
+installs(found) if found[0] in installing_verbs
+
+installs(found) if {
+	found[0] == "global"
+	found[1] in installing_verbs
+}
+
+installs(found) if {
+	found[0] == "workspace"
+	found[2] in installing_verbs
+}
+
+fetches_mermaid_cli(run) if {
+	some args in arguments(manager_pattern, run)
+	installs(operands(args))
+	some word in words_of(args)
+	regex.match(mermaid_package, word)
+}
+
+fetches_mermaid_cli(run) if {
+	some args in arguments(execute_pattern, run)
+	some match in regex.find_all_string_submatch_n(package_option, runner_options(args), -1)
+	regex.match(mermaid_package, match[3])
+}
+
+# Without `--package`, the first operand is fetched and run. Every later word
+# belongs to that command: `npx prettier --check mmdc` formats a file.
+fetches_mermaid_cli(run) if {
+	some args in arguments(execute_pattern, run)
+	not regex.match(package_option, runner_options(args))
+	command := operands(args)[0]
+	regex.match(concat("", [mermaid_package, `|^mmdc(@.*)?$`]), command)
+}
+
+# Every list of steps, with the job that holds it (null in an action),
+# so that an exception can be tied to one step among its siblings.
+step_lists contains [workflow_path(workflow), job_id, steps] if {
+	some workflow in input.workflows
+	jobs := object.get(workflow_parsed(workflow), "jobs", {})
+	is_object(jobs)
+	some job_id, job in jobs
+	is_object(job)
+	steps := object.get(job, "steps", [])
+	is_array(steps)
+}
+
+step_lists contains [workflow_path(action), null, steps] if {
+	some action in input.actions
+	runs := object.get(workflow_parsed(action), "runs", {})
+	is_object(runs)
+	steps := object.get(runs, "steps", [])
+	is_array(steps)
+}
+
+step_place(null, step, index) := sprintf("step %s", [step_name(step, index)])
+
+step_place(job_id, step, index) := sprintf("job %s step %s", [printable(job_id), step_name(step, index)]) if is_string(job_id)
+
+# An exception covers one step, found by its name in one job of one file. It must
+# say what Merman cannot do, why this job needs the browser, and when to look
+# again. A name that two steps share identifies neither.
+has_mermaid_cli_exception(path, job_id, steps, name) if {
+	some exception in mermaid_cli_exceptions
+	is_string(repository_name)
+	exception.repository == repository_name
+	exception.path == path
+	object.get(exception, "job", null) == job_id
+	exception.step == name
+	count([step | some step in steps; is_object(step); object.get(step, "name", null) == name]) == 1
+	every field in ["missing_behaviour", "browser_reason", "review_trigger"] {
+		trim_space(exception[field]) != ""
+	}
+}
+
+deny contains f if {
+	envelope_ok
+	some [path, job_id, steps] in step_lists
+	some index, step in steps
+	is_object(step)
+	run := object.get(step, "run", null)
+	is_string(run)
+	fetches_mermaid_cli(run)
+	not has_mermaid_cli_exception(path, job_id, steps, object.get(step, "name", null))
+	msg := sprintf(
+		"%s installs Mermaid CLI (`mmdc`), which needs a browser that diagram validation does not. Do not pin, repair or cache the browser install: delete the step, use %s, which installs a prebuilt merman-cli, and validate with `nixie --renderer merman`",
+		[location(path, step_place(job_id, step, index)), action_reference("install-nixie")],
+	)
+	f := object.union(finding("TA-005", "noncompliant", path, msg), {"severity": mermaid_cli_severity})
 }
 
 # -- EN-001: an envelope this policy was not written for -------------------------

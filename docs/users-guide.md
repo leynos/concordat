@@ -1284,8 +1284,17 @@ repository and the exact path, with a rationale and a review trigger; a blank
 field suppresses nothing, and an exemption never suppresses a surface the
 reader cannot decode, which is indeterminate, not a pass. A `--path` outside
 the checkout (absolute, home-relative or climbing out with `..`) is a consumed
-tool, not the repository's own crate. The rule ships at `warning` severity;
-`severity: error` promotes it. See the
+tool, not the repository's own crate. TA-001 and TA-004 ship at `warning`
+severity; `severity: error` promotes them.
+
+**TA-005** reports, as an error, a workflow or composite-action step that
+installs Mermaid CLI (`mmdc`), directly or on demand through `npx`, `bun x` or
+`pnpm dlx`. Delete the step; do not repair its browser download. Diagram checks
+need only the shared-actions `install-nixie` action and
+`nixie --renderer merman`, so the finding stands even when the job already uses
+that action. A job that needs behaviour Merman cannot provide takes a
+`mermaid_cli_exceptions` entry, which covers one named step and states the
+missing behaviour, the reason for the browser and a review trigger. See the
 [rule reference](../platform-standards/canon/lint-rules/tool-acquisition/README.md).
 
 ### Auditing prover tooling

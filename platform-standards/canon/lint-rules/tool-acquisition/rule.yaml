@@ -33,9 +33,14 @@ description: >-
   a review trigger, and suppress findings only: a surface the reader could not
   read stays indeterminate. The rule ships at `warning` severity so the estate can be
   surveyed before it blocks; the `severity` parameter raises it to `error`
-  without a code change. TA-002 and TA-003 from RFC 0001 are not part of this
-  package. Audit-only: this rule declares no mutations.
-version: 0.1.0
+  without a code change. TA-005 is separate and ships at `error`: it reports a
+  workflow or composite-action step that installs Mermaid CLI (`mmdc`), with
+  npm, pnpm, Yarn or Bun or on demand with `npx`, `bun x` or `pnpm dlx`, even
+  beside `install-nixie`, and says to delete the step rather than repair its
+  browser download. An exception covers one named step and must state what
+  Merman cannot do and why the job needs the browser. TA-002 and TA-003 from
+  RFC 0001 are not part of this package. Audit-only: this rule declares no mutations.
+version: 0.2.0
 sensor:
   type: conftest
   input: policy-input/whitaker-provisioning
@@ -53,7 +58,8 @@ parameters:
         type: string
         enum: [warning, error]
         description: >-
-          The severity of every TA-001 finding, including an indeterminate one.
+          The severity of every finding except TA-005, including an
+          indeterminate one.
           An envelope defect is reported as an indeterminate finding of the
           same severity. A `warning` finding is reported but does not block;
           promotion to `error` is the intended end state once the estate
@@ -92,8 +98,56 @@ parameters:
           published crate by name, which the checkout cannot prove is the
           crate under test. The policy ignores an entry that leaves either text
           field blank.
+      mermaid_cli_severity:
+        type: string
+        enum: [warning, error]
+        description: >-
+          The severity of a TA-005 finding. `error` by default: every Mermaid
+          gate in the estate has a browser-free route.
+      mermaid_cli_exceptions:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required:
+            - repository
+            - path
+            - step
+            - missing_behaviour
+            - browser_reason
+            - review_trigger
+          properties:
+            repository:
+              type: string
+            path:
+              type: string
+            job:
+              type: string
+              description: The job's id. Omit it for a composite action.
+            step:
+              type: string
+              minLength: 1
+              description: The step's `name`, which no other step in the job shares.
+            missing_behaviour:
+              type: string
+              minLength: 1
+              description: The required behaviour that Merman cannot provide.
+            browser_reason:
+              type: string
+              minLength: 1
+              description: Why this job needs the browser renderer.
+            review_trigger:
+              type: string
+              minLength: 1
+        description: >-
+          Steps that may install Mermaid CLI, such as a test of compatibility
+          with upstream `mmdc` itself. Each entry covers one step and no other.
+          An entry with a blank text field covers nothing, and that the install
+          already exists is not a reason.
   defaults:
     severity: warning
+    mermaid_cli_severity: error
+    mermaid_cli_exceptions: []
     action_repository: leynos/shared-actions
     action_directory: .github/actions
     exemptions:

@@ -6,7 +6,7 @@ envelope (the decoded workflows and composite actions, and the Makefiles and
 scripts as text, which this rule shares with `whitaker-provisioning`) built by
 `concordat artefact rule run`. The rule implements TA-001 of
 [RFC 0001](../../../../docs/rfcs/rfc-0001-binary-only-tool-installation-in-ci.md)
-and TA-004; TA-002 and TA-003 are not part of this package.
+and TA-004 and TA-005; TA-002 and TA-003 are not part of this package.
 
 ## Why
 
@@ -71,6 +71,60 @@ consumed tool. Using `cargo binstall <tool>` once `cargo-binstall` is present
 is the sanctioned route and is not reported. The action repository's own
 `.github/actions` directory is not audited, as for TA-001.
 
+## TA-005
+
+A workflow or composite-action step that installs Mermaid CLI
+(`@mermaid-js/mermaid-cli`, the `mmdc` command), whether or not the job also
+uses `install-nixie`. **Do not pin, repair or cache its browser install.**
+Delete the step, install Merman with shared-actions `install-nixie`, and run
+`nixie --renderer merman`. Without the flag, Nixie falls back to `mmdc` when
+Merman is missing; with it, a missing Merman fails the gate.
+
+Mermaid CLI renders through a Chrome that Puppeteer downloads. In
+[rstest-bdd #1085](https://github.com/leynos/rstest-bdd/pull/1085) and
+[#1092](https://github.com/leynos/rstest-bdd/pull/1092), a change to
+Puppeteer's command line blocked unrelated builds although CI already had
+Merman, and the repairs kept the redundant browser. This clause therefore ships
+at `error`.
+
+| Route     | Reported                                                                                                        |
+| --------- | --------------------------------------------------------------------------------------------------------------- |
+| Install   | `npm install`, `pnpm add`, `yarn add`, `yarn global add`, `bun install`, `bun add`, and their short spellings   |
+| On demand | `npx`, `npm exec`, `pnpx`, `pnpm dlx`, `yarn dlx`, `bunx` and `bun x`, naming the package or the `mmdc` command |
+
+A version, an alias (`mmdc@npm:@mermaid-js/mermaid-cli`) or a GitHub specifier
+changes nothing. Mermaid code fences, comments, an `echo` of the command, and
+Puppeteer or Playwright used for other browser tests are not reported.
+
+The clause reads steps only. It does not read a Makefile or script, which may
+be a developer's own set-up, and it does not see Mermaid CLI arrive through a
+`package.json` dependency, a container image or a system package.
+
+### Exceptions
+
+Add an entry to the `mermaid_cli_exceptions` parameter only when a job needs
+something Merman cannot do. Testing compatibility with upstream `mmdc` is one
+example; an installation that already exists is not.
+
+```yaml
+mermaid_cli_exceptions:
+  - repository: leynos/example
+    path: .github/workflows/ci.yml
+    job: compatibility
+    step: Compare with mmdc
+    missing_behaviour: >-
+      The test asserts that output matches upstream mmdc.
+    browser_reason: >-
+      Upstream mmdc renders through Chrome, and no other job runs it.
+    review_trigger: >-
+      Review when the compatibility suite is retired.
+```
+
+An entry covers one step, found by its name in one job of one file. Omit `job`
+for a composite action. A blank text field, a name that two steps of the job
+share, or a step in another job covers nothing. The file-wide `exemptions`
+parameter does not apply to TA-005.
+
 ## Left to other rules
 
 A route is never reported twice. Whitaker's tools (`whitaker-installer`,
@@ -123,8 +177,9 @@ that names both.
 
 ## Severity
 
-The rule ships at `warning` so the estate can be surveyed before it blocks. The
-`severity` parameter raises every finding to `error` without a code change.
+TA-001 and TA-004 ship at `warning` so the estate can be surveyed before they
+block. The `severity` parameter raises them to `error` without a code change.
+TA-005 ships at `error`, which `mermaid_cli_severity` controls on its own.
 
 ## Running it
 
