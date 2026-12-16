@@ -245,6 +245,38 @@ _LEDGER = st.lists(
 )
 
 
+def _assert_lookup_matches(ledger: sweep.Ledger, package: str, repository: str) -> None:
+    """Assert both lookups answer from the records the report would show."""
+    records = [
+        r
+        for r in ledger
+        if r["repository"] == repository and r["rule_package"] == package
+    ]
+    excluded = any(r["verdict"] == "excluded" for r in records)
+    assert (
+        sweep._already_ledgered(ledger, repository, commit_sha=None, package=package)
+        == excluded
+    ), f"{repository} in {package}"
+    latest = records[-1] if records else None
+    for sha in ("a" * 40, "b" * 40):
+        for version in _VERSIONS:
+            seen = (
+                latest is not None
+                and latest["commit_sha"] == sha
+                and latest["rule_version"] == version
+            )
+            assert (
+                sweep._already_ledgered(
+                    ledger,
+                    repository,
+                    commit_sha=sha,
+                    package=package,
+                    package_version=version,
+                )
+                == seen
+            ), f"{repository}@{sha[:6]} in {package} v{version}"
+
+
 class TestLedgerSelection:
     """Latest-record selection and the idempotency lookup over a history."""
 
@@ -284,38 +316,4 @@ class TestLedgerSelection:
         """
         for package in _PACKAGES:
             for repository in _REPOS:
-                excluded = any(
-                    r["repository"] == repository
-                    and r["verdict"] == "excluded"
-                    and r["rule_package"] == package
-                    for r in ledger
-                )
-                assert (
-                    sweep._already_ledgered(
-                        ledger, repository, commit_sha=None, package=package
-                    )
-                    == excluded
-                ), f"{repository} in {package}"
-                history = [
-                    r
-                    for r in ledger
-                    if r["repository"] == repository and r["rule_package"] == package
-                ]
-                latest = history[-1] if history else None
-                for sha in ("a" * 40, "b" * 40):
-                    for version in _VERSIONS:
-                        seen = (
-                            latest is not None
-                            and latest["commit_sha"] == sha
-                            and latest["rule_version"] == version
-                        )
-                        assert (
-                            sweep._already_ledgered(
-                                ledger,
-                                repository,
-                                commit_sha=sha,
-                                package=package,
-                                package_version=version,
-                            )
-                            == seen
-                        ), f"{repository}@{sha[:6]} in {package} v{version}"
+                _assert_lookup_matches(ledger, package, repository)
