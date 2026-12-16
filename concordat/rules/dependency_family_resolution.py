@@ -19,10 +19,11 @@ from .dependency_family_resolution_facts import (
     package_id,
     parse_cargo_version,
 )
-from .dependency_family_uv_resolution import PythonScope, resolve_python
+from .dependency_family_uv_resolution import Lane, PythonScope, resolve_python
 
 __all__ = [
     "CargoScope",
+    "Lane",
     "PythonScope",
     "Resolution",
     "package_id",
