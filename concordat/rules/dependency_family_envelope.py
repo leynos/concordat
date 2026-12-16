@@ -32,7 +32,6 @@ cannot be read at all raises an operational error.
 from __future__ import annotations
 
 import pathlib
-import re
 import typing as typ
 
 from ruamel.yaml import YAML
@@ -48,6 +47,7 @@ from .dependency_family_derived import (
     protected_bounds,
 )
 from .dependency_family_python import python_declarations
+from .dependency_family_revision import RepositoryFacts, repository
 from .fs_probe import probe_file
 
 if typ.TYPE_CHECKING:
@@ -65,18 +65,7 @@ ECOSYSTEMS: typ.Final = frozenset({"cargo", "pip", "uv"})
 RELATIONSHIP_KINDS: typ.Final = frozenset({"family", "type-identity", "tuple"})
 
 _EXCEPTION_FIELDS: typ.Final = ("relationship", "rationale", "review_trigger")
-_SHA: typ.Final = re.compile(r"^[0-9a-f]{40}$")
 _yaml = YAML(typ="safe")
-
-
-class RepositoryFacts(typ.TypedDict):
-    """The audited checkout's identity and the revision the facts describe."""
-
-    path: str
-    name: str | None
-    revision: str | None
-    ref: str | None
-    revision_reason: str | None
 
 
 class RelationshipException(typ.TypedDict):
@@ -562,112 +551,6 @@ def _unmonitored(
     ]
 
 
-def _git_directory(checkout: pathlib.Path) -> tuple[pathlib.Path | None, str | None]:
-    """Return the checkout's Git directory, following a worktree pointer."""
-    git = checkout / ".git"
-    if git.is_dir():
-        return git, None
-    if git.is_file():
-        try:
-            line = git.read_text(encoding="utf-8").strip()
-        except (OSError, UnicodeDecodeError) as error:
-            return None, f"cannot read .git: {error}"
-        if not line.startswith("gitdir:"):
-            return None, ".git names no gitdir"
-        return checkout / line.split(":", 1)[1].strip(), None
-    return None, "no .git directory or worktree pointer"
-
-
-def _common_git_directory(gitdir: pathlib.Path) -> pathlib.Path:
-    """Return the Git directory that holds refs for a linked worktree."""
-    try:
-        pointer = (gitdir / "commondir").read_text(encoding="utf-8").strip()
-    except (OSError, UnicodeDecodeError):
-        return gitdir
-    return (gitdir / pointer).resolve()
-
-
-def _packed_sha(line: str, ref: str) -> str | None:
-    """Return the SHA a `packed-refs` line records for *ref*, if it matches."""
-    if line.startswith(("#", "^")):
-        return None
-    parts = line.split()
-    if len(parts) != 2 or parts[1] != ref:
-        return None
-    return parts[0] if _SHA.match(parts[0]) else None
-
-
-def _packed_ref(common: pathlib.Path, ref: str) -> str | None:
-    """Return a ref's SHA from `packed-refs`, when it is recorded there."""
-    try:
-        lines = (common / "packed-refs").read_text(encoding="utf-8").splitlines()
-    except (OSError, UnicodeDecodeError):
-        return None
-    for line in lines:
-        sha = _packed_sha(line, ref)
-        if sha is not None:
-            return sha
-    return None
-
-
-def _head(gitdir: pathlib.Path) -> tuple[str | None, str | None]:
-    """Return the checkout's HEAD content, or the reason it cannot be read."""
-    try:
-        return (gitdir / "HEAD").read_text(encoding="utf-8").strip(), None
-    except (OSError, UnicodeDecodeError) as error:
-        return None, f"cannot read HEAD: {error}"
-
-
-def _ref_sha(common: pathlib.Path, ref: str) -> tuple[str, str | None]:
-    """Return a ref's SHA and, when it is unknown, why.
-
-    A packed ref is consulted only when no loose ref file exists. A loose ref
-    that exists but cannot be read must not fall back to an older packed
-    value, which would record a different revision as the audited one.
-
-    Returns
-    -------
-    tuple[str, str | None]
-        The SHA and None, or the empty string and the reason it is unknown.
-    """
-    loose = common / ref
-    if not loose.exists():
-        return _packed_ref(common, ref) or "", None
-    try:
-        return loose.read_text(encoding="utf-8").strip(), None
-    except (OSError, UnicodeDecodeError) as error:
-        return "", f"cannot read {ref}: {error}"
-
-
-def _revision(
-    checkout: pathlib.Path,
-) -> tuple[str | None, str | None, str | None]:
-    """Return the checkout's HEAD revision without running repository code.
-
-    Returns
-    -------
-    tuple[str | None, str | None, str | None]
-        The full SHA, the symbolic ref it came from, and the reason when the
-        revision is unknown. A checkout without Git metadata (a source tarball)
-        is described by that reason and never guessed at.
-    """
-    gitdir, reason = _git_directory(checkout)
-    if gitdir is None:
-        return None, None, reason
-    head, error = _head(gitdir)
-    if head is None:
-        return None, None, error
-    if _SHA.match(head):
-        return head, None, None
-    if not head.startswith("ref:"):
-        return None, None, f"HEAD is neither a SHA nor a ref: {head!r}"
-    ref = head.split(":", 1)[1].strip()
-    sha, reason = _ref_sha(_common_git_directory(gitdir), ref)
-    if _SHA.match(sha):
-        return sha, ref, None
-    return None, ref, reason or f"{ref} does not name a revision"
-
-
 def _relationship_packages(relationship: dict[str, object]) -> set[str]:
     """Return one relationship's member package names."""
     return {
@@ -745,18 +628,6 @@ def _exceptions(
     ]
 
 
-def _repository(checkout: pathlib.Path) -> RepositoryFacts:
-    """Return the audited checkout's identity facts."""
-    revision, ref, revision_reason = _revision(checkout)
-    return {
-        "path": ".",
-        "name": None,
-        "revision": revision,
-        "ref": ref,
-        "revision_reason": revision_reason,
-    }
-
-
 def build_dependency_family_envelope(
     checkout: pathlib.Path,
 ) -> DependencyFamilyEnvelope:
@@ -787,7 +658,7 @@ def build_dependency_family_envelope(
     return {
         "schema_version": ENVELOPE_SCHEMA_VERSION,
         "kind": ENVELOPE_KIND,
-        "repository": _repository(checkout),
+        "repository": repository(checkout),
         "relationships_version": version,
         "relationships": relationships,
         "family_contracts": _family_contracts(section, identifiers, problems),

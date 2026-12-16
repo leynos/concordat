@@ -145,11 +145,13 @@ breaking_classes(rel) := {update_type |
 	update_type != null
 }
 
-# Each relationship is checked in the one update class its members classify
-# alike. A family whose members classify updates differently cannot be judged
-# by one group's `update-types`, so it is indeterminate rather than guessed.
+# A family is judged in every update class its members can receive, not only
+# the class that breaks its current line. A family whose members classify
+# updates differently cannot be judged by one group's `update-types`, so it is
+# indeterminate rather than guessed.
 activation(rel, update_type) if {
-	breaking_classes(rel) == {update_type}
+	update_type in {"major", "minor", "patch"}
+	count(breaking_classes(rel)) == 1
 }
 
 taken(rel, update_type) := [m |
@@ -217,6 +219,28 @@ shared_multi_group(rel) if {
 	every d in member_declarations(rel) {
 		d.coverage.multi_group != null
 	}
+}
+
+# A shared multi-ecosystem group and the entry-level groups can disagree about
+# which job handles a member. GitHub does not document which selection wins, so
+# a family that relies on the shared group without the narrow group agreeing is
+# unverified rather than protected.
+unverified_precedence(rel, update_type) if {
+	shared_multi_group(rel)
+	activation(rel, update_type)
+	not shared_narrow_group(rel, update_type)
+}
+
+deny contains finding("DF-006", "indeterminate", first_path(rel), msg) if {
+	some rel in applicable
+	group_family(rel)
+	count(uncovered(rel)) == 0
+	some update_type in {"major", "minor", "patch"}
+	unverified_precedence(rel, update_type)
+	msg := sprintf(
+		"%s cannot be judged: its members join one multi-ecosystem group, but their entry-level groups do not all take the family for the %s update class, and Dependabot does not document which selection wins; add a narrow group for the family or record a reviewed exception",
+		[rel.id, update_type],
+	)
 }
 
 # A narrow group names every member for the breaking class, but another group
@@ -320,6 +344,21 @@ deny contains finding("DF-006", "indeterminate", first_path(rel), msg) if {
 	count(uncovered(rel)) > 0
 	reasons := {d.coverage.reason | some d in uncovered(rel)}
 	msg := sprintf("%s cannot be judged: %s", [rel.id, concat("; ", sort(reasons))])
+}
+
+# A declaration whose own lock entry the lock cannot produce leaves the family
+# indeterminate. Its requirement may still yield an update class, but a family
+# judged from a requirement is not evidence that the lock resolves it.
+deny contains finding("DF-006", "indeterminate", first_path(rel), msg) if {
+	some rel in applicable
+	broken := unresolved_identity(rel)
+	count(broken) > 0
+	paths := sort({d.manifest | some d in broken})
+	reasons := {d.resolved.reason | some d in broken}
+	msg := sprintf(
+		"%s cannot be judged: the lock does not resolve %s (%s)",
+		[rel.id, concat(", ", paths), concat("; ", sort(reasons))],
+	)
 }
 
 deny contains finding("DF-006", "indeterminate", first_path(rel), msg) if {
@@ -454,24 +493,14 @@ linkable(rel) if {
 # A member whose own declaration cannot be resolved at all leaves the type
 # boundary unknown: one member's edge to another does not establish the
 # identity of a declaration the lock contradicts or cannot disambiguate.
+# A pip project has no lock by design, so its declaration records that fact
+# rather than a failure. Any other reason means a lock the declaration needs
+# could not produce the identity.
 unresolved_identity(rel) := [d |
 	some d in checked_declarations(rel)
 	d.resolved.reason != null
+	d.resolved.reason != "no supported lock"
 ]
-
-deny contains finding("DF-006", "indeterminate", first_path(rel), msg) if {
-	some rel in applicable
-	rel.kind == "type-identity"
-	count(uncovered(rel)) == 0
-	count(unknown_breaking(rel)) == 0
-	broken := unresolved_identity(rel)
-	count(broken) > 0
-	paths := sort({d.manifest | some d in broken})
-	msg := sprintf(
-		"%s cannot be judged: the lock does not resolve %s to one identity",
-		[rel.id, concat(", ", paths)],
-	)
-}
 
 deny contains finding("DF-006", "indeterminate", first_path(rel), msg) if {
 	some rel in applicable

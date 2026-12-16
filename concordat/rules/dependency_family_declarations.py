@@ -266,7 +266,7 @@ def _cargo_surfaces(
     resolved = _resolve_surfaces(checkout, problems)
     if resolved is None:
         return [], {}
-    surfaces, declared = resolved
+    surfaces, _declared = resolved
     documents = _workspace_documents(checkout, surfaces, problems)
     listed = all_member_manifests(checkout, surfaces, documents)
     governed = {str(surface["path"]) for surface in surfaces}
@@ -276,12 +276,7 @@ def _cargo_surfaces(
         ungoverned_problems(
             checkout,
             ungoverned,
-            ProblemQuery(
-                scope.members,
-                governed_table,
-                scope.unmonitored,
-                not declared,
-            ),
+            ProblemQuery(scope.members, governed_table, scope.unmonitored),
         )
     )
     members = _member_surfaces(checkout, listed, documents, problems)

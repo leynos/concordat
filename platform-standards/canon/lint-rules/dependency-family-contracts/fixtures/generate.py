@@ -740,6 +740,20 @@ SCENARIOS: dict[str, dict[str, str]] = {
     "maturin_multi_group": maturin_with_multi(
         MULTI_DEFINITION, JOIN_PYO3, JOIN_MATURIN
     ),
+    # Both PyO3 packages join one multi-ecosystem group, but their own entries
+    # provide no narrow group for the family: which job handles them for an
+    # update class is unverified, so the relationship is indeterminate.
+    "family_multi_group_precedence_unverified": {
+        **base(CATCH_ALL),
+        ".github/dependabot.yml": define_multi(
+            dependabot(
+                CATCH_ALL,
+                extra="    multi-ecosystem-group: maturin-pyo3\n"
+                "    patterns: ['pyo3', 'pyo3-build-config']\n",
+            ),
+            MULTI_DEFINITION,
+        ),
+    },
     # Only PyO3's entry joins: maturin still arrives alone.
     "maturin_multi_group_one_member": maturin_with_multi(
         MULTI_DEFINITION, JOIN_PYO3, ""

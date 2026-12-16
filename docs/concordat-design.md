@@ -2372,17 +2372,19 @@ surfaces: the footprint and Makefile rules judge a surface as a project root,
 so declaring a member would make them ask for its governing workspace instead.
 Workspace inheritance is resolved by the shared workspace reader against the
 nearest workspace that defines it, honouring `package.workspace`; a root the
-reader cannot reach safely inside the checkout is a problem fact, and an
-unreadable manifest the declaration excludes is left to that reader rather than
-reported twice. Unrelated duplicate crate versions and a copied wheel template
-in a pure-Python repository draw no finding. A repository may stay on an older
-generation by recording an exception in `.concordat` under
-`dependencies.family_exceptions`, naming the relationship, a rationale and a
-review trigger. A `dependencies` key that is not a mapping is a problem fact
-rather than an empty section, so its contracts and exceptions are not silently
-dropped, and an exception whose `manifest` is present but not text is dropped
-with a problem rather than widened to every manifest. Missing facts are DF-006
-indeterminate findings, never passes.
+reader cannot reach safely inside the checkout is a problem fact. A nested
+manifest that cannot be read is reported even when the surface declaration
+excludes it, because nothing can be said about what it declares; only a
+`dependencies.unmonitored_manifests` entry takes a manifest out of the audit.
+Unrelated duplicate crate versions and a copied wheel template in a pure-Python
+repository draw no finding. A repository may stay on an older generation by
+recording an exception in `.concordat` under `dependencies.family_exceptions`,
+naming the relationship, a rationale and a review trigger. A `dependencies` key
+that is not a mapping is a problem fact rather than an empty section, so its
+contracts and exceptions are not silently dropped, and an exception whose
+`manifest` is present but not text is dropped with a problem rather than
+widened to every manifest. Missing facts are DF-006 indeterminate findings,
+never passes.
 
 ##### Rust toolchain policy (RT-022 through RT-028)
 
