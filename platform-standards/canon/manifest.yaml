@@ -463,7 +463,7 @@ artifacts:
       cargo-binstall installed by a route other than setup-rust or
       install-binstall, and a step that installs Mermaid CLI, with the repository's own crate exempt and unreadable
       surfaces indeterminate.
-    sha256: e09f13884a782f405ac9af69e57d112000ef13b3d2eedd98e99022d634ceb45b
+    sha256: baecf6273a4b88efc37fd3dc37d0e909628e76dac3bcb7dbb050e46ee945b97d
   - id: lint-rule-tool-acquisition-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/tool-acquisition/rule.yaml

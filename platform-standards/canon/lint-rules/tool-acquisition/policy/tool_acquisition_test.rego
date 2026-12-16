@@ -602,6 +602,9 @@ test_each_on_demand_execution_of_mermaid_cli_is_an_error if {
 		"pnpm dlx mmdc -i in.mmd",
 		"yarn dlx -p @mermaid-js/mermaid-cli mmdc -i in.mmd",
 		"npx --cache /tmp/npm-cache mmdc --version",
+		"npx mmdc -i in.mmd -p puppeteer.json",
+		"npx -y @mermaid-js/mermaid-cli -i in.mmd -p puppeteer.json",
+		"npm exec -- mmdc -i in.mmd -p puppeteer.json",
 		"npx --cache=/tmp/npm-cache --registry https://registry.npmjs.org @mermaid-js/mermaid-cli",
 		"npm --silent exec -- mmdc -i in.mmd",
 		"npx -p prettier -p @mermaid-js/mermaid-cli prettier --check docs",
@@ -674,6 +677,7 @@ test_mentions_and_other_packages_are_not_mermaid_cli_installs if {
 		"npm exec -- npm view @mermaid-js/mermaid-cli version",
 		"npm view install @mermaid-js/mermaid-cli",
 		"bun x prettier --check mmdc",
+		"npm exec -- prettier --package=@mermaid-js/mermaid-cli",
 		"npx --package=prettier mmdc",
 		"command -v mmdc",
 	] {

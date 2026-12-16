@@ -650,11 +650,19 @@ manager_options := `(^|\s)(--cache|--registry|--prefix|--userconfig|--loglevel|-
 # `--package` names what `npx` and its relatives fetch, and may repeat.
 package_option := `(^|\s)(--package|-p)[\s=](\S+)`
 
+# The options before the command. Later ones belong to the command, which may
+# reuse a spelling: `-p` is also Mermaid CLI's own Puppeteer configuration.
+leading_options := `^((--package|-p)[\s=]\S+(\s+|$)|-\S+(\s+|$))*`
+
+without_manager_options(args) := trim_space(regex.replace(args, manager_options, " "))
+
+runner_options(args) := regex.find_n(leading_options, without_manager_options(args), 1)[0]
+
 words_of(args) := [word | some word in regex.split(`\s+`, args); word != ""]
 
 # The words that are neither options nor the values of options.
 operands(args) := [word |
-	some word in words_of(regex.replace(args, manager_options, " "))
+	some word in words_of(without_manager_options(args))
 	not startswith(word, "-")
 ]
 
@@ -679,7 +687,7 @@ fetches_mermaid_cli(run) if {
 
 fetches_mermaid_cli(run) if {
 	some args in arguments(execute_pattern, run)
-	some match in regex.find_all_string_submatch_n(package_option, args, -1)
+	some match in regex.find_all_string_submatch_n(package_option, runner_options(args), -1)
 	regex.match(mermaid_package, match[3])
 }
 
@@ -687,7 +695,7 @@ fetches_mermaid_cli(run) if {
 # belongs to that command: `npx prettier --check mmdc` formats a file.
 fetches_mermaid_cli(run) if {
 	some args in arguments(execute_pattern, run)
-	not regex.match(package_option, args)
+	not regex.match(package_option, runner_options(args))
 	command := operands(args)[0]
 	regex.match(concat("", [mermaid_package, `|^mmdc(@.*)?$`]), command)
 }
