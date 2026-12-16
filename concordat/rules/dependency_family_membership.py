@@ -74,15 +74,10 @@ def cargo_directories(
     # proximity rather than by `path.parents` alone.
     ordered = [root for root in path.parents if root in owners]
     ordered.extend(sorted(owners.difference(ordered)))
-    return [
-        *dict.fromkeys(
-            directories_of(manifest)[0],
-            *(
-                "/" + str(root).strip("./") if str(root) != "." else "/"
-                for root in ordered
-            ),
-        )
+    covered = [
+        "/" + str(root).strip("./") if str(root) != "." else "/" for root in ordered
     ]
+    return list(dict.fromkeys([directories_of(manifest)[0], *covered]))
 
 
 def all_member_manifests(
