@@ -264,6 +264,13 @@ test_maturin_two_entries if {
   ids(findings) == {"DF-002"}
 }
 
+# Both members join one multi-ecosystem group, but their entry-level groups do
+# not take the family together, so Dependabot's selection is unverified.
+test_family_multi_group_precedence_unverified if {
+  findings := policy.deny with input as data.fixtures.family_multi_group_precedence_unverified
+  ids(findings) == {"DF-006"}
+}
+
 # A lone group entry takes only pyo3, so the family is split: its build crate
 # has no group at all.
 test_family_lone_group_entry if {

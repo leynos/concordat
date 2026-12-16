@@ -5,7 +5,7 @@ Report-only audit of four pinned consumers against the
 written and no scheduled or estate-wide CI was dispatched.
 
 - Date: 2026-12-15.
-- Rule package: `dependency-family-contracts` v0.5.1.
+- Rule package: `dependency-family-contracts` v0.6.0.
 - Relationship data:
   `platform-standards/canon/data/dependency-families.yaml`, SHA-256
   `2571ad9b3e3baa6108cba36ff407d50a12a5e544f6f2ea50c1447fb66da70386`.

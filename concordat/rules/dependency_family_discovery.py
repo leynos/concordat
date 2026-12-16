@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 import pathlib
+import posixpath
 import tomllib
 import typing as typ
 
@@ -192,24 +193,49 @@ def inherited_workspace(
     manifest: pathlib.PurePosixPath,
     documents: dict[pathlib.PurePosixPath, dict[str, object]],
     fallback: dict[str, object] | None = None,
+    named: str | None = None,
 ) -> dict[str, object]:
     """Return the `[workspace.dependencies]` a manifest can inherit.
 
-    Cargo resolves `workspace = true` from the nearest ancestor that defines a
-    workspace, including the manifest's own directory when a package and
-    workspace share one file. A more distant workspace's table is never used,
-    which is why this does not merge every governed workspace.
+    Cargo resolves `workspace = true` from the workspace a member belongs to:
+    the one its `package.workspace` names, else the nearest ancestor that
+    defines a workspace, including the manifest's own directory when a package
+    and workspace share one file. A named workspace may be a sibling rather
+    than an ancestor, so it is resolved relative to the manifest's directory. A
+    more distant workspace's table is never used, which is why this does not
+    merge every governed workspace.
 
     Returns
     -------
     dict[str, object]
         The workspace dependency table a member of *manifest* inherits from.
     """
+    if named is not None:
+        return _named_table(manifest, documents, fallback, named)
     for directory in manifest.parents:
         listed = _workspace_dependencies(directory, documents)
         if listed is not None:
             return {**(fallback or {}), **listed}
     return fallback or {}
+
+
+def _named_table(
+    manifest: pathlib.PurePosixPath,
+    documents: dict[pathlib.PurePosixPath, dict[str, object]],
+    fallback: dict[str, object] | None,
+    named: str,
+) -> dict[str, object]:
+    """Return the table of the workspace a `package.workspace` value names."""
+    target = pathlib.PurePosixPath(posixpath.normpath(str(manifest.parent / named)))
+    if target.is_absolute() or ".." in target.parts:
+        # A named workspace outside the checkout is not this repository's; the
+        # inherited names stay indeterminate rather than borrowing another
+        # root's table.
+        return {}
+    listed = _workspace_dependencies(target, documents)
+    if listed is None:
+        return {}
+    return {**(fallback or {}), **listed}
 
 
 def _workspace_dependencies(
@@ -317,7 +343,6 @@ class ProblemQuery(typ.NamedTuple):
     members: cabc.Collection[str]
     governed: dict[str, object]
     unmonitored: cabc.Collection[str]
-    report_unreadable: bool
 
 
 class _LoadedManifest(typ.NamedTuple):
@@ -336,8 +361,8 @@ def ungoverned_problems(
     """Return the problems posed by nested manifests no declared surface governs.
 
     A manifest that cannot be read or decoded is a problem, since nothing can
-    be said about what it declares, unless the query's `report_unreadable` is
-    false. One that decodes is a problem only when it declares, or defines for
+    be said about what it declares. One that decodes is a problem only when it
+    declares, or defines for
     its workspace, a package some recorded relationship names: otherwise no
     relationship could apply to it and its absence from the audit hides
     nothing. A manifest the repository has listed under
@@ -374,15 +399,14 @@ def _manifest_problem(
         return None
     outside = f"{item.path} is a Cargo manifest outside the governed Rust surfaces"
     if item.error is not None:
-        # With declared surfaces, an unreadable manifest the declaration
-        # excludes is not probed: the workspace reader owns the ancestors a
-        # member actually depends on, and it reports those it cannot use.
-        # Without declared surfaces the root is the only audited surface, so an
-        # unreadable nested manifest may still hide a relationship.
-        if not query.report_unreadable:
-            return None
+        # An unreadable manifest can always hide a relationship: nothing can be
+        # said about what it declares. A deliberate
+        # `dependencies.unmonitored_manifests` entry is the only exclusion, and
+        # it returned above, so declared surfaces do not silence this.
         return f"{outside} and cannot be read: {item.error}"
-    inherited = inherited_workspace(item.path, documents, query.governed)
+    inherited = inherited_workspace(
+        item.path, documents, query.governed, _named_workspace(item.document)
+    )
     related = sorted(_declared_packages(item.document, inherited) & set(query.members))
     if not related:
         return None
@@ -390,6 +414,12 @@ def _manifest_problem(
         f"{outside} and declares {', '.join(related)}; "
         "declare language.rust.surfaces in .concordat to read it"
     )
+
+
+def _named_workspace(document: dict[str, object]) -> str | None:
+    """Return a manifest's `package.workspace` path, when it names one."""
+    named = (mapping(document.get("package")) or {}).get("workspace")
+    return named if isinstance(named, str) else None
 
 
 def published_name(key: str, value: object, inherited: dict[str, object]) -> str:

@@ -374,9 +374,11 @@ def test_a_malformed_ancestor_is_not_probed_for_a_member_naming_its_workspace(
 
     envelope = build_dependency_family_envelope(repository)
 
-    assert not any("a/Cargo.toml" in p for p in envelope["problems"]), envelope[
-        "problems"
-    ]
+    # An unreadable manifest can hide a relationship whatever owns it, so it
+    # is reported rather than passed over.
+    assert any(
+        "a/Cargo.toml" in p and "cannot be read" in p for p in envelope["problems"]
+    ), envelope["problems"]
     assert {d["package"] for d in envelope["declarations"]} == {"serde"}
 
 
@@ -395,8 +397,9 @@ def test_discovery_stops_at_the_nearest_workspace(
 
     envelope = build_dependency_family_envelope(repository)
 
-    assert not any(
-        problem.startswith("Cargo.toml") for problem in envelope["problems"]
+    assert any(
+        problem.startswith("Cargo.toml") and "cannot be read" in problem
+        for problem in envelope["problems"]
     ), envelope["problems"]
     assert {d["package"] for d in envelope["declarations"]} == {"serde"}
 
@@ -468,6 +471,37 @@ def test_a_surface_that_inherits_nothing_probes_no_ancestors(
 
     envelope = build_dependency_family_envelope(repository)
 
-    assert not any("a/Cargo.toml" in p for p in envelope["problems"]), envelope[
-        "problems"
-    ]
+    assert any(
+        "a/Cargo.toml" in p and "cannot be read" in p for p in envelope["problems"]
+    ), envelope["problems"]
+
+
+def test_a_sibling_named_workspace_resolves_an_inherited_alias(
+    repository: pathlib.Path,
+) -> None:
+    """`package.workspace` may name a sibling root, which supplies the alias."""
+    _write(repository, ".github/dependabot.yml", _CONFIG)
+    _write(
+        repository,
+        ".concordat",
+        "language:\n  rust:\n    surfaces:\n      - path: rust/Cargo.toml\n",
+    )
+    _write(
+        repository,
+        "rust/Cargo.toml",
+        '[workspace]\nmembers = ["native"]\n\n[workspace.dependencies]\n'
+        'pyo3 = "0.28.3"\npyo3-build-config = "0.28.3"\n',
+    )
+    _write(
+        repository,
+        "tools/Cargo.toml",
+        '[package]\nname = "tool"\nversion = "0.1.0"\nworkspace = "../rust"\n\n'
+        "[dependencies]\npyo3.workspace = true\n",
+    )
+
+    envelope = build_dependency_family_envelope(repository)
+
+    assert any(
+        "tools/Cargo.toml" in problem and "pyo3" in problem
+        for problem in envelope["problems"]
+    ), envelope["problems"]
