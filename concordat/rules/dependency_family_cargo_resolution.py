@@ -92,6 +92,58 @@ def _matching_cargo(
     ]
 
 
+_GIT_URL: typ.Final = re.compile(
+    r"^git\+(?P<url>[^?#]*)(?:\?(?P<query>[^#]*))?(?:#(?P<commit>.*))?$"
+)
+
+
+def _canonical_git_url(url: str) -> str:
+    """Return a git URL in the form Cargo compares it in.
+
+    Cargo strips a trailing slash and a `.git` suffix before recording a git
+    source, so a declaration written either way names the same entry.
+
+    Returns
+    -------
+    str
+        The URL without its trailing slash or `.git` suffix.
+    """
+    stripped = url.rstrip("/")
+    return stripped.removesuffix(".git")
+
+
+def _git_matches(entry_source: object, declared: str) -> bool:
+    """Return whether a lock's git source is the one a declaration names.
+
+    Cargo appends the reference it resolved as a query and the exact commit as
+    a fragment, so a lock source is `git+URL?branch=main#<sha>` where the
+    declaration names only `git = "URL"` and `branch = "main"`. The base URLs
+    are compared in Cargo's canonical form, and a reference the declaration
+    names must appear in the query: a different branch of the same repository
+    is a different source.
+
+    Returns
+    -------
+    bool
+        Whether the entry's source is the declared git source.
+    """
+    if not isinstance(entry_source, str):
+        return False
+    wanted = _GIT_URL.match(declared)
+    found = _GIT_URL.match(entry_source)
+    if wanted is None or found is None:
+        return False
+    if _canonical_git_url(wanted.group("url")) != _canonical_git_url(
+        found.group("url")
+    ):
+        return False
+    wanted_query = wanted.group("query")
+    if wanted_query is None:
+        return True
+    recorded = set((found.group("query") or "").split("&"))
+    return set(wanted_query.split("&")) <= recorded
+
+
 def _source_candidates(
     candidates: list[dict[str, object]], source: str | None
 ) -> list[dict[str, object]]:
@@ -108,9 +160,13 @@ def _source_candidates(
     list[dict[str, object]]
         The candidates the declaration could resolve to.
     """
-    if source is None or not source.startswith("git+"):
+    if source is None:
         return candidates
-    return [entry for entry in candidates if entry.get("source") == source]
+    if source.startswith("git+"):
+        return [
+            entry for entry in candidates if _git_matches(entry.get("source"), source)
+        ]
+    return candidates
 
 
 class Wanted(typ.NamedTuple):

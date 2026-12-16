@@ -369,10 +369,13 @@ def test_a_bound_with_an_unusable_manifest_is_dropped() -> None:
 
 
 @pytest.mark.parametrize("key", ["selectors", "siblings"])
+@pytest.mark.parametrize(
+    "value", [{"kind": "makefile-variable"}, None], ids=["table", "null"]
+)
 def test_a_container_that_is_not_a_list_is_a_problem(
-    tmp_path: pathlib.Path, key: str
+    tmp_path: pathlib.Path, key: str, value: object
 ) -> None:
-    """A table where a list belongs must not read as an absent check."""
+    """A table or a `null` where a list belongs must not read as an absent check."""
     problems: list[str] = []
     entry = {
         "id": "copy",
@@ -380,7 +383,7 @@ def test_a_container_that_is_not_a_list_is_a_problem(
         "canonical": {"manifest": "Cargo.toml", "package": "maturin"},
         "rationale": "one release across both templates",
         "review_trigger": "review when the release changes",
-        key: {"kind": "makefile-variable", "path": "a.mk", "variable": "VERSION"},
+        key: value,
     }
 
     found = derived_inputs(
@@ -392,6 +395,33 @@ def test_a_container_that_is_not_a_list_is_a_problem(
 
     assert found[0]["selectors"] == []
     assert any(key in problem for problem in problems), problems
+
+
+def test_an_omitted_container_is_not_a_problem(tmp_path: pathlib.Path) -> None:
+    """Omitting `siblings` declares no sibling check, which is valid."""
+    problems: list[str] = []
+    (tmp_path / "Cargo.toml").write_text("", encoding="utf-8")
+
+    found = derived_inputs(
+        tmp_path,
+        {
+            "derived_inputs": [
+                {
+                    "id": "copy",
+                    "comparator": "equal",
+                    "canonical": {"manifest": "Cargo.toml", "package": "maturin"},
+                    "selectors": [],
+                    "rationale": "one release across both templates",
+                    "review_trigger": "review when the release changes",
+                }
+            ]
+        },
+        [_declaration("maturin", "==1.2.3", ecosystem="uv")],
+        problems,
+    )
+
+    assert found[0]["selectors"] == []
+    assert problems == []
 
 
 def test_a_diagnostic_echo_does_not_pin_the_tool(tmp_path: pathlib.Path) -> None:

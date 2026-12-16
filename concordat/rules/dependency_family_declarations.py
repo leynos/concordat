@@ -440,24 +440,33 @@ def _declared_source(
     """Return the alternative source a dependency table names, canonicalised.
 
     Cargo names an alternative source with `git` or `registry`, and its lock
-    records one as `git+URL` or `registry+URL`. The git form is the URL itself,
-    so it can be matched against a lock entry. A registry name is not a URL:
-    the lock's URL comes from the Cargo configuration, which this audit does
-    not read, so the name distinguishes declarations without narrowing the
-    entries they may resolve to.
+    records one as `git+URL` or `registry+URL`. A git declaration's reference
+    is recorded as a query and the resolved commit as a fragment, so the
+    declaration's `branch`, `tag` or `rev` is carried here too. A registry name
+    is not a URL: the lock's URL comes from the Cargo configuration, which this
+    audit does not read, so the name distinguishes declarations without
+    narrowing the entries they may resolve to.
 
     Returns
     -------
     str | None
-        `git+URL` or `registry:name`, or None when the dependency comes from
-        the default source.
+        `git+URL` with any declared reference as a query, `registry:name`, or
+        None when the dependency comes from the default source.
     """
     table = mapping(value) or {}
     if table.get("workspace") is True:
         table = mapping(inherited.get(key)) or table
     git = table.get("git")
     if isinstance(git, str):
-        return f"git+{git}"
+        # Cargo records the reference the declaration names as a query on the
+        # locked source, so a different branch of one repository stays a
+        # different source.
+        reference = "&".join(
+            f"{kind}={table[kind]}"
+            for kind in ("branch", "tag", "rev")
+            if isinstance(table.get(kind), str)
+        )
+        return f"git+{git}" + (f"?{reference}" if reference else "")
     registry = table.get("registry")
     return f"registry:{registry}" if isinstance(registry, str) else None
 
@@ -585,12 +594,28 @@ def _lock_document(
     """
     reason = problem or (None if lock is not None else "no lock can be named")
     if lock is not None:
-        document, reason = read_lock(lock)
-        if reason is None:
-            return document, None
+        if not lock.resolve().is_relative_to(context.checkout.resolve()):
+            # A link in the workspace directory can point the lock outside the
+            # checkout, which would make another repository's versions this
+            # repository's evidence.
+            reason = (
+                f"{_relative(lock, context.checkout)} resolves outside the checkout"
+            )
+        else:
+            document, reason = read_lock(lock)
+            if reason is None:
+                return document, None
     reason = reason or "no lock can be named"
     context.problems.append(f"{manifest} cannot be judged: {reason}")
     return None, reason
+
+
+def _relative(path: pathlib.Path, checkout: pathlib.Path) -> str:
+    """Return *path* relative to *checkout*, or its path when it is outside."""
+    try:
+        return path.relative_to(checkout).as_posix()
+    except ValueError:
+        return path.as_posix()
 
 
 class CargoEntry(typ.NamedTuple):

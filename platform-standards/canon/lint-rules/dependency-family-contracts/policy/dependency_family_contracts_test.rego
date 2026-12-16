@@ -194,10 +194,19 @@ test_no_declarations if {
   count(findings) == 0
 }
 
-# Another package's envelope is refused rather than read.
+# Another package's envelope is refused rather than read. The payload carries
+# an unreviewed action pin and duplicate pip/uv coverage, so a policy that
+# judged either anyway would report more than the one rejection.
 test_wrong_kind if {
   findings := policy.deny with input as data.fixtures.wrong_kind
   profile(findings) == {["DF-006", "indeterminate"]}
+}
+
+# The same payload with the declared kind is judged: the envelope gate, not
+# the absence of facts, is what silences it above.
+test_the_wrong_kind_payload_is_judgeable_when_its_kind_is_declared if {
+  findings := policy.deny with input as data.fixtures.duplicate_pip_uv_action_pin
+  profile(findings) == {["DF-008", "noncompliant"], ["DF-009", "noncompliant"]}
 }
 
 # maturin and PyO3 join one multi-ecosystem group. That arrives in one pull
@@ -386,12 +395,13 @@ test_action_pin_unreviewed if {
 }
 
 # The same project covered by pip and uv is updated twice.
-# A reviewed exception removes that manifest's declarations from the tuple
-# check. Reading them anyway would report the family as unprotected on the
-# strength of evidence the repository has already reviewed out.
+# A reviewed exception removes that manifest's declaration from the tuple
+# check. The only ceiling on maturin is in the exempted manifest, so honouring
+# the exemption leaves the tuple unprotected: DF-002. Reading the exempted
+# declaration would find a bound and report nothing.
 test_tuple_exemption_excludes_its_declarations if {
-  findings := policy.deny with input as data.fixtures.tuple_exemption_protects
-  count(findings) == 0
+  findings := policy.deny with input as data.fixtures.tuple_exemption_elsewhere
+  ids(findings) == {"DF-002"}
 }
 
 test_duplicate_pip_uv if {

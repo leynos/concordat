@@ -75,9 +75,11 @@ contacts no registry.
   entries. Repair: keep one native entry per surface. A pip group's
   `dependency-type` is read against the declaration's own kind, so a group
   restricted to development dependencies does not cover a runtime one.
-- **DF-009** An action the repository pins by full SHA is not in the reviewed
-  SHAs recorded in `.concordat`. Repair: record the review that approved the
-  pin, or move to a reviewed commit.
+- **DF-009** An action a `dependencies.derived_inputs` entry declares as its
+  canonical value is not among that entry's reviewed SHAs. Only registered
+  actions are checked: a SHA-pinned action no derived input names is outside
+  this rule. Repair: record the review that approved the pin, or move to a
+  reviewed commit.
 
 ## Exceptions
 

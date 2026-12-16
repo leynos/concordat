@@ -548,3 +548,42 @@ def test_a_named_workspace_lock_outside_the_checkout_is_not_read(
         "Cargo.toml" in problem and "outside the checkout" in problem
         for problem in envelope["problems"]
     ), envelope["problems"]
+
+
+def test_a_workspace_lock_that_links_outside_the_checkout_is_not_read(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A lock file that is itself a link out of the checkout is refused."""
+    checkout = tmp_path / "checkout"
+    outside = tmp_path / "outside"
+    _write(checkout, ".github/dependabot.yml", _CONFIG)
+    _write(
+        checkout,
+        ".concordat",
+        "language:\n  rust:\n    surfaces:\n      - path: Cargo.toml\n",
+    )
+    _write(
+        checkout,
+        "Cargo.toml",
+        '[package]\nname = "demo"\nversion = "0.1.0"\nworkspace = "ws"\n\n'
+        '[dependencies]\nserde = "1"\n',
+    )
+    _write(
+        checkout,
+        "ws/Cargo.toml",
+        "[workspace]\nmembers = []\n\n[workspace.dependencies]\n",
+    )
+    _write(
+        outside,
+        "Cargo.lock",
+        'version = 4\n\n[[package]]\nname = "serde"\nversion = "1.0.999"\n',
+    )
+    (checkout / "ws" / "Cargo.lock").symlink_to(outside / "Cargo.lock")
+
+    envelope = build_dependency_family_envelope(checkout)
+    serde = next(
+        item for item in envelope["declarations"] if item["package"] == "serde"
+    )
+
+    assert serde["resolved"]["package_id"] is None
+    assert "outside the checkout" in (serde["resolved"]["reason"] or "")

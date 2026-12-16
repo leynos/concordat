@@ -262,28 +262,26 @@ def declaration_type(ecosystem: str, section: str) -> str | None:
     while a dependency-group entry, whose group is its own name, is
     development. `build-system.requires` is not a production group either.
 
-    An optional dependency's extra is the case Dependabot's documentation and
-    implementation disagree on: `optional-dependencies` members are recorded
-    under their extra's name, which is not a production group, yet the docs
-    treat optional dependencies as production (dependabot-core#10606). Its type
-    therefore stays unknown rather than claiming either, so a group naming a
-    `dependency-type` is not credited with taking it. Cargo and uv groups do not
-    support `dependency-type` grouping at all.
+    An optional dependency is read as Dependabot's implementation reads it:
+    `optional-dependencies` members are recorded under their extra's name,
+    which is not one of the production groups, so they are development. The
+    documentation says otherwise and the disagreement is an open bug
+    (dependabot-core#10606); until it is fixed, the implementation is what the
+    service does, so a production-only group does not cover an extra. Cargo and
+    uv groups do not support `dependency-type` grouping, so those declarations
+    match any group.
 
     Returns
     -------
     str | None
-        ``production``, ``development``, or None when the audit cannot
-        establish the type.
+        ``production``, ``development``, or None for an ecosystem whose groups
+        do not filter by type.
     """
     if ecosystem != "pip":
         return None
-    name = section.split(":", 1)[0]
-    if name == "dependencies":
+    if section.split(":", 1)[0] == "dependencies":
         return "production"
-    if name in {"dependency-groups", "build-system"}:
-        return "development"
-    return None
+    return "development"
 
 
 def coverage(
