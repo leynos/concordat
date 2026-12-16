@@ -25,7 +25,7 @@ description: >-
   build suffix are indeterminate rather than clean. A repository may record a
   reviewed exception in `.concordat`. Report-only: this rule declares no
   mutations and writes no configuration.
-version: 0.6.0
+version: 0.6.1
 sensor:
   type: conftest
   input: policy-input/dependency-family-contracts

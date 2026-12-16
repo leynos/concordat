@@ -618,7 +618,7 @@ artifacts:
       platform-standards/canon/lint-rules/dependency-family-contracts/rule.yaml
     description: >
       Rule package manifest for the dependency-family contracts policy.
-    sha256: fede3d4735db9d8a55e8b25ae71a0b20645c64535f1d42dc9b225395836f1d40
+    sha256: 0e7dd20dc55e5c9eafeaef0d92e62d32e8c8e13de382134264d10d4b61d392c6
   - id: dependency-families-data
     type: lint-config
     path: >-
