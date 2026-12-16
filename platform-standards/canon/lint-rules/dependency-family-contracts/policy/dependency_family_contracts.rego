@@ -586,9 +586,12 @@ deny contains finding("DF-007", "noncompliant", first_path(rel), msg) if {
 # compatibility, so a grouped tuple without other evidence is reported.
 # ---------------------------------------------------------------------------
 
+# An ignore rule protects a member only when every job that reaches it carries
+# the rule. The collector's `held_back_by_breaking` is that answer; the
+# handling entry's own rules are not, because another covering entry may still
+# take the package.
 protecting_ignore(d) if {
-	some rule in d.coverage.ignore_rules
-	rule.protects_breaking
+	d.coverage.held_back_by_breaking
 }
 
 # A member is protected when each of its declarations is protected, however it
@@ -604,15 +607,9 @@ declaration_protected(d) if {
 	protecting_ignore(d)
 }
 
-# An ignore rule that holds a declaration back for the class that can break it
-# leaves the tuple with nothing to drift. This is the fact the registry records
-# across entries: a plain entry may ignore a member the group entry does not
-# take, and the rule that did it need not belong to the handling entry. A
-# patch-only or version-limited rule empties `ignored` without protecting the
-# breaking class, so it does not count here.
-declaration_protected(d) if {
-	d.coverage.held_back_by_breaking
-}
+# A patch-only or version-limited rule empties `ignored` without covering the
+# class that can break the line, and the collector's fact therefore stays
+# false, so it protects nothing.
 
 # Only the declarations the relationship still judges count. An exempted
 # declaration is evidence the repository has reviewed out of it, so reading it

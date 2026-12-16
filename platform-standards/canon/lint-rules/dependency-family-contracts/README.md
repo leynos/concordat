@@ -48,7 +48,8 @@ contacts no registry.
   DF-006, even when another member records an edge to it: one resolved boundary
   does not settle a contradictory declaration. Pip's normal absence of a lock
   is not such a failure. A family whose every member a breaking-class `ignore`
-  rule holds back draws no grouping finding, because nothing can move.
+  rule holds back on every job that reaches it draws no grouping finding,
+  because nothing can move.
 - **DF-003** A narrow group matches every member of a family, but an earlier
   group takes one of them first. Repair: move it ahead of the shadowing group.
 - **DF-004** A derived input declared in `.concordat` no longer matches its
