@@ -65,9 +65,7 @@ def cargo_features(
     features = sorted(
         set(strings(table.get("features"))) | set(strings(parent.get("features")))
     )
-    inherited_default = _defaults_enabled(
-        table, parent, is_inherited=key in inherited
-    )
+    inherited_default = _defaults_enabled(table, parent, is_inherited=key in inherited)
     return features, inherited_default
 
 
