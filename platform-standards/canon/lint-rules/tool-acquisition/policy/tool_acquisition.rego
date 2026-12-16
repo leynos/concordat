@@ -635,38 +635,61 @@ mermaid_package := `(^|[=:/@])@?mermaid-js/mermaid-cli(\.git)?([@#/].*)?$`
 
 manager_pattern := concat("", [command_position, `(corepack\s+)?(npm|pnpm|yarn|bun)(\s[^;&|)]*)?`])
 
-# The subcommands that fetch a package, with npm's and Bun's short spellings.
-fetching_verbs := {"install", "i", "in", "ins", "add", "a", "install-test", "it", "exec", "x", "dlx"}
+# The subcommands that install a package, with npm's and Bun's short spellings.
+installing_verbs := {"install", "i", "in", "ins", "add", "a", "install-test", "it"}
 
 execute_pattern := concat("", [
 	command_position,
-	`(corepack\s+)?(npx|pnpx|bunx|npm\s+(exec|x)|bun\s+x|(pnpm|yarn)\s+dlx)(\s[^;&|)]*)?`,
+	`(corepack\s+)?(npx|pnpx|bunx|npm(\s+-\S+)*\s+(exec|x)|bun(\s+-\S+)*\s+x|(pnpm|yarn)(\s+-\S+)*\s+dlx)(\s[^;&|)]*)?`,
 ])
 
-words_of(args) := regex.split(`\s+`, args)
+# Package-manager options that take the next word as their value. Only spellings
+# that take a value in every manager belong here: `-w` is a flag to pnpm.
+manager_options := `(^|\s)(--cache|--registry|--prefix|--userconfig|--loglevel|--script-shell|--dir|-C|--cwd|--filter|--call|-c)\s+\S+`
 
-fetches_mermaid_cli(run) if {
-	some args in arguments(manager_pattern, run)
-	words := words_of(args)
-	some verb_index, verb in words
-	verb in fetching_verbs
-	some package_index, word in words
-	package_index > verb_index
-	regex.match(mermaid_package, word)
+# `--package` names what `npx` and its relatives fetch, and may repeat.
+package_option := `(^|\s)(--package|-p)[\s=](\S+)`
+
+words_of(args) := [word | some word in regex.split(`\s+`, args); word != ""]
+
+# The words that are neither options nor the values of options.
+operands(args) := [word |
+	some word in words_of(regex.replace(args, manager_options, " "))
+	not startswith(word, "-")
+]
+
+installs(found) if found[0] in installing_verbs
+
+installs(found) if {
+	found[0] == "global"
+	found[1] in installing_verbs
+}
+
+installs(found) if {
+	found[0] == "workspace"
+	found[2] in installing_verbs
 }
 
 fetches_mermaid_cli(run) if {
-	some args in arguments(execute_pattern, run)
+	some args in arguments(manager_pattern, run)
+	installs(operands(args))
 	some word in words_of(args)
 	regex.match(mermaid_package, word)
 }
 
-# `npx mmdc` fetches whatever provides the command. Only the first word that is
-# not an option is a command; a later `mmdc` is an argument to another tool.
 fetches_mermaid_cli(run) if {
 	some args in arguments(execute_pattern, run)
-	commands := [word | some word in words_of(args); not startswith(word, "-")]
-	regex.match(`^mmdc(@.*)?$`, commands[0])
+	some match in regex.find_all_string_submatch_n(package_option, args, -1)
+	regex.match(mermaid_package, match[3])
+}
+
+# Without `--package`, the first operand is fetched and run. Every later word
+# belongs to that command: `npx prettier --check mmdc` formats a file.
+fetches_mermaid_cli(run) if {
+	some args in arguments(execute_pattern, run)
+	not regex.match(package_option, args)
+	command := operands(args)[0]
+	regex.match(concat("", [mermaid_package, `|^mmdc(@.*)?$`]), command)
 }
 
 # Every list of steps, with the job that holds it (null in an action),

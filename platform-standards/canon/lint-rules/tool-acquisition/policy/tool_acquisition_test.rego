@@ -582,6 +582,8 @@ test_each_package_manager_install_of_mermaid_cli_is_an_error if {
 		"corepack pnpm add -g @mermaid-js/mermaid-cli",
 		"npm install mmdc@npm:@mermaid-js/mermaid-cli@11.9.0",
 		"npm install github:mermaid-js/mermaid-cli#v11.9.0",
+		"yarn workspace docs add @mermaid-js/mermaid-cli",
+		"pnpm add -w @mermaid-js/mermaid-cli",
 	] {
 		profile(one(command)) == ta005
 	}
@@ -599,6 +601,10 @@ test_each_on_demand_execution_of_mermaid_cli_is_an_error if {
 		"pnpm dlx @mermaid-js/mermaid-cli@11.9.0 -i in.mmd",
 		"pnpm dlx mmdc -i in.mmd",
 		"yarn dlx -p @mermaid-js/mermaid-cli mmdc -i in.mmd",
+		"npx --cache /tmp/npm-cache mmdc --version",
+		"npx --cache=/tmp/npm-cache --registry https://registry.npmjs.org @mermaid-js/mermaid-cli",
+		"npm --silent exec -- mmdc -i in.mmd",
+		"npx -p prettier -p @mermaid-js/mermaid-cli prettier --check docs",
 	] {
 		profile(one(command)) == ta005
 	}
@@ -663,6 +669,12 @@ test_mentions_and_other_packages_are_not_mermaid_cli_installs if {
 		"bun x @puppeteer/browsers install chrome-headless-shell",
 		"npx puppeteer browsers install chrome && npx playwright test",
 		"npx prettier --check mmdc",
+		"npx prettier --check node_modules/@mermaid-js/mermaid-cli/package.json",
+		"npm exec -- prettier --check node_modules/@mermaid-js/mermaid-cli/package.json",
+		"npm exec -- npm view @mermaid-js/mermaid-cli version",
+		"npm view install @mermaid-js/mermaid-cli",
+		"bun x prettier --check mmdc",
+		"npx --package prettier mmdc",
 		"command -v mmdc",
 	] {
 		count(findings(one(command))) == 0
