@@ -289,14 +289,17 @@ def _command(package: str, source: str | None, output: str | None) -> list[str]:
     if output is not None:
         parts.extend(["--output", output])
     # `shlex.join` quotes a path containing spaces, so the printed command
-    # stays runnable as printed rather than splitting the path in two.
+    # stays runnable as printed rather than splitting the path in two. The
+    # Markdown formatter re-wraps this paragraph and cannot break a code span,
+    # so the closing note starts its own line whenever the command wraps;
+    # emitting what the formatter would produce keeps `make check-fmt` clean.
     command = "`" + shlex.join(parts) + "`."
-    return [
-        *textwrap.wrap(
-            command, width=80, break_long_words=False, break_on_hyphens=False
-        ),
-        "Do not edit by hand.",
-    ]
+    lines = textwrap.wrap(
+        command, width=80, break_long_words=False, break_on_hyphens=False
+    )
+    if len(lines) == 1:
+        return [f"{lines[0]} Do not edit by hand."]
+    return [*lines, "Do not edit by hand."]
 
 
 def _title(package: str) -> str:
