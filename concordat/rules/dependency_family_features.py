@@ -61,12 +61,16 @@ def cargo_features(
         None when that cannot be established.
     """
     table = mapping(value) or {}
-    parent = mapping(inherited.get(key)) or {}
+    # The entry's own `workspace = true` flag decides inheritance. The
+    # inherited table holds every workspace dependency, so membership there
+    # would read a member's direct declaration with the workspace's value.
+    is_inherited = table.get("workspace") is True
+    parent = mapping(inherited.get(key)) if is_inherited else {}
     features = sorted(
-        set(strings(table.get("features"))) | set(strings(parent.get("features")))
+        set(strings(table.get("features")))
+        | set(strings((parent or {}).get("features")))
     )
-    inherited_default = _defaults_enabled(table, parent, is_inherited=key in inherited)
-    return features, inherited_default
+    return features, _defaults_enabled(table, parent or {}, is_inherited=is_inherited)
 
 
 def feature_lanes(manifest: dict[str, object], key: str) -> tuple[list[str], bool]:
