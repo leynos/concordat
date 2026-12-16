@@ -170,18 +170,23 @@ def test_a_same_name_feature_replaces_the_implicit_lane(
         # `expected` is a value under test, not a mode flag, so the boolean
         # parameter is compared rather than used to branch.
         pytest.param({}, {}, True, id="neither-mentions-it"),
-        pytest.param({"default-features": False}, {}, False, id="both-disable-it"),
+        pytest.param(
+            {}, {"default-features": False}, False, id="workspace-disables-it"
+        ),
         pytest.param(
             {"default-features": False},
             {"default-features": False},
             False,
-            id="workspace-disables-it",
+            id="both-disable-it",
+        ),
+        pytest.param(
+            {"default-features": False}, {}, None, id="override-cargo-may-ignore"
         ),
         pytest.param(
             {"default-features": False},
             {"default-features": True},
             None,
-            id="member-override-cargo-may-ignore",
+            id="override-beside-an-explicit-default",
         ),
     ],
 )

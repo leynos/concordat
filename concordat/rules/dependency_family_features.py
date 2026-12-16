@@ -14,17 +14,19 @@ from .dependency_family_shapes import mapping
 
 
 def _defaults_enabled(
-    table: dict[str, object], parent: dict[str, object]
+    table: dict[str, object], parent: dict[str, object], *, is_inherited: bool
 ) -> bool | None:
-    """Return whether an inherited dependency's default features stay enabled.
+    """Return whether a dependency's default features stay enabled.
 
-    `features` are additive, but `default-features` is not: a member's value
-    overrides the workspace table's. Cargo honours that override only from
-    edition 2024 with Rust 1.99 or later; before then it is ignored or
-    rejected unless the workspace table also disables defaults. The audit does
-    not read the member's edition or the toolchain that resolved the lock, so
-    a member that disables defaults the workspace keeps enabled is unknown
-    rather than either answer.
+    `features` are additive across the workspace table and the member, but
+    `default-features` is not: for an inherited dependency the member's value
+    overrides the workspace's. Cargo honours that override only from edition
+    2024 with Rust 1.99 or later; before then it is ignored or rejected unless
+    the workspace table also disables defaults. The audit reads neither the
+    member's edition nor the resolving toolchain, so an inherited dependency
+    whose member disables defaults the workspace keeps enabled is unknown
+    rather than either answer. A dependency named directly in the member has
+    no workspace value to override, so its own setting is definite.
 
     Returns
     -------
@@ -32,14 +34,13 @@ def _defaults_enabled(
         Whether defaults stay enabled, or None when Cargo's answer depends on
         the edition and toolchain.
     """
-    inherited = parent.get("default-features")
     member = table.get("default-features")
+    if not is_inherited:
+        return member is not False
+    if parent.get("default-features") is False:
+        return False
     if member is not False:
-        return inherited is not False
-    if inherited is False:
-        return False
-    if inherited is None:
-        return False
+        return True
     return None
 
 
@@ -64,7 +65,10 @@ def cargo_features(
     features = sorted(
         set(strings(table.get("features"))) | set(strings(parent.get("features")))
     )
-    return features, _defaults_enabled(table, parent)
+    inherited_default = _defaults_enabled(
+        table, parent, is_inherited=key in inherited
+    )
+    return features, inherited_default
 
 
 def feature_lanes(manifest: dict[str, object], key: str) -> tuple[list[str], bool]:
