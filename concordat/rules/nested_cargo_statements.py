@@ -385,17 +385,13 @@ class _StatementRead:
                 # runs first (`Command::new(cmd.arg("build").get_program())`),
                 # so only the spans between its calls are blanked. The blanking
                 # keeps each character's offset, so the spans stay aligned.
-                window_masked = self._masked
-                for begin, stop in spans_outside(read_masked, chain, self._name):
-                    read_masked = (
-                        read_masked[:begin] + " " * (stop - begin) + read_masked[stop:]
-                    )
-                    start = self._offset + begin
-                    window_masked = (
-                        window_masked[:start]
-                        + " " * (stop - begin)
-                        + window_masked[self._offset + stop :]
-                    )
+                blanks = spans_outside(read_masked, chain, self._name)
+                read_masked = _blank_spans(read_masked, blanks)
+                offset = self._offset
+                window_masked = _blank_spans(
+                    self._masked,
+                    [(offset + begin, offset + stop) for begin, stop in blanks],
+                )
                 read_window = Window(self._read_window.text, window_masked)
         # The blanked text is what the statement's braces mean: a closure's
         # body is deferred work, so its braces neither open nor close a block

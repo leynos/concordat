@@ -19,6 +19,7 @@ from __future__ import annotations
 import re
 import typing as typ
 
+from .nested_cargo_receivers import reaches_through
 from .rust_source import scan_balanced
 
 COMMAND_NEW: typ.Final = re.compile(r"\bCommand\s*::\s*new\s*\(")
@@ -59,24 +60,23 @@ def _constructor_chain(masked: str) -> tuple[int, int] | None:
     return found.start(), close
 
 
-def _call_span(masked: str, at: int) -> tuple[int, int]:
-    """Return the span of the call whose method name starts at *at*.
+def _call_span(masked: str, start: int) -> tuple[int, int]:
+    """Return the span of the call whose receiver starts at *start*.
 
     The span begins at the receiver's name and ends just past the call's own
     parenthesis, so a call the tracked command makes inside another
     constructor's span (`Command::new(cmd.arg("build").get_program())`) can be
-    kept when the rest of that span is dropped.
+    kept when the rest of that span is dropped. The receiver is kept whole
+    however whitespace sits around the dot (`cmd . arg("build")`), because the
+    dropped text around it would otherwise leave the call on nothing.
 
     Returns
     -------
     tuple[int, int]
-        The call's start and exclusive end, or *at*'s line when the call's
-        parenthesis never closes.
+        The call's start and exclusive end, or the end of *masked* when the
+        call's parenthesis never closes.
     """
-    start = at
-    while start > 0 and (masked[start - 1].isalnum() or masked[start - 1] in "_."):
-        start -= 1
-    opened = masked.find("(", at)
+    opened = masked.find("(", start)
     close = scan_balanced(masked, opened) if opened >= 0 else None
     return start, len(masked) if close is None else close
 
@@ -104,7 +104,11 @@ def spans_outside(
         return [span]
     own: list[tuple[int, int]] = []
     for found in re.finditer(rf"(?<![\w.]){re.escape(name)}\s*\.", masked[begin:stop]):
-        at = begin + found.end()
+        at = begin + found.start()
+        if reaches_through(masked, at):
+            # A field or path receiver (`holder . cmd`) is not the binding, so
+            # its calls do not belong to the command under review.
+            continue
         own.append(_call_span(masked, at))
     if not own:
         return [span]

@@ -99,7 +99,7 @@ import typing as typ
 
 from .nested_cargo_commands import COMMAND_NEW
 from .nested_cargo_constructions import _constructor_chain, spans_outside
-from .nested_cargo_receivers import reaches_through
+from .nested_cargo_receivers import grouped_origin, reaches_through
 from .nested_cargo_returns import _returning_tail
 from .nested_cargo_shadows import (
     FUNCTION_BOUNDARY,
@@ -586,7 +586,7 @@ def _callee_bodies(
     name: str,
     base: int,
     index: FileIndex,
-) -> list[tuple[int, Window]]:
+) -> list[tuple[int, int, Window]]:
     """Return the helper statements each call adds, with the call's end offset.
 
     `let mut command = Command::new(cargo); add_build(&mut command)` adds its
@@ -603,9 +603,9 @@ def _callee_bodies(
 
     Returns
     -------
-    list[tuple[int, Window]]
-        The offset in *window* just past each call, with the statements it adds;
-        empty when no helper is read.
+    list[tuple[int, int, Window]]
+        The offset of the call's name, the offset in *window* just past the
+        call, and the statements it adds; empty when no helper is read.
     """
     # Rust allows whitespace around `::` and `.`, so the regex can only rule
     # out a separator that touches the name; :func:`reaches_through` finds one
@@ -615,7 +615,7 @@ def _callee_bodies(
         rf"(?:(?P<before>[^()]*),\s*)?"
         rf"(?<![.:\w])(?:&(?:mut\s+)?)?{re.escape(name)}\s*[,)]"
     )
-    bodies: list[tuple[int, Window]] = []
+    bodies: list[tuple[int, int, Window]] = []
     for call in passed.finditer(window):
         if reaches_through(window, call.start()):
             continue
@@ -636,7 +636,9 @@ def _callee_bodies(
             # The call's own parenthesis ends after every argument, not after
             # the one that carries the command, so the helper's statements are
             # spliced after the whole call rather than inside its argument list.
-            bodies.append((arguments, body))
+            # The call's name is kept so the splice can see which operator
+            # governs the call itself rather than one inside its argument.
+            bodies.append((call.start(), arguments, body))
     return bodies
 
 
@@ -671,6 +673,7 @@ def command_window(
         The statements from the spawn to the end of the window, in original and
         masked form, with each callee body spliced in at its call.
     """
+    origin = grouped_origin(masked, start)
     tail = masked[start + 1 :]
     ends = [len(tail)]
     following = _next_at_depth_zero(masked, start + 1, COMMAND_NEW)
@@ -680,33 +683,33 @@ def command_window(
     if function is not None:
         ends.append(function.start())
     length = 1 + min(ends)
-    window = text[start : start + length]
-    masked_window = masked[start : start + length]
+    window = text[origin : start + length]
+    masked_window = masked[origin : start + length]
     name = _bound_name(masked, start)
     if name is None:
-        return Window(window, masked_window, start)
+        return Window(window, masked_window, origin)
     pieces: list[str] = []
     masked_pieces: list[str] = []
     previous = 0
-    for at, body in _callee_bodies(
-        text, masked, closers, masked_window, name, start, index
+    for call, at, body in _callee_bodies(
+        text, masked, closers, masked_window, name, origin, index
     ):
         pieces.extend((
             window[previous:at],
-            _spliced(body.text, masked_window, at),
+            _spliced(body.text, masked_window, call),
         ))
         masked_pieces.extend((
             masked_window[previous:at],
-            _spliced(body.masked, masked_window, at),
+            _spliced(body.masked, masked_window, call),
         ))
         previous = at
     pieces.append(window[previous:])
     masked_pieces.append(masked_window[previous:])
-    return Window("".join(pieces), "".join(masked_pieces), start)
+    return Window("".join(pieces), "".join(masked_pieces), origin)
 
 
-def _spliced(body: str, masked_window: str, end: int) -> str:
-    """Return a helper body to insert where the call ending at *end* runs.
+def _spliced(body: str, masked_window: str, call: int) -> str:
+    """Return a helper body to insert where the call at *call* runs.
 
     A call behind `&&` or `||` may not run at all, so its helper's statements
     are wrapped in a block of their own: a flag the helper adds there does not
@@ -714,44 +717,41 @@ def _spliced(body: str, masked_window: str, end: int) -> str:
     call's own operand, not one inside its argument: `setup(&mut command, a
     && b)` runs the helper whether or not `b` is true, so the helper's
     statements are on every path. Only a `&&` or `||` written before the call's
-    opening parenthesis, at the statement's top bracket depth, guards the call.
+    name, at the call's own bracket depth, guards the call; an operator in an
+    `if` or `while` header governs the body, not a call written inside it.
 
     Returns
     -------
     str
         The body, wrapped in braces when the call is short-circuited.
     """
-    statement = masked_window.rfind(";", 0, end) + 1
-    if _guards_the_call(masked_window, statement, end):
+    if _guards_the_call(masked_window, call):
         return f";\n{{{body}}};"
     return f";\n{body};"
 
 
-def _guards_the_call(masked: str, statement: int, end: int) -> bool:
-    """Report whether the call ending at *end* is a short-circuit operand.
+def _guards_the_call(masked: str, call: int) -> bool:
+    """Report whether the call at *call* is a short-circuit operand.
 
-    The call is a `&&` or `||` operand only when the operator sits before its
-    own opening parenthesis at the statement's top bracket depth. An operator
-    inside the argument list (`setup(&mut command, a && b)`) does not guard the
-    call, because Rust evaluates the helper's argument and then always calls it.
+    The scan walks back from the call's name at its own bracket depth and stops
+    at any bracket or statement boundary, so a `&&` or `||` in an `if`/`while`
+    header does not reach a call in the body (`if a && b { setup(..) }`), nor
+    does one inside another call's argument or a tuple. A `;` inside the call's
+    own argument list sits after the call's name and is never crossed, so
+    `ready() && setup(&mut cmd, { let x = a; x })` still finds its operator.
 
     Returns
     -------
     bool
-        True when a short circuit at the statement's own depth precedes the
-        call.
+        True when a short circuit at the call's own depth precedes the call.
     """
-    opened = masked.find("(", statement, end)
-    limit = end if opened < 0 else opened
-    depth = 0
-    for index in range(statement, limit):
-        char = masked[index]
-        if char in "([{":
-            depth += 1
-        elif char in ")]}":
-            depth = max(depth - 1, 0)
-        elif depth == 0 and masked.startswith(("&&", "||"), index):
+    index = call - 1
+    while index >= 0:
+        if masked.startswith(("&&", "||"), index):
             return True
+        if masked[index] in ";,{}()[]=":
+            return False
+        index -= 1
     return False
 
 

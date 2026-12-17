@@ -15,6 +15,7 @@ path mean; this module only builds the paths it reads.
 
 from __future__ import annotations
 
+import itertools
 import typing as typ
 
 from .nested_cargo_words import (
@@ -85,6 +86,7 @@ def _plain_path(
     words: list[str | ConditionalWord | None],
     arm: int,
     also: frozenset[int] = frozenset(),
+    nested: frozenset[int] = frozenset(),
 ) -> list[str | None]:
     """Return the words on the path that enters *arm*.
 
@@ -93,7 +95,9 @@ def _plain_path(
     sequence, so the positional read sees the order cargo would. *also* names
     blocks that are given on this path as well: a block of its own beside the
     choice (`if color { arg("--color") }`) runs independently of the arm, so
-    its words are in their written place when that block is taken.
+    its words are in their written place when that block is taken. *nested*
+    names word positions whose blocks sit deeper than the choice; a nested
+    value-taking option is kept on the path where all its blocks are taken.
 
     Returns
     -------
@@ -103,9 +107,9 @@ def _plain_path(
         arms' words are omitted.
     """
     path: list[str | None] = []
-    for word in words:
+    for position, word in enumerate(words):
         if isinstance(word, ConditionalWord):
-            if word.blocks[-1] == arm or word.blocks[-1] in also:
+            if word.blocks[-1] == arm or word.blocks[-1] in also or position in nested:
                 path.append(word.word)
         else:
             path.append(word)
@@ -142,7 +146,8 @@ def _arm_paths(
     """
     depth = len(launch)
     by_arm: dict[int, list[str | None]] = {}
-    for word in words:
+    nested: set[int] = set()
+    for position, word in enumerate(words):
         if not isinstance(word, ConditionalWord):
             continue
         if (
@@ -153,10 +158,13 @@ def _arm_paths(
             # A word that can hide the subcommand leaves a path uncertain, and
             # so does a separator: a `--` given on one path sends every later
             # word to the program, so the arms' help flags no longer excuse the
-            # run on that path. Only an option written as one can be set aside
-            # here; a value-taking one is read with each arm, below.
+            # run on that path. A plain switch cannot change the subcommand,
+            # but a value-taking option can consume a later word, so it is kept
+            # on the path where its blocks run (`if a { if b { --color } }`).
             if word.guarded or not _is_option(word.word) or word.word == "--":
                 return None
+            if word.word in _VALUE_OPTIONS:
+                nested.add(position)
             continue
         by_arm.setdefault(word.blocks[depth], []).append(word.word)
     order = _arm_chain(by_arm, arms)
@@ -188,38 +196,43 @@ def _arm_paths(
         order = _arm_chain(arms_only, arms)
         if order is None:
             return None
-    return _choice_paths(words, order, frozenset(aside))
+    return _choice_paths(words, order, frozenset(aside), frozenset(nested))
 
 
 def _choice_paths(
     words: list[str | ConditionalWord | None],
     order: list[int],
     aside: frozenset[int],
+    nested: frozenset[int] = frozenset(),
 ) -> list[list[str | None]]:
     """Return each path through the choice *order*, with each set-aside block.
 
     A set-aside block of non-options cannot change the subcommand, so its words
     are left as they are on every path. A block of a value-taking option may
-    take the next arm's word as its value on the path that runs it, so each arm
-    is read once with that block and once without; either is a path to the
-    launch.
+    take the next arm's word as its value on the path that runs it, so each
+    combination of those blocks is read with its arm; with one such block that
+    is the block taken or not, and with several independent blocks a path may
+    take any subset of them (`--color` twice consumes only `always` when one
+    block runs). Either reading is a path to the launch.
 
     Returns
     -------
     list[list[str | None]]
         Each path's words in cargo's read order.
     """
-    valued = frozenset(
-        arm
-        for arm in aside
-        if any(word in _VALUE_OPTIONS for word in _words_in(words, arm))
+    valued = tuple(
+        sorted(
+            arm
+            for arm in aside
+            if any(word in _VALUE_OPTIONS for word in _words_in(words, arm))
+        )
     )
-    paths: list[list[str | None]] = []
-    for arm in order:
-        paths.append(_cargo_options(_plain_path(words, arm)))
-        if valued:
-            paths.append(_cargo_options(_plain_path(words, arm, valued)))
-    return paths
+    return [
+        _cargo_options(_plain_path(words, arm, frozenset(chosen), nested))
+        for arm in order
+        for count in range(len(valued) + 1)
+        for chosen in itertools.combinations(valued, count)
+    ]
 
 
 def _words_in(words: list[str | ConditionalWord | None], arm: int) -> list[str | None]:

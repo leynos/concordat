@@ -3162,44 +3162,55 @@ and neither its calls nor its launch end the read. A binding is read when its
 constructor starts on the next line, because the name ends at the `=`, and the
 name is found in the masked source, so a comment between the `=` and the
 constructor is whitespace as Rust treats it. A launch may be spaced on either
-side of its dot or before its parenthesis (`command . status ()`). A command
-bound to a name and handed to a helper defined once in the same file is also
-read against that helper's body, because the helper adds the arguments. The
-call may span lines, and only statements on the parameter that receives the
-command count, so another command built in the helper does not contribute. A
-statement that builds another command keeps its other operands: only that
-constructor's own chain is dropped, so a use of the parameter beside it still
-counts and the caller's launch compiles. A call the parameter makes inside that
-constructor's argument (`Command::new(command.arg("build").get_program())`)
-runs before it and is kept; only the other command's own calls go with the
-chain. A call whose own arguments contain a `return` or `?` may leave the
-caller before the callee is entered, so its helper is not read at that call.
-Those statements are read at the call site with every use of the parameter's
-name taken to be the caller's binding, so a launch in the helper or the caller
-ends the arguments in the order they run, and a version flag added through a
-renamed parameter still probes the caller's command. A helper read that stops
-inside a block is closed before it is spliced, so a block the helper leaves
-open cannot hide a later unconditional flag, and a spliced fragment with no
-call on the command keeps its braces in the order they were written, with the
-`else` between them, so the arms still pair rather than reading as code that
-runs one after the other, and a `return` stays inside the block it was written
-in, because moved after that block it would end every path. A helper body is
-made conditional only when the call itself is a `&&`/`||` operand; a short
-circuit inside the call's argument (`setup(&mut command, a && b)`) does not
-guard it, because the helper runs either way. A call that is the `return`'s own
-expression (`return target.arg("--help")`) runs before control leaves, so it is
-not guarded with the tail. The expression ends only at a `;` at its own level
-or at a closer that ends a bracket opened before the `return`, so brackets
-around the call (`return (target.arg("--help"));`) do not make it a statement
-after the return. A block-level `return` also marks the statements that follow
-it as the code of the path that skipped it; when the helper is spliced, that
-tail is wrapped in a block of its own and the keyword is blanked in the masked
-form, so the tail stays conditional and the caller's own statements after the
-call stay in the run the early-return path reached. A `return` with no block
-open before it in its statement ends every path through the helper, so the
-statements after it are dropped rather than guarded: nothing after an
-unconditional return runs. A helper's statements are split at a `;` only at
-bracket depth zero, so a `;` inside a block argument
+side of its dot or before its parenthesis (`command . status ()`), and a
+parenthesized chain (`(Command::new("cargo").arg("build")).status()`) is read
+like the ungrouped one: the window keeps the grouping parenthesis so the launch
+resolves to the same constructor offset, while a call's own parenthesis around
+the chain (`consume(Command::new(..))`) still declines it. A command bound to a
+name and handed to a helper defined once in the same file is also read against
+that helper's body, because the helper adds the arguments. The call may span
+lines, and only statements on the parameter that receives the command count, so
+another command built in the helper does not contribute. A statement that
+builds another command keeps its other operands: only that constructor's own
+chain is dropped, so a use of the parameter beside it still counts and the
+caller's launch compiles. A call the parameter makes inside that constructor's
+argument (`Command::new(command.arg("build").get_program())`) runs before it
+and is kept, however whitespace sits around the call's dot
+(`command . arg("build")`); only the other command's own calls go with the
+chain. A name reached through a field (`holder . command.arg(..)`) is not the
+parameter, so its call is the other command's and is dropped with the chain. A
+call whose own arguments contain a `return` or `?` may leave the caller before
+the callee is entered, so its helper is not read at that call. Those statements
+are read at the call site with every use of the parameter's name taken to be
+the caller's binding, so a launch in the helper or the caller ends the
+arguments in the order they run, and a version flag added through a renamed
+parameter still probes the caller's command. A helper read that stops inside a
+block is closed before it is spliced, so a block the helper leaves open cannot
+hide a later unconditional flag, and a spliced fragment with no call on the
+command keeps its braces in the order they were written, with the `else`
+between them, so the arms still pair rather than reading as code that runs one
+after the other, and a `return` stays inside the block it was written in,
+because moved after that block it would end every path. A helper body is made
+conditional only when the call itself is a `&&`/`||` operand; a short circuit
+inside the call's argument (`setup(&mut command, a && b)`) does not guard it,
+because the helper runs either way, an operator in an `if` or `while` header
+does not guard a call in the body (`if a && b { setup(..) }`), and a call after
+an earlier call operand (`ready() && setup(..)`) or with a `;` inside a later
+argument block (`ready() && setup(.., { let x = a; x })`) keeps its operator
+because the scan starts at the call's own name. A call that is the `return`'s
+own expression (`return target.arg("--help")`) runs before control leaves, so
+it is not guarded with the tail. The expression ends only at a `;` at its own
+level or at a closer that ends a bracket opened before the `return`, so
+brackets around the call (`return (target.arg("--help"));`) do not make it a
+statement after the return. A block-level `return` also marks the statements
+that follow it as the code of the path that skipped it; when the helper is
+spliced, that tail is wrapped in a block of its own and the keyword is blanked
+in the masked form, so the tail stays conditional and the caller's own
+statements after the call stay in the run the early-return path reached. A
+`return` with no block open before it in its statement ends every path through
+the helper, so the statements after it are dropped rather than guarded: nothing
+after an unconditional return runs. A helper's statements are split at a `;`
+only at bracket depth zero, so a `;` inside a block argument
 (`target.arg({ let flag = "--quiet"; flag }).status()`) keeps the launch
 chained after it on the same statement. A parameter list is split on its own
 commas, so a struct pattern
@@ -3236,9 +3247,10 @@ its initializer (`let configure = configure(command);`) still reaches the free
 function, one declared in an inner block that has closed is out of scope, and a
 sibling block's item is not in scope at the call; an `if let` or `while let`
 binds only inside the block it guards, so a call after that block reaches the
-free function again, and an initializer that is itself a block
+free function again, and an initializer that begins with a block
 (`if let Some(configure) = { hook() } { .. }`) -- the first thing after the `=`
--- is skipped to its guard, while a block that merely follows the guard body is
+-- is skipped to its guard, along with any postfix expression on it
+(`{ hook() }.or(None)`), while a block that merely follows the guard body is
 not taken for the initializer, so the binding is kept; a call written inside
 the initializer runs before the binding and stays the free function's; a block
 scrutinee (`match { hook() } { .. }`) is skipped to its arm list), and a
@@ -3321,14 +3333,18 @@ does not. An option given in a block of its own
 not stop a paired choice beside it being read arm by arm. An option that takes
 a value (`--color`, `--manifest-path`, `--config`, `-C`, `-Z`) in a block of
 its own may consume whichever arm's word runs after it, so each arm is read
-twice -- once with that block and once without -- and either reading is a path
-to the launch; a following `["always", "build"]` then leaves `build` the
-subcommand when the block runs, and the arm's own word the subcommand when it
-does not. A later declaration of the command's name shadows it inside that
-block only, whether the declaration writes the name after `let` or binds it in
-a destructuring pattern (`let (mut command,) = (other,)`), while an assignment
-to it ends the read wherever it sits, because the block that ran it may have
-been entered; a `let` that rebinds the name counts only after its own
+with every combination of those blocks -- once with one block and once without
+when there is one, and with each subset when several blocks are independent --
+and either reading is a path to the launch; a following `["always", "build"]`
+then leaves `build` the subcommand when one block runs, and the arm's own word
+the subcommand when none does. A value-taking option nested deeper than the
+choice (`if a { if b { --color } }`) is kept on the path where its blocks run,
+because it can consume the following word; a nested switch that takes no value
+is still ignored. A later declaration of the command's name shadows it inside
+that block only, whether the declaration writes the name after `let` or binds
+it in a destructuring pattern (`let (mut command,) = (other,)`), while an
+assignment to it ends the read wherever it sits, because the block that ran it
+may have been entered; a `let` that rebinds the name counts only after its own
 initializer, so `let command = command.arg("build").status().unwrap();` still
 launches the old command; a closure parameter's scope is the closure itself, so
 `let _noop = |command: &mut Command| {};` does not hide the command from the
@@ -3411,35 +3427,37 @@ read, and an escaped quote does not end the literal early. A Unicode escape's
 digits may be separated by underscores, which are not part of the number, and
 an escape longer than the six digits Rust allows is not decoded. A word the
 reader cannot see leaves the subcommand open, and then any compiling argument
-before the launch is enough. A `--print` query is read across the command's
-ordered arguments, so `.arg("--print").arg("cfg")` is the same probe as
-`.args(["--print", "cfg"])`, but its two halves must be adjacent: an unreadable
-word between them, or one given only inside a block, may be `link-args`, which
-builds the crate, so the query is not a probe. `--print=file-names` is a query
-too, and a kind may name an output file after a second `=`, in the joined form
-(`--print=cfg=out.txt`) or the two-word one (`--print`, `cfg=out.txt`), which
-writes the answer there and still compiles nothing. The configuration facts are
-the ones netsuke and rstest-bdd converged on: a serial group, an override that
-uses it, an explicit `slow-timeout` (profile or override) and a
-`global-timeout` (any profile, since netsuke sets it on `ci`). A top-level test
-binary must also be named by a grouped override's filter, by binary or by one
-of its functions, which is how ortho-config's BDD suite is told apart from
-netsuke's. The package does not evaluate nextest filtersets: a name appearing
-in a grouped filter is the evidence, which is cheap and errs towards
-acceptance. The name must be a whole word inside a `binary()`, `binary_id()` or
-`test()` predicate, so `binary(ui_extra)` does not name `ui`, and a regex
-argument such as `/^name($|::)/` is read whole. A predicate the filter negates
-(`not(binary(ui))`, `!test(compiles)`) excludes that name rather than selecting
-it, so it names nothing, and a group of predicates inside one negation
-(`!(binary(ui) | binary(other))`) excludes every name it holds. Negations nest
-and cancel in pairs, so `not(not(binary(ui)))` names `ui` again, and a
-difference (`binary(ui) - test(compiles)`, `binary(ui) and not test(compiles)`)
-excludes its right operand as a negation does, leaving `ui` selected. The
-parentheses are balanced rather than matched lazily, and a backslash escapes
-the next character wherever it sits, so a `\(` or `\)` in a matcher neither
-opens nor closes a group, while a matcher's `/regex/` text is skipped as they
-are counted, because a regex holds brackets of its own
-(`!(test(/foo[)]/) | binary(ui))`), and a `(` inside a bare matcher
+before the launch is enough; a conditional path stops at its own `--`, so an
+unreadable word before `args([topic, "--", "build"])` leaves no compiling word
+before the separator and starts nothing. A `--print` query is read across the
+command's ordered arguments, so `.arg("--print").arg("cfg")` is the same probe
+as `.args(["--print", "cfg"])`, but its two halves must be adjacent: an
+unreadable word between them, or one given only inside a block, may be
+`link-args`, which builds the crate, so the query is not a probe.
+`--print=file-names` is a query too, and a kind may name an output file after a
+second `=`, in the joined form (`--print=cfg=out.txt`) or the two-word one
+(`--print`, `cfg=out.txt`), which writes the answer there and still compiles
+nothing. The configuration facts are the ones netsuke and rstest-bdd converged
+on: a serial group, an override that uses it, an explicit `slow-timeout`
+(profile or override) and a `global-timeout` (any profile, since netsuke sets
+it on `ci`). A top-level test binary must also be named by a grouped override's
+filter, by binary or by one of its functions, which is how ortho-config's BDD
+suite is told apart from netsuke's. The package does not evaluate nextest
+filtersets: a name appearing in a grouped filter is the evidence, which is
+cheap and errs towards acceptance. The name must be a whole word inside a
+`binary()`, `binary_id()` or `test()` predicate, so `binary(ui_extra)` does not
+name `ui`, and a regex argument such as `/^name($|::)/` is read whole. A
+predicate the filter negates (`not(binary(ui))`, `!test(compiles)`) excludes
+that name rather than selecting it, so it names nothing, and a group of
+predicates inside one negation (`!(binary(ui) | binary(other))`) excludes every
+name it holds. Negations nest and cancel in pairs, so `not(not(binary(ui)))`
+names `ui` again, and a difference (`binary(ui) - test(compiles)`,
+`binary(ui) and not test(compiles)`) excludes its right operand as a negation
+does, leaving `ui` selected. The parentheses are balanced rather than matched
+lazily, and a backslash escapes the next character wherever it sits, so a `\(`
+or `\)` in a matcher neither opens nor closes a group, while a matcher's
+`/regex/` text is skipped as they are counted, because a regex holds brackets
+of its own (`!(test(/foo[)]/) | binary(ui))`), and a `(` inside a bare matcher
 (`test(~foo(`) is data: the matcher ends at the next unescaped `)`. A `/` opens
 a regex only at the first non-space character of a matcher's argument, so a
 slash in a `~contains` argument (`test(~src/foo)`) stays data and hides no

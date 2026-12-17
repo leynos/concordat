@@ -14,7 +14,10 @@ declined in the same way, because the path root is a type or module rather than
 the binding. A single colon is not a separator: `Result { status: command }`
 is a field initializer whose value is the command, so the binding keeps its
 arguments there. So is a receiver that is not a plain name
-(`(&command).arg(..)`, `build().arg(..)`). `Command::new(..)` is the one chain
+(`(&command).arg(..)`, `build().arg(..)`). Grouping parentheses around a chain
+are transparent, so `(Command::new(..).arg(..)).status()` and
+`(command).arg(..)` reach the same receiver, while a group holding an
+operator or comma stays declined. `Command::new(..)` is the one chain
 a command that is never bound to a name can be called on, so the constructor
 counts as the command's own receiver -- but only when `Command` is reached
 through `::`, and a path before it (`std::process::Command::new(..)`) is part
@@ -42,6 +45,8 @@ from __future__ import annotations
 
 import re
 import typing as typ
+
+from .rust_source import scan_balanced
 
 LAUNCH: typ.Final = re.compile(r"\.\s*(?:status|output|spawn)\s*\(")
 # One call on a named command, from its last receiver pivot (or the start of
@@ -129,6 +134,93 @@ class Receiver(typ.NamedTuple):
     constructor: int | None
 
 
+def _opens_a_group(masked: str, opener: int) -> bool:
+    """Report whether the `(` at *opener* groups an expression rather than calls.
+
+    A call or macro parenthesis follows a name, a closing bracket or a `!`
+    (`consume(..)`, `items[0](..)`, `debug!(..)`); any other `(` groups the
+    expression inside, which is the same receiver once unwrapped.
+
+    Returns
+    -------
+    bool
+        True when the parenthesis groups an expression.
+    """
+    before = _skip_space(masked, opener - 1)
+    return before < 0 or not (masked[before].isalnum() or masked[before] in "_)!]}>")
+
+
+def _group_is_chain(masked: str, opener: int, closer: int) -> bool:
+    """Report whether the group at *opener*..*closer* holds one receiver chain.
+
+    Grouping parentheses around a command chain
+    (`(Command::new("cargo").arg("build"))`) leave the same receiver, while a
+    group holding an operator or comma (`(&command)`, `(a, command)`) is a
+    different value, so only a chain's own words are accepted at the group's
+    top level. A nested call parenthesis may hold anything, because its
+    arguments are part of the chain.
+
+    Returns
+    -------
+    bool
+        True when the group's top level has only a chain's tokens.
+    """
+    seen_name = False
+    index = opener + 1
+    while index < closer:
+        char = masked[index]
+        if char in "([{":
+            closed = scan_balanced(masked, index)
+            if closed is None or closed > closer:
+                return False
+            if (
+                char == "("
+                and _opens_a_group(masked, index)
+                and not _group_is_chain(masked, index, closed - 1)
+            ):
+                return False
+            seen_name = True
+            index = closed
+            continue
+        if char in ")]}":
+            return False
+        if char.isalnum() or char in "_.:":
+            seen_name = seen_name or char.isalnum() or char == "_"
+            index += 1
+            continue
+        if char.isspace():
+            index += 1
+            continue
+        return False
+    return seen_name
+
+
+def grouped_origin(masked: str, start: int) -> int:
+    """Return where the expression whose chain starts at *start* begins.
+
+    A command chain written inside grouping parentheses
+    (`(Command::new("cargo").arg("build")).status()`) must be read with its
+    opening parentheses, or the receiver scan meets a `)` with no opener in
+    the window. Only grouping parentheses count: the parenthesis of a call or
+    macro enclosing the chain (`consume(Command::new(..))`) makes the outer
+    call the receiver, so it is not included.
+
+    Returns
+    -------
+    int
+        The offset of the outermost grouping parenthesis, or *start*.
+    """
+    origin = start
+    index = origin - 1
+    while True:
+        while index >= 0 and masked[index].isspace():
+            index -= 1
+        if index < 0 or masked[index] != "(" or not _opens_a_group(masked, index):
+            return origin
+        origin = index
+        index = origin - 1
+
+
 def _receiver_of(masked: str, at: int) -> Receiver | None:
     """Return the name the method call at *at* is chained on.
 
@@ -153,6 +245,12 @@ def _receiver_of(masked: str, at: int) -> Receiver | None:
     a single colon is a field initializer, not a separator, so
     `Settings { status: command }` keeps the binding.
 
+    Grouping parentheses around a chain are transparent: the scan steps inside
+    a grouping parenthesis (`(Command::new("cargo").arg("build")).status()`)
+    and reads the chain's own receiver, so the constructor's offset is still
+    matched against the one under review. A group holding an operator or comma
+    (`(&command).arg(..)`, `(a, command).arg(..)`) is declined.
+
     Returns
     -------
     Receiver | None
@@ -172,6 +270,15 @@ def _receiver_of(masked: str, at: int) -> Receiver | None:
             opener = _matching_opener(masked, index)
             if opener is None:
                 return None
+            if (
+                char == ")"
+                and _opens_a_group(masked, opener)
+                and _group_is_chain(masked, opener, index)
+            ):
+                # Grouping parentheses leave the expression inside as the
+                # receiver, so read the group's content as the same chain.
+                index -= 1
+                continue
             index = _skip_space(masked, opener - 1)
             end = index
             while index >= 0 and (masked[index].isalnum() or masked[index] == "_"):

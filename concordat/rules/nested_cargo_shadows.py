@@ -337,14 +337,15 @@ def _guarded_block(masked: str, after: int, start: int, at: int) -> int | None:
     """Return the block an `if let` or `while let` after *after* guards at *at*.
 
     The block is the first brace written outside the initializer's own
-    brackets. An initializer that is itself a block
-    (`if let Some(configure) = { hook() } { .. }`) is skipped, because the
-    brace that follows it is the guard; a call written inside the initializer
-    still runs before the binding and stays the free function's. A block is
-    skipped only while the scan is still in the initializer -- a `=` was read
-    and the guard's `if`/`while` has not been passed -- so the guard body
-    itself is never mistaken for an initializer when a block happens to follow
-    it (`if let Some(configure) = hook { configure(&mut command); } { noop(); }`).
+    brackets. An initializer that begins with a block
+    (`if let Some(configure) = { hook() } { .. }`) is skipped, along with any
+    postfix expression on it (`{ hook() }.or(None)`), because the next brace
+    written at the guard's depth opens the body; a call written inside the
+    initializer still runs before the binding and stays the free function's. A
+    block is skipped only while the scan is still in the initializer -- nothing
+    but whitespace has been read since the `=` -- so the guard body itself is
+    never mistaken for an initializer when a block happens to follow it
+    (`if let Some(configure) = hook { configure(&mut command); } { noop(); }`).
     A guard whose block has closed before the call does not hold it, so the
     call after the guard reaches whatever the name meant before it.
 
@@ -371,11 +372,7 @@ def _guarded_block(masked: str, after: int, start: int, at: int) -> int | None:
             seen_initializer = True
         elif char == "{" and depth == 0:
             close = scan_balanced(masked, index)
-            if (
-                not seen_initializer
-                and close is not None
-                and _followed_by_a_brace(masked, close)
-            ):
+            if not seen_initializer and close is not None:
                 index = close
                 seen_initializer = True
                 continue

@@ -437,7 +437,7 @@ def _a_conditional_word_compiles(
             continue
         if _a_path_asks(helping, word):
             continue
-        if _path_compiles(_words_on_path(listed, word)):
+        if _path_compiles(_cargo_options(_words_on_path(listed, word))):
             return True
     return False
 
@@ -589,7 +589,7 @@ def _may_compile(
     return any(
         isinstance(word, ConditionalWord)
         and not _a_path_asks(helping, word)
-        and _path_compiles(_words_on_path(listed, word))
+        and _path_compiles(_cargo_options(_words_on_path(listed, word)))
         for word in listed
     )
 

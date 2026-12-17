@@ -799,41 +799,46 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
   are still read, 1 MiB cap), what a found command does with its arguments —
   including a helper's body spliced in at the call site (guarded only when the
   call itself is a `&&`/`||` operand, not when the short circuit sits inside
-  its argument), a helper's tail after a block-level return guarded so the
-  caller's continuation stays on the returning path, a read that restarts for
-  each branch the command runs on or after a branch that returns, a read that
-  stops at the command's first launch unless a `&&`/`||` before it may skip it,
-  in which case the skipping path continues to the next run (but only within
-  the operand the short circuit governs, since a comma at the launch's own
-  level ends it, so a tuple's later element runs either way, while an outer
-  operator that still holds the launch governs it even when the nearest one's
-  operand has ended, `a && (b || c, command.arg(..).status())`), so a later
-  launch of a reused `Command` on the same path is missed and an empty audit is
-  no proof that a test starts no compiler, a word counted as unconditional only
-  where every block open at it is also open at the run's launch, a branch
-  condition's own arguments inherited by every run through it, each arm read
-  with the words given before the branch, a subcommand or help flag read per
-  arm of a fully paired `if`/`else` (a help flag excuses only its own arm,
-  while an arm holding only options is still a path when the choice is fully
-  paired), a help flag read with the conditional subcommand it shares a block
-  with but not one a short circuit can skip (`query && command.arg("--help")`),
-  each path read from the words it gives rather than from one flattened list, a
-  conditional word kept in its position on its own path so a conditional `help`
-  makes the word after it its topic rather than the subcommand, an arm left as
-  the only path after the other arm returns read as given on every path (but
-  not when its `else if` gives the choice a further condition), a run with no
-  unconditional subcommand compiled when any path names one, an option in a
-  block of its own left beside a paired choice unless it takes a value, whose
-  next word on that path is its value (so each arm is read with and without
-  that block), a run that never reaches a launch starting nothing at all (so a
-  `rustc` command is a probe only when its launched runs all ask a question), a
+  its argument or in an `if`/`while` header, and read from the call's own name
+  past earlier call operands and argument semicolons), a helper's tail after a
+  block-level return guarded so the caller's continuation stays on the
+  returning path, a read that restarts for each branch the command runs on or
+  after a branch that returns, a read that stops at the command's first launch
+  unless a `&&`/`||` before it may skip it, in which case the skipping path
+  continues to the next run (but only within the operand the short circuit
+  governs, since a comma at the launch's own level ends it, so a tuple's later
+  element runs either way, while an outer operator that still holds the launch
+  governs it even when the nearest one's operand has ended,
+  `a && (b || c, command.arg(..).status())`), so a later launch of a reused
+  `Command` on the same path is missed and an empty audit is no proof that a
+  test starts no compiler, a word counted as unconditional only where every
+  block open at it is also open at the run's launch, a branch condition's own
+  arguments inherited by every run through it, each arm read with the words
+  given before the branch, a subcommand or help flag read per arm of a fully
+  paired `if`/`else` (a help flag excuses only its own arm, while an arm
+  holding only options is still a path when the choice is fully paired), a help
+  flag read with the conditional subcommand it shares a block with but not one
+  a short circuit can skip (`query && command.arg("--help")`), each path read
+  from the words it gives rather than from one flattened list, a conditional
+  word kept in its position on its own path so a conditional `help` makes the
+  word after it its topic rather than the subcommand, an arm left as the only
+  path after the other arm returns read as given on every path (but not when its
+  `else if` gives the choice a further condition), a run with no unconditional
+  subcommand compiled when any path names one, an option in a block of its own
+  left beside a paired choice unless it takes a value, whose next word on that
+  path is its value (so each arm is read with every combination of such blocks,
+  and a value-taking option nested deeper is kept on the path where its blocks
+  run), a run that never reaches a launch starting nothing at all (so a `rustc`
+  command is a probe only when its launched runs all ask a question), a
   `--print` query written to a file in either form, asking for `file-names` or
   naming the crate (`crate-name`), a help flag after a `--` that only some path
   gives passed to the program rather than excusing the build (whether the
   separator is unconditional or given in a conditional block beside the flag),
-  and each word decoded from its literal's escapes, with a Unicode escape's
-  digits allowed to carry separators — is decided by `nested_cargo_arguments`.
-  Its word readers live in `nested_cargo_words`: each argument's literal and
+  a conditional path's subcommand read stopping at its own `--` so an
+  unreadable word before the separator cannot count a later `build`, and each
+  word decoded from its literal's escapes, with a Unicode escape's digits
+  allowed to carry separators — is decided by `nested_cargo_arguments`. Its
+  word readers live in `nested_cargo_words`: each argument's literal and
   decoded escapes, the split between options and option values (with a
   conditional word passed over rather than taken as a value), the words after a
   `--`, and the `--print` query forms. That module reads the statements through
@@ -883,13 +888,14 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
   than inside the command's argument while a helper's statement that builds
   another command keeps only its other operands -- including a call the
   parameter makes inside that constructor's argument, which runs before it and
-  is kept, a helper's loop pattern that rebinds its receiving parameter
-  declined because the loop's uses belong to another command, an assignment to
-  that parameter ending the read while one reached through a separator
-  (`holder.target = ..`) moves the field and ends nothing, a call whose own
-  argument returns or propagates an error declined because the caller may leave
-  before the callee is entered, and a helper defined `async` declined because
-  its body runs when awaited rather than at the call), asks
+  is kept however spaced, while a field receiver (`holder . command`) is not
+  the parameter and goes with the chain, a helper's loop pattern that rebinds
+  its receiving parameter declined because the loop's uses belong to another
+  command, an assignment to that parameter ending the read while one reached
+  through a separator (`holder.target = ..`) moves the field and ends nothing,
+  a call whose own argument returns or propagates an error declined because the
+  caller may leave before the callee is entered, and a helper defined `async`
+  declined because its body runs when awaited rather than at the call), asks
   `nested_cargo_shadows` whether the name written at the call is the free
   function (the file's function items indexed once, so the innermost enclosing
   function is found for the caller's own parameters rather than the latest `fn`
@@ -909,7 +915,8 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
   counts only from the end of its statement and while its block is open at the
   call, so a call in its initializer is not shadowed and an `if let` binds only
   inside its block, where an initializer block is the first thing after the `=`
-  so a block that merely follows the guard body does not lose the binding), a
+  so a block that merely follows the guard body does not lose the binding, and
+  a postfix expression after that initializer block still reaches the guard), a
   call written inside a closure body, and a use of a helper's own parameter
   inside a closure body or a `match` arm binding its name, all declined, read
   from the arm patterns and enclosing braces, where only a brace confirmed to
@@ -918,30 +925,32 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
   path items and namespace roots, with a `Command` reached through `::` the
   constructor and a bare `Command` counted only as the binding under study, and
   two constructors in one expression told apart by the offset of each `Command`
-  identifier so a nested constructor is another command's chain), and the
-  bracket-depth reading of a signature and its body lives in
-  `nested_cargo_syntax` (where a struct pattern's field comma stays inside its
-  parameter, a const-block comparison is an operator rather than a generic, a
-  pipe after an operand is bitwise or rather than a closure header with a
-  rejected single pipe resuming at itself so a later closure is still found and
-  a rejected `||` resumed after both its pipes so it is not paired with one, an
-  `async` qualifier before the pipes opening a header even though it ends in a
-  letter, and so does a `return` or `break` that introduces the expression, and
-  a closure's return type is part of its signature rather than its body, with
-  its brackets matched by kind so a shift in an array's length closes nothing
-  early and a `->` before a function-pointer return closing no generic); the
-  envelope reads `.config/nextest.toml` for serial groups, whether an override
-  uses one, `slow-timeout` in any profile or override and `global-timeout` in
-  any profile, and marks each top-level test binary as named or not by the
-  grouped filters, where a negated predicate names nothing, a group of
-  predicates inside one negation excludes every name it holds, nested negations
-  cancel in pairs, a difference excludes its right operand, and a backslash
-  escapes the next character so an escaped parenthesis neither opens nor closes
-  a group, with the parentheses balanced rather than matched lazily, a matcher's
-  `/regex/` text skipped as they are counted, and a `/` opening a regex only
-  at the first non-space character of a matcher's argument, so a slash in a
-  `~contains` argument stays data and hides no bracket or name beside it. It
-  runs neither Cargo nor nextest and does not evaluate filtersets.
+  identifier so a nested constructor is another command's chain, with grouping
+  parentheses kept in the window so a parenthesized chain reads like an
+  ungrouped one), and the bracket-depth reading of a signature and its body
+  lives in `nested_cargo_syntax` (where a struct pattern's field comma stays
+  inside its parameter, a const-block comparison is an operator rather than a
+  generic, a pipe after an operand is bitwise or rather than a closure header
+  with a rejected single pipe resuming at itself so a later closure is still
+  found and a rejected `||` resumed after both its pipes so it is not paired
+  with one, an `async` qualifier before the pipes opening a header even though
+  it ends in a letter, and so does a `return` or `break` that introduces the
+  expression, and a closure's return type is part of its signature rather than
+  its body, with its brackets matched by kind so a shift in an array's length
+  closes nothing early and a `->` before a function-pointer return closing no
+  generic); the envelope reads `.config/nextest.toml` for serial groups,
+  whether an override uses one, `slow-timeout` in any profile or override and
+  `global-timeout` in any profile, and marks each top-level test binary as
+  named or not by the grouped filters, where a negated predicate names nothing,
+  a group of predicates inside one negation excludes every name it holds,
+  nested negations cancel in pairs, a difference excludes its right operand,
+  and a backslash escapes the next character so an escaped parenthesis neither
+  opens nor closes a group, with the parentheses balanced rather than matched
+  lazily, a matcher's `/regex/` text skipped as they are counted, and a `/`
+  opening a regex only at the first non-space character of a matcher's
+  argument, so a slash in a `~contains` argument stays data and hides no
+  bracket or name beside it. It runs neither Cargo nor nextest and does not
+  evaluate filtersets.
 - `policy-input/nested-cargo-ci-wiring` —
   `nested_cargo_wiring_envelope.build_nested_cargo_wiring_envelope`. It reuses
   the shared workflow reader of the CodeScene coverage envelope, then records
