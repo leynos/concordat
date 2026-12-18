@@ -13,7 +13,12 @@ from __future__ import annotations
 
 import re
 
-from .nested_cargo_receivers import call_chains, owns_chain, reaches_through
+from .nested_cargo_receivers import (
+    _opens_a_group,
+    call_chains,
+    owns_chain,
+    reaches_through,
+)
 from .nested_cargo_window import SHORT_CIRCUIT
 from .rust_source import _depth_change
 
@@ -204,8 +209,10 @@ def _guards_the_call(masked: str, call: int) -> bool:
     The scan walks back from the call's name at its own bracket depth and stops
     at any bracket or statement boundary, so a `&&` or `||` in an `if`/`while`
     header does not reach a call in the body (`if a && b { setup(..) }`), nor
-    does one inside another call's argument or a tuple. A `;` inside the call's
-    own argument list sits after the call's name and is never crossed, so
+    does one inside another call's argument or a tuple. A grouping parenthesis
+    around the operand (`query && (target.arg(..))`) is transparent, while a
+    call's own parenthesis still stops the scan. A `;` inside the call's own
+    argument list sits after the call's name and is never crossed, so
     `ready() && setup(&mut cmd, { let x = a; x })` still finds its operator.
 
     Returns
@@ -217,6 +224,9 @@ def _guards_the_call(masked: str, call: int) -> bool:
     while index >= 0:
         if masked.startswith(("&&", "||"), index):
             return True
+        if masked[index] == "(" and _opens_a_group(masked, index):
+            index -= 1
+            continue
         if masked[index] in ";,{}()[]=":
             return False
         index -= 1

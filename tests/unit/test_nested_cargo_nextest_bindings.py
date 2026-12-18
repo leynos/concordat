@@ -674,3 +674,39 @@ def test_a_tuple_binding_does_not_bind_one_command(
     put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
     put(tmp_path, "tests/common/mod.rs", TUPLE_CONSTRUCTOR_BINDING)
     assert ids(tmp_path) == set()
+
+
+NESTED_GROUPED_CONSTRUCTOR_BINDING = (
+    "use std::process::Command;\n"
+    "fn configure(target: &mut Command) {\n"
+    '    target.arg("build");\n'
+    "}\n"
+    "fn run() {\n"
+    '    let mut cmd = ((Command::new("cargo")));\n'
+    "    configure(&mut cmd);\n"
+    "    cmd.status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_nested_grouping_around_one_constructor_still_binds_the_name(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Nested parentheses holding one chain keep the command bound."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", NESTED_GROUPED_CONSTRUCTOR_BINDING)
+    assert ids(tmp_path) == {"NC-004"}
+
+
+NESTED_TUPLE_CONSTRUCTOR_BINDING = TUPLE_CONSTRUCTOR_BINDING.replace(
+    '(Command::new("cargo"), other)', '((Command::new("cargo")), other)'
+)
+
+
+def test_a_nested_tuple_binding_does_not_bind_one_command(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A comma at any enclosing grouping level makes the binding a tuple."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", NESTED_TUPLE_CONSTRUCTOR_BINDING)
+    assert ids(tmp_path) == set()

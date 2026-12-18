@@ -251,13 +251,14 @@ def test_a_qualified_field_receiver_in_a_constructor_is_not_the_binding(
 
 QUALIFIED_FIELD_RECEIVER_IN_A_HELPER = (
     "use std::process::Command;\n"
-    "struct Holder { cmd: Command }\n"
-    "fn add(target: &mut Command) {\n"
+    "struct Holder { target: Command }\n"
+    "fn add(mut holder: Holder, target: &mut Command) {\n"
     '    let _ = Command::new(holder . target.arg("build").get_program());\n'
     "}\n"
     "fn run() {\n"
     '    let mut command = Command::new("cargo");\n'
-    "    add(&mut command);\n"
+    '    let holder = Holder { target: Command::new("cargo") };\n'
+    "    add(holder, &mut command);\n"
     "    command.status().unwrap();\n"
     "}\n"
 )
@@ -269,6 +270,44 @@ def test_a_qualified_field_receiver_in_a_helper_is_not_the_parameter(
     """`holder . target` is a field, so the helper does not add `build`."""
     put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
     put(tmp_path, "tests/common/mod.rs", QUALIFIED_FIELD_RECEIVER_IN_A_HELPER)
+    assert ids(tmp_path) == set()
+
+
+RAW_IDENTIFIER_GROUPING = (
+    "use std::process::Command;\n"
+    "fn r#return(command: Command) -> Command { command }\n"
+    "fn run() {\n"
+    '    let mut command = Command::new("cargo");\n'
+    '    command.arg("build");\n'
+    "    r#return(command).status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_a_raw_identifier_call_is_not_a_grouping_parenthesis(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`r#return(..)` is a call, so it does not launch the tracked command."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", RAW_IDENTIFIER_GROUPING)
+    assert ids(tmp_path) == set()
+
+
+RAW_IDENTIFIER_AROUND_CONSTRUCTOR = (
+    "use std::process::Command;\n"
+    "fn r#return(command: &mut Command) -> &mut Command { command }\n"
+    "fn run() {\n"
+    '    r#return(Command::new("cargo").arg("build")).status().unwrap();\n'
+    "}\n"
+)
+
+
+def test_a_raw_identifier_call_around_a_constructor_does_not_launch_it(
+    tmp_path: pathlib.Path,
+) -> None:
+    """An enclosing `r#return(..)` call still declines the constructor chain."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", RAW_IDENTIFIER_AROUND_CONSTRUCTOR)
     assert ids(tmp_path) == set()
 
 

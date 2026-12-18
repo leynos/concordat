@@ -27,16 +27,26 @@ if typ.TYPE_CHECKING:
     import pathlib
 
 
+def _ids_for(tmp_path: pathlib.Path, source: str) -> set[str]:
+    """Write a fixture crate holding *source* and return its rule findings."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", source)
+    return ids(tmp_path)
+
+
+WINDOW_STATEMENTS = (
+    'let mut command = Command::new(env!("CARGO"));\n'
+    'command.arg("--version");\n'
+    'command.arg("--help");\n'
+    "command.status();\n"
+)
+
+
 def test_the_window_closures_are_scanned_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The spans are computed once per window, not once per statement."""
-    source = (
-        'let mut command = Command::new(env!("CARGO"));\n'
-        'command.arg("--version");\n'
-        'command.arg("--help");\n'
-        "command.status();\n"
-    )
+    source = WINDOW_STATEMENTS
     masked = mask_literals(source)
     calls: list[str] = []
     original = statement_reader.closure_spans
@@ -96,12 +106,7 @@ def test_the_window_closures_are_blanked_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Each statement takes its share of one mask, not one of its own."""
-    source = (
-        'let mut command = Command::new(env!("CARGO"));\n'
-        'command.arg("--version");\n'
-        'command.arg("--help");\n'
-        "command.status();\n"
-    )
+    source = WINDOW_STATEMENTS
     masked = mask_literals(source)
     calls: list[str] = []
     original = statement_reader._blank_spans
@@ -502,11 +507,12 @@ HELPER_CALL_AS_A_SHORT_CIRCUIT_OPERAND = (
     "use std::process::Command;\n"
     "fn probe(a: bool, b: bool) {\n"
     '    let mut command = Command::new(env!("RUSTC"));\n'
-    "    a && setup(&mut command);\n"
+    "    let _ = a && setup(&mut command);\n"
     "    command.status().unwrap();\n"
     "}\n"
-    "fn setup(target: &mut Command) {\n"
+    "fn setup(target: &mut Command) -> bool {\n"
     '    target.arg("--version");\n'
+    "    true\n"
     "}\n"
 )
 
@@ -518,6 +524,43 @@ def test_a_helper_call_as_a_short_circuit_operand_is_still_guarded(
     put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
     put(tmp_path, "tests/common/mod.rs", HELPER_CALL_AS_A_SHORT_CIRCUIT_OPERAND)
     assert ids(tmp_path) == {"NC-004"}
+
+
+PARENTHESISED_SHORT_CIRCUIT_HELPER_ARGUMENT = (
+    "use std::process::Command;\n"
+    "fn configure(target: &mut Command, query: bool) {\n"
+    '    let _ = query && (target.arg("--version").get_args().next().is_some());\n'
+    "}\n"
+    "fn run(query: bool) {\n"
+    '    let mut command = Command::new("rustc");\n'
+    "    configure(&mut command, query);\n"
+    '    command.arg("input.rs").status().unwrap();\n'
+    "}\n"
+)
+
+
+def test_a_parenthesised_short_circuit_operand_guards_a_helper_argument(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A grouping parenthesis after `&&` still makes the flag conditional."""
+    assert _ids_for(tmp_path, PARENTHESISED_SHORT_CIRCUIT_HELPER_ARGUMENT) == {"NC-004"}
+
+
+PARENTHESISED_OR_DIRECT_ARGUMENT = (
+    "use std::process::Command;\n"
+    "fn run(query: bool) {\n"
+    '    let mut command = Command::new("rustc");\n'
+    '    let _ = query || (command.arg("--version").get_args().next().is_some());\n'
+    '    command.arg("input.rs").status().unwrap();\n'
+    "}\n"
+)
+
+
+def test_a_parenthesised_or_operand_guards_a_direct_argument_call(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A grouping parenthesis after `||` still makes a direct flag conditional."""
+    assert _ids_for(tmp_path, PARENTHESISED_OR_DIRECT_ARGUMENT) == {"NC-004"}
 
 
 def test_a_two_argument_helper_call_is_spliced_after_the_call() -> None:

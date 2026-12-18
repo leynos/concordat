@@ -64,12 +64,14 @@ configuration from a repository that needs none:
   as Rust treats it. A grouping parenthesis after a keyword that starts an
   expression (`return (command).status()`) reaches the same receiver too, while
   a call's own parenthesis around the name (`consume(command).status()`) is
-  another value and declines it. A binding wrapped in grouping parentheses
-  (`let mut command = (Command::new("cargo"));`) binds the command because the
-  parentheses hold one chain, while parentheses holding a tuple or pair
-  (`let mut command = (Command::new("cargo"), other);`) bind another value and
-  are declined. A launch may be spaced on either side of its dot or before its
-  parenthesis (`command . status ()`), and a parenthesized chain
+  another value and declines it, and a raw identifier spelling the keyword
+  (`r#return(..)`) remains a callable name. A binding wrapped in grouping
+  parentheses (`let mut command = (Command::new("cargo"));`, including nested
+  groups around one chain) binds the command because the parentheses hold one
+  chain, while parentheses holding a tuple or pair at any enclosing level
+  (`let mut command = ((Command::new("cargo")), other);`) bind another value
+  and are declined. A launch may be spaced on either side of its dot or before
+  its parenthesis (`command . status ()`), and a parenthesized chain
   (`(Command::new("cargo").arg("build")).status()`) is read like the ungrouped
   one while a call's own parenthesis around the chain
   (`consume(Command::new(..))`) still declines it. A `CARGO` lookup passed to
@@ -105,9 +107,10 @@ configuration from a repository that needs none:
   other, and a `return` stays inside the block it was written in, because after
   that block it would end every path. A helper body is made conditional only
   when the call itself is a `&&`/`||` operand; the backward scan stays at the
-  call's own bracket depth and stops at any bracket or statement boundary, so a
-  short circuit inside the call's argument (`setup(&mut command, a && b)`) does
-  not guard it, because the helper runs either way, an operator in an `if` or
+  call's own bracket depth and stops at statement boundaries and call brackets
+  while stepping through a grouping parenthesis around the operand, so a short
+  circuit inside the call's argument (`setup(&mut command, a && b)`) does not
+  guard it, because the helper runs either way, an operator in an `if` or
   `while` header does not guard a call in the body (`if a && b { setup(..) }`),
   and an earlier call operand (`ready() && setup(..)`) or a `;` inside a later
   argument block (`ready() && setup(.., { let x = a; x })`) does not hide the

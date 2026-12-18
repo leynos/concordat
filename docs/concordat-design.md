@@ -3170,10 +3170,12 @@ the chain (`consume(Command::new(..))`) still declines it. A grouping
 parenthesis after a keyword that starts an expression
 (`return (command).status()`) reaches the same receiver too, while a call's own
 parenthesis around the name (`consume(command).status()`) is another value and
-declines it. A binding wrapped in grouping parentheses
-(`let mut command = (Command::new("cargo"));`) binds the command because the
-parentheses hold one chain, while parentheses holding a tuple or pair
-(`let mut command = (Command::new("cargo"), other);`) bind another value and
+declines it, and a raw identifier spelling the keyword (`r#return(..)`) remains
+a callable name rather than grouping. A binding wrapped in grouping parentheses
+(`let mut command = (Command::new("cargo"));`, including nested groups around
+one chain) binds the command because the parentheses hold one chain, while
+parentheses holding a tuple or pair at any enclosing level
+(`let mut command = ((Command::new("cargo")), other);`) bind another value and
 are declined. A command bound to a name and handed to a helper defined once in
 the same file is also read against that helper's body, because the helper adds
 the arguments. The call may span lines, and only statements on the parameter
@@ -3204,28 +3206,30 @@ arms still pair rather than reading as code that runs one after the other, and a
 `return` stays inside the block it was written in, because moved after that
 block it would end every path. A helper body is made conditional only when the
 call itself is a `&&`/`||` operand; the backward scan stays at the call's own
-bracket depth and stops at any bracket or statement boundary, so a short
-circuit inside the call's argument (`setup(&mut command, a && b)`) does not
-guard it, because the helper runs either way, an operator in an `if` or `while`
-header does not guard a call in the body (`if a && b { setup(..) }`), and a
-call after an earlier call operand (`ready() && setup(..)`) or with a `;`
-inside a later argument block (`ready() && setup(.., { let x = a; x })`) keeps
-its operator because the scan starts at the call's own name. A call that is the
-`return`'s own expression (`return target.arg("--help")`) runs before control
-leaves, so it is not guarded with the tail. The expression ends only at a `;`
-at its own level or at a closer that ends a bracket opened before the `return`,
-so brackets around the call (`return (target.arg("--help"));`) do not make it a
-statement after the return. A block-level `return` also marks the statements
-that follow it as the code of the path that skipped it; when the helper is
-spliced, that tail is wrapped in a block of its own and the keyword is blanked
-in the masked form, so the tail stays conditional and the caller's own
-statements after the call stay in the run the early-return path reached. A
-launch after the return in the same statement is part of the guarded tail and
-does not stop the guard opening; only a launch earlier on the returning path
-does. A `return` with no block open before it in its statement ends every path
-through the helper, so the statements after it are dropped rather than guarded:
-nothing after an unconditional return runs. A helper's statements are split at a
-`;` only at bracket depth zero, so a `;` inside a block argument
+bracket depth and stops at statement boundaries and call brackets while
+stepping through a grouping parenthesis around the operand
+(`query && ( target.arg(..))`), so a short circuit inside the call's argument
+(`setup(&mut command, a && b)`) does not guard it, because the helper runs
+either way, an operator in an `if` or `while` header does not guard a call in
+the body (`if a && b { setup(..) }`), and a call after an earlier call operand
+(`ready() && setup(..)`) or with a `;` inside a later argument block
+(`ready() && setup(.., { let x = a; x })`) keeps its operator because the scan
+starts at the call's own name. A call that is the `return`'s own expression
+(`return target.arg("--help")`) runs before control leaves, so it is not
+guarded with the tail. The expression ends only at a `;` at its own level or at
+a closer that ends a bracket opened before the `return`, so brackets around the
+call (`return (target.arg("--help"));`) do not make it a statement after the
+return. A block-level `return` also marks the statements that follow it as the
+code of the path that skipped it; when the helper is spliced, that tail is
+wrapped in a block of its own and the keyword is blanked in the masked form, so
+the tail stays conditional and the caller's own statements after the call stay
+in the run the early-return path reached. A launch after the return in the same
+statement is part of the guarded tail and does not stop the guard opening; only
+a launch earlier on the returning path does. A `return` with no block open
+before it in its statement ends every path through the helper, so the
+statements after it are dropped rather than guarded: nothing after an
+unconditional return runs. A helper's statements are split at a `;` only at
+bracket depth zero, so a `;` inside a block argument
 (`target.arg({ let flag = "--quiet"; flag }).status()`) keeps the launch
 chained after it on the same statement. A parameter list is split on its own
 commas, so a struct pattern

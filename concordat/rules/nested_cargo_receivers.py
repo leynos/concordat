@@ -191,7 +191,8 @@ def _opens_a_group(masked: str, opener: int) -> bool:
     (`consume(..)`, `items[0](..)`, `debug!(..)`); any other `(` groups the
     expression inside, which is the same receiver once unwrapped. A keyword
     that precedes an expression (`return (command)`) is not a callable name,
-    so its parenthesis groups too.
+    so its parenthesis groups too, while a raw identifier spelling the same
+    word (`r#return(..)`) is still a callable name.
 
     Returns
     -------
@@ -206,7 +207,11 @@ def _opens_a_group(masked: str, opener: int) -> bool:
     if not _is_word_char(masked[before]):
         return True
     start = _identifier_start(masked, before)
-    return start is not None and masked[start : before + 1] in _GROUPING_KEYWORDS
+    if start is None or masked[start : before + 1] not in _GROUPING_KEYWORDS:
+        return False
+    # `r#return(..)` calls a function whose raw identifier happens to spell a
+    # keyword; it is a callable name, not an expression-leading keyword.
+    return not (start >= 2 and masked[start - 2 : start] == "r#")
 
 
 def _group_is_chain(masked: str, opener: int, closer: int) -> bool:

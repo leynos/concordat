@@ -799,19 +799,20 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
   are still read, 1 MiB cap), what a found command does with its arguments —
   including a helper's body spliced in at the call site (guarded only when the
   call itself is a `&&`/`||` operand, walking back at the call's own bracket
-  depth and stopping at brackets and statement boundaries so a short circuit
-  inside its argument or in an `if`/`while` header does not guard it, and read
-  from the call's own name past earlier call operands and argument semicolons),
-  a helper's tail after a block-level return guarded so the caller's
-  continuation stays on the returning path, with a launch after the return read
-  as part of the guarded tail and only an earlier launch on the returning path
-  blocking the guard, a read that restarts for each branch the command runs on
-  or after a branch that returns, a read that stops at the command's first
-  launch unless a `&&`/`||` before it may skip it, in which case the skipping
-  path continues to the next run (but only within the operand the short circuit
-  governs, since a comma at the launch's own level ends it, so a tuple's later
-  element runs either way, while an outer operator that still holds the launch
-  governs it even when the nearest one's operand has ended,
+  depth and stopping at statement boundaries and call brackets while stepping
+  through a grouping parenthesis around the operand, so a short circuit inside
+  its argument or in an `if`/`while` header does not guard it, and read from
+  the call's own name past earlier call operands and argument semicolons), a
+  helper's tail after a block-level return guarded so the caller's continuation
+  stays on the returning path, with a launch after the return read as part of
+  the guarded tail and only an earlier launch on the returning path blocking
+  the guard, a read that restarts for each branch the command runs on or after
+  a branch that returns, a read that stops at the command's first launch unless
+  a `&&`/`||` before it may skip it, in which case the skipping path continues
+  to the next run (but only within the operand the short circuit governs, since
+  a comma at the launch's own level ends it, so a tuple's later element runs
+  either way, while an outer operator that still holds the launch governs it
+  even when the nearest one's operand has ended,
   `a && (b || c, command.arg(..).status())`), so a later launch of a reused
   `Command` on the same path is missed and an empty audit is no proof that a
   test starts no compiler, a word counted as unconditional only where every
@@ -895,33 +896,33 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
   runs, statements split at a `;` only at depth zero so a block argument's
   semicolon keeps the launch chained on its statement, a binding found in the
   masked source so a comment between the `=` and the constructor is whitespace
-  and grouping parentheses around one chain count while those around a tuple do
-  not, the caller's window ending at a spaced constructor (`Command :: new(`)
-  as at an unspaced one, and only at one written at the window's own depth
-  rather than inside the command's argument while a helper's statement that
-  builds another command keeps only its other operands -- including a call
-  chain the parameter makes inside that constructor's argument, which runs
-  before it and is kept whole with every chained call however spaced, and the
-  control-flow tokens around a kept call (short-circuit operators, braces and
-  branch or return keywords) stay in place so a retained launch is still seen
-  as guarded, while a field receiver (`holder . command`) is not the parameter
-  and goes with the chain, a helper's loop pattern that rebinds its receiving
-  parameter declined because the loop's uses belong to another command, an
-  assignment to that parameter ending the read while one reached through a
-  separator (`holder.target = ..`) moves the field and ends nothing, a call
-  whose own argument returns or propagates an error declined because the caller
-  may leave before the callee is entered, and a helper defined `async` declined
-  because its body runs when awaited rather than at the call), asks
-  `nested_cargo_shadows` whether the name written at the call is the free
-  function (the file's function items indexed once, so the innermost enclosing
-  function is found for the caller's own parameters rather than the latest `fn`
-  declared, an item beginning on the previous line or a name beginning on the
-  next one (`fn` then `run(..)`), a helper naming the caller's binding, a
-  helper name bound by a tuple or struct parameter pattern, a constructor
-  pattern in a `let` (`let Hook(configure) = ..`), a name bound by a `for`
-  loop's pattern (which hides it inside the loop's own body only, not in the
-  iterator expression's own block, and the body is found even when no
-  whitespace separates the iterator's closing brace from its opening one), a
+  and grouping parentheses at any nesting level around one chain count while
+  any enclosing tuple is declined, the caller's window ending at a spaced
+  constructor (`Command :: new(`) as at an unspaced one, and only at one
+  written at the window's own depth rather than inside the command's argument
+  while a helper's statement that builds another command keeps only its other
+  operands -- including a call chain the parameter makes inside that
+  constructor's argument, which runs before it and is kept whole with every
+  chained call however spaced, and the control-flow tokens around a kept call
+  (short-circuit operators, braces and branch or return keywords) stay in place
+  so a retained launch is still seen as guarded, while a field receiver
+  (`holder . command`) is not the parameter and goes with the chain, a helper's
+  loop pattern that rebinds its receiving parameter declined because the loop's
+  uses belong to another command, an assignment to that parameter ending the
+  read while one reached through a separator (`holder.target = ..`) moves the
+  field and ends nothing, a call whose own argument returns or propagates an
+  error declined because the caller may leave before the callee is entered, and
+  a helper defined `async` declined because its body runs when awaited rather
+  than at the call), asks `nested_cargo_shadows` whether the name written at
+  the call is the free function (the file's function items indexed once, so the
+  innermost enclosing function is found for the caller's own parameters rather
+  than the latest `fn` declared, an item beginning on the previous line or a
+  name beginning on the next one (`fn` then `run(..)`), a helper naming the
+  caller's binding, a helper name bound by a tuple or struct parameter pattern,
+  a constructor pattern in a `let` (`let Hook(configure) = ..`), a name bound
+  by a `for` loop's pattern (which hides it inside the loop's own body only,
+  not in the iterator expression's own block, and the body is found even when
+  no whitespace separates the iterator's closing brace from its opening one), a
   closure parameter in any position, one rebound by a closure's `|..|` list,
   one bound by a `match` arm's pattern (inside that arm's expression and guard
   only, so a later arm's call is not hidden by an earlier binding while a call
@@ -945,7 +946,8 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
   constructor is another command's chain, with grouping parentheses kept in the
   window so a parenthesized chain reads like an ungrouped one, grouping
   parentheses around a receiver transparent (including after an expression
-  keyword, `return (command).status()`) while a call's own parenthesis
+  keyword, `return (command).status()`, while a raw identifier such as
+  `r#return(..)` remains a call) while a call's own parenthesis
   (`consume(command).status()`) is not), the bracket-depth reading of a
   signature and its body lives in `nested_cargo_syntax` (where a struct
   pattern's field comma stays inside its parameter and a const-block comparison

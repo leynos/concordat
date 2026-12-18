@@ -100,16 +100,19 @@ def _groups_one_chain(masked: str, start: int, opens: int) -> bool:
     A tuple or a pair written in grouping parentheses
     (`let cmd = (Command::new("cargo"), other);`) binds a value that is not the
     command alone, so only a chain without a top-level comma counts. The scan
-    stops when the outermost group closes.
+    stops when the outermost group closes, and a comma at any depth between the
+    chain and that outermost close (`((Command::new("cargo")), other)`) rejects
+    the binding too.
 
     Returns
     -------
     bool
-        True when no comma sits at the group's own level before it closes.
+        True when no comma or semicolon sits at or below the chain's own depth
+        before the outermost group closes.
     """
     depth = 0
     for char in masked[start:]:
-        if char in ",;" and depth == 0:
+        if char in ",;" and depth <= 0:
             return False
         depth = _group_depth_after(char, depth)
         if depth == -opens:
