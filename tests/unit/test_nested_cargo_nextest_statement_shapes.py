@@ -503,6 +503,25 @@ def test_a_short_circuit_inside_a_helper_argument_does_not_guard_it(
     assert ids(tmp_path) == set()
 
 
+SHORT_CIRCUIT_INSIDE_AN_EARLIER_ARGUMENT = (
+    "use std::process::Command;\n"
+    "fn probe(enabled: bool, ready: bool) {\n"
+    '    Command::new("rustc")\n'
+    '        .env("FEATURE", (enabled && ready).to_string())\n'
+    '        .arg("--version")\n'
+    "        .status()\n"
+    "        .unwrap();\n"
+    "}\n"
+)
+
+
+def test_a_short_circuit_inside_an_earlier_argument_does_not_guard_a_later_call(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The `&&` in the env value cannot skip the later `--version` call."""
+    assert _ids_for(tmp_path, SHORT_CIRCUIT_INSIDE_AN_EARLIER_ARGUMENT) == set()
+
+
 HELPER_CALL_AS_A_SHORT_CIRCUIT_OPERAND = (
     "use std::process::Command;\n"
     "fn probe(a: bool, b: bool) {\n"
