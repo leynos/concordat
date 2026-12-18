@@ -4,8 +4,9 @@ A command's arguments are read from the statement that constructs it to the
 next constructor or function item. :class:`Window` holds such a slice in its
 original and masked forms, and :class:`RustFile` holds the whole file with the
 structure read once from it. The binding is read from the masked source so a
-comment between `=` and the constructor does not hide the name, and a short
-circuit is recognised wherever the readers split a statement.
+comment between `=` and the constructor does not hide the name, grouping
+parentheses around a single chain are accepted while those holding a tuple are
+not, and a short circuit is recognised wherever the readers split a statement.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ SHORT_CIRCUIT: typ.Final = re.compile(r"&&|\|\|")
 
 BINDING: typ.Final = re.compile(
     r"let[ \t]+(?:mut[ \t]+)?(?P<name>\w+)[ \t]*(?::[^=;]+)?=\s*"
-    r"(?:[A-Za-z_]\w*[ \t]*::[ \t]*)*$"
+    r"(?P<group>\(*)\s*(?:[A-Za-z_]\w*[ \t]*::[ \t]*)*$"
 )
 
 
@@ -85,4 +86,48 @@ def _bound_name(masked: str, start: int) -> str | None:
         The bound name, or None when the constructor is not bound.
     """
     bound = BINDING.search(masked[max(0, start - 120) : start])
-    return None if bound is None else bound["name"]
+    if bound is None:
+        return None
+    opens = len(bound["group"])
+    if opens and not _groups_one_chain(masked, start, opens):
+        return None
+    return bound["name"]
+
+
+def _groups_one_chain(masked: str, start: int, opens: int) -> bool:
+    """Report whether the grouping parentheses around *start* hold one chain.
+
+    A tuple or a pair written in grouping parentheses
+    (`let cmd = (Command::new("cargo"), other);`) binds a value that is not the
+    command alone, so only a chain without a top-level comma counts. The scan
+    stops when the outermost group closes.
+
+    Returns
+    -------
+    bool
+        True when no comma sits at the group's own level before it closes.
+    """
+    depth = 0
+    for char in masked[start:]:
+        if char in ",;" and depth == 0:
+            return False
+        depth = _group_depth_after(char, depth)
+        if depth == -opens:
+            return True
+    return False
+
+
+def _group_depth_after(char: str, depth: int) -> int:
+    """Return the bracket depth after reading *char*.
+
+    Returns
+    -------
+    int
+        One deeper for an opener, one shallower for a closer, unchanged
+        otherwise.
+    """
+    if char in "([{":
+        return depth + 1
+    if char in ")]}":
+        return depth - 1
+    return depth

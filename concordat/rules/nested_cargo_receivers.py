@@ -16,8 +16,11 @@ is a field initializer whose value is the command, so the binding keeps its
 arguments there. So is a receiver that is not a plain name
 (`(&command).arg(..)`, `build().arg(..)`). Grouping parentheses around a chain
 are transparent, so `(Command::new(..).arg(..)).status()` and
-`(command).arg(..)` reach the same receiver, while a group holding an
-operator or comma stays declined. `Command::new(..)` is the one chain
+`(command).arg(..)` reach the same receiver, and so is a grouping parenthesis
+after an expression keyword (`return (command).status()`), while a call's own
+parenthesis around the name (`consume(command).status()`) is another value and
+a group holding an operator or comma stays declined. `Command::new(..)` is the
+one chain
 a command that is never bound to a name can be called on, so the constructor
 counts as the command's own receiver -- but only when `Command` is reached
 through `::`, and a path before it (`std::process::Command::new(..)`) is part
@@ -57,7 +60,8 @@ _CHAIN: typ.Final = re.compile(
     # A name reached through a field is a method call, but a range operator's
     # trailing dots (`0..command.arg(..)`) leave the name a plain operand, so
     # only a dot that is not itself preceded by a dot is a separator.
-    r"(?<![\w])(?<![^.]\.)(?P<name>\w+)\s*\.\s*(?P<method>\w+)\s*\("
+    r"(?<![\w])(?<![^.]\.)(?P<name>\w+)\s*(?P<group>\))?\s*\.\s*"
+    r"(?P<method>\w+)\s*\("
 )
 _OPENERS: typ.Final = {")": "(", "]": "[", "}": "{"}
 # The `Command::new(..)` namespace, kept apart from a plain name because the
@@ -152,12 +156,42 @@ class Receiver(typ.NamedTuple):
     constructor: int | None
 
 
+# Keywords that start an expression rather than call anything, so a `(` after
+# one groups the expression it holds (`return (Command::new(..))`) the way a
+# `(` after an operator does. A callable name may spell any other word, so it
+# keeps its parenthesis as a call (`consume(command)`).
+_GROUPING_KEYWORDS: typ.Final = frozenset({
+    "as",
+    "async",
+    "await",
+    "break",
+    "const",
+    "else",
+    "for",
+    "if",
+    "in",
+    "let",
+    "loop",
+    "match",
+    "move",
+    "mut",
+    "ref",
+    "return",
+    "static",
+    "unsafe",
+    "while",
+    "yield",
+})
+
+
 def _opens_a_group(masked: str, opener: int) -> bool:
     """Report whether the `(` at *opener* groups an expression rather than calls.
 
     A call or macro parenthesis follows a name, a closing bracket or a `!`
     (`consume(..)`, `items[0](..)`, `debug!(..)`); any other `(` groups the
-    expression inside, which is the same receiver once unwrapped.
+    expression inside, which is the same receiver once unwrapped. A keyword
+    that precedes an expression (`return (command)`) is not a callable name,
+    so its parenthesis groups too.
 
     Returns
     -------
@@ -165,9 +199,14 @@ def _opens_a_group(masked: str, opener: int) -> bool:
         True when the parenthesis groups an expression.
     """
     before = _skip_space(masked, opener - 1)
-    return before < 0 or (
-        masked[before] not in "_)!]}>" and not masked[before].isalnum()
-    )
+    if before < 0:
+        return True
+    if masked[before] in "_)!]}>":
+        return False
+    if not _is_word_char(masked[before]):
+        return True
+    start = _identifier_start(masked, before)
+    return start is not None and masked[start : before + 1] in _GROUPING_KEYWORDS
 
 
 def _group_is_chain(masked: str, opener: int, closer: int) -> bool:
@@ -538,6 +577,33 @@ def call_chains(masked: str, start: int, end: int) -> typ.Iterator[re.Match[str]
     yield from _CHAIN.finditer(masked, start, _statement_end(masked, start, end))
 
 
+def _close_groups_name(chain: re.Match[str]) -> bool:
+    """Report whether the chain's receiver is a grouping parenthesis.
+
+    A chain written as `(command).status()` or `return (command).status()`
+    reaches the same receiver, but a call's own parenthesis
+    (`consume(command).status()`) is not transparent: the outer call's result
+    is another value. Only a grouping parenthesis around the name itself
+    counts.
+
+    Returns
+    -------
+    bool
+        True when the `)` after the name closes a grouping parenthesis that
+        holds the name alone.
+    """
+    masked = chain.string
+    closer = chain.end("name")
+    while closer < len(masked) and masked[closer].isspace():
+        closer += 1
+    if closer >= len(masked) or masked[closer] != ")":
+        return False
+    opener = _matching_opener(masked, closer)
+    if opener is None or not _opens_a_group(masked, opener):
+        return False
+    return masked[opener + 1 : closer].strip() == chain["name"]
+
+
 def owns_chain(chain: re.Match[str], name: str | None) -> bool:
     """Report whether *chain* calls the command bound to *name*.
 
@@ -557,6 +623,8 @@ def owns_chain(chain: re.Match[str], name: str | None) -> bool:
         True for the command's own name or for `Command::new(..)`, reached
         without a field separator.
     """
+    if chain["group"] is not None and not _close_groups_name(chain):
+        return False
     if chain["name"] == "Command" and chain["method"] == "new":
         return not chain["before"].rstrip().endswith(".")
     if _reached_through_separator(chain["before"]):

@@ -107,6 +107,7 @@ from .nested_cargo_shadows import (
     imported,
     shadowed,
 )
+from .nested_cargo_statement_scope import _guards_the_call
 from .nested_cargo_syntax import (
     _body_span,
     _next_at_depth_zero,
@@ -407,28 +408,3 @@ def _spliced(body: str, masked_window: str, call: int) -> str:
     if _guards_the_call(masked_window, call):
         return f";\n{{{body}}};"
     return f";\n{body};"
-
-
-def _guards_the_call(masked: str, call: int) -> bool:
-    """Report whether the call at *call* is a short-circuit operand.
-
-    The scan walks back from the call's name at its own bracket depth and stops
-    at any bracket or statement boundary, so a `&&` or `||` in an `if`/`while`
-    header does not reach a call in the body (`if a && b { setup(..) }`), nor
-    does one inside another call's argument or a tuple. A `;` inside the call's
-    own argument list sits after the call's name and is never crossed, so
-    `ready() && setup(&mut cmd, { let x = a; x })` still finds its operator.
-
-    Returns
-    -------
-    bool
-        True when a short circuit at the call's own depth precedes the call.
-    """
-    index = call - 1
-    while index >= 0:
-        if masked.startswith(("&&", "||"), index):
-            return True
-        if masked[index] in ";,{}()[]=":
-            return False
-        index -= 1
-    return False

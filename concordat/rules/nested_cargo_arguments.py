@@ -17,7 +17,10 @@ a `build` that is the topic of a conditional `help` does not count, while a
 value-taking option on that path keeps the next word as its value and leaves a
 later `build` as the subcommand. A value-taking option in a block of its own
 beside a paired choice may take whichever arm's word as its value, so each arm
-is read with and without that block. A run with no unconditional subcommand
+is read both with that block present and absent, and a value-taking option
+nested deeper is read both present and absent too; paths that reach the same
+argument-reader state are merged under a bound that falls back to the plain
+run. A run with no unconditional subcommand
 at all is compiled when any path names one: a `metadata` in one block beside a
 `build` in another builds when only the build's block runs. An arm left as the
 only path after the other arm returns is read as given on every path. A word the
@@ -93,12 +96,12 @@ from __future__ import annotations
 import typing as typ
 
 from .nested_cargo_handoffs import _bound_name, command_window
-from .nested_cargo_window import SHORT_CIRCUIT, Window
+from .nested_cargo_statement_scope import _guards_the_call
 
 if typ.TYPE_CHECKING:
     import re
 
-    from .nested_cargo_window import RustFile
+    from .nested_cargo_window import RustFile, Window
 
 from .nested_cargo_paths import (
     _arm_chain,
@@ -106,7 +109,6 @@ from .nested_cargo_paths import (
     _asks_for_help,
     _in_an_arm,
     _path_compiles,
-    _PathChoices,
     _plain_path,
 )
 from .nested_cargo_receivers import owns_call
@@ -287,8 +289,8 @@ def _call_words(
     active = _without_brace(call.blocks, run.survivor)
     statement = call.statement
     found = call.found
-    before = statement.masked[: found.start()]
-    conditional = _is_conditional(before, active, launch)
+    guarded = _guards_the_call(statement.masked, found.start())
+    conditional = active != launch[: len(active)] or guarded
     open_at = found.end() - 1
     close = scan_balanced(statement.masked, open_at)
     if close is None:
@@ -301,40 +303,7 @@ def _call_words(
     if not conditional:
         yield from words
         return
-    guarded = _is_guarded(before, active, statement.start)
     yield from (ConditionalWord(active, word, guarded, position) for word in words)
-
-
-def _is_conditional(
-    before: str, active: tuple[int, ...], launch: tuple[int, ...]
-) -> bool:
-    """Report whether a word in *active* blocks is given on only some paths.
-
-    Returns
-    -------
-    bool
-        True when a short circuit precedes the word or a block is not open at
-        the launch.
-    """
-    if active != launch[: len(active)]:
-        return True
-    return SHORT_CIRCUIT.search(before) is not None
-
-
-def _is_guarded(before: str, active: tuple[int, ...], statement_start: int) -> bool:
-    """Report whether a short circuit inside the word's own block can skip it.
-
-    Returns
-    -------
-    bool
-        True when a short circuit sits inside the innermost open block.
-    """
-    # A short circuit that sits inside the word's own block can skip it on the
-    # path through that block, so the block does not certainly give the word.
-    inner = 0
-    if active and active[-1] >= statement_start:
-        inner = active[-1] - statement_start + 1
-    return SHORT_CIRCUIT.search(before, inner) is not None
 
 
 def _every_arm_asks(
@@ -368,8 +337,7 @@ def _every_arm_asks(
         by_arm.setdefault(word.blocks[depth], []).append(word.word)
     order = _arm_chain(by_arm, arms)
     return order is not None and all(
-        _plain_asks(_plain_path(words, _PathChoices(arm, frozenset(), frozenset())))
-        for arm in order
+        _plain_asks(_plain_path(words, arm)) for arm in order
     )
 
 
@@ -733,7 +701,8 @@ def _may_compile(
     listed = list(words)
     helping = _helping_blocks(listed)
     if any(
-        not isinstance(word, ConditionalWord) and word in _COMPILING for word in listed
+        not isinstance(word, ConditionalWord) and word in _COMPILING
+        for word in _cargo_options(listed)
     ):
         return True
     return any(

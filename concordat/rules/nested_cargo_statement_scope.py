@@ -4,7 +4,9 @@ A command's name can be rebound by a declaration, a loop pattern or an
 assignment; the pattern here finds that move and tells which statement still
 calls the command rather than another receiver. A short circuit before a launch
 is asked whether its operand still holds the launch, so a launch after a comma
-or closing bracket is unconditional.
+or closing bracket is unconditional. A call is checked for a short circuit only
+back to its own bracket or statement boundary, so an operator in a header or an
+earlier argument does not guard it.
 """
 
 from __future__ import annotations
@@ -194,3 +196,28 @@ def _still_operand(masked: str, after: int, launch: int) -> bool:
         if char == "," and depth == 0:
             return False
     return True
+
+
+def _guards_the_call(masked: str, call: int) -> bool:
+    """Report whether the call at *call* is a short-circuit operand.
+
+    The scan walks back from the call's name at its own bracket depth and stops
+    at any bracket or statement boundary, so a `&&` or `||` in an `if`/`while`
+    header does not reach a call in the body (`if a && b { setup(..) }`), nor
+    does one inside another call's argument or a tuple. A `;` inside the call's
+    own argument list sits after the call's name and is never crossed, so
+    `ready() && setup(&mut cmd, { let x = a; x })` still finds its operator.
+
+    Returns
+    -------
+    bool
+        True when a short circuit at the call's own depth precedes the call.
+    """
+    index = call - 1
+    while index >= 0:
+        if masked.startswith(("&&", "||"), index):
+            return True
+        if masked[index] in ";,{}()[]=":
+            return False
+        index -= 1
+    return False

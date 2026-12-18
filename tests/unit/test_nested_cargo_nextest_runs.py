@@ -303,6 +303,33 @@ def test_a_return_and_a_later_call_in_one_piece_guard_the_call(
     assert ids(tmp_path) == {"NC-004"}
 
 
+HELPER_RETURN_BEFORE_A_PROBE_LAUNCH = (
+    "use std::process::Command;\n"
+    "fn skip() -> bool { true }\n"
+    "fn compile_after_a_helper() {\n"
+    '    let mut command = Command::new(env!("RUSTC"));\n'
+    "    setup(&mut command);\n"
+    '    command.arg("main.rs").status().unwrap();\n'
+    "}\n"
+    "fn setup(target: &mut Command) {\n"
+    "    if skip() {\n"
+    '        target.arg("main.rs");\n'
+    "        return;\n"
+    "    }\n"
+    '    target.arg("--version").status().unwrap();\n'
+    "}\n"
+)
+
+
+def test_a_probe_launch_after_a_conditional_return_does_not_block_the_guard(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A launch after the return is in the guarded tail, not before it."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", HELPER_RETURN_BEFORE_A_PROBE_LAUNCH)
+    assert ids(tmp_path) == {"NC-004"}
+
+
 HELPER_LATER_UNCONDITIONAL_RETURN = (
     "use std::process::Command;\n"
     "fn compile_after_a_helper() {\n"

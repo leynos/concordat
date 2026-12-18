@@ -3,11 +3,12 @@
 A statement may build a second command beside the one under review
 (`let _ = (Command::new("echo"), target.arg("build"));`). That command and the
 calls posted to it are another command's, so the reader drops them while the
-statement's other operands keep their place. A call the tracked command makes
+statement's other operands keep their place. A call chain the tracked command makes
 inside another constructor's argument still runs first, though:
-`Command::new(command.arg("build").get_program())` evaluates `command.arg(..)`
-before constructing the other command, so that call is kept and the rest of
-the span goes.
+`Command::new(command.arg("build").arg("--message").get_program())` evaluates
+the whole chain before constructing the other command, so every chained call
+is kept while the rest of the span goes. Control-flow tokens around a kept call
+are left in place, so a retained launch inside a guard stays guarded.
 
 :mod:`concordat.rules.nested_cargo_statements` and
 :mod:`concordat.rules.nested_cargo_handoffs` use these spans to blank another
@@ -27,6 +28,13 @@ COMMAND_NEW: typ.Final = re.compile(r"\bCommand\s*::\s*new\s*\(")
 # constructor's chain (`.arg(..)`, `.status()`). Whitespace may sit around the
 # dot and before the argument list.
 _POSTFIX_CALL: typ.Final = re.compile(r"\s*\.\s*[A-Za-z_]\w*\s*\(")
+# Control flow around a tracked call still decides whether the call runs:
+# short-circuit operators, blocks, and the keywords that pair arms or return.
+# Blanks leave these tokens in place so a retained launch keeps its guard.
+_STRUCTURE: typ.Final = re.compile(
+    r"&&|\|\||[{}]"
+    r"|(?<![A-Za-z0-9_])(?:if|else|match|while|loop|for|return)(?![A-Za-z0-9_])"
+)
 
 
 def _constructor_chain(masked: str) -> tuple[int, int] | None:
@@ -61,23 +69,32 @@ def _constructor_chain(masked: str) -> tuple[int, int] | None:
 
 
 def _call_span(masked: str, start: int) -> tuple[int, int]:
-    """Return the span of the call whose receiver starts at *start*.
+    """Return the span of the call chain whose receiver starts at *start*.
 
-    The span begins at the receiver's name and ends just past the call's own
-    parenthesis, so a call the tracked command makes inside another
-    constructor's span (`Command::new(cmd.arg("build").get_program())`) can be
-    kept when the rest of that span is dropped. The receiver is kept whole
+    The span begins at the receiver's name and runs through every call chained
+    on it (`cmd.arg("a").arg("b").get_program()`), because each later call still
+    changes the tracked command. A call the tracked command makes inside another
+    constructor's span (`Command::new(cmd.arg("build").get_program())`) is kept
+    whole when the rest of that span is dropped. The receiver is kept whole
     however whitespace sits around the dot (`cmd . arg("build")`), because the
     dropped text around it would otherwise leave the call on nothing.
 
     Returns
     -------
     tuple[int, int]
-        The call's start and exclusive end, or the end of *masked* when the
-        call's parenthesis never closes.
+        The chain's start and exclusive end, or the end of *masked* when the
+        chain's parenthesis never closes.
     """
     opened = masked.find("(", start)
     close = scan_balanced(masked, opened) if opened >= 0 else None
+    while (
+        close is not None
+        and (chained := _POSTFIX_CALL.match(masked, close)) is not None
+    ):
+        closed = scan_balanced(masked, chained.end() - 1)
+        if closed is None:
+            break
+        close = closed
     return start, len(masked) if close is None else close
 
 
@@ -105,7 +122,7 @@ def spans_outside(
     own = _own_calls(masked, begin, stop, name)
     if not own:
         return [span]
-    return _gaps_outside(begin, stop, own)
+    return _gaps_outside(masked, begin, stop, own)
 
 
 def _own_calls(masked: str, begin: int, stop: int, name: str) -> list[tuple[int, int]]:
@@ -128,21 +145,50 @@ def _own_calls(masked: str, begin: int, stop: int, name: str) -> list[tuple[int,
 
 
 def _gaps_outside(
-    begin: int, stop: int, own: list[tuple[int, int]]
+    masked: str, begin: int, stop: int, own: list[tuple[int, int]]
 ) -> list[tuple[int, int]]:
-    """Return the parts of ``[begin, stop)`` that none of *own* covers.
+    """Return the parts of ``[begin, stop)`` outside *own* that may be dropped.
+
+    A gap's control-flow tokens (short-circuit operators, braces and branch
+    keywords) are kept, because they decide whether a retained call runs:
+    `if run && cmd.status().is_ok() { .. }` keeps `if`, `&&`, `else` and the
+    braces, so the launch is still seen to be conditional.
 
     Returns
     -------
     list[tuple[int, int]]
-        The uncovered gaps, in source order.
+        The uncovered gaps with control-flow tokens left out, in source order.
     """
-    kept: list[tuple[int, int]] = []
+    gaps: list[tuple[int, int]] = []
     cursor = begin
     for call_begin, call_stop in own:
         if call_begin > cursor:
-            kept.append((cursor, call_begin))
+            gaps.append((cursor, call_begin))
         cursor = max(cursor, call_stop)
     if cursor < stop:
-        kept.append((cursor, stop))
-    return kept
+        gaps.append((cursor, stop))
+    return [
+        piece
+        for gap_begin, gap_stop in gaps
+        for piece in _without_structure(masked, gap_begin, gap_stop)
+    ]
+
+
+def _without_structure(masked: str, begin: int, stop: int) -> list[tuple[int, int]]:
+    """Return the sub-spans of ``[begin, stop)`` that are not structure.
+
+    Returns
+    -------
+    list[tuple[int, int]]
+        The spans between the structural tokens, in source order.
+    """
+    pieces: list[tuple[int, int]] = []
+    cursor = begin
+    for found in _STRUCTURE.finditer(masked[begin:stop]):
+        token_begin = begin + found.start()
+        if token_begin > cursor:
+            pieces.append((cursor, token_begin))
+        cursor = begin + found.end()
+    if cursor < stop:
+        pieces.append((cursor, stop))
+    return pieces

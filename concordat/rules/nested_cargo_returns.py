@@ -91,33 +91,37 @@ def _returning_tail(
                 kept_text.append(piece[:stop])
                 kept_masked.append(_blanked_return(masked_piece[:stop]))
                 return _guarded(kept_text, kept_masked, opening)
-            if opening is None and _may_wrap(masked_pieces, index, name):
+            if opening is None and _may_wrap(masked_pieces, index, name, found.start()):
                 opening = _guard_opening(masked_piece, found, index)
         kept_text.append(piece)
         kept_masked.append(_blanked_return(masked_piece))
     return _guarded(kept_text, kept_masked, opening)
 
 
-def _may_wrap(masked_pieces: list[str], index: int, name: str) -> bool:
+def _may_wrap(masked_pieces: list[str], index: int, name: str, return_at: int) -> bool:
     """Report whether a guard around the tail would keep its block boundary.
 
     A launch the command itself makes earlier on the returning path would sit
     in a block the guard's opening brace changes the identity of, and the
     caller's continuation after the call would then be lost to that launch's
     path. A launch on another receiver (`other.output()`) is not the command's
-    and does not stand in the way.
+    and does not stand in the way. The returning piece is read only up to the
+    `return` at *return_at*, because a launch after the return belongs to the
+    guarded tail and cannot block its own guard.
 
     Returns
     -------
     bool
-        True when no piece up to *index* launches the command on *name*.
+        True when no earlier piece, and no text before the return in the
+        returning piece, launches the command on *name*.
     """
     # The spliced pieces are read for a bound command, so a launch is the
     # command's only when it is called on *name*; no constructor is the
     # caller's own within a helper's body.
+    pieces = [*masked_pieces[:index], masked_pieces[index][:return_at]]
     return not any(
         launch_at(before, 0, len(before), CommandTarget(name, None)) is not None
-        for before in masked_pieces[: index + 1]
+        for before in pieces
     )
 
 

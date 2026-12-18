@@ -19,8 +19,9 @@ from .nested_cargo_constructions import _constructor_chain, spans_outside
 from .nested_cargo_match import match_arm_binds
 from .nested_cargo_receivers import reaches_through
 from .nested_cargo_returns import _returning_tail
+from .nested_cargo_statement_scope import _guards_the_call
 from .nested_cargo_syntax import _RETURN
-from .nested_cargo_window import SHORT_CIRCUIT, RustFile, Window
+from .nested_cargo_window import RustFile, Window
 
 _BRACES_AND_ARMS: typ.Final = re.compile(r"\belse\s+if\b|\belse\b|\breturn\b|[{}]")
 
@@ -374,7 +375,7 @@ def _receiver_piece(raw: str, statement: str, helper: _Helper) -> tuple[str, str
                 f"{masked_piece[: use.start()]}{helper.receiver}."
                 f"{masked_piece[use.end() :]}"
             )
-    if SHORT_CIRCUIT.search(masked_piece, 0, found.start()) is not None:
+    if _guards_the_call(masked_piece, found.start()):
         return "{" + piece + "}", "{" + masked_piece + "}"
     returned = _RETURN.search(masked_piece, 0, found.start())
     if returned is not None and _return_is_complete(

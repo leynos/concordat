@@ -617,3 +617,60 @@ def test_a_commented_constructor_is_not_a_spawn(
     source = COMMENTED_CONSTRUCTOR.replace("PROGRAM", program)
     put(tmp_path, "tests/common/mod.rs", source)
     assert ids(tmp_path) == set()
+
+
+GROUPED_CONSTRUCTOR_BINDING = (
+    "use std::process::Command;\n"
+    "fn configure(target: &mut Command) {\n"
+    '    target.arg("build");\n'
+    "}\n"
+    "fn run() {\n"
+    '    let mut cmd = (Command::new("cargo"));\n'
+    "    configure(&mut cmd);\n"
+    "    cmd.status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_a_grouped_constructor_binds_the_command_name(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Parentheses around one constructor still bind `cmd` for the helper call."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", GROUPED_CONSTRUCTOR_BINDING)
+    assert ids(tmp_path) == {"NC-004"}
+
+
+TUPLE_CONSTRUCTOR_BINDING = (
+    "use std::process::Command;\n"
+    "trait TupleCommand {\n"
+    "    fn arg(&mut self, arg: &str) -> &mut Self;\n"
+    "    fn status(&mut self) -> std::io::Result<()>;\n"
+    "}\n"
+    "impl TupleCommand for (Command, Command) {\n"
+    "    fn arg(&mut self, arg: &str) -> &mut Self {\n"
+    "        self.0.arg(arg);\n"
+    "        self\n"
+    "    }\n"
+    "    fn status(&mut self) -> std::io::Result<()> {\n"
+    "        self.0.status().map(|_| ())\n"
+    "    }\n"
+    "}\n"
+    "fn configure(target: &mut (Command, Command)) {\n"
+    '    target.arg("build");\n'
+    "}\n"
+    "fn run(other: Command) {\n"
+    '    let mut cmd = (Command::new("cargo"), other);\n'
+    "    configure(&mut cmd);\n"
+    "    cmd.status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_a_tuple_binding_does_not_bind_one_command(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Parentheses holding a comma bind a tuple, not the command's name."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", TUPLE_CONSTRUCTOR_BINDING)
+    assert ids(tmp_path) == set()

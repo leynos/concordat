@@ -339,6 +339,20 @@ def test_a_semicolon_inside_a_helper_argument_does_not_hide_the_operator(
     assert ids(tmp_path) == {"NC-004"}
 
 
+UNGUARDED_BLOCK_ARGUMENT_HELPER_CALL = SEMICOLON_INSIDE_A_HELPER_ARGUMENT.replace(
+    "ready() && setup(", "setup("
+)
+
+
+def test_an_unguarded_block_argument_helper_call_always_adds_its_flag(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Without `&&` the helper's `--version` runs on every path, so it is a probe."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", UNGUARDED_BLOCK_ARGUMENT_HELPER_CALL)
+    assert ids(tmp_path) == set()
+
+
 HELPER_CALL_IN_AN_IF_BODY = (
     "use std::process::Command;\n"
     "fn setup(target: &mut Command) {\n"
@@ -474,3 +488,196 @@ def test_a_postfix_call_on_a_block_initializer_returns_the_guard() -> None:
     guard = _guarded_block(masked, binder, 0, call_at)
     assert guard is not None
     assert masked[guard + 1 :].lstrip().startswith("configure(&mut")
+
+
+UNGUARDED_WORD_AFTER_A_SEPARATOR = (
+    "use std::process::Command;\n"
+    "fn run(topic: &str) {\n"
+    '    let mut command = Command::new("cargo");\n'
+    '    command.args([topic, "--", "build"]);\n'
+    "    command.status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_a_compiling_word_after_an_unconditional_separator_is_not_a_subcommand(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`--` ends cargo's words on every path, so `build` goes to the program."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", UNGUARDED_WORD_AFTER_A_SEPARATOR)
+    assert ids(tmp_path) == set()
+
+
+HELPER_CHAIN_AFTER_ANOTHER_CONSTRUCTOR = (
+    "use std::process::Command;\n"
+    "fn add_build(target: &mut Command) {\n"
+    '    drop(Command::new(target.arg("--quiet").arg("build").get_program()));\n'
+    "}\n"
+    "fn run() {\n"
+    '    let mut cmd = Command::new("cargo");\n'
+    "    add_build(&mut cmd);\n"
+    "    cmd.status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_a_tracked_chain_inside_another_constructor_keeps_its_later_calls(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`.arg("build")` follows the first call on `target` and still reaches cargo."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", HELPER_CHAIN_AFTER_ANOTHER_CONSTRUCTOR)
+    assert ids(tmp_path) == {"NC-004"}
+
+
+HELPER_ARGUMENT_AFTER_AN_IF_CONDITION = (
+    "use std::process::Command;\n"
+    "fn configure(target: &mut Command, a: bool, b: bool) {\n"
+    "    if a && b {}\n"
+    '    target.arg("--version");\n'
+    "}\n"
+    "fn run(a: bool, b: bool) {\n"
+    '    let mut command = Command::new("rustc");\n'
+    "    configure(&mut command, a, b);\n"
+    "    command.status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_an_if_header_short_circuit_does_not_guard_a_later_helper_argument(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The helper always adds `--version`, so the `rustc` run is a probe."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", HELPER_ARGUMENT_AFTER_AN_IF_CONDITION)
+    assert ids(tmp_path) == set()
+
+
+GROUPED_CONSTRUCTOR_IN_A_RETURN = (
+    "use std::process::Command;\n"
+    "fn run() -> std::process::ExitStatus {\n"
+    '    return (Command::new("cargo").arg("build")).status().unwrap();\n'
+    "}\n"
+)
+
+
+def test_a_grouped_constructor_after_return_still_launches(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`return` is a keyword, not a callable, so its parenthesis groups the command."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", GROUPED_CONSTRUCTOR_IN_A_RETURN)
+    assert ids(tmp_path) == {"NC-004"}
+
+
+GROUPED_BINDING_IN_A_RETURN = (
+    "use std::process::Command;\n"
+    "fn run() -> std::process::ExitStatus {\n"
+    '    let mut command = Command::new("cargo");\n'
+    '    command.arg("build");\n'
+    "    return (command).status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_a_grouped_binding_after_return_keeps_its_launch(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`(command).status()` is the binding's launch even after `return`."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", GROUPED_BINDING_IN_A_RETURN)
+    assert ids(tmp_path) == {"NC-004"}
+
+
+GUARDED_LAUNCH_INSIDE_ANOTHER_CONSTRUCTOR = (
+    "use std::process::Command;\n"
+    "fn run(run: bool) {\n"
+    '    let mut cmd = Command::new("cargo");\n'
+    "    drop(Command::new(\n"
+    '        if run && cmd.status().is_ok() { "echo" } else { "false" }\n'
+    "    ));\n"
+    '    cmd.arg("build");\n'
+    "    cmd.status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_a_guard_around_a_retained_launch_is_kept(
+    tmp_path: pathlib.Path,
+) -> None:
+    """When `run` is false the later `cargo build` still runs."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", GUARDED_LAUNCH_INSIDE_ANOTHER_CONSTRUCTOR)
+    assert ids(tmp_path) == {"NC-004"}
+
+
+NESTED_VALUE_OPTION_ABSENT_PATH = (
+    "use std::process::Command;\n"
+    "fn run(a: bool, b: bool, choose: bool) {\n"
+    '    let mut command = Command::new("cargo");\n'
+    "    if a {\n"
+    "        if b {\n"
+    '            command.arg("--color");\n'
+    "        }\n"
+    "    }\n"
+    '    command.arg("test");\n'
+    "    if choose {\n"
+    '        command.arg("needle");\n'
+    "    } else {\n"
+    '        command.arg("other");\n'
+    "    }\n"
+    "    command.status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_a_nested_value_option_has_an_absent_path(
+    tmp_path: pathlib.Path,
+) -> None:
+    """When the nested block is skipped, `cargo test needle` still compiles."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", NESTED_VALUE_OPTION_ABSENT_PATH)
+    assert ids(tmp_path) == {"NC-004"}
+
+
+def option_blocks_source(arms: tuple[str, str], blocks: int = 24) -> str:
+    """Return a source with *blocks* independent `--color` blocks and two arms."""
+    lines = [
+        "use std::process::Command;\n",
+        f"fn run(flags: [bool; {blocks}], mode: bool) {{\n",
+        '    let mut command = Command::new("cargo");\n',
+    ]
+    lines.extend(
+        f'    if flags[{i}] {{ command.arg("--color"); }}\n' for i in range(blocks)
+    )
+    arm = (
+        f'    if mode {{ command.arg("{arms[0]}"); }}'
+        f' else {{ command.arg("{arms[1]}"); }}\n'
+    )
+    lines.extend([
+        arm,
+        "    command.status().unwrap();\n",
+        "}\n",
+    ])
+    return "".join(lines)
+
+
+def test_many_independent_value_option_blocks_are_bounded(
+    tmp_path: pathlib.Path,
+) -> None:
+    """An odd number of `--color` blocks leaves the arm's word as subcommand."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    source = option_blocks_source(("build", "check"))
+    put(tmp_path, "tests/common/mod.rs", source)
+    assert ids(tmp_path) == {"NC-004"}
+
+
+def test_many_independent_value_option_blocks_finish_when_none_compile(
+    tmp_path: pathlib.Path,
+) -> None:
+    """With non-compiling arms, the bounded search still finishes and is quiet."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    source = option_blocks_source(("metadata", "fetch"))
+    put(tmp_path, "tests/common/mod.rs", source)
+    assert ids(tmp_path) == set()
