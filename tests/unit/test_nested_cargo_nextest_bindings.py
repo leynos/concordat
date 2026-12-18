@@ -698,6 +698,29 @@ def test_nested_grouping_around_one_constructor_still_binds_the_name(
     assert ids(tmp_path) == {"NC-004"}
 
 
+NESTED_GROUPED_WITH_GAP = (
+    "use std::process::Command;\n"
+    "fn configure(target: &mut Command) {\n"
+    '    target.arg("build");\n'
+    "}\n"
+    "fn run() {\n"
+    '    let mut cmd = ({gap}(Command::new("cargo")) );\n'
+    "    configure(&mut cmd);\n"
+    "    cmd.status().unwrap();\n"
+    "}\n"
+)
+
+
+@pytest.mark.parametrize("gap", [" ", " /* gap */ "])
+def test_nested_grouping_separated_by_a_gap_still_binds_the_name(
+    gap: str, tmp_path: pathlib.Path
+) -> None:
+    """Whitespace or a masked comment between nested groups keeps the binding."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", NESTED_GROUPED_WITH_GAP.replace("{gap}", gap))
+    assert ids(tmp_path) == {"NC-004"}
+
+
 NESTED_TUPLE_CONSTRUCTOR_BINDING = TUPLE_CONSTRUCTOR_BINDING.replace(
     '(Command::new("cargo"), other)', '((Command::new("cargo")), other)'
 )
@@ -709,4 +732,18 @@ def test_a_nested_tuple_binding_does_not_bind_one_command(
     """A comma at any enclosing grouping level makes the binding a tuple."""
     put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
     put(tmp_path, "tests/common/mod.rs", NESTED_TUPLE_CONSTRUCTOR_BINDING)
+    assert ids(tmp_path) == set()
+
+
+SPACED_NESTED_TUPLE_CONSTRUCTOR_BINDING = TUPLE_CONSTRUCTOR_BINDING.replace(
+    '(Command::new("cargo"), other)', '( (Command::new("cargo")), other)'
+)
+
+
+def test_a_spaced_nested_tuple_binding_does_not_bind_one_command(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Spaced nested groups holding a comma still make the binding a tuple."""
+    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(tmp_path, "tests/common/mod.rs", SPACED_NESTED_TUPLE_CONSTRUCTOR_BINDING)
     assert ids(tmp_path) == set()

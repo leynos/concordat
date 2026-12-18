@@ -3173,8 +3173,9 @@ parenthesis around the name (`consume(command).status()`) is another value and
 declines it, and a raw identifier spelling the keyword (`r#return(..)`) remains
 a callable name rather than grouping. A binding wrapped in grouping parentheses
 (`let mut command = (Command::new("cargo"));`, including nested groups around
-one chain) binds the command because the parentheses hold one chain, while
-parentheses holding a tuple or pair at any enclosing level
+one chain, even when whitespace or a comment separates their openers) binds the
+command because the parentheses hold one chain, while parentheses holding a
+tuple or pair at any enclosing level
 (`let mut command = ((Command::new("cargo")), other);`) bind another value and
 are declined. A command bound to a name and handed to a helper defined once in
 the same file is also read against that helper's body, because the helper adds

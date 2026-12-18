@@ -896,8 +896,9 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
   runs, statements split at a `;` only at depth zero so a block argument's
   semicolon keeps the launch chained on its statement, a binding found in the
   masked source so a comment between the `=` and the constructor is whitespace
-  and grouping parentheses at any nesting level around one chain count while
-  any enclosing tuple is declined, the caller's window ending at a spaced
+  and grouping parentheses at any nesting level around one chain count, even
+  when whitespace or a masked comment separates their openers, while any
+  enclosing tuple is declined, the caller's window ending at a spaced
   constructor (`Command :: new(`) as at an unspaced one, and only at one
   written at the window's own depth rather than inside the command's argument
   while a helper's statement that builds another command keeps only its other

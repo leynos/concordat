@@ -67,8 +67,9 @@ configuration from a repository that needs none:
   another value and declines it, and a raw identifier spelling the keyword
   (`r#return(..)`) remains a callable name. A binding wrapped in grouping
   parentheses (`let mut command = (Command::new("cargo"));`, including nested
-  groups around one chain) binds the command because the parentheses hold one
-  chain, while parentheses holding a tuple or pair at any enclosing level
+  groups around one chain, even when whitespace or a comment separates their
+  openers) binds the command because the parentheses hold one chain, while
+  parentheses holding a tuple or pair at any enclosing level
   (`let mut command = ((Command::new("cargo")), other);`) bind another value
   and are declined. A launch may be spaced on either side of its dot or before
   its parenthesis (`command . status ()`), and a parenthesized chain

@@ -23,7 +23,7 @@ SHORT_CIRCUIT: typ.Final = re.compile(r"&&|\|\|")
 
 BINDING: typ.Final = re.compile(
     r"let[ \t]+(?:mut[ \t]+)?(?P<name>\w+)[ \t]*(?::[^=;]+)?=\s*"
-    r"(?P<group>\(*)\s*(?:[A-Za-z_]\w*[ \t]*::[ \t]*)*$"
+    r"(?P<group>(?:\([ \t\r\n]*)*)(?:[A-Za-z_]\w*[ \t]*::[ \t]*)*$"
 )
 
 
@@ -79,6 +79,9 @@ def _bound_name(masked: str, start: int) -> str | None:
     between the `=` and the constructor as whitespace: in
     `let mut cmd = /* fixture */ Command::new("rustc")` the raw text hides the
     binding, while the masked text keeps the offsets and leaves only spaces.
+    Grouping parentheses may likewise be separated by whitespace or a masked
+    comment (`let mut cmd = ( (Command::new("cargo")) )`), so the opener count
+    is taken from the parentheses themselves rather than the group's width.
 
     Returns
     -------
@@ -88,7 +91,7 @@ def _bound_name(masked: str, start: int) -> str | None:
     bound = BINDING.search(masked[max(0, start - 120) : start])
     if bound is None:
         return None
-    opens = len(bound["group"])
+    opens = bound["group"].count("(")
     if opens and not _groups_one_chain(masked, start, opens):
         return None
     return bound["name"]
