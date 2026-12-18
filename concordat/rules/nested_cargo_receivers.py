@@ -99,13 +99,31 @@ def _matching_opener(masked: str, closer_at: int) -> int | None:
     opened = _OPENERS[closer]
     depth = 0
     for index in range(closer_at, -1, -1):
-        if masked[index] == closer:
-            depth += 1
-        elif masked[index] == opened:
-            depth -= 1
-            if depth == 0:
-                return index
+        depth += masked[index] == closer
+        depth -= masked[index] == opened
+        if depth == 0:
+            return index
     return None
+
+
+def _is_word_char(char: str) -> bool:
+    """Report whether *char* can sit inside a Rust identifier."""
+    return char.isalnum() or char == "_"
+
+
+def _identifier_start(masked: str, end: int) -> int | None:
+    """Return the offset of the identifier starting the word ending at *end*.
+
+    Returns
+    -------
+    int | None
+        The identifier's first offset, or None when *end* is not a word
+        character.
+    """
+    index = end
+    while index >= 0 and _is_word_char(masked[index]):
+        index -= 1
+    return None if index == end else index + 1
 
 
 def _skip_space(masked: str, index: int) -> int:
@@ -147,7 +165,9 @@ def _opens_a_group(masked: str, opener: int) -> bool:
         True when the parenthesis groups an expression.
     """
     before = _skip_space(masked, opener - 1)
-    return before < 0 or not (masked[before].isalnum() or masked[before] in "_)!]}>")
+    return before < 0 or (
+        masked[before] not in "_)!]}>" and not masked[before].isalnum()
+    )
 
 
 def _group_is_chain(masked: str, opener: int, closer: int) -> bool:
@@ -170,29 +190,64 @@ def _group_is_chain(masked: str, opener: int, closer: int) -> bool:
     while index < closer:
         char = masked[index]
         if char in "([{":
-            closed = scan_balanced(masked, index)
-            if closed is None or closed > closer:
-                return False
-            if (
-                char == "("
-                and _opens_a_group(masked, index)
-                and not _group_is_chain(masked, index, closed - 1)
-            ):
+            closed = _closed_bracket_within(masked, index, closer)
+            if closed is None:
                 return False
             seen_name = True
             index = closed
             continue
         if char in ")]}":
             return False
-        if char.isalnum() or char in "_.:":
-            seen_name = seen_name or char.isalnum() or char == "_"
-            index += 1
-            continue
-        if char.isspace():
-            index += 1
-            continue
-        return False
+        if not _is_chain_char(char):
+            return False
+        seen_name = seen_name or _is_word_char(char)
+        index += 1
     return seen_name
+
+
+def _closed_bracket_within(masked: str, index: int, closer: int) -> int | None:
+    """Return the close offset of a nested bracket that ends inside *closer*.
+
+    Returns
+    -------
+    int | None
+        The bracket's close offset when it closes before *closer* and any
+        grouping parenthesis among the nesting holds one chain, else None.
+    """
+    closed = scan_balanced(masked, index)
+    if closed is None or closed > closer:
+        return None
+    if not _nested_group_holds_chain(masked, index, closed):
+        return None
+    return closed
+
+
+def _is_chain_char(char: str) -> bool:
+    """Report whether *char* may sit at a grouped chain's top level.
+
+    Returns
+    -------
+    bool
+        True for a word character, a separator dot or colon, or whitespace.
+    """
+    return _is_word_char(char) or char in "_.:" or char.isspace()
+
+
+def _nested_group_holds_chain(masked: str, opener: int, closed: int) -> bool:
+    """Report whether a nested bracket holds a receiver chain when it groups.
+
+    A call parenthesis's arguments may be anything, because they are part of
+    the chain; a grouping parenthesis must itself hold a chain.
+
+    Returns
+    -------
+    bool
+        True when the bracket is not a grouping parenthesis, or its content is
+        one receiver chain.
+    """
+    if masked[opener] != "(" or not _opens_a_group(masked, opener):
+        return True
+    return _group_is_chain(masked, opener, closed - 1)
 
 
 def grouped_origin(masked: str, start: int) -> int:
@@ -211,14 +266,26 @@ def grouped_origin(masked: str, start: int) -> int:
         The offset of the outermost grouping parenthesis, or *start*.
     """
     origin = start
-    index = origin - 1
-    while True:
-        while index >= 0 and masked[index].isspace():
-            index -= 1
-        if index < 0 or masked[index] != "(" or not _opens_a_group(masked, index):
-            return origin
-        origin = index
-        index = origin - 1
+    while (opener := _grouping_opener_before(masked, origin)) is not None:
+        origin = opener
+    return origin
+
+
+def _grouping_opener_before(masked: str, origin: int) -> int | None:
+    """Return the grouping `(` immediately before *origin*, if any.
+
+    Returns
+    -------
+    int | None
+        The offset of the grouping parenthesis, or None when the text before
+        *origin* is not one.
+    """
+    index = _skip_space(masked, origin - 1)
+    if index < 0:
+        return None
+    if masked[index] != "(":
+        return None
+    return index if _opens_a_group(masked, index) else None
 
 
 def _receiver_of(masked: str, at: int) -> Receiver | None:
@@ -257,71 +324,156 @@ def _receiver_of(masked: str, at: int) -> Receiver | None:
         The receiver's name and constructor offset, or None when the text does
         not name a plain one.
     """
-    index = at - 1
-    through_path = False
-    while index >= 0:
-        # Rust allows whitespace around `.` and `::`, so a separator may be
-        # spaced away from the name on either side of it.
-        index = _skip_space(masked, index)
-        if index < 0:
-            return None
-        char = masked[index]
-        if char in ")]}":
-            opener = _matching_opener(masked, index)
-            if opener is None:
-                return None
-            if (
-                char == ")"
-                and _opens_a_group(masked, opener)
-                and _group_is_chain(masked, opener, index)
-            ):
-                # Grouping parentheses leave the expression inside as the
-                # receiver, so read the group's content as the same chain.
-                index -= 1
-                continue
-            index = _skip_space(masked, opener - 1)
-            end = index
-            while index >= 0 and (masked[index].isalnum() or masked[index] == "_"):
-                index -= 1
-            if index == end:
-                return None
-            continue
-        if char == ":" and index > 0 and masked[index - 1] == ":":
-            through_path = True
-            index -= 2
-            continue
-        if char == ".":
-            index -= 1
-            continue
-        end = index
-        while index >= 0 and (masked[index].isalnum() or masked[index] == "_"):
-            index -= 1
-        if index == end:
-            return None
-        # The separator that reaches a field or a path item may be spaced away
-        # from the name it qualifies, so the whitespace before it is skipped
-        # before the name is accepted as the command's own.
-        before = _skip_space(masked, index)
-        # A range operator's trailing dots leave the name a plain operand, so
-        # only a dot that is not itself preceded by a dot is a field separator.
-        field = (
-            before >= 0
-            and masked[before] == "."
-            and not (before > 0 and masked[before - 1] == ".")
+    return _receiver_before(masked, at - 1, through_path=False)
+
+
+def _receiver_before(masked: str, index: int, *, through_path: bool) -> Receiver | None:
+    """Read the receiver the chain before *index* is called on.
+
+    Rust allows whitespace around `.` and `::`, so a separator may be spaced
+    away from the name on either side of it. Grouping parentheses step inside
+    the group; any other bracket steps over the call's arguments to the
+    callee; a separator steps over itself to the name before it.
+
+    Returns
+    -------
+    Receiver | None
+        The receiver, or None when the chain has no plain receiver.
+    """
+    index = _skip_space(masked, index)
+    if index < 0:
+        return None
+    char = masked[index]
+    if char in ")]}":
+        before = _step_over_bracket(masked, index)
+        return (
+            None
+            if before is None
+            else _receiver_before(masked, before, through_path=through_path)
         )
-        qualified = before > 0 and masked[before] == ":" and masked[before - 1] == ":"
-        if field:
-            return None
-        name = masked[index + 1 : end + 1]
-        if through_path:
-            # `std::process::Command::new(..)` is the constructor, and it is
-            # the only path root that is this command's own receiver. The
-            # path before the name is part of the type, not another value.
-            return Receiver(_CONSTRUCTOR, index + 1) if name == "Command" else None
-        if qualified:
-            return None
-        return Receiver(name, None)
-    return None
+    if _is_path_separator(masked, index):
+        return _receiver_before(masked, index - 2, through_path=True)
+    if char == ".":
+        return _receiver_before(masked, index - 1, through_path=through_path)
+    return _receiver_from_name(masked, index, through_path=through_path)
+
+
+def _receiver_from_name(
+    masked: str, end: int, *, through_path: bool
+) -> Receiver | None:
+    """Return the receiver of the identifier ending at *end*.
+
+    Returns
+    -------
+    Receiver | None
+        The receiver, or None when the name is declined or *end* does not end
+        an identifier.
+    """
+    start = _identifier_start(masked, end)
+    if start is None:
+        return None
+    return _named_receiver(
+        masked, masked[start : end + 1], start, through_path=through_path
+    )
+
+
+def _step_over_bracket(masked: str, closer: int) -> int | None:
+    """Return the scan offset before the bracket that closes at *closer*.
+
+    A grouping parenthesis leaves the expression inside as the receiver, so
+    the scan steps inside it and reads the group's content as the same chain.
+    Any other bracket closes a call's arguments: the scan steps over the
+    bracket and the callee's name before it, to read the chain the call was
+    made on.
+
+    Returns
+    -------
+    int | None
+        The offset to resume scanning from, or None when the text is
+        unbalanced or a call has no name.
+    """
+    if _is_grouped_chain(masked, closer):
+        return closer - 1
+    opener = _matching_opener(masked, closer)
+    if opener is None:
+        return None
+    start = _identifier_start(masked, _skip_space(masked, opener - 1))
+    return None if start is None else start - 1
+
+
+def _is_grouped_chain(masked: str, closer: int) -> bool:
+    """Report whether the `)` at *closer* wraps one receiver chain.
+
+    Returns
+    -------
+    bool
+        True when the closer's opener is a grouping parenthesis whose content
+        is one receiver chain.
+    """
+    if masked[closer] != ")":
+        return False
+    opener = _matching_opener(masked, closer)
+    if opener is None:
+        return False
+    if not _opens_a_group(masked, opener):
+        return False
+    return _group_is_chain(masked, opener, closer)
+
+
+def _named_receiver(
+    masked: str, name: str, start: int, *, through_path: bool
+) -> Receiver | None:
+    """Return the receiver a name ends the chain at.
+
+    The separator that reaches a field or a path item may be spaced away from
+    the name it qualifies, so the whitespace before it is skipped before the
+    name is accepted as the command's own. A range operator's trailing dots
+    leave the name a plain operand, so only a dot that is not itself preceded
+    by a dot is a field separator.
+
+    Returns
+    -------
+    Receiver | None
+        The receiver, or None when the name is reached through a field or
+        path separator, or a path root other than `Command`.
+    """
+    before = _skip_space(masked, start - 1)
+    if _is_field_separator(masked, before):
+        return None
+    if through_path:
+        # `std::process::Command::new(..)` is the constructor, and it is the
+        # only path root that is this command's own receiver. The path before
+        # the name is part of the type, not another value.
+        return Receiver(_CONSTRUCTOR, start) if name == "Command" else None
+    if _is_path_separator(masked, before):
+        return None
+    return Receiver(name, None)
+
+
+def _is_field_separator(masked: str, before: int) -> bool:
+    """Report whether the character at *before* is a field's dot.
+
+    Returns
+    -------
+    bool
+        True for a `.` that is not part of a range operator.
+    """
+    if before < 0 or masked[before] != ".":
+        return False
+    return not (before > 0 and masked[before - 1] == ".")
+
+
+def _is_path_separator(masked: str, before: int) -> bool:
+    """Report whether the text ending at *before* is a `::` separator.
+
+    Returns
+    -------
+    bool
+        True for two adjacent colons.
+    """
+    if before <= 0:
+        return False
+    return masked[before] == ":" and masked[before - 1] == ":"
 
 
 def owns_call(masked: str, at: int, name: str | None, constructor: int | None) -> bool:
@@ -436,9 +588,23 @@ def reaches_through(masked: str, at: int) -> bool:
     return index > 0 and masked[index] == ":" and masked[index - 1] == ":"
 
 
-def launch_at(
-    masked: str, start: int, end: int, name: str | None, constructor: int | None
-) -> int | None:
+class CommandTarget(typ.NamedTuple):
+    """The command under study, named or built in place.
+
+    Attributes
+    ----------
+    name:
+        The binding the command is held in, or None when it is unbound.
+    constructor:
+        The offset of the command's own `Command` identifier when it is built
+        in place, else None.
+    """
+
+    name: str | None
+    constructor: int | None
+
+
+def launch_at(masked: str, start: int, end: int, target: CommandTarget) -> int | None:
     """Return the offset of the first launch the command itself makes.
 
     A launch reached through another receiver (`other.status()`, or
@@ -455,6 +621,6 @@ def launch_at(
         not launched in the statement.
     """
     for found in LAUNCH.finditer(masked, start, end):
-        if owns_call(masked, found.start(), name, constructor):
+        if owns_call(masked, found.start(), target.name, target.constructor):
             return found.start()
     return None

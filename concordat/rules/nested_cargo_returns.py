@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import re
 
-from .nested_cargo_receivers import launch_at
+from .nested_cargo_receivers import CommandTarget, launch_at
 from .nested_cargo_syntax import _RETURN, _blanked_return, _returns_unconditionally
 
 _ELSE = re.compile(r"\belse\b")
@@ -116,7 +116,7 @@ def _may_wrap(masked_pieces: list[str], index: int, name: str) -> bool:
     # command's only when it is called on *name*; no constructor is the
     # caller's own within a helper's body.
     return not any(
-        launch_at(before, 0, len(before), name, None) is not None
+        launch_at(before, 0, len(before), CommandTarget(name, None)) is not None
         for before in masked_pieces[: index + 1]
     )
 

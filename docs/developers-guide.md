@@ -846,34 +846,40 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
   follows an `else` arm from the `if` beside it (inline as well as across
   statements) so a word given in every arm covers both paths, keeps a `;`
   inside a block argument of the command's own call, or inside an array repeat
-  (`[value; count]`), from ending the statement, blanks every closure's own
-  span because its body is deferred work whether it names a parameter or
-  captures the command, so a call beside it is still the caller's (finding the
-  spans once in the window and blanking them there, so a `;` inside the body
-  still splits the statement without the rest of the body coming back; an
-  expression-bodied closure ends at its own `;`, while a turbofish's commas
-  separate types rather than statements, a comparison in a const block of a
-  return type is an operator rather than a generic, and a shift inside a
-  turbofish's type argument closes the array's generic rather than the
-  turbofish; a header's closing pipe is found outside every bracket, so a
-  grouped or-pattern's inner pipes stay inside it, a `?` ends its operand so
-  `ready()? || { .. }` is a boolean operator, and an untyped block body
-  continues through the calls written after its brace while a typed body ends
-  at the brace), with the closure's braces leaving no block open so a launch
-  beside it is at the outer depth, and narrows a chain of returning arms to the
-  one arm that does not return, wherever in the chain it sits, so an arm is not
-  promoted merely because the arm beside it returns, while an `else if`
-  supplies a condition of its own and an arm after it is not the only path for
-  that reason. The run model those readings feed lives in `nested_cargo_runs`:
-  where each run begins, which blocks surround each word, how a statement that
-  opens a branch is split so its condition is shared, and whether a closing
-  brace reaches the launched block or an inner one (an `else` beside the
-  launched block begins the next run; one that closes an inner `if` the launch
-  is not in does not), with a statement that begins by closing a block read at
-  the depth it is reached at, and a branch the statement opens keeping the
-  blocks the launch was reached with, so an arm the statement closed before the
-  branch is not open at it. It finds the statements through
-  `nested_cargo_handoffs` (windows and helper bodies, a spliced fragment
+  (`[value; count]`), from ending the statement (the statement-end scan lives in
+  `nested_cargo_statement_ends`), blanks every closure's own span because its
+  body is deferred work whether it names a parameter or captures the command,
+  so a call beside it is still the caller's (the spans come from
+  `nested_cargo_closures`; finding the spans once in the window and blanking
+  them there, so a `;` inside the body still splits the statement without the
+  rest of the body coming back; an expression-bodied closure ends at its own
+  `;`, while a turbofish's commas separate types rather than statements, a
+  comparison in a const block of a return type is an operator rather than a
+  generic, and a shift inside a turbofish's type argument closes the array's
+  generic rather than the turbofish; a header's closing pipe is found outside
+  every bracket, so a grouped or-pattern's inner pipes stay inside it, a `?`
+  ends its operand so `ready()? || { .. }` is a boolean operator, and an
+  untyped block body continues through the calls written after its brace while
+  a typed body ends at the brace), with the closure's braces leaving no block
+  open so a launch beside it is at the outer depth, and narrows a chain of
+  returning arms to the one arm that does not return, wherever in the chain it
+  sits, so an arm is not promoted merely because the arm beside it returns,
+  while an `else if` supplies a condition of its own and an arm after it is not
+  the only path for that reason; whether a statement belongs to the command,
+  whether a rebinding stops its use, and how a statement end affects block
+  depth live in `nested_cargo_statement_scope`. The run model those readings
+  feed lives in `nested_cargo_runs`: where each run begins, which blocks
+  surround each word, how a statement that opens a branch is split so its
+  condition is shared, and whether a closing brace reaches the launched block
+  or an inner one (an `else` beside the launched block begins the next run; one
+  that closes an inner `if` the launch is not in does not), with a statement
+  that begins by closing a block read at the depth it is reached at, and a
+  branch the statement opens keeping the blocks the launch was reached with, so
+  an arm the statement closed before the branch is not open at it. It finds the
+  statements through `nested_cargo_handoffs` (windows and helper bodies; the
+  window and whole-file shapes and the command binding live in
+  `nested_cargo_window`, and reading a helper's body for statements on its
+  receiving parameter lives in `nested_cargo_helper_bodies`, a spliced fragment
   keeping the `else` between its braces and a `return` inside the block it was
   written in, its tail guarded so the caller's continuation stays on the
   returning path but a call in the return's own expression left unguarded
@@ -919,18 +925,20 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
   a postfix expression after that initializer block still reaches the guard), a
   call written inside a closure body, and a use of a helper's own parameter
   inside a closure body or a `match` arm binding its name, all declined, read
-  from the arm patterns and enclosing braces, where only a brace confirmed to
-  open a `match` body is read for arms and an ordinary `if` or loop block is
-  not), and attributes them through `nested_cargo_receivers` (declining fields,
-  path items and namespace roots, with a `Command` reached through `::` the
-  constructor and a bare `Command` counted only as the binding under study, and
-  two constructors in one expression told apart by the offset of each `Command`
-  identifier so a nested constructor is another command's chain, with grouping
-  parentheses kept in the window so a parenthesized chain reads like an
-  ungrouped one), and the bracket-depth reading of a signature and its body
-  lives in `nested_cargo_syntax` (where a struct pattern's field comma stays
-  inside its parameter, a const-block comparison is an operator rather than a
-  generic, a pipe after an operand is bitwise or rather than a closure header
+  from the arm patterns and enclosing braces in `nested_cargo_match`, where
+  only a brace confirmed to open a `match` body is read for arms and an ordinary
+  `if` or loop block is not), and attributes them through
+  `nested_cargo_receivers` (declining fields, path items and namespace roots,
+  with a `Command` reached through `::` the constructor and a bare `Command`
+  counted only as the binding under study, and two constructors in one
+  expression told apart by the offset of each `Command` identifier so a nested
+  constructor is another command's chain, with grouping parentheses kept in the
+  window so a parenthesized chain reads like an ungrouped one), the
+  bracket-depth reading of a signature and its body lives in
+  `nested_cargo_syntax` (where a struct pattern's field comma stays inside its
+  parameter and a const-block comparison is an operator rather than a generic),
+  and the closure headers and bodies are located by `nested_cargo_closures`
+  (where a pipe after an operand is bitwise or rather than a closure header
   with a rejected single pipe resuming at itself so a later closure is still
   found and a rejected `||` resumed after both its pipes so it is not paired
   with one, an `async` qualifier before the pipes opening a header even though

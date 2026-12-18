@@ -87,6 +87,7 @@ from .nested_cargo_handoffs import command_window
 from .nested_cargo_shadows import file_index
 from .nested_cargo_source import brace_pairs
 from .nested_cargo_syntax import top_level_item
+from .nested_cargo_window import RustFile
 from .rust_source import mask_literals
 
 TEST_PATH: typ.Final = re.compile(
@@ -191,6 +192,21 @@ def _is_test_position(
     return any(start <= position < end for start, end in spans)
 
 
+class _Source(typ.NamedTuple):
+    """One Rust file being scanned for a compiler spawn.
+
+    Attributes
+    ----------
+    relative:
+        The file's path relative to the checkout, in POSIX form.
+    file:
+        The file's text, mask, brace pairs and function index.
+    """
+
+    relative: str
+    file: RustFile
+
+
 def _live(masked: str, found: re.Match[str]) -> bool:
     """Report whether a spawn match names code rather than a comment or literal.
 
@@ -207,6 +223,58 @@ def _live(masked: str, found: re.Match[str]) -> bool:
     """
     code = found.group().split('"', 1)[0]
     return masked.startswith(code, found.start())
+
+
+def _spawning_matches(
+    source: _Source, pattern: re.Pattern[str], spans: list[tuple[int, int]]
+) -> typ.Iterator[re.Match[str]]:
+    """Yield the pattern's matches that name live code in test position.
+
+    Yields
+    ------
+    re.Match[str]
+        Each match in source order that is not in a comment or literal and
+        sits in a test file or a `#[cfg(test)]` block.
+    """
+    for found in pattern.finditer(source.file.text):
+        if _live(source.file.masked, found) and _is_test_position(
+            source.relative, spans, found.start()
+        ):
+            yield found
+
+
+def _rustc_spawn(source: _Source, spans: list[tuple[int, int]]) -> bool:
+    """Report whether the file spawns `rustc` for compiler work in test code.
+
+    A command that never reaches a launch starts nothing, so its construction
+    alone is not a spawn; a probe such as `--version` compiles nothing.
+
+    Returns
+    -------
+    bool
+        True when a live `rustc` spawn reaches a non-probe launch.
+    """
+    for match in _spawning_matches(source, RUSTC_SPAWN, spans):
+        window = command_window(source.file, match.start())
+        if launches(source.file.masked, match.start(), window) and not is_probe(
+            source.file.masked, match.start(), window
+        ):
+            return True
+    return False
+
+
+def _cargo_spawn(source: _Source, spans: list[tuple[int, int]]) -> bool:
+    """Report whether the file spawns `cargo` for compiler work in test code.
+
+    Returns
+    -------
+    bool
+        True when a live `cargo` spawn compiles.
+    """
+    return any(
+        compiles(source.file, match.start())
+        for match in _spawning_matches(source, CARGO_SPAWN, spans)
+    )
 
 
 def _spawn_kind(
@@ -227,24 +295,11 @@ def _spawn_kind(
     """
     if "Command" not in text:
         return None
-    index = file_index(masked)
+    source = _Source(relative, RustFile(text, masked, closers, file_index(masked)))
     spans = _test_spans(masked, closers)
-    for match in RUSTC_SPAWN.finditer(text):
-        if not _live(masked, match):
-            continue
-        if not _is_test_position(relative, spans, match.start()):
-            continue
-        window = command_window(text, masked, closers, match.start(), index)
-        if launches(masked, match.start(), window) and not is_probe(
-            masked, match.start(), window
-        ):
-            return "rustc"
-    compiling = any(
-        compiles(text, masked, closers, match.start(), index)
-        for match in CARGO_SPAWN.finditer(text)
-        if _live(masked, match) and _is_test_position(relative, spans, match.start())
-    )
-    return "cargo" if compiling else None
+    if _rustc_spawn(source, spans):
+        return "rustc"
+    return "cargo" if _cargo_spawn(source, spans) else None
 
 
 def _binary_name(relative: str) -> str | None:
@@ -264,28 +319,43 @@ def _binary_name(relative: str) -> str | None:
     return match.group(2)
 
 
+def _record_problem(problems: list[str], message: str) -> None:
+    """Record *message* once, even when two directories fail alike."""
+    if message not in problems:
+        problems.append(message)
+
+
 def _rust_files(checkout: pathlib.Path, problems: list[str]) -> list[pathlib.Path]:
     """Return every `.rs` file below the checkout, skipping non-source trees."""
 
     def unreadable(error: OSError) -> None:
         """Record an unreadable directory as a problem, once per message."""
-        message = f"cannot scan {error.filename} for Rust tests: {error.strerror}"
-        if message not in problems:
-            problems.append(message)
+        _record_problem(
+            problems,
+            f"cannot scan {error.filename} for Rust tests: {error.strerror}",
+        )
 
     found: list[pathlib.Path] = []
     for directory, subdirectories, files in os.walk(checkout, onerror=unreadable):
-        subdirectories[:] = [
-            name
-            for name in subdirectories
-            if not name.startswith(".") and name not in SKIPPED_DIRECTORIES
-        ]
+        _prune_directories(subdirectories)
         found.extend(
-            pathlib.Path(directory) / name
-            for name in files
-            if name.endswith(".rs") and name not in SKIPPED_FILES
+            pathlib.Path(directory) / name for name in files if _is_rust_source(name)
         )
     return sorted(found)
+
+
+def _prune_directories(subdirectories: list[str]) -> None:
+    """Remove generated and hidden trees from the walk, in place."""
+    subdirectories[:] = [
+        name
+        for name in subdirectories
+        if not name.startswith(".") and name not in SKIPPED_DIRECTORIES
+    ]
+
+
+def _is_rust_source(name: str) -> bool:
+    """Report whether a file in the walk is a Rust source to scan."""
+    return name.endswith(".rs") and name not in SKIPPED_FILES
 
 
 def find_spawners(checkout: pathlib.Path, problems: list[str]) -> list[Spawner]:
@@ -302,25 +372,52 @@ def find_spawners(checkout: pathlib.Path, problems: list[str]) -> list[Spawner]:
     spawners: list[Spawner] = []
     for path in _rust_files(checkout, problems):
         relative = path.relative_to(checkout).as_posix()
-        try:
-            if path.stat().st_size > MAX_BYTES:
-                problems.append(f"{relative} is larger than {MAX_BYTES} bytes")
-                continue
-            text = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError) as error:
-            problems.append(f"{relative} cannot be read: {error}")
-            continue
-        if "Command" not in text:
-            continue
-        masked = mask_literals(text)
-        closers = dict(brace_pairs(masked))
-        kind = _spawn_kind(relative, text, masked, closers)
-        if kind is None:
-            continue
-        spawners.append({
-            "path": relative,
-            "kind": kind,
-            "binary": _binary_name(relative),
-            "test_functions": sorted(set(FUNCTION.findall(text))),
-        })
+        spawner = _spawner(path, relative, problems)
+        if spawner is not None:
+            spawners.append(spawner)
     return spawners
+
+
+def _read_source(path: pathlib.Path, relative: str, problems: list[str]) -> str | None:
+    """Return the file's text, recording a problem instead of guessing.
+
+    A file that is larger than the limit or cannot be decoded is reported as a
+    problem fact and skipped, never treated as free of spawns.
+
+    Returns
+    -------
+    str | None
+        The decoded text, or None when the file is unreadable or too large.
+    """
+    try:
+        if path.stat().st_size > MAX_BYTES:
+            _record_problem(problems, f"{relative} is larger than {MAX_BYTES} bytes")
+            return None
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        _record_problem(problems, f"{relative} cannot be read: {error}")
+        return None
+
+
+def _spawner(path: pathlib.Path, relative: str, problems: list[str]) -> Spawner | None:
+    """Return the spawn fact for one source file, or None when it is no spawn.
+
+    Returns
+    -------
+    Spawner | None
+        The spawn fact, or None when the file does not spawn a compiler.
+    """
+    text = _read_source(path, relative, problems)
+    if text is None or "Command" not in text:
+        return None
+    masked = mask_literals(text)
+    closers = dict(brace_pairs(masked))
+    kind = _spawn_kind(relative, text, masked, closers)
+    if kind is None:
+        return None
+    return {
+        "path": relative,
+        "kind": kind,
+        "binary": _binary_name(relative),
+        "test_functions": sorted(set(FUNCTION.findall(text))),
+    }

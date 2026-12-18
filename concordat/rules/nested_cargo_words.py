@@ -127,38 +127,77 @@ def _decode_escapes(literal: str) -> str | None:
             text.append(char)
             index += 1
             continue
-        following = literal[index + 1 : index + 2]
-        short = _SHORT_ESCAPES.get(following)
-        if short is not None:
-            text.append(short)
-            index += 2
-            continue
-        if following == "x":
-            digits = literal[index + 2 : index + 4]
-            if _HEX_ESCAPE.fullmatch(digits) is None:
-                return None
-            text.append(chr(int(digits, 16)))
-            index += 4
-            continue
-        if following == "u":
-            found = _UNICODE_ESCAPE.match(literal[index + 2 :])
-            if found is None:
-                return None
-            digits = found[1].replace("_", "")
-            # Rust allows at most six hexadecimal digits, however many
-            # separators are written between them.
-            if not digits or len(digits) > 6:
-                return None
-            code = int(digits, 16)
-            # Rust rejects a surrogate code point, so a literal holding one
-            # cannot be the source of a word and is not guessed at.
-            if code > 0x10FFFF or 0xD800 <= code <= 0xDFFF:
-                return None
-            text.append(chr(code))
-            index += 2 + found.end()
-            continue
-        return None
+        decoded = _escape_at(literal, index)
+        if decoded is None:
+            return None
+        escaped, width = decoded
+        text.append(escaped)
+        index += width
     return "".join(text)
+
+
+def _escape_at(literal: str, index: int) -> tuple[str, int] | None:
+    """Return the character the escape at *index* names, and how wide it is.
+
+    An escape the scan does not decode leaves the word unknown rather than
+    guessed at.
+
+    Returns
+    -------
+    tuple[str, int] | None
+        The escaped character and the number of characters the escape occupies,
+        or None when the escape is one the scan does not decode.
+    """
+    following = literal[index + 1 : index + 2]
+    short = _SHORT_ESCAPES.get(following)
+    if short is not None:
+        return short, 2
+    if following == "x":
+        return _hex_escape(literal[index + 2 : index + 4])
+    if following == "u":
+        return _unicode_escape(literal[index + 2 :])
+    return None
+
+
+def _hex_escape(digits: str) -> tuple[str, int] | None:
+    r"""Return the character an `\xNN` escape names, and the escape's width.
+
+    Returns
+    -------
+    tuple[str, int] | None
+        The decoded character and the escape's width, or None when *digits* is
+        not two hexadecimal digits.
+    """
+    if _HEX_ESCAPE.fullmatch(digits) is None:
+        return None
+    return chr(int(digits, 16)), 4
+
+
+def _unicode_escape(rest: str) -> tuple[str, int] | None:
+    r"""Return the character a `\u{NNNN}` escape names, and the escape's width.
+
+    *rest* is the text after the ``\\u``, starting at the brace.
+
+    Returns
+    -------
+    tuple[str, int] | None
+        The decoded character and the escape's width, or None when the escape
+        is malformed or names a code point Rust rejects.
+    """
+    found = _UNICODE_ESCAPE.match(rest)
+    if found is None:
+        return None
+    digits = found[1].replace("_", "")
+    # Rust allows at most six hexadecimal digits, however many separators are
+    # written between them.
+    if not digits or len(digits) > 6:
+        return None
+    code = int(digits, 16)
+    # Rust rejects a surrogate code point, so a literal holding one cannot be
+    # the source of a word and is not guessed at.
+    if code > 0x10FFFF or 0xD800 <= code <= 0xDFFF:
+        return None
+    return chr(code), 2 + found.end()
 
 
 def _literal_word(item: str) -> str | None:

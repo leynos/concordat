@@ -102,16 +102,41 @@ def spans_outside(
     begin, stop = span
     if name is None:
         return [span]
-    own: list[tuple[int, int]] = []
-    for found in re.finditer(rf"(?<![\w.]){re.escape(name)}\s*\.", masked[begin:stop]):
-        at = begin + found.start()
-        if reaches_through(masked, at):
-            # A field or path receiver (`holder . cmd`) is not the binding, so
-            # its calls do not belong to the command under review.
-            continue
-        own.append(_call_span(masked, at))
+    own = _own_calls(masked, begin, stop, name)
     if not own:
         return [span]
+    return _gaps_outside(begin, stop, own)
+
+
+def _own_calls(masked: str, begin: int, stop: int, name: str) -> list[tuple[int, int]]:
+    """Return the tracked command's calls inside ``masked[begin:stop]``.
+
+    A field or path receiver (`holder . cmd`) is not the binding, so its calls
+    do not belong to the command under review.
+
+    Returns
+    -------
+    list[tuple[int, int]]
+        Each call's start and exclusive end, in source order.
+    """
+    pattern = rf"(?<![\w.]){re.escape(name)}\s*\."
+    return [
+        _call_span(masked, begin + found.start())
+        for found in re.finditer(pattern, masked[begin:stop])
+        if not reaches_through(masked, begin + found.start())
+    ]
+
+
+def _gaps_outside(
+    begin: int, stop: int, own: list[tuple[int, int]]
+) -> list[tuple[int, int]]:
+    """Return the parts of ``[begin, stop)`` that none of *own* covers.
+
+    Returns
+    -------
+    list[tuple[int, int]]
+        The uncovered gaps, in source order.
+    """
     kept: list[tuple[int, int]] = []
     cursor = begin
     for call_begin, call_stop in own:

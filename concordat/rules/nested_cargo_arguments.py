@@ -92,23 +92,28 @@ from __future__ import annotations
 
 import typing as typ
 
-from .nested_cargo_handoffs import (
-    SHORT_CIRCUIT,
-    Window,
-    _bound_name,
-    command_window,
-)
+from .nested_cargo_handoffs import _bound_name, command_window
+from .nested_cargo_window import SHORT_CIRCUIT, Window
+
+if typ.TYPE_CHECKING:
+    import re
+
+    from .nested_cargo_window import RustFile
+
 from .nested_cargo_paths import (
     _arm_chain,
     _arm_paths,
     _asks_for_help,
+    _in_an_arm,
     _path_compiles,
+    _PathChoices,
     _plain_path,
 )
 from .nested_cargo_receivers import owns_call
 from .nested_cargo_runs import (
     ArmChoices,
     Run,
+    Statement,
     _track,
 )
 from .nested_cargo_statements import own_statements
@@ -130,7 +135,7 @@ from .nested_cargo_words import (
 from .rust_source import scan_balanced
 
 if typ.TYPE_CHECKING:
-    from .nested_cargo_shadows import FileIndex
+    import re
 
 SUBCOMMANDS: typ.Final = (
     "build|check|test|run|package|clippy|doc|rustc|install|publish|bench|miri"
@@ -169,8 +174,24 @@ def _launch_of(run: Run) -> tuple[int, ...] | None:
     return None
 
 
+class _ProbeTarget(typ.NamedTuple):
+    """The command whose arguments are being read.
+
+    Attributes
+    ----------
+    name:
+        The binding the command is held in, or None when unbound.
+    constructor:
+        The command's own `Command` offset relative to the window base, or
+        None when it is bound to a name.
+    """
+
+    name: str | None
+    constructor: int | None
+
+
 def _probe_words(
-    run: Run, name: str | None, launch: tuple[int, ...] | None, constructor: int | None
+    run: Run, target: _ProbeTarget, launch: tuple[int, ...] | None
 ) -> typ.Iterator[str | ConditionalWord | None]:
     """Yield the words a run gives the command, conditional ones marked.
 
@@ -195,55 +216,125 @@ def _probe_words(
     if launch is None:
         return
     for statement in run.statements:
-        open_blocks = list(statement.blocks)
-        seen = 0
-        for found in _ARGUMENT_CALL.finditer(statement.masked):
-            _track(
-                open_blocks,
-                statement.masked[seen : found.start()],
-                statement.start + seen,
-            )
-            seen = found.start()
-            # The receiver's offsets are read in the statement's own text,
-            # while the constructor is named in the window's.
-            if not owns_call(
-                statement.masked,
-                found.start(),
-                name,
-                None if constructor is None else constructor - statement.start,
-            ):
-                continue
-            # The surviving arm is on every path that launches, so its brace
-            # is not a choice: a word inside it is given whenever the command
-            # runs, exactly as one written above the choice.
-            active = _without_brace(tuple(open_blocks), run.survivor)
-            before = statement.masked[: found.start()]
-            conditional = (
-                SHORT_CIRCUIT.search(before) is not None
-                or active != launch[: len(active)]
-            )
-            # A short circuit that sits inside the word's own block can skip
-            # it on the path through that block, so the block does not
-            # certainly give the word.
-            inner = 0
-            if active and active[-1] >= statement.start:
-                inner = active[-1] - statement.start + 1
-            guarded = conditional and SHORT_CIRCUIT.search(before, inner) is not None
-            open_at = found.end() - 1
-            close = scan_balanced(statement.masked, open_at)
-            if close is None:
-                return
-            words = [
-                _literal_word(item)
-                for item in argument_items(statement.text[open_at + 1 : close - 1])
-            ]
-            call = statement.start + found.start()
-            if conditional:
-                yield from (
-                    ConditionalWord(active, word, guarded, call) for word in words
-                )
-            else:
-                yield from words
+        yield from _statement_words(run, statement, target, launch)
+
+
+def _statement_words(
+    run: Run,
+    statement: Statement,
+    target: _ProbeTarget,
+    launch: tuple[int, ...],
+) -> typ.Iterator[str | ConditionalWord | None]:
+    """Yield the words one statement gives the command, conditional ones marked.
+
+    Yields
+    ------
+    str | None | ConditionalWord
+        The statement's argument words in order.
+    """
+    open_blocks = list(statement.blocks)
+    seen = 0
+    for found in _ARGUMENT_CALL.finditer(statement.masked):
+        _track(
+            open_blocks,
+            statement.masked[seen : found.start()],
+            statement.start + seen,
+        )
+        seen = found.start()
+        # The receiver's offsets are read in the statement's own text, while
+        # the constructor is named in the window's.
+        constructor = (
+            None if target.constructor is None else target.constructor - statement.start
+        )
+        if not owns_call(statement.masked, found.start(), target.name, constructor):
+            continue
+        yield from _call_words(
+            run, _CallAt(statement, found, tuple(open_blocks)), launch
+        )
+
+
+class _CallAt(typ.NamedTuple):
+    """An argument call found in a statement, with the blocks open at it.
+
+    Attributes
+    ----------
+    statement:
+        The statement the call sits in.
+    found:
+        The match of the argument call.
+    blocks:
+        The opening braces still open where the call begins.
+    """
+
+    statement: Statement
+    found: re.Match[str]
+    blocks: tuple[int, ...]
+
+
+def _call_words(
+    run: Run, call: _CallAt, launch: tuple[int, ...]
+) -> typ.Iterator[str | ConditionalWord | None]:
+    """Yield the words one argument call gives, marked when conditional.
+
+    Yields
+    ------
+    str | None | ConditionalWord
+        The call's words, each a ConditionalWord when only some paths give it.
+    """
+    # The surviving arm is on every path that launches, so its brace is not a
+    # choice: a word inside it is given whenever the command runs, exactly as
+    # one written above the choice.
+    active = _without_brace(call.blocks, run.survivor)
+    statement = call.statement
+    found = call.found
+    before = statement.masked[: found.start()]
+    conditional = _is_conditional(before, active, launch)
+    open_at = found.end() - 1
+    close = scan_balanced(statement.masked, open_at)
+    if close is None:
+        return
+    words = [
+        _literal_word(item)
+        for item in argument_items(statement.text[open_at + 1 : close - 1])
+    ]
+    position = statement.start + found.start()
+    if not conditional:
+        yield from words
+        return
+    guarded = _is_guarded(before, active, statement.start)
+    yield from (ConditionalWord(active, word, guarded, position) for word in words)
+
+
+def _is_conditional(
+    before: str, active: tuple[int, ...], launch: tuple[int, ...]
+) -> bool:
+    """Report whether a word in *active* blocks is given on only some paths.
+
+    Returns
+    -------
+    bool
+        True when a short circuit precedes the word or a block is not open at
+        the launch.
+    """
+    if active != launch[: len(active)]:
+        return True
+    return SHORT_CIRCUIT.search(before) is not None
+
+
+def _is_guarded(before: str, active: tuple[int, ...], statement_start: int) -> bool:
+    """Report whether a short circuit inside the word's own block can skip it.
+
+    Returns
+    -------
+    bool
+        True when a short circuit sits inside the innermost open block.
+    """
+    # A short circuit that sits inside the word's own block can skip it on the
+    # path through that block, so the block does not certainly give the word.
+    inner = 0
+    if active and active[-1] >= statement_start:
+        inner = active[-1] - statement_start + 1
+    return SHORT_CIRCUIT.search(before, inner) is not None
 
 
 def _every_arm_asks(
@@ -272,16 +363,13 @@ def _every_arm_asks(
     for word in words:
         if not isinstance(word, ConditionalWord):
             continue
-        if (
-            word.guarded
-            or len(word.blocks) != depth + 1
-            or word.blocks[:depth] != launch
-        ):
+        if not _in_an_arm(word, launch):
             return False
         by_arm.setdefault(word.blocks[depth], []).append(word.word)
     order = _arm_chain(by_arm, arms)
     return order is not None and all(
-        _plain_asks(_plain_path(words, arm)) for arm in order
+        _plain_asks(_plain_path(words, _PathChoices(arm, frozenset(), frozenset())))
+        for arm in order
     )
 
 
@@ -308,21 +396,32 @@ def _asks_a_question(
         True when a version flag, a help flag or a `--print` query is among the
         words.
     """
-    for index, word in enumerate(words):
-        if isinstance(word, ConditionalWord) or word is None:
-            continue
-        if word in _VERSION_FLAGS or word in _HELP_FLAGS:
-            return True
-        if _print_kind(word) in _QUERY_SET:
-            return True
-        following = words[index + 1] if index + 1 < len(words) else None
-        if (
-            word == "--print"
-            and _query_kind(following if isinstance(following, str) else None)
-            in _QUERY_SET
-        ):
-            return True
+    if any(_word_asks(words, index, word) for index, word in enumerate(words)):
+        return True
     return _every_arm_asks(words, launch, arms)
+
+
+def _word_asks(
+    words: list[str | ConditionalWord | None],
+    index: int,
+    word: str | ConditionalWord | None,
+) -> bool:
+    """Report whether one word makes the compiler ask a question and exit.
+
+    Returns
+    -------
+    bool
+        True for a version flag, a help flag or a `--print` query.
+    """
+    if isinstance(word, ConditionalWord) or word is None:
+        return False
+    if word in _VERSION_FLAGS or word in _HELP_FLAGS:
+        return True
+    if _print_kind(word) in _QUERY_SET:
+        return True
+    following = words[index + 1] if index + 1 < len(words) else None
+    query = _query_kind(following if isinstance(following, str) else None)
+    return word == "--print" and query in _QUERY_SET
 
 
 def is_probe(masked: str, start: int, window: Window) -> bool:
@@ -351,10 +450,9 @@ def is_probe(masked: str, start: int, window: Window) -> bool:
         if launch is None:
             continue
         launched = True
+        target = _ProbeTarget(name, start - window.base)
         if not _asks_a_question(
-            list(_probe_words(run, name, launch, start - window.base)),
-            launch,
-            read.arms,
+            list(_probe_words(run, target, launch)), launch, read.arms
         ):
             return False
     return launched
@@ -385,15 +483,25 @@ def _words_on_path(
     for word in words:
         if not isinstance(word, ConditionalWord):
             path.append(word)
-        elif (
-            word is candidate
-            or word.call == candidate.call
-            or (
-                not word.guarded and candidate.blocks[: len(word.blocks)] == word.blocks
-            )
-        ):
+        elif _on_candidate_path(word, candidate):
             path.append(word.word)
     return path
+
+
+def _on_candidate_path(word: ConditionalWord, candidate: ConditionalWord) -> bool:
+    """Report whether *word* is given on the path that gives *candidate*.
+
+    Returns
+    -------
+    bool
+        True when the word shares the candidate's call, is the candidate, or
+        sits in a block that encloses it without a short circuit.
+    """
+    if word is candidate:
+        return True
+    if word.call == candidate.call:
+        return True
+    return not word.guarded and candidate.blocks[: len(word.blocks)] == word.blocks
 
 
 def _a_conditional_word_compiles(
@@ -469,13 +577,38 @@ def _helping_blocks(
             continue
         if word.word == "--":
             separators.append(word.blocks)
-        elif (
-            word.word in _HELP_FLAGS
-            and not word.guarded
-            and not any(word.blocks[: len(blocks)] == blocks for blocks in separators)
-        ):
+        elif _reaches_cargo(word, separators):
             helping.append(word.blocks)
     return helping
+
+
+def _reaches_cargo(word: ConditionalWord, separators: list[tuple[int, ...]]) -> bool:
+    """Report whether a help flag in *word* certainly reaches cargo.
+
+    Returns
+    -------
+    bool
+        True when the word is an unguarded help flag and no separator is given
+        on the path through one of its blocks.
+    """
+    if word.guarded:
+        return False
+    if word.word not in _HELP_FLAGS:
+        return False
+    return not _reaches_a_separator(word.blocks, separators)
+
+
+def _reaches_a_separator(
+    blocks: tuple[int, ...], separators: list[tuple[int, ...]]
+) -> bool:
+    """Report whether a block of *blocks* holds one of *separators*.
+
+    Returns
+    -------
+    bool
+        True when some separator's blocks enclose the word's.
+    """
+    return any(blocks[: len(seen)] == seen for seen in separators)
 
 
 def _a_path_asks(helping: list[tuple[int, ...]], word: ConditionalWord) -> bool:
@@ -489,12 +622,10 @@ def _a_path_asks(helping: list[tuple[int, ...]], word: ConditionalWord) -> bool:
     bool
         True when a conditional help flag is on the word's path.
     """
-    return any(word.blocks[: len(blocks)] == blocks for blocks in helping)
+    return any(word.blocks[: len(seen)] == seen for seen in helping)
 
 
-def _run_compiles(
-    run: Run, name: str | None, arms: ArmChoices, constructor: int | None
-) -> bool:
+def _run_compiles(run: Run, target: _ProbeTarget, arms: ArmChoices) -> bool:
     """Report whether one run of the command adds compiling work before it launches.
 
     A help flag makes cargo print its help and exit, so a run that is given one
@@ -530,17 +661,25 @@ def _run_compiles(
     launch = _launch_of(run)
     if launch is None:
         return False
-    plain = list(_probe_words(run, name, launch, constructor))
+    plain = list(_probe_words(run, target, launch))
     paths = _arm_paths(plain, launch, arms)
     if paths is not None:
         return any(_path_compiles(path) and not _asks_for_help(path) for path in paths)
-    unconditional = _cargo_options(plain)
+    return _plain_run_compiles(plain)
+
+
+def _plain_run_compiles(words: list[str | ConditionalWord | None]) -> bool:
+    """Report whether a run without one exhaustive choice compiles.
+
+    Returns
+    -------
+    bool
+        True when cargo is given compiling work on some path.
+    """
+    unconditional = _cargo_options(words)
     # A help flag after a separator is not certainly cargo's: on the path that
     # writes the `--`, cargo passes it to the program the command runs.
-    if any(
-        isinstance(word, str) and word in _HELP_FLAGS
-        for word in _cargo_options(_before_a_separator(plain))
-    ):
+    if _given_help(_before_a_separator(words)):
         return False
     settled = _first_positional(unconditional)
     if settled:
@@ -562,7 +701,18 @@ def _run_compiles(
     # the plain sequence, because a conditional word keeps the blocks it was
     # given in: a `--help` beside a `build` in the same block is on that
     # build's path.
-    return _may_compile(plain)
+    return _may_compile(words)
+
+
+def _given_help(words: typ.Iterable[str | ConditionalWord | None]) -> bool:
+    """Report whether the unconditional words hold a help flag.
+
+    Returns
+    -------
+    bool
+        True when a plain word is one of the help flags.
+    """
+    return any(isinstance(word, str) and word in _HELP_FLAGS for word in words)
 
 
 def _may_compile(
@@ -594,13 +744,7 @@ def _may_compile(
     )
 
 
-def compiles(
-    text: str,
-    masked: str,
-    closers: dict[int, int],
-    start: int,
-    index: FileIndex,
-) -> bool:
+def compiles(file: RustFile, start: int) -> bool:
     """Report whether a cargo command adds compiling work before it runs.
 
     Each run of the command is read on its own, because a launch on one path
@@ -621,11 +765,11 @@ def compiles(
     bool
         True when any run of the command starts compiling work.
     """
-    window = command_window(text, masked, closers, start, index)
-    name = _bound_name(masked, start)
-    read = own_statements(masked, start, window)
-    constructor = start - window.base
-    return any(_run_compiles(run, name, read.arms, constructor) for run in read.runs)
+    window = command_window(file, start)
+    name = _bound_name(file.masked, start)
+    read = own_statements(file.masked, start, window)
+    target = _ProbeTarget(name, start - window.base)
+    return any(_run_compiles(run, target, read.arms) for run in read.runs)
 
 
 def launches(masked: str, start: int, window: Window) -> bool:

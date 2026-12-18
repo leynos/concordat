@@ -35,7 +35,7 @@ from itertools import pairwise
 from .rust_source import blank_comments
 
 if typ.TYPE_CHECKING:
-    from .nested_cargo_handoffs import Window
+    from .nested_cargo_window import Window
 
 
 def _depth_at(masked_statement: str, at: int, start_depth: int) -> int:
@@ -226,12 +226,29 @@ class _Launch(typ.NamedTuple):
     depth: int
 
 
+class _Placement(typ.NamedTuple):
+    """Where a statement sits in the window, and the blocks around it.
+
+    Attributes
+    ----------
+    span:
+        The statement's start and end offsets in the window.
+    start_depth:
+        The number of blocks open where the statement begins.
+    blocks:
+        The opening braces still open where the statement begins, identified
+        by their offset in the window.
+    """
+
+    span: tuple[int, int]
+    start_depth: int
+    blocks: tuple[int, ...]
+
+
 def _append_statement(
     statements: list[Statement],
     window: Window,
-    span: tuple[int, int],
-    start_depth: int,
-    blocks: tuple[int, ...],
+    placement: _Placement,
     launch_blocks: tuple[int, ...] | None,
 ) -> None:
     """Append one of the command's statements, with its blocks around it.
@@ -241,14 +258,14 @@ def _append_statement(
     the same offsets. *launch_blocks* is the blocks open at the statement's
     launch, or None when it does not launch.
     """
-    start, stop = span
+    start, stop = placement.span
     statements.append(
         Statement(
             blank_comments(window.text[start:stop]),
             window.masked[start:stop],
             start,
-            start_depth,
-            blocks,
+            placement.start_depth,
+            placement.blocks,
             launch_blocks,
         )
     )
@@ -257,10 +274,8 @@ def _append_statement(
 def _record_statement(
     statements: list[Statement],
     window: Window,
-    span: tuple[int, int],
+    placement: _Placement,
     launch: int | None,
-    start_depth: int,
-    blocks: tuple[int, ...],
 ) -> _Launch | None:
     """Append one of the command's statements, ending it at its launch.
 
@@ -285,23 +300,29 @@ def _record_statement(
         None when the statement does not launch the command, otherwise where
         the launch was reached.
     """
-    start, end = span
+    start, end = placement.span
+    start_depth = placement.start_depth
+    blocks = placement.blocks
     stop = end if launch is None else launch
     if launch is None:
-        _append_statement(statements, window, (start, stop), start_depth, blocks, None)
+        _append_statement(
+            statements, window, placement._replace(span=(start, stop)), None
+        )
         return None
     launch_blocks = list(blocks)
     _track(launch_blocks, window.masked[start:stop], start)
     branch = launch_blocks[-1] if launch_blocks else None
     depth = _depth_at(window.masked[start:end], launch - start, start_depth)
     if branch is None:
-        _append_statement(statements, window, (start, stop), start_depth, blocks, ())
+        _append_statement(
+            statements, window, placement._replace(span=(start, stop)), ()
+        )
         return _Launch(None, depth)
     if start <= branch < stop:
         # The statement opened the branch, so its condition is above the
         # branch and belongs to every run through it.
         _append_statement(
-            statements, window, (start, branch), start_depth, blocks, None
+            statements, window, placement._replace(span=(start, branch)), None
         )
         # The arm's own blocks are the ones the launch was reached with: the
         # blocks open at the branch are those before the branch's brace, and
@@ -318,14 +339,15 @@ def _record_statement(
         _append_statement(
             statements,
             window,
-            (branch, stop),
-            len(arm_blocks),
-            arm_blocks,
+            _Placement((branch, stop), len(arm_blocks), arm_blocks),
             tuple(launch_blocks),
         )
         return _Launch(branch, depth)
     _append_statement(
-        statements, window, (start, stop), start_depth, blocks, tuple(launch_blocks)
+        statements,
+        window,
+        placement._replace(span=(start, stop)),
+        tuple(launch_blocks),
     )
     return _Launch(branch, depth)
 

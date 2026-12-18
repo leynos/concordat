@@ -42,26 +42,16 @@ import bisect
 import re
 import typing as typ
 
+from .nested_cargo_closures import _closure_headers, closure_end
+from .nested_cargo_match import match_arm_binds, open_braces
 from .nested_cargo_syntax import (
     _binding_pattern,
-    _closure_headers,
     _split_parameters,
-    closure_end,
     parameter_names,
     pattern_binds,
     top_level_item,
 )
-from .rust_source import scan_balanced
-
-# An arm arrow, its guard's `if`, and the brackets that hold a pattern
-# together. A pattern's own comma (`(configure, other) =>`) is inside its
-# parentheses, so only a comma at the arm's own level ends one. The guard is
-# what makes the pattern's bindings visible to the call written in it.
-_ARM_TOKENS: typ.Final = re.compile(r"=>|\bif\b|[()\[\]{},]")
-# The arm's arrow, possibly followed by whitespace, directly before a brace.
-# Only that brace opens the arm's body; a struct literal's brace closes an
-# inner expression and leaves the arm's binding in scope.
-_ARROW_TAIL: typ.Final = re.compile(r"=>\s*$")
+from .rust_source import _depth_change, scan_balanced
 
 # A following item is another scope, so a name's arguments end there. Rust
 # writes a function's qualifiers before `fn` in any of several orders, so
@@ -141,163 +131,6 @@ def enclosing_start(masked: str, at: int, index: FileIndex) -> int:
     return 0
 
 
-def _arm_pattern_binds(segment: str, name: str) -> bool:
-    """Report whether the arm holding the segment's end binds *name*.
-
-    Only one arm is active at the call, so only the pattern of the arm whose
-    body the segment ends in counts; an earlier sibling arm's binding ends
-    with that arm. The pattern is the text between the arm's start and its
-    `=>`, where an arm at the match's own level ends at a comma, and an arm
-    whose body is a block also ends at the block's closing brace, because Rust
-    lets that comma be left out; only a brace written directly after the arrow
-    opens that body, while a struct literal's brace leaves the binding in
-    scope. Only an arrow outside brackets starts an arm
-    body; an arrow deeper in one belongs to a match the body holds. A closing
-    bracket that is not a block's brace does not end the arm: the binding is in
-    scope for the whole expression, so `configure => noop() + configure(..)`
-    still holds its arm after `noop()` closes. A guard is part of the arm's
-    scope too: `configure if configure(..) => ..` calls the bound value, so a
-    depth-zero `if` before the arrow measures the pattern before it and leaves
-    the arm active through the guard. A segment that ends inside a pattern
-    rather than a body holds no call, so it binds nothing.
-
-    Returns
-    -------
-    bool
-        True when the active arm's pattern mentions *name* as a whole word.
-    """
-    bound = re.compile(rf"\b{re.escape(name)}\b")
-    depth = 0
-    body_depth = 0
-    pattern_start = 0
-    binds = False
-    in_body = False
-    in_guard = False
-    for found in _ARM_TOKENS.finditer(segment):
-        mark = found.group()
-        if mark in "([{":
-            depth += 1
-            if (
-                mark == "{"
-                and in_body
-                and _ARROW_TAIL.search(segment, 0, found.start()) is not None
-            ):
-                # Only a brace written directly after the arm's arrow opens the
-                # arm body; a struct literal (`Value { n: 0 }`) closes an inner
-                # expression and leaves the binding in scope.
-                body_depth = depth
-        elif mark in ")]}":
-            depth = max(depth - 1, 0)
-            if mark == "}" and depth == 0 and in_body and body_depth:
-                in_body = False
-                body_depth = 0
-                pattern_start = found.end()
-        elif depth:
-            continue
-        elif mark == "if":
-            if in_body or in_guard:
-                # The body's or the guard's own `if` decides nothing about the
-                # arm; only the first one, before the arrow, opens the guard.
-                continue
-            # The pattern's bindings are in scope in the guard, so the arm is
-            # active from here to the arrow even though the arrow is still to
-            # come.
-            binds = bound.search(segment[pattern_start : found.start()]) is not None
-            in_guard = True
-        elif mark == "=>":
-            if not in_guard:
-                binds = bound.search(segment[pattern_start : found.start()]) is not None
-            in_guard = False
-            in_body = True
-        else:
-            in_body = False
-            in_guard = False
-            pattern_start = found.end()
-    return binds if (in_body or in_guard) else False
-
-
-# Only a `match` writes arms, so only the brace it opens holds patterns. An
-# `if` beside the call (`if flag {}`) would otherwise be read as an arm guard
-# whose condition is a pattern.
-_MATCH: typ.Final = re.compile(r"\bmatch\b")
-
-
-def _opens_a_match(masked: str, base: int, brace: int) -> bool:
-    """Report whether the brace at *brace* opens a `match` body.
-
-    A `match` keyword's own item is the first brace or `;` at its level, so the
-    body brace is confirmed by reading the scrutinee from the keyword to it:
-    `match (a, b) { .. }` holds brackets before its body, and each is matched
-    rather than mistaken for the boundary. A scrutinee that is itself a block
-    (`match { hook() } { .. }`) is skipped whole, so the arm list is the brace
-    after it rather than the scrutinee's own brace.
-
-    Returns
-    -------
-    bool
-        True when a `match` written between *base* and *brace* opens the block
-        at *brace*.
-    """
-    for found in _MATCH.finditer(masked, base, brace):
-        item = top_level_item(masked, found.end())
-        if item is None:
-            continue
-        index, char = item
-        if char == "{" and index != brace:
-            close = scan_balanced(masked, index)
-            if close is not None:
-                item = top_level_item(masked, close)
-        if item == (brace, "{"):
-            return True
-    return False
-
-
-def match_arm_binds(masked: str, name: str, start: int, at: int) -> bool:
-    """Report whether the match arm holding *at* binds *name*.
-
-    A pattern binds every name it mentions, so a call written with that name
-    reaches the bound value rather than the free function:
-    `match callback { configure => configure(&mut command) }` calls the
-    callback. The blocks open at the call are read from the innermost out,
-    because the arm's body may be a block of its own: the match brace is the
-    one whose text holds the arm's `=>`. Only a brace confirmed to open a
-    `match` body is read, because an ordinary `if` condition is not an arm's
-    guard and its names are not bindings.
-
-    Returns
-    -------
-    bool
-        True when an arm pattern enclosing *at* mentions *name*.
-    """
-    blocks = open_braces(masked, start, at)
-    return any(
-        _arm_pattern_binds(masked[brace + 1 : at], name)
-        for brace in reversed(blocks)
-        if _opens_a_match(masked, start, brace)
-    )
-
-
-def open_braces(masked: str, base: int, at: int) -> list[int]:
-    """Return the offsets of the braces open at *at*, scanning from *base*.
-
-    The offsets identify the blocks rather than their depth, so two sibling
-    blocks that sit at the same depth are told apart.
-
-    Returns
-    -------
-    list[int]
-        The opening braces still unclosed at *at*, outermost first.
-    """
-    openers: list[int] = []
-    for index in range(base, min(at, len(masked))):
-        char = masked[index]
-        if char == "{":
-            openers.append(index)
-        elif char == "}" and openers:
-            openers.pop()
-    return openers
-
-
 # `ref` and `mut` may each be present, in either combination, before the name
 # a pattern binds; neither changes which name is bound.
 _BINDING: typ.Final = r"(?:(?:ref\s+)?mut\s+|ref\s+)?"
@@ -333,6 +166,21 @@ def _innermost(masked: str, start: int, at: int) -> int | None:
     return openers[-1] if openers else None
 
 
+class _GuardScan(typ.NamedTuple):
+    """The bracket depth and initializer state while a guard is scanned.
+
+    Attributes
+    ----------
+    depth:
+        The nesting depth of the brackets read so far.
+    seen_initializer:
+        True once anything but whitespace has been read since the `=`.
+    """
+
+    depth: int = 0
+    seen_initializer: bool = False
+
+
 def _guarded_block(masked: str, after: int, start: int, at: int) -> int | None:
     """Return the block an `if let` or `while let` after *after* guards at *at*.
 
@@ -355,32 +203,61 @@ def _guarded_block(masked: str, after: int, start: int, at: int) -> int | None:
         The guarded block's opening brace, or None when it does not hold *at*.
     """
     open_at = open_braces(masked, start, at)
-    depth = 0
-    # A block is an initializer block only when it is the whole initializer,
-    # that is, the first thing after the `=` (allowing whitespace). Once any
-    # other text has been read, the next depth-zero block is the guard's own,
-    # even when another block happens to follow it.
-    seen_initializer = False
+    scan = _GuardScan()
     index = after
     while index < at:
         char = masked[index]
-        if char in "([":
-            depth += 1
-            seen_initializer = True
-        elif char in ")]":
-            depth = max(depth - 1, 0)
-            seen_initializer = True
-        elif char == "{" and depth == 0:
-            close = scan_balanced(masked, index)
-            if not seen_initializer and close is not None:
-                index = close
-                seen_initializer = True
-                continue
-            return index if index in open_at else None
-        elif not char.isspace():
-            seen_initializer = True
+        if char == "{" and scan.depth == 0:
+            skipping = _guard_brace(masked, index, scan)
+            if skipping is None:
+                return index if index in open_at else None
+            index, scan = skipping
+            continue
+        scan = _guard_bracket(char, scan)
         index += 1
     return None
+
+
+def _guard_brace(
+    masked: str, index: int, scan: _GuardScan
+) -> tuple[int, _GuardScan] | None:
+    """Handle a depth-zero brace while scanning a guard's initializer.
+
+    An initializer block is skipped whole; the guard's own block ends the scan.
+    A block is an initializer block only when it is the whole initializer, that
+    is, the first thing after the `=` (allowing whitespace). Once any other
+    text has been read, the next depth-zero block is the guard's own, even when
+    another block happens to follow it.
+
+    Returns
+    -------
+    tuple[int, _GuardScan] | None
+        The next index and scan state when the brace is a skipped initializer
+        block, or None when it opens the guard's own block.
+    """
+    if scan.seen_initializer:
+        return None
+    close = scan_balanced(masked, index)
+    if close is None:
+        return None
+    return close, _GuardScan(depth=scan.depth, seen_initializer=True)
+
+
+def _guard_bracket(char: str, scan: _GuardScan) -> _GuardScan:
+    """Return the guard scan state after reading one non-brace character.
+
+    Returns
+    -------
+    _GuardScan
+        The updated scan state.
+    """
+    if char in "([":
+        return _GuardScan(depth=scan.depth + 1, seen_initializer=True)
+    if char in ")]":
+        return _GuardScan(depth=max(scan.depth - 1, 0), seen_initializer=True)
+    if char.isspace():
+        return scan
+    return _GuardScan(depth=scan.depth, seen_initializer=True)
 
 
 def _statement_end_after(masked: str, after: int) -> int:
@@ -398,19 +275,14 @@ def _statement_end_after(masked: str, after: int) -> int:
         The offset just past the statement, or the end of *masked*.
     """
     depth = 0
-    index = after
-    while index < len(masked):
+    for index in range(after, len(masked)):
         char = masked[index]
-        if char in "([{":
-            depth += 1
-        elif char in ")]}":
-            if depth == 0:
-                return index + 1
-            depth -= 1
-        elif char == ";" and depth == 0:
+        depth += _depth_change(char)
+        if depth < 0:
             return index + 1
-        index += 1
-    return index
+        if char == ";" and depth == 0:
+            return index + 1
+    return len(masked)
 
 
 def _let_holds(masked: str, start: int, at: int, found: re.Match[str]) -> bool:
@@ -427,9 +299,20 @@ def _let_holds(masked: str, start: int, at: int, found: re.Match[str]) -> bool:
         True when the binding governs *at*.
     """
     before = masked[start : found.start()].rstrip()
-    if re.search(r"(?<!\w)(?:if|while)$", before) is not None:
+    if _follows_a_condition(before):
         return _guarded_block(masked, found.end(), start, at) is not None
     return at >= _statement_end_after(masked, found.end())
+
+
+def _follows_a_condition(before: str) -> bool:
+    """Report whether the text before a `let` ends in `if` or `while`.
+
+    Returns
+    -------
+    bool
+        True when the `let` belongs to an `if let` or `while let` guard.
+    """
+    return re.search(r"(?<!\w)(?:if|while)$", before) is not None
 
 
 def _let_binds(masked: str, name: str, start: int, at: int) -> bool:
@@ -458,22 +341,47 @@ def _let_binds(masked: str, name: str, start: int, at: int) -> bool:
     """
     bound = re.compile(rf"\b{re.escape(name)}\b")
     binder = re.compile(rf"\blet\s+{_BINDING}{re.escape(name)}\b")
-    for found in binder.finditer(masked, start, at):
-        if _let_holds(masked, start, at, found) and _live(
-            masked, start, _innermost(masked, start, found.start()), at
-        ):
-            return True
+    if any(
+        _binding_governs(masked, start, at, found)
+        for found in binder.finditer(masked, start, at)
+    ):
+        return True
     pattern = re.compile(r"\blet\b([^=;]*?)\s*=")
-    for found in pattern.finditer(masked, start, at):
-        candidate = found[1]
-        destructures = any(char in candidate for char in "([{")
-        if not destructures or bound.search(candidate) is None:
-            continue
-        if _let_holds(masked, start, at, found) and _live(
-            masked, start, _innermost(masked, start, found.start()), at
-        ):
-            return True
-    return False
+    return any(
+        _destructures_name(found[1], bound)
+        and _binding_governs(masked, start, at, found)
+        for found in pattern.finditer(masked, start, at)
+    )
+
+
+def _binding_governs(masked: str, start: int, at: int, found: re.Match[str]) -> bool:
+    """Report whether a `let` binding is live and governs *at*.
+
+    Returns
+    -------
+    bool
+        True when the binding is in scope at *at* and its statement has ended
+        before it.
+    """
+    if not _let_holds(masked, start, at, found):
+        return False
+    declarer = _innermost(masked, start, found.start())
+    return _live(masked, start, declarer, at)
+
+
+def _destructures_name(candidate: str, bound: re.Pattern[str]) -> bool:
+    """Report whether a `let` pattern destructures and mentions the name.
+
+    Any bracket before the `=` makes the pattern a destructuring one.
+
+    Returns
+    -------
+    bool
+        True when the pattern destructures and binds the name.
+    """
+    if not any(char in candidate for char in "([{"):
+        return False
+    return bound.search(candidate) is not None
 
 
 def _loop_body(masked: str, after: int, at: int) -> int | None:
@@ -519,16 +427,11 @@ def _loop_body_open(masked: str, after: int) -> int | None:
     skipped = False
     while index < len(masked):
         char = masked[index]
-        if char in "([":
-            depth += 1
-        elif char in ")]":
-            depth = max(depth - 1, 0)
-        elif char == "{" and depth == 0:
+        if char == "{" and depth == 0:
             close = scan_balanced(masked, index)
             if close is None:
                 return None
-            immediately = not masked[previous:index].strip()
-            if not skipped and immediately and _followed_by_a_brace(masked, close):
+            if not skipped and _iterator_block(masked, previous, index, close):
                 # The block is the iterator expression, not the body: the
                 # body's brace follows it, and the next depth-zero brace is the
                 # body even when a block follows that one too.
@@ -537,8 +440,38 @@ def _loop_body_open(masked: str, after: int) -> int | None:
                 previous = index
                 continue
             return index
+        depth = _paren_depth(char, depth)
         index += 1
     return None
+
+
+def _paren_depth(char: str, depth: int) -> int:
+    """Return the parenthesis depth after reading *char*.
+
+    Returns
+    -------
+    int
+        The updated depth; inner braces do not change it.
+    """
+    if char in "([":
+        return depth + 1
+    if char in ")]":
+        return max(depth - 1, 0)
+    return depth
+
+
+def _iterator_block(masked: str, previous: int, index: int, close: int) -> bool:
+    """Report whether the block at *index* is the iterator expression.
+
+    Returns
+    -------
+    bool
+        True when the block starts where the expression starts and a brace
+        follows it.
+    """
+    if masked[previous:index].strip():
+        return False
+    return _followed_by_a_brace(masked, close)
 
 
 def _followed_by_a_brace(masked: str, close: int) -> bool:
@@ -652,9 +585,23 @@ def _item_shadows(masked: str, name: str, at: int, index: FileIndex) -> bool:
     declaration = re.compile(rf"\b(?:const|static)\s+(?:mut\s+)?\b{re.escape(name)}\b")
     for found in declaration.finditer(masked, item[0], close):
         declarer = open_braces(masked, item[0], found.start())
-        if not declarer or declarer[-1] == item[0] or declarer[-1] in at_blocks:
+        if _item_in_scope(declarer, item[0], at_blocks):
             return True
     return False
+
+
+def _item_in_scope(declarer: list[int], item: int, at_blocks: list[int]) -> bool:
+    """Report whether an item declared in *declarer* is in scope at the call.
+
+    Returns
+    -------
+    bool
+        True when the item sits at the enclosing function's own level or in a
+        block that also holds the call.
+    """
+    if not declarer:
+        return True
+    return declarer[-1] == item or declarer[-1] in at_blocks
 
 
 def imported(masked: str, name: str) -> bool:

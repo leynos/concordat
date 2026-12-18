@@ -248,34 +248,50 @@ def _balanced_close(text: str, open_at: int) -> int:
     int
         The offset of the balancing `)`, or -1 when the text has none.
     """
-    in_regex = False
-    escaped = False
-    matcher_start = False
-    for offset in range(open_at, len(text)):
-        char = text[offset]
-        if escaped:
-            escaped = False
+    # The predicate's own parenthesis begins the argument list; any later `(`
+    # is part of a bare matcher (`test(~foo()`) and ends nothing.
+    start = _argument_start(text, open_at + 1)
+    if start < len(text) and text[start] == "/":
+        closing = _closing(text, start + 1, "/")
+        return -1 if closing < 0 else _closing(text, closing + 1, ")")
+    return _closing(text, start, ")")
+
+
+def _argument_start(text: str, index: int) -> int:
+    """Return the first argument character, skipping spaces and escapes.
+
+    Returns
+    -------
+    int
+        The offset of the first character that could open a matcher, or the
+        text's end.
+    """
+    while index < len(text):
+        if text[index] == "\\":
+            index += 2
             continue
+        if not text[index].isspace():
+            return index
+        index += 1
+    return len(text)
+
+
+def _closing(text: str, index: int, closer: str) -> int:
+    """Return the offset of the first unescaped *closer* at or after *index*.
+
+    Returns
+    -------
+    int
+        The offset of *closer*, or -1 when none follows.
+    """
+    while index < len(text):
+        char = text[index]
         if char == "\\":
-            escaped = True
-            continue
-        if in_regex:
-            if char == "/":
-                in_regex = False
-            continue
-        if char.isspace():
-            continue
-        starts_matcher, matcher_start = matcher_start, False
-        if starts_matcher and char == "/":
-            in_regex = True
-            continue
-        if char == ")":
-            return offset
-        if char == "(" and offset == open_at:
-            # The predicate's own parenthesis begins the argument list; any
-            # later `(` is part of a bare matcher (`test(~foo()`) and ends
-            # nothing.
-            matcher_start = True
+            index += 2
+        elif char == closer:
+            return index
+        else:
+            index += 1
     return -1
 
 
@@ -308,34 +324,55 @@ def _filter_tokens(text: str) -> typ.Iterator[_FilterToken]:
     """
     index = 0
     while index < len(text):
-        if text[index].isspace():
+        found = _token_at(text, index)
+        if found is None:
             index += 1
             continue
-        kind = _OPERATOR_CHARS.get(text[index])
-        if kind is not None:
-            yield _FilterToken(kind, "", "")
-            index += 1
-            continue
-        word = _WORD.match(text, index)
-        if word is None:
-            yield _FilterToken("unknown", "", "")
-            index += 1
-            continue
-        name = word.group()
-        operator = _OPERATOR_WORDS.get(name)
-        if operator is not None:
-            yield _FilterToken(operator, "", "")
-            index = word.end()
-            continue
-        open_at = _after_space(text, word.end())
-        if open_at < len(text) and text[open_at] == "(":
-            close_at = _balanced_close(text, open_at)
-            if close_at >= 0:
-                yield _FilterToken("predicate", name, text[open_at + 1 : close_at])
-                index = close_at + 1
-                continue
-        yield _FilterToken("unknown", "", "")
-        index = word.end()
+        token, index = found
+        yield token
+
+
+def _token_at(text: str, index: int) -> tuple[_FilterToken, int] | None:
+    """Return the token at *index* and the offset that follows it.
+
+    Returns
+    -------
+    tuple[_FilterToken, int] | None
+        The token and the next offset, or None at whitespace.
+    """
+    if text[index].isspace():
+        return None
+    kind = _OPERATOR_CHARS.get(text[index])
+    if kind is not None:
+        return _FilterToken(kind, "", ""), index + 1
+    word = _WORD.match(text, index)
+    if word is None:
+        return _FilterToken("unknown", "", ""), index + 1
+    return _word_token(text, word)
+
+
+def _word_token(text: str, word: re.Match[str]) -> tuple[_FilterToken, int]:
+    """Return the token a word begins and the offset that follows it.
+
+    Returns
+    -------
+    tuple[_FilterToken, int]
+        The operator or predicate token, or an unknown one when neither
+        applies, and the next offset.
+    """
+    name = word.group()
+    operator = _OPERATOR_WORDS.get(name)
+    if operator is not None:
+        return _FilterToken(operator, "", ""), word.end()
+    open_at = _after_space(text, word.end())
+    if open_at < len(text) and text[open_at] == "(":
+        close_at = _balanced_close(text, open_at)
+        if close_at >= 0:
+            return (
+                _FilterToken("predicate", name, text[open_at + 1 : close_at]),
+                close_at + 1,
+            )
+    return _FilterToken("unknown", "", ""), word.end()
 
 
 def _predicate_arguments(text: str) -> list[str]:
