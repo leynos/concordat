@@ -24,10 +24,11 @@ another directory, or a wrapper script whose contents the audit does not read.
 from __future__ import annotations
 
 import pathlib
+import posixpath
 import re
 import typing as typ
 
-from .gate_scope_shell import FRESH_SHELL, ShellState, runnable
+from .gate_scope_shell import FRESH_SHELL, UNKNOWN_ARM, Frames, ShellState, runnable
 from .make_commands import command_start
 from .makefile_expansion import SHELL_DOLLAR, UNRESOLVED_MARK
 
@@ -39,6 +40,7 @@ __all__ = [
     "Tagged",
     "invocations_in",
     "read_commands",
+    "runner_group",
     "settle",
     "without_keywords",
 ]
@@ -104,6 +106,8 @@ class Invocation(typ.TypedDict):
     selects; `why` then says what stopped it. `changes_directory` is true when
     the command runs after a `cd` in the same line, or against a manifest other
     than the root one, so the root workspace's shape does not describe it.
+    `directory` is then the checkout-relative directory the command runs in,
+    when a literal `cd` or `--manifest-path` names it.
     """
 
     tool: str
@@ -115,6 +119,7 @@ class Invocation(typ.TypedDict):
     packages: list[str]
     excludes: list[str]
     changes_directory: bool
+    directory: typ.NotRequired[str | None]
 
 
 def _is_unresolved(word: str) -> bool:
@@ -352,7 +357,12 @@ def _fails_without_separator(tool: str, arguments: list[str]) -> bool:
 
 
 def _build(
-    tool: str, arguments: list[str], where: tuple[str, str], *, moved: bool
+    tool: str,
+    arguments: list[str],
+    where: tuple[str, str],
+    *,
+    moved: bool,
+    directory: str | None = None,
 ) -> Invocation:
     """Return the invocation a tool's selection arguments describe."""
     cargo_arguments = _cargo_half(tool, arguments)
@@ -370,7 +380,45 @@ def _build(
         "packages": packages,
         "excludes": excludes,
         "changes_directory": moved or _names_another_manifest(manifest),
+        "directory": _run_directory(manifest, directory, moved=moved),
     }
+
+
+def _normal(path: str) -> str | None:
+    """Return a checkout-relative literal path in its plain form, or ``None``.
+
+    Returns
+    -------
+    str | None
+        The normalised path, with ``.`` for the root; ``None`` for an absolute
+        path, one that leaves the checkout, or a word with an unresolved part.
+    """
+    if not path or _is_unresolved(path) or path.startswith(("/", "~", "-")):
+        return None
+    plain = posixpath.normpath(path)
+    return None if plain == ".." or plain.startswith("../") else plain
+
+
+def _run_directory(
+    manifest: str | None, directory: str | None, *, moved: bool
+) -> str | None:
+    """Return the directory a command runs in, when a literal path says so.
+
+    A `--manifest-path` names a manifest, so its directory is where the crate
+    is; with none, a literal `cd` chain says where the shell is.
+
+    Returns
+    -------
+    str | None
+        The checkout-relative directory, or ``None`` when the command runs at
+        the root or the reader cannot name where.
+    """
+    base = directory if moved else "."
+    if manifest is None:
+        return base if moved else None
+    if base is None or posixpath.basename(manifest) != "Cargo.toml":
+        return None
+    return _normal(posixpath.join(base, posixpath.dirname(manifest)))
 
 
 def _names_another_manifest(manifest: str | None) -> bool:
@@ -378,7 +426,9 @@ def _names_another_manifest(manifest: str | None) -> bool:
     return manifest is not None and manifest not in _ROOT_MANIFESTS
 
 
-def _wrapper(tool: str, where: tuple[str, str], *, moved: bool) -> Invocation:
+def _wrapper(
+    tool: str, where: tuple[str, str], *, moved: bool, directory: str | None
+) -> Invocation:
     """Return the unresolved fact for a wrapper script the audit does not read."""
     source, command = where
     return {
@@ -391,6 +441,7 @@ def _wrapper(tool: str, where: tuple[str, str], *, moved: bool) -> Invocation:
         "packages": [],
         "excludes": [],
         "changes_directory": moved,
+        "directory": directory if moved else None,
     }
 
 
@@ -400,8 +451,28 @@ def _moves_directory(words: list[str]) -> bool:
     return target not in {".", "./"}
 
 
+def _after_cd(words: list[str], state: ShellState) -> str | None:
+    """Return the directory a `cd` leaves the shell in, when a literal path says.
+
+    Returns
+    -------
+    str | None
+        The checkout-relative directory, or ``None`` when the target is not a
+        plain relative path or the shell was already somewhere unknown.
+    """
+    base = state.directory if state.moved else "."
+    if base is None or len(words) != 2:
+        return None
+    target = _normal(posixpath.join(base, words[1]))
+    return target if target != "." else None
+
+
 def _invocation_of(
-    words: list[str], where: tuple[str, str], *, moved: bool
+    words: list[str],
+    where: tuple[str, str],
+    *,
+    moved: bool,
+    directory: str | None = None,
 ) -> Invocation | None:
     """Return the gate-tool invocation one simple command makes, if it makes one."""
     start = command_start(words)
@@ -412,15 +483,21 @@ def _invocation_of(
     if any(word in _INFORMATION_FLAGS for word in arguments):
         return None
     if head == "whitaker" and arguments:
-        return _build("whitaker", arguments, where, moved=moved)
+        return _build("whitaker", arguments, where, moved=moved, directory=directory)
     if head == "cargo":
         subcommand, rest = split_cargo_subcommand(arguments)
         tool, own = _cargo_tool(subcommand, rest)
         # Cargo's global `-C <dir>` runs the command in another directory.
         in_directory = moved or _cargo_changes_directory(arguments, rest)
-        return _build(tool, own, where, moved=in_directory) if tool else None
+        if not tool:
+            return None
+        # Cargo's own `-C` names no path the reader follows, so it is unknown.
+        where_to = None if in_directory and not moved else directory
+        return _build(tool, own, where, moved=in_directory, directory=where_to)
     wrapped = _wrapper_tool(head)
-    return _wrapper(wrapped, where, moved=moved) if wrapped else None
+    return (
+        _wrapper(wrapped, where, moved=moved, directory=directory) if wrapped else None
+    )
 
 
 def without_keywords(words: list[str]) -> list[str]:
@@ -440,7 +517,7 @@ def without_keywords(words: list[str]) -> list[str]:
     return words[start:]
 
 
-type Tagged = tuple[Invocation, tuple[int, ...]]
+type Tagged = tuple[Invocation, Frames]
 
 _BRANCH_REASON: typ.Final = (
     "it is in one branch of a shell condition the audit does not evaluate, and "
@@ -470,36 +547,121 @@ def read_commands(
         the state the next line starts from.
     """
     kept, after = runnable(segments, state)
-    moved = state.moved
+    here = state
     found: list[Tagged] = []
     for raw_words, frames in kept:
         words = without_keywords(raw_words)
         start = command_start(words)
         if words[start : start + 1] == ["cd"]:
-            moved = moved or _moves_directory(words[start:])
+            here = _cd(words[start:], here)
             continue
-        invocation = _invocation_of(words, where, moved=moved)
+        invocation = _invocation_of(
+            words, where, moved=here.moved, directory=here.directory
+        )
         if invocation is not None:
             found.append((invocation, frames))
-    return found, after._replace(moved=moved)
+    return found, after._replace(moved=here.moved, directory=here.directory)
 
 
-def settle(found: list[Tagged], forks: frozenset[int]) -> list[Invocation]:
-    """Return the invocations, those in alternative shell branches unplaced.
+def _cd(words: list[str], state: ShellState) -> ShellState:
+    """Return the shell after a `cd`: moved if it leaves the root, and where to."""
+    if not _moves_directory(words) and not state.moved:
+        return state
+    return state._replace(moved=True, directory=_after_cd(words, state))
+
+
+def runner_group(tool: str) -> str:
+    """Return the tool a runner counts under when the policy judges coverage.
+
+    `cargo nextest run` and `cargo test` are two runners of the tests, and the
+    policy counts their commands together.
+
+    Returns
+    -------
+    str
+        `tests` for nextest and `cargo test`, else the tool's own name.
+    """
+    return "tests" if tool in {"nextest", "test"} else tool
+
+
+type _Signature = tuple[object, ...]
+
+
+def _signature(invocation: Invocation) -> _Signature:
+    """Return what an invocation selects, ignoring where it is and which runner."""
+    return (
+        runner_group(invocation["tool"]),
+        invocation["workspace_flag"],
+        tuple(sorted(invocation["packages"])),
+        tuple(sorted(invocation["excludes"])),
+    )
+
+
+def _arm_signatures(
+    found: list[Tagged], forks: frozenset[tuple[int, int]]
+) -> dict[tuple[int, int], set[_Signature]]:
+    """Return what each branch of each fork selects, nested branches included."""
+    arms: dict[tuple[int, int], set[_Signature]] = {
+        pair: set() for pair in forks if pair[1] != UNKNOWN_ARM
+    }
+    for invocation, frames in found:
+        if invocation["resolved"] and not invocation["changes_directory"]:
+            for frame in frames:
+                if frame in arms:
+                    arms[frame].add(_signature(invocation))
+    return arms
+
+
+def _is_alternative(
+    invocation: Invocation,
+    frames: Frames,
+    forks: frozenset[tuple[int, int]],
+    arms: dict[tuple[int, int], set[_Signature]],
+) -> bool:
+    """Return whether an invocation is in a fork whose branches differ.
+
+    Returns
+    -------
+    bool
+        False when it is outside every fork, or when every branch of each fork
+        around it runs a command that selects exactly what it does.
+    """
+    fork_uids = {uid for uid, _ in forks}
+    around = [frame for frame in frames if frame[0] in fork_uids]
+    if not around:
+        return False
+    if not invocation["resolved"] or invocation["changes_directory"]:
+        return True
+    signature = _signature(invocation)
+    return any(
+        (uid, UNKNOWN_ARM) in forks
+        or any(
+            signature not in sigs for (other, _), sigs in arms.items() if other == uid
+        )
+        for uid, _ in around
+    )
+
+
+def settle(found: list[Tagged], forks: frozenset[tuple[int, int]]) -> list[Invocation]:
+    """Return the invocations, those in differing shell branches unplaced.
 
     `if [ ... ]; then cargo test -p a; else cargo test -p b; fi` runs one of its
     commands, so neither covers a member on every run, and their union is not
     coverage. Every command inside an `if` with an `elif` or `else` is
-    indeterminate.
+    indeterminate, unless every branch of that `if` runs a command that selects
+    the same packages: `if command -v cargo-nextest; then cargo nextest run
+    --workspace; else cargo test --workspace; fi` covers the workspace whichever
+    branch runs, and a branch with no such command does not.
 
     Returns
     -------
     list[Invocation]
         The invocations without their tags.
     """
+    arms = _arm_signatures(found, forks)
     return [
         {**invocation, "resolved": False, "why": _BRANCH_REASON}
-        if forks.intersection(frames)
+        if _is_alternative(invocation, frames, forks, arms)
         else invocation
         for invocation, frames in found
     ]

@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import typing as typ
 
+from .gate_scope_foreign import without_foreign_crates
 from .gate_scope_sources import (
     GATE_TARGETS,
     GateLines,
@@ -159,6 +160,10 @@ def build_gate_scope_envelope(
         has_makefile=has_makefile,
         elsewhere={i["tool"] for i in from_ci.invocations},
     )
+    invocations = [*from_make.invocations, *from_ci.invocations]
+    root_manifest = reader.toml(checkout / CARGO_MANIFEST) if has_manifest else None
+    if root_manifest is not None:
+        invocations = without_foreign_crates(invocations, reader, root_manifest)
     return {
         "schema_version": ENVELOPE_SCHEMA_VERSION,
         "kind": ENVELOPE_KIND,
@@ -172,7 +177,7 @@ def build_gate_scope_envelope(
             "targets": from_make.targets,
             "is_resolved": from_make.is_resolved,
         },
-        "invocations": [*from_make.invocations, *from_ci.invocations],
+        "invocations": invocations,
         "examples": markdown_examples(checkout, root) if has_manifest else [],
         "unreadable": [*reader.unreadable, *from_make.unreadable, *from_ci.unreadable],
     }

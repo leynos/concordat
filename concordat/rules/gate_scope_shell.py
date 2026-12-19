@@ -17,7 +17,16 @@ from __future__ import annotations
 
 import typing as typ
 
-__all__ = ["FRESH_SHELL", "Branch", "Kept", "ShellState", "merge_states", "runnable"]
+__all__ = [
+    "FRESH_SHELL",
+    "UNKNOWN_ARM",
+    "Branch",
+    "Frames",
+    "Kept",
+    "ShellState",
+    "merge_states",
+    "runnable",
+]
 
 
 class Branch(typ.NamedTuple):
@@ -27,11 +36,14 @@ class Branch(typ.NamedTuple):
     later ones do not. `active` is true when this branch can run. `uid` names an
     `if` whose condition is not constant (``-1`` for a constant one), so the
     commands of its branches can be told apart from the commands around it.
+    `arm` numbers the branch within its `if`: the first is 0, each `elif` or
+    `else` the next.
     """
 
     taken: bool
     active: bool
     uid: int = -1
+    arm: int = 0
 
 
 class ShellState(typ.NamedTuple):
@@ -42,17 +54,27 @@ class ShellState(typ.NamedTuple):
     the next command, outermost first. `forks` holds the `uid` of every
     non-constant `if` that has an `elif` or `else`, whose branches are
     alternatives: one run takes one. `count` numbers the non-constant `if`s.
+    `forks` holds an `(uid, arm)` pair for every branch of such an `if`, so a
+    caller can tell whether each alternative runs the same thing. A fork that
+    alternative readings of a probe line made has the one pair `(uid, UNKNOWN_ARM)`:
+    its alternatives cannot be told apart.
     """
 
     moved: bool = False
+    # Where the shell is when a literal `cd` chain got it there; ``None`` when
+    # it is at the root or somewhere the reader cannot name.
+    directory: str | None = None
     branches: tuple[Branch, ...] = ()
-    forks: frozenset[int] = frozenset()
+    forks: frozenset[tuple[int, int]] = frozenset()
     count: int = 0
 
 
 FRESH_SHELL: typ.Final = ShellState()
+# The arm of a fork whose alternatives the reader cannot tell apart.
+UNKNOWN_ARM: typ.Final = -1
 
-type Kept = tuple[list[str], tuple[int, ...]]
+type Frames = tuple[tuple[int, int], ...]
+type Kept = tuple[list[str], Frames]
 type _Advance = tuple[ShellState, list[str] | None]
 
 
@@ -72,9 +94,16 @@ def _is_live(branches: tuple[Branch, ...]) -> bool:
     return all(branch.active for branch in branches)
 
 
-def _frames(branches: tuple[Branch, ...]) -> tuple[int, ...]:
-    """Return the `uid` of every enclosing non-constant `if`."""
-    return tuple(branch.uid for branch in branches if branch.uid >= 0)
+def _frames(branches: tuple[Branch, ...]) -> Frames:
+    """Return the `(uid, arm)` of every enclosing non-constant `if`."""
+    return tuple((branch.uid, branch.arm) for branch in branches if branch.uid >= 0)
+
+
+def _arms(current: Branch) -> frozenset[tuple[int, int]]:
+    """Return the fork pairs a branch ending in an `elif` or `else` adds."""
+    if current.uid < 0:
+        return frozenset()
+    return frozenset({(current.uid, current.arm), (current.uid, current.arm + 1)})
 
 
 def _open(state: ShellState, words: list[str]) -> _Advance:
@@ -95,17 +124,17 @@ def _next_test(state: ShellState, words: list[str]) -> _Advance:
     if not state.branches:
         return state, None
     *outer, current = state.branches
-    forks = state.forks | {current.uid} if current.uid >= 0 else state.forks
+    forks = state.forks | _arms(current)
     if current.taken:
-        skipped = Branch(taken=True, active=False, uid=current.uid)
+        skipped = Branch(taken=True, active=False, uid=current.uid, arm=current.arm + 1)
         return state._replace(branches=(*outer, skipped))._replace(forks=forks), None
     verdict = _truth(words[1:])
-    uid, count = current.uid, state.count
+    uid, count, arm = current.uid, state.count, current.arm + 1
     if verdict is None and uid < 0:
         # An unknown test that follows a constant one is a condition of its own;
         # it is a fork only if an `elif` or `else` follows it.
-        uid, count = count, count + 1
-    branch = Branch(verdict is True, verdict is not False, uid)
+        uid, count, arm = count, count + 1, 0
+    branch = Branch(verdict is True, verdict is not False, uid, arm)
     moved = state._replace(branches=(*outer, branch), forks=forks, count=count)
     runs = verdict is None and _is_live(moved.branches)
     return moved, words if runs else None
@@ -116,8 +145,8 @@ def _otherwise(state: ShellState, words: list[str]) -> _Advance:
     if not state.branches:
         return state, words[1:] or None
     *outer, current = state.branches
-    forks = state.forks | {current.uid} if current.uid >= 0 else state.forks
-    branch = Branch(current.taken, not current.taken, current.uid)
+    forks = state.forks | _arms(current)
+    branch = Branch(current.taken, not current.taken, current.uid, current.arm + 1)
     moved = state._replace(branches=(*outer, branch))._replace(forks=forks)
     return moved, (words[1:] or None) if _is_live(moved.branches) else None
 
@@ -198,8 +227,10 @@ def merge_states(states: list[ShellState]) -> ShellState:
         return states[0] if states else FRESH_SHELL
     count = max(state.count for state in states)
     branches, forks = _merge_blocks([state.branches for state in states], count)
+    directories = {state.directory for state in states}
     return ShellState(
         moved=any(state.moved for state in states),
+        directory=directories.pop() if len(directories) == 1 else None,
         branches=branches,
         forks=frozenset().union(*(state.forks for state in states), forks),
         count=count + len(branches),
@@ -208,16 +239,16 @@ def merge_states(states: list[ShellState]) -> ShellState:
 
 def _merge_blocks(
     open_blocks: list[tuple[Branch, ...]], count: int
-) -> tuple[tuple[Branch, ...], frozenset[int]]:
+) -> tuple[tuple[Branch, ...], frozenset[tuple[int, int]]]:
     """Return the `if` blocks open in every alternative, and the forks they add.
 
     Returns
     -------
-    tuple[tuple[Branch, ...], frozenset[int]]
-        The merged blocks, and the `uid` of each new fork.
+    tuple[tuple[Branch, ...], frozenset[tuple[int, int]]]
+        The merged blocks, and an unknown-arm pair for each new fork.
     """
     merged: list[Branch] = []
-    forks: set[int] = set()
+    forks: set[tuple[int, int]] = set()
     for depth in range(max(len(blocks) for blocks in open_blocks)):
         at_depth = {
             blocks[depth] if depth < len(blocks) else None for blocks in open_blocks
@@ -225,7 +256,7 @@ def _merge_blocks(
         block, is_fork = _merge_depth(at_depth, count + depth)
         merged.append(block)
         if is_fork:
-            forks.add(block.uid)
+            forks.add((block.uid, UNKNOWN_ARM))
     return tuple(merged), frozenset(forks)
 
 
