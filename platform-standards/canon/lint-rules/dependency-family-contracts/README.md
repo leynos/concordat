@@ -10,11 +10,18 @@ and Dependabot configuration, plus the relationship data in
 A relationship applies only where the repository declares every member, in any
 governed manifest: the Cargo surfaces and the member crates of each governed
 workspace root (nested and workspace-inherited dependencies included,
-`package =` renames resolved to the published name) and the root
-`pyproject.toml`. Members are read for these facts only and are not Rust
-surfaces, so a workspace needs no member declared in `language.rust.surfaces`.
-Facts are collected outside policy evaluation; the policy opens no file and
-contacts no registry.
+`package =` renames resolved to the published name), and every `pyproject.toml`
+outside hidden and vendored trees (nested projects included). Members are read
+for these facts only and are not Rust surfaces, so a workspace needs no member
+declared in `language.rust.surfaces`. Facts are collected outside policy
+evaluation; the policy opens no file and contacts no registry.
+
+Dependabot entries are compared with the branch the checkout is reading. An
+entry without `target-branch` applies to the default branch; one naming a
+different branch covers nothing here, while one naming the audited branch
+counts. When the checkout is detached and its branch is unknown, an entry
+carrying `target-branch` makes the affected coverage and monitoring facts
+indeterminate rather than reporting missing coverage.
 
 ## Rules
 
@@ -77,11 +84,13 @@ contacts no registry.
 - **DF-008** A Python or Cargo surface is not monitored by its native
   ecosystem, or the same Python requirements are covered by both `pip` and `uv`
   entries. Repair: keep one native entry per surface. A pip group's
-  `dependency-type` is read against the declaration's own kind, so a group
-  restricted to development dependencies does not cover a runtime one; an
-  optional dependency is development unless its extra is named `default`,
-  `install_requires` or `dependencies`, which Dependabot's pip production check
-  treats as production.
+  `dependency-type` is read against the declaration's kind, and Dependabot
+  merges a package's requirements in one project into a single dependency whose
+  groups are the union, so a package declared in any production group is
+  production throughout that project, including when it also appears in a
+  development extra. An optional dependency is development unless its extra is
+  named `default`, `install_requires` or `dependencies`, which Dependabot's pip
+  production check treats as production.
 - **DF-009** An action a `dependencies.derived_inputs` entry declares as its
   canonical value is not among that entry's reviewed SHAs. Only registered
   actions are checked: a SHA-pinned action no derived input names is outside
@@ -175,9 +184,13 @@ data carries no estate-wide version number.
 
 ## What the rule declines to judge
 
-- Every `pyproject.toml` outside hidden and vendored trees is read, each
-  against the `uv.lock` beside it and the Dependabot entries for its own
-  directory (an entry for the root does not cover a nested project).
+- Every `pyproject.toml` outside hidden and vendored trees is read. A
+  standalone nested project uses the `uv.lock` beside it and the Dependabot
+  entries for its own directory (an entry for the root does not cover it). A
+  project that a root `[tool.uv.workspace]` lists as a member uses the root
+  `uv.lock`, its entry for the member owns the edges its declarations carry, a
+  lock left beside the member is stale and is not read, and the root's
+  Dependabot entry covers it.
 - Multi-ecosystem groups are read as coordination evidence: members that all
   join one group the file defines, with `patterns` that take each member,
   arrive as a single pull request. That records coordination but does not clear

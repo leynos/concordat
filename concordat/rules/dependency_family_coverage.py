@@ -24,9 +24,14 @@ from __future__ import annotations
 
 import fnmatch
 import pathlib
-import re
 import typing as typ
 
+from .dependency_family_branch_scope import (
+    directory_matches,
+    entry_covers,
+    entry_directories,
+    has_unknown_branch_entry,
+)
 from .dependency_family_ignores import IgnoreRule, ignore_rules, is_ignored
 from .dependency_family_shapes import mapping, normalise, sequence
 from .dependency_family_update_types import (
@@ -71,35 +76,6 @@ class Coverage(typ.TypedDict):
     breaking_update_type: str | None
     ignore_rules: list[IgnoreRule]
     multi_ecosystem_group: GroupMatch | None
-
-
-def directory_matches(pattern: str, directory: str) -> bool:
-    """Return whether a Dependabot directory glob covers *directory*.
-
-    `*` stays within one path segment and `**` spans segments, as Dependabot
-    reads them; a leading or trailing slash is optional in the configuration.
-
-    Returns
-    -------
-    bool
-        Whether the glob covers the directory.
-    """
-    wanted = "/" + directory.strip("/")
-    glob = "/" + pattern.strip("/")
-    tokens = {"**/": "(?:.*/)?", "**": ".*", "*": "[^/]*"}
-    regex = "".join(
-        tokens.get(part, re.escape(part)) for part in re.split(r"(\*\*/|\*\*|\*)", glob)
-    )
-    return re.fullmatch(regex, wanted) is not None
-
-
-def entry_directories(entry: dict[str, object]) -> list[str]:
-    """Return the directories one `updates` entry lists."""
-    listed = sequence(entry.get("directories"))
-    if listed is not None:
-        return [str(item) for item in listed]
-    single = entry.get("directory")
-    return [str(single)] if single is not None else []
 
 
 def _group_types(value: object) -> list[str] | None:
@@ -215,29 +191,6 @@ def _missing_coverage(reason: str, breaking: str | None) -> Coverage:
     }
 
 
-def _entry_covers(entry: object, ecosystem: str, directory: str) -> bool:
-    """Return whether an `updates` entry updates *ecosystem* in *directory*.
-
-    An entry with a `target-branch` updates the manifests on that branch, not
-    the default branch's. The audit reads the checked-out default branch, so
-    such an entry neither covers the manifest nor protects it with an ignore
-    rule: a release-branch job that ignores a member says nothing about the
-    job that can still update it on the default branch.
-
-    Returns
-    -------
-    bool
-        Whether the entry's job applies to this checkout's manifests.
-    """
-    table = mapping(entry)
-    return (
-        table is not None
-        and table.get("target-branch") is None
-        and table.get("package-ecosystem") == ecosystem
-        and any(directory_matches(p, directory) for p in entry_directories(table))
-    )
-
-
 def _covering_directory(
     entry: dict[str, object], directories: cabc.Sequence[str]
 ) -> str:
@@ -312,6 +265,8 @@ def coverage(
     ecosystem: str,
     directories: cabc.Sequence[str],
     target: Target,
+    *,
+    branch: str | None = None,
 ) -> Coverage:
     """Return how Dependabot's configuration treats one published package.
 
@@ -327,6 +282,9 @@ def coverage(
         The published package name Dependabot matches, the resolved or
         declared representative version, and the dependency type it reads for
         the declaration.
+    branch:
+        The branch under audit, used to compare each entry's `target-branch`;
+        None when the checkout's branch cannot be established.
 
     Returns
     -------
@@ -344,7 +302,13 @@ def coverage(
             "the Dependabot configuration has no updates", breaking
         )
     python = ecosystem in {"pip", "uv"}
-    covering = _covering_entries(updates, ecosystem, directories)
+    if has_unknown_branch_entry(updates, ecosystem, directories, branch):
+        return _missing_coverage(
+            f"the audited branch is unknown, so a target-branch {ecosystem} "
+            f"entry covering {directories[0]} cannot be compared",
+            breaking,
+        )
+    covering = _covering_entries(updates, ecosystem, directories, branch)
     if not covering:
         return _missing_coverage(
             f"no {ecosystem} entry covers {directories[0]}", breaking
@@ -458,7 +422,10 @@ def _is_held_back(
 
 
 def _covering_entries(
-    updates: list[object], ecosystem: str, directories: cabc.Sequence[str]
+    updates: list[object],
+    ecosystem: str,
+    directories: cabc.Sequence[str],
+    branch: str | None = None,
 ) -> list[tuple[int, dict[str, object]]]:
     """Return the entries covering the nearest directory that any entry covers.
 
@@ -471,7 +438,7 @@ def _covering_entries(
         found = [
             (index, typ.cast("dict[str, object]", entry))
             for index, entry in enumerate(updates)
-            if _entry_covers(entry, ecosystem, directory)
+            if entry_covers(entry, ecosystem, directory, branch)
         ]
         if found:
             return found

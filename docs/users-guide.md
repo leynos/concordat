@@ -456,13 +456,21 @@ A relationship applies only where the repository declares every member:
   request, so one CI run sees the pair; it does not choose compatible versions
   and proves no ABI compatibility, so the tuple is still reported unless a
   bound, ignore rule or `fixed_from` floor protects it. The same shared group
-  does take a family together (DF-001 and DF-003). Dependabot builds one job
-  per entry, and an entry that joins a group runs only that group, over the
-  dependencies its `patterns` take, so the rule reads the first entry covering
-  a directory that actually processes each package: a group entry for what its
-  `patterns` take, otherwise the first entry that does not ignore it. An
-  ecosystem that needs the rest of its dependencies updated keeps a second,
-  plain entry beside the group entry, ignoring the group's members;
+  coordinates a family and clears DF-001 and DF-003, but it is not an
+  entry-level narrow group: when the entries' own groups do not take the family
+  together for an update class, Dependabot's selection is unverified and the
+  family is indeterminate (DF-006) unless every job holds it back for that
+  class. Dependabot builds one job per entry, and an entry that joins a group
+  runs only that group, over the dependencies its `patterns` take, so the rule
+  reads the first entry covering a directory that actually processes each
+  package: a group entry for what its `patterns` take, otherwise the first
+  entry that does not ignore it. An ecosystem that needs the rest of its
+  dependencies updated keeps a second, plain entry beside the group entry,
+  ignoring the group's members. An entry's `target-branch` is compared with the
+  branch the checkout is reading: an entry targeting another branch covers
+  nothing, one naming the audited branch counts, and when the checkout is
+  detached and its branch is unknown an entry with `target-branch` makes the
+  affected facts indeterminate rather than reporting missing coverage;
 - a type identity must resolve to one version in the lock, and to the version
   the declaration names (DF-007). The lock must also record an edge from one
   member to another: two packages that are only siblings under the same project
@@ -507,8 +515,14 @@ A relationship applies only where the repository declares every member:
   indeterminate rather than resolved. A uv identity keeps its source, so two
   entries of one name and version from different URLs stay distinct. A nested
   manifest that names no related package draws nothing. A directory that cannot
-  be listed during that scan is reported the same way. An indeterminate result
-  is never rendered as compliant.
+  be listed during that scan is reported the same way. The nearest ancestor
+  `[workspace]` owns inheritance even when it has no `[workspace.dependencies]`
+  table, so a key defined only at the checkout root stays unresolved. A Cargo
+  declaration also records the feature lanes that activate an optional
+  dependency and whether its default features stay enabled: a member's inherited
+  `default-features = true` turns defaults on against a workspace `false`,
+  while `false` against an enabled workspace is rejected or ignored by edition
+  and reads as unknown. An indeterminate result is never rendered as compliant.
 
 To keep an older generation deliberately, record an exception in `.concordat`:
 

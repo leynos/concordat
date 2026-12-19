@@ -270,24 +270,51 @@ test_workspace_member_grouped if {
 # rest. The family is grouped, and the plain entries' breaking-class ignores
 # hold every tuple member back.
 # The group entry still takes maturin, so the plain entry's breaking-class
-# ignore protects nothing and the tuple is reported.
+# ignore protects nothing and the tuple is reported. The PyO3 family is taken
+# by the multi-ecosystem group alone, so Dependabot's selection between that
+# and the shadowed entry-level narrow group is unverified (DF-006).
 test_maturin_ignore_beside_group if {
   findings := policy.deny with input as data.fixtures.maturin_ignore_beside_group
-  ids(findings) == {"DF-002"}
+  profile(findings) == {["DF-002", "noncompliant"], ["DF-006", "indeterminate"]}
 }
 
 # The handling group entry ignores maturin but the plain pip entry does not, so
-# that job can still move it alone and the tuple is reported.
+# that job can still move it alone and the tuple is reported; the PyO3 family
+# precedence is likewise unverified.
 test_maturin_ignore_on_group_only if {
   findings := policy.deny with input as data.fixtures.maturin_ignore_on_group_only
-  ids(findings) == {"DF-002"}
+  profile(findings) == {["DF-002", "noncompliant"], ["DF-006", "indeterminate"]}
 }
 
-# The release-branch entry ignores maturin, but the default-branch entries that
+# The release-branch entry ignores maturin, but the audited-branch entries that
 # can still update it do not, so counting that rule would suppress DF-002.
 test_maturin_release_branch_ignore if {
   findings := policy.deny with input as data.fixtures.maturin_release_branch_ignore
   ids(findings) == {"DF-002"}
+}
+
+# An entry whose target-branch names the audited branch still updates it, so
+# the family stays grouped and the surface stays monitored.
+test_maturin_target_branch_audited if {
+  findings := policy.deny with input as data.fixtures.maturin_target_branch_audited
+  count(findings) == 0
+}
+
+# The audited-branch jobs hold every tuple member back while a release-branch
+# pip job in the same ecosystem ignores nothing. Excluding that entry keeps
+# the tuple protected; removing branch filtering would report DF-002.
+test_maturin_release_branch_unignored if {
+  findings := policy.deny with input as data.fixtures.maturin_release_branch_unignored
+  count(findings) == 0
+}
+
+# Without Git metadata the audited branch is unknown, so a target-branch entry
+# cannot be compared: the result is uncertain rather than missing coverage.
+test_maturin_branch_unknown if {
+  findings := policy.deny with input as data.fixtures.maturin_branch_unknown
+  profile(findings) == {["DF-006", "indeterminate"]}
+  some finding in findings
+  contains(finding.msg, "audited branch is unknown")
 }
 
 test_maturin_two_entries if {

@@ -203,7 +203,11 @@ def inherited_workspace(
     and workspace share one file. A named workspace may be a sibling rather
     than an ancestor, so it is resolved relative to the manifest's directory. A
     more distant workspace's table is never used, which is why this does not
-    merge every governed workspace.
+    merge every governed workspace. The nearest workspace owns the lookup even
+    when it has no `[workspace.dependencies]` table: treating that table as
+    missing would let a key defined only outside it resolve, and only the
+    checkout-root fallback used when no workspace exists at all supplies a
+    table then.
 
     Returns
     -------
@@ -213,9 +217,9 @@ def inherited_workspace(
     if named is not None:
         return _named_table(manifest, documents, named)
     for directory in manifest.parents:
-        listed = _workspace_dependencies(directory, documents)
-        if listed is not None:
-            return {**(fallback or {}), **listed}
+        document = documents.get(directory / "Cargo.toml") or {}
+        if workspace_info(document) is not None:
+            return dict(_workspace_dependencies(directory, documents) or {})
     return fallback or {}
 
 

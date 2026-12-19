@@ -597,6 +597,7 @@ class EnvelopeContext(typ.NamedTuple):
 
     checkout: pathlib.Path
     config: ConfigFile | None
+    branch: str | None
     problems: list[str]
 
 
@@ -612,13 +613,14 @@ def _collected_facts(
         [fact["path"] for fact in unmonitored],
     )
     declarations, monitoring = cargo_declarations(
-        context.checkout, context.config, context.problems, scope
+        context.checkout, context.config, context.problems, scope, branch=context.branch
     )
     python_edges, python_monitoring = python_declarations(
         context.checkout,
         context.config,
         context.problems,
         _member_names(relationships, {"pip", "uv"}),
+        branch=context.branch,
     )
     return declarations + python_edges, monitoring + python_monitoring
 
@@ -661,12 +663,13 @@ def build_dependency_family_envelope(
     identifiers = [str(relationship["id"]) for relationship in relationships]
     concordat = _read_concordat(checkout / ".concordat", problems)
     section = _dependencies_section(concordat, problems)
-    context = EnvelopeContext(checkout, config, problems)
+    repository_facts = repository(checkout)
+    context = EnvelopeContext(checkout, config, repository_facts["branch"], problems)
     declarations, monitoring = _collected_facts(context, section, relationships)
     return {
         "schema_version": ENVELOPE_SCHEMA_VERSION,
         "kind": ENVELOPE_KIND,
-        "repository": repository(checkout),
+        "repository": repository_facts,
         "relationships_version": version,
         "relationships": relationships,
         "family_contracts": _family_contracts(section, identifiers, problems),

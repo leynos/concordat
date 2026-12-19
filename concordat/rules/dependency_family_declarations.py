@@ -40,7 +40,7 @@ from .dependency_family_facts import (
     Declaration,
     Monitoring,
     classify,
-    covered_ecosystems,
+    monitoring_coverage,
     no_resolution,
     read_lock,
     representative,
@@ -349,6 +349,8 @@ def cargo_declarations(
     config: ConfigFile | None,
     problems: list[str],
     scope: DeclarationScope,
+    *,
+    branch: str | None = None,
 ) -> tuple[list[Declaration], list[Monitoring]]:
     """Return every dependency edge and monitoring fact of the Cargo surfaces."""
     surfaces, documents = _cargo_surfaces(checkout, problems, scope)
@@ -358,7 +360,9 @@ def cargo_declarations(
     # The workspace reader resolves inheritance against the nearest workspace,
     # honouring `package.workspace`, and refuses a root it cannot reach safely.
     inherited_by_path = inherited_tables(checkout, surfaces, problems)
-    context = SurfaceContext(checkout, config, membership, scope.members, problems)
+    context = SurfaceContext(
+        checkout, config, branch, membership, scope.members, problems
+    )
     declarations: list[Declaration] = []
     monitoring: list[Monitoring] = []
     for surface in sorted(surfaces, key=lambda item: str(item["path"])):
@@ -372,14 +376,19 @@ def cargo_declarations(
         # which the root surface already contributes, so only a surface that
         # Dependabot can update in its own right carries a monitoring fact.
         if surface.get("role") != "workspace-member":
+            covered, reason = monitoring_coverage(
+                config,
+                cargo_directories(checkout, manifest, membership),
+                native="cargo",
+                branch=branch,
+            )
             monitoring.append({
                 "manifest": manifest,
                 "directory": directories_of(manifest)[0],
                 "native": "cargo",
-                "covered": covered_ecosystems(
-                    config, cargo_directories(checkout, manifest, membership)
-                ),
+                "covered": covered,
                 "duplicate": False,
+                "reason": reason,
             })
         declarations.extend(
             _surface_declarations(context, (manifest, parsed), inherited, problems)
@@ -486,6 +495,7 @@ class SurfaceContext(typ.NamedTuple):
 
     checkout: pathlib.Path
     config: ConfigFile | None
+    branch: str | None
     membership: dict[pathlib.PurePosixPath, set[pathlib.Path]]
     member_names: cabc.Collection[str]
     problems: list[str]
@@ -769,5 +779,6 @@ def _cargo_declaration(
             "cargo",
             cargo_directories(context.checkout, manifest, context.membership),
             Target(edge.package, edge.version),
+            branch=context.branch,
         ),
     }
