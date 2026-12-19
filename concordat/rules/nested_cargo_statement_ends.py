@@ -1,17 +1,24 @@
 """Find the `;` offsets that end a statement in a command's window.
 
-A `;` inside a block given to one of the command's own argument calls does not
-end the statement, because the chain continues after the block closes. A `;`
-inside square brackets is an array repeat, not a statement boundary. Every
-other `;` ends a statement, whether or not it sits inside parentheses, so a
-spliced helper's body splits as it would on its own.
+A `;` inside a block given to one of the command's own argument calls or to a
+builder method on its chain does not end the statement, because the chain
+continues after the block closes. A `;` inside square brackets is an array
+repeat, not a statement boundary. Every other `;` ends a statement, whether or
+not it sits inside parentheses, so a spliced helper's body splits as it would
+on its own.
 """
 
 from __future__ import annotations
 
+import re
 import typing as typ
 
 from .nested_cargo_words import _ARGUMENT_CALL
+
+# A method call on a chain receiver, such as `.current_dir(..)`, is a builder
+# call as much as `.arg(..)` is: a block argument it is given may hold a
+# statement of its own without ending the chain.
+_METHOD_CALL: typ.Final = re.compile(r"\.\s*[A-Za-z_]\w*\s*\(")
 
 
 class _EndScan:
@@ -84,6 +91,7 @@ def _statement_ends(masked: str) -> typ.Iterator[int]:
         The offset of a `;` that ends a statement, in source order.
     """
     argument_parens = {found.end() - 1 for found in _ARGUMENT_CALL.finditer(masked)}
+    argument_parens.update(found.end() - 1 for found in _METHOD_CALL.finditer(masked))
     scan = _EndScan(argument_parens)
     for at, char in enumerate(masked):
         if scan.feed(at, char):

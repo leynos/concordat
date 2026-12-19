@@ -29,10 +29,11 @@ arm is the surviving path, and its statements join the run that launches.
 
 from __future__ import annotations
 
+import re
 import typing as typ
 from itertools import pairwise
 
-from .rust_source import blank_comments
+from .rust_source import blank_comments, scan_balanced
 
 if typ.TYPE_CHECKING:
     from .nested_cargo_window import Window
@@ -444,3 +445,110 @@ def _block_at(
     open_blocks = list(blocks)
     _track(open_blocks, masked_statement[:at], offset)
     return open_blocks[-1] if open_blocks else None
+
+
+def _else_body_brace(masked: str, after: int, *, is_if: bool) -> int:
+    """Return the offset of the brace that opens an `else` arm's body.
+
+    A plain `else` opens its body at the first brace after it. An `else if`
+    writes a condition before the body; blocks inside the condition
+    (`({ b })`, `{ b } && c`, a call's parentheses) are skipped until the body
+    brace is reached.
+
+    Returns
+    -------
+    int
+        The body brace's offset, or -1 when none follows.
+    """
+    index = _after_space(masked, after)
+    if not is_if:
+        return masked.find("{", index)
+    return _if_body_brace(masked, index + len("if"))
+
+
+def _if_body_brace(masked: str, index: int) -> int:
+    """Return the body brace of an `if` condition scanned from *index*.
+
+    Returns
+    -------
+    int
+        The body brace's offset, or -1 when none follows.
+    """
+    while 0 <= index < len(masked):
+        index, body = _condition_step(masked, index)
+        if body >= 0:
+            return body
+    return -1
+
+
+def _condition_step(masked: str, index: int) -> tuple[int, int]:
+    """Return the next condition offset and a found body brace, or -1.
+
+    Returns
+    -------
+    tuple[int, int]
+        The next offset to scan, or a negative offset when a group is
+        unclosed, and the body brace's offset or -1 while the condition
+        continues.
+    """
+    char = masked[index]
+    if char in "([":
+        close = scan_balanced(masked, index)
+        return (-1 if close is None else close + 1), -1
+    if char == "{":
+        return _condition_brace(masked, index)
+    return index + 1, -1
+
+
+def _condition_brace(masked: str, brace: int) -> tuple[int, int]:
+    """Return the next scan offset and whether *brace* opens the body.
+
+    A block followed by more of the condition (`{ b } && c`) is part of the
+    condition; the block followed by anything else is the arm's body.
+
+    Returns
+    -------
+    tuple[int, int]
+        The offset to resume scanning at, and the body brace's offset or -1
+        when the block is part of the condition.
+    """
+    close = scan_balanced(masked, brace)
+    if close is None:
+        return len(masked), brace
+    following = _after_space(masked, close)
+    if following < len(masked) and _continues_condition(masked, following):
+        return close + 1, -1
+    return brace, brace
+
+
+def _after_space(masked: str, index: int) -> int:
+    """Return the offset of the next non-space character at or after *index*.
+
+    Returns
+    -------
+    int
+        The next offset, or the length of *masked* when none follows.
+    """
+    while index < len(masked) and masked[index].isspace():
+        index += 1
+    return index
+
+
+def _continues_condition(masked: str, index: int) -> bool:
+    """Report whether the token at *index* continues an `if` condition.
+
+    A condition block may be followed by a binary operator or a postfix
+    operation, or by the body brace when the block was the whole condition.
+
+    Returns
+    -------
+    bool
+        True when the token continues the condition rather than opening the
+        arm's body.
+    """
+    if masked[index] == "{":
+        return True
+    char = masked[index]
+    if char in ".?[{&|+-*/%^<>=!":
+        return True
+    return re.match(r"(?:as)\b", masked[index:]) is not None

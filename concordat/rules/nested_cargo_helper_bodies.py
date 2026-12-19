@@ -20,7 +20,7 @@ from .nested_cargo_match import match_arm_binds
 from .nested_cargo_receivers import reaches_through
 from .nested_cargo_returns import _returning_tail
 from .nested_cargo_statement_scope import _guards_the_call
-from .nested_cargo_syntax import _RETURN
+from .nested_cargo_syntax import _RETURN, initializer_equals
 from .nested_cargo_window import RustFile, Window
 
 _BRACES_AND_ARMS: typ.Final = re.compile(r"\belse\s+if\b|\belse\b|\breturn\b|[{}]")
@@ -172,7 +172,9 @@ def _rebinds_the_parameter(
         return True
     if _closure_shadows(statement, helper.parameter, helper.own):
         return True
-    moved = re.search(rf"{re.escape(helper.parameter)}\s*=(?!=)", statement)
+    moved = re.search(
+        rf"{_identifier(re.escape(helper.parameter))}\s*=(?![=>])", statement
+    )
     return moved is not None and not reaches_through(statement, moved.start())
 
 
@@ -272,6 +274,28 @@ def _receiver_statements(
     return Window(";\n".join([*pieces, closers]), ";\n".join([*guarded, closers]))
 
 
+class _Collect(typ.NamedTuple):
+    """The helper splice being read and its rebinding pattern.
+
+    Attributes
+    ----------
+    file:
+        The file whose helper body is being read.
+    start:
+        The offset where the helper's body begins.
+    shadow:
+        The pattern that matches a declaration or closure binding the
+        parameter.
+    helper:
+        The parameter and the caller's binding it is rewritten to.
+    """
+
+    file: RustFile
+    start: int
+    shadow: re.Pattern[str]
+    helper: _Helper
+
+
 def _collect_pieces(
     file: RustFile, span: tuple[int, int], helper: _Helper
 ) -> tuple[list[str], list[str]]:
@@ -279,6 +303,9 @@ def _collect_pieces(
 
     A declaration of the parameter's name or a reassignment of it ends the
     helper's attribution: nothing after that statement is the caller's command.
+    A shadowing `let`'s initializer evaluates before the new binding exists, so
+    a launch written there is still the caller's command's and is kept before
+    the read stops.
 
     Returns
     -------
@@ -286,19 +313,75 @@ def _collect_pieces(
         The kept pieces as written and their masked twins.
     """
     start, end = span
-    shadow = _rebinding_pattern(helper.parameter)
+    context = _Collect(file, start, _rebinding_pattern(helper.parameter), helper)
     pieces: list[str] = []
     masked_pieces: list[str] = []
     for offset, statement in _statements(file.masked, start, end):
-        piece = _Statement(statement, offset)
-        if _hidden_use(file.masked, start, piece, helper) or _rebinds_the_parameter(
-            statement, shadow, helper
-        ):
+        candidate, stop = _collect_statement(context, _Statement(statement, offset))
+        if candidate is not None:
+            raw, kept = _receiver_statement(
+                file.text, candidate.offset, candidate.text, helper
+            )
+            pieces.append(raw)
+            masked_pieces.append(kept)
+        if stop:
             break
-        raw, kept = _receiver_statement(file.text, offset, statement, helper)
-        pieces.append(raw)
-        masked_pieces.append(kept)
     return pieces, masked_pieces
+
+
+def _collect_statement(
+    context: _Collect, piece: _Statement
+) -> tuple[_Statement | None, bool]:
+    """Return the statement to splice and whether the helper read stops.
+
+    Returns
+    -------
+    tuple[_Statement | None, bool]
+        The statement slice to keep, or None when nothing is kept, and whether
+        the statements after this one are no longer the caller's.
+    """
+    if _hidden_use(context.file.masked, context.start, piece, context.helper):
+        return None, True
+    if _rebinds_the_parameter(piece.text, context.shadow, context.helper):
+        return (
+            _shadow_initializer(context.file, context.start, piece, context.helper),
+            True,
+        )
+    return piece, False
+
+
+def _shadow_initializer(
+    file: RustFile, start: int, piece: _Statement, helper: _Helper
+) -> _Statement | None:
+    """Return the initializer of a shadowing `let` that calls the parameter.
+
+    The call on the old receiver runs before the new binding comes into scope,
+    so it stays the caller's command's. A declaration whose initializer does
+    not call the parameter contributes nothing, and a declaration that binds
+    another name is not a shadow of the parameter at all.
+
+    Returns
+    -------
+    _Statement | None
+        The initializer slice and its offset, or None when no shadowing `let`'s
+        initializer calls the parameter.
+    """
+    binder = re.compile(rf"\blet\b[^=;]*\b{re.escape(helper.parameter)}\b").search(
+        piece.text
+    )
+    if binder is None:
+        return None
+    equals = initializer_equals(piece.text, binder.end(), len(piece.text))
+    if equals is None:
+        return None
+    text = piece.text[equals + 1 :]
+    offset = piece.offset + equals + 1
+    initializer = _Statement(text, offset)
+    if helper.own.search(text) is None or _hidden_use(
+        file.masked, start, initializer, helper
+    ):
+        return None
+    return initializer
 
 
 def _receiver_statement(
@@ -326,8 +409,9 @@ def _receiver_statement(
         for begin, stop in sorted(
             spans_outside(statement, chain, helper.parameter), reverse=True
         ):
-            raw = raw[:begin] + raw[stop:]
-            statement = statement[:begin] + statement[stop:]
+            blank = " " * (stop - begin)
+            raw = raw[:begin] + blank + raw[stop:]
+            statement = statement[:begin] + blank + statement[stop:]
     return _receiver_piece(raw, statement, helper)
 
 

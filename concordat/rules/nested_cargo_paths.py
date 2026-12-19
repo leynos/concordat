@@ -14,9 +14,12 @@ its blocks may not run.
 The alternatives are walked through a small argument-reader state: paths that
 reach the same state with the same still-open optional blocks are merged, so
 independent option blocks do not multiply the work and one representative path
-is kept for each reachable state. A bound on the state set falls back to the
-plain run when nested optional blocks make the frontier too large. That walk
-lives in :mod:`concordat.rules.nested_cargo_path_walk`.
+is kept for each reachable state. A nested option inside one arm is offered
+only for that arm, and finishing one optional unit keeps the other still-open
+decisions. A bound on the state set reports overflow when nested optional
+blocks make the frontier too large, so the caller declines the run rather than
+falling back to the plain sequence. That walk lives in
+:mod:`concordat.rules.nested_cargo_path_walk`.
 
 :mod:`concordat.rules.nested_cargo_arguments` decides what the words on each
 path mean; this module only builds the paths it reads.
@@ -26,7 +29,7 @@ from __future__ import annotations
 
 import typing as typ
 
-from .nested_cargo_path_walk import COMPILING, _choice_paths
+from .nested_cargo_path_walk import COMPILING, _Choice, _choice_paths, _Overflow
 from .nested_cargo_words import (
     _HELP_FLAGS,
     _VALUE_OPTIONS,
@@ -139,7 +142,7 @@ def _arm_paths(
     words: list[str | ConditionalWord | None],
     launch: tuple[int, ...],
     arms: ArmChoices,
-) -> list[list[str | None]] | None:
+) -> list[list[str | None]] | _Overflow | None:
     """Return representative paths through one exhaustive choice.
 
     A path is known only when every conditional word sits in an arm one block
@@ -156,13 +159,14 @@ def _arm_paths(
     each arm is read with and without that block. A nested value-taking option
     is read both present and absent, because its blocks may not run. A
     separator in a set-aside block keeps that block, so its path is not lost.
+    A nested option inside one arm is offered only for that arm's path.
 
     Returns
     -------
-    list[list[str | None]] | None
+    list[list[str | None]] | _Overflow | None
         Representative paths in cargo's read order, one per reachable reader
-        state, or None when the words do not cover one exhaustive choice or
-        the state frontier exceeds its bound.
+        state; `_Overflow` when the state frontier exceeds its bound; or None
+        when the words do not cover one exhaustive choice.
     """
     scan = _scan_arms(words, launch)
     if scan is None:
@@ -173,7 +177,7 @@ def _arm_paths(
         aside, order = _aside_options(scan.by_arm, arms)
         if order is None:
             return None
-    return _choice_paths(words, order, frozenset(aside), scan.nested)
+    return _choice_paths(_Choice(words, order, frozenset(aside), scan.nested, launch))
 
 
 def _scan_arms(

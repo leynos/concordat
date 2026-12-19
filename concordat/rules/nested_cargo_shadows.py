@@ -47,6 +47,7 @@ from .nested_cargo_match import match_arm_binds, open_braces
 from .nested_cargo_syntax import (
     _binding_pattern,
     _split_parameters,
+    initializer_equals,
     parameter_names,
     pattern_binds,
     top_level_item,
@@ -285,23 +286,53 @@ def _statement_end_after(masked: str, after: int) -> int:
     return len(masked)
 
 
-def _let_holds(masked: str, start: int, at: int, found: re.Match[str]) -> bool:
-    """Report whether the `let` at *found* binds a name that is live at *at*.
+class _LetSite(typ.NamedTuple):
+    """The source, scope and binding match being tested.
+
+    Attributes
+    ----------
+    masked:
+        The source text being searched.
+    start:
+        The start of the enclosing function's scope.
+    at:
+        The call offset the binding either governs or does not.
+    found:
+        The match that binds the name.
+    after_equals:
+        The offset just past the initializer's `=`, or the binding's end when
+        no initializer follows.
+    """
+
+    masked: str
+    start: int
+    at: int
+    found: re.Match[str]
+    after_equals: int
+
+
+def _let_holds(site: _LetSite) -> bool:
+    """Report whether the `let` at *site* binds a name that is live at its call.
 
     An `if let` or `while let` binds only inside the block it guards, so a
     call after that block reaches the free function again. An ordinary `let`
     binds from the end of its statement, so a call written in the initializer
-    is not shadowed by the name it helps to compute.
+    is not shadowed by the name it helps to compute. The scan starts after the
+    initializer's `=`, so the `=` itself is not read as initializer content
+    that makes the first block look like the guard's body.
 
     Returns
     -------
     bool
-        True when the binding governs *at*.
+        True when the binding governs the call.
     """
-    before = masked[start : found.start()].rstrip()
+    masked = site.masked
+    before = masked[site.start : site.found.start()].rstrip()
     if _follows_a_condition(before):
-        return _guarded_block(masked, found.end(), start, at) is not None
-    return at >= _statement_end_after(masked, found.end())
+        return (
+            _guarded_block(masked, site.after_equals, site.start, site.at) is not None
+        )
+    return site.at >= _statement_end_after(masked, site.after_equals)
 
 
 def _follows_a_condition(before: str) -> bool:
@@ -342,31 +373,58 @@ def _let_binds(masked: str, name: str, start: int, at: int) -> bool:
     bound = re.compile(rf"\b{re.escape(name)}\b")
     binder = re.compile(rf"\blet\s+{_BINDING}{re.escape(name)}\b")
     if any(
-        _binding_governs(masked, start, at, found)
+        _binding_governs(
+            _LetSite(
+                masked,
+                start,
+                at,
+                found,
+                _initializer_after(masked, found.end()),
+            )
+        )
         for found in binder.finditer(masked, start, at)
     ):
         return True
     pattern = re.compile(r"\blet\b([^=;]*?)\s*=")
     return any(
         _destructures_name(found[1], bound)
-        and _binding_governs(masked, start, at, found)
+        and _binding_governs(_LetSite(masked, start, at, found, found.end()))
         for found in pattern.finditer(masked, start, at)
     )
 
 
-def _binding_governs(masked: str, start: int, at: int, found: re.Match[str]) -> bool:
-    """Report whether a `let` binding is live and governs *at*.
+def _initializer_after(masked: str, after: int) -> int:
+    """Return the offset just past the `=` of a plain `let`'s initializer.
+
+    Rust lets a plain binding carry a type before the `=`
+    (`let configure: Hook = ..`), so the initializer's start is the first
+    top-level `=` after the bound name rather than the name's end. A binding
+    with no initializer keeps *after*, so its statement still ends normally.
+
+    Returns
+    -------
+    int
+        The offset just past the initializer's `=`, or *after* when there is
+        none.
+    """
+    end = _statement_end_after(masked, after)
+    equals = initializer_equals(masked, after, end)
+    return after if equals is None else equals + 1
+
+
+def _binding_governs(site: _LetSite) -> bool:
+    """Report whether a `let` binding is live and governs its call.
 
     Returns
     -------
     bool
-        True when the binding is in scope at *at* and its statement has ended
-        before it.
+        True when the binding is in scope at the call and its statement has
+        ended before it.
     """
-    if not _let_holds(masked, start, at, found):
+    if not _let_holds(site):
         return False
-    declarer = _innermost(masked, start, found.start())
-    return _live(masked, start, declarer, at)
+    declarer = _innermost(site.masked, site.start, site.found.start())
+    return _live(site.masked, site.start, declarer, site.at)
 
 
 def _destructures_name(candidate: str, bound: re.Pattern[str]) -> bool:

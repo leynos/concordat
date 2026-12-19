@@ -18,9 +18,10 @@ value-taking option on that path keeps the next word as its value and leaves a
 later `build` as the subcommand. A value-taking option in a block of its own
 beside a paired choice may take whichever arm's word as its value, so each arm
 is read both with that block present and absent, and a value-taking option
-nested deeper is read both present and absent too; paths that reach the same
-argument-reader state are merged under a bound that falls back to the plain
-run. A run with no unconditional subcommand
+nested deeper is read both present and absent too; a nested option belongs only
+to the arm that contains it, paths that reach the same argument-reader state are
+merged, and a frontier past its bound declines the run rather than falling back
+to the plain sequence. A run with no unconditional subcommand
 at all is compiled when any path names one: a `metadata` in one block beside a
 `build` in another builds when only the build's block runs. An arm left as the
 only path after the other arm returns is read as given on every path. A word the
@@ -103,6 +104,7 @@ if typ.TYPE_CHECKING:
 
     from .nested_cargo_window import RustFile, Window
 
+from .nested_cargo_path_walk import _Overflow
 from .nested_cargo_paths import (
     _arm_chain,
     _arm_paths,
@@ -619,7 +621,8 @@ def _run_compiles(run: Run, target: _ProbeTarget, arms: ArmChoices) -> bool:
     nothing whatever its arguments say. A command launched beyond the read
     (stored and run later, or handed to something the scan declines) is
     declined here for the same reason: the arguments alone are no evidence
-    that compiler work happens.
+    that compiler work happens. A choice whose path frontier exceeded its
+    bound is declined too, rather than read through the plain fallback.
 
     Returns
     -------
@@ -631,6 +634,12 @@ def _run_compiles(run: Run, target: _ProbeTarget, arms: ArmChoices) -> bool:
         return False
     plain = list(_probe_words(run, target, launch))
     paths = _arm_paths(plain, launch, arms)
+    if isinstance(paths, _Overflow):
+        # The choice's frontier exceeded its bound, so the words cannot be
+        # attributed path by path. Reading the plain sequence here would report
+        # a compiling `build` even when every arm supplied `--help`; decline to
+        # classify the run instead of inventing compiler work.
+        return False
     if paths is not None:
         return any(_path_compiles(path) and not _asks_for_help(path) for path in paths)
     return _plain_run_compiles(plain)

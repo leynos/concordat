@@ -502,6 +502,8 @@ def test_an_else_arm_opened_in_a_statement_holds_the_launch() -> None:
         launch,
     )
     assert statements[-1].launch_blocks == (7, 18)
+    assert statements[-1].blocks == (7,)
+    assert statements[-1].start_depth == 1
 
 
 NEWLINE_BEFORE_A_FUNCTION_NAME = (

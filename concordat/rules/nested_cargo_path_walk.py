@@ -1,10 +1,13 @@
 """Walk a choice's optional words through a bounded argument-reader state.
 
 Each arm is read with the optional value-taking blocks beside it and the
-value-taking options nested inside further blocks. Paths that reach the same
+value-taking options nested inside further blocks. A nested option that belongs
+to one arm is offered only for that arm. Paths that reach the same
 argument-reader state with the same still-open optional decisions are merged,
 keeping one representative path, so independent option blocks do not multiply
-the work. A frontier beyond its bound falls back to the plain run.
+the work; finishing one optional unit keeps the other still-open decisions. A
+frontier beyond its bound is reported as overflow so the caller declines the
+run rather than reading the plain sequence.
 """
 
 from __future__ import annotations
@@ -51,9 +54,16 @@ _OPTIONAL: typ.Final = 2
 _ASIDE_UNIT: typ.Final = 0
 _NESTED_UNIT: typ.Final = 1
 
-# A frontier larger than this is too costly to keep exact; the caller falls
-# back to the plain run.
+# A frontier larger than this is too costly to keep exact; the caller declines
+# to classify the run rather than falling back to the plain sequence.
 _MAX_FRONTIER: typ.Final = 4096
+
+
+class _Overflow:
+    """Marker for a path walk whose frontier exceeded its bound."""
+
+
+_OVERFLOW: typ.Final = _Overflow()
 
 type _Active = tuple[tuple[_Unit, bool], ...]
 type _Path = tuple[str | None, ...]
@@ -160,76 +170,178 @@ def _words_in(words: list[str | ConditionalWord | None], arm: int) -> list[str |
     ]
 
 
-def _choice_paths(
-    words: list[str | ConditionalWord | None],
-    order: list[int],
-    aside: frozenset[int],
-    nested: frozenset[int],
-) -> list[list[str | None]] | None:
-    """Return bounded representative paths through the choice *order*.
+class _Choice(typ.NamedTuple):
+    """The words and blocks of one exhaustive choice being walked.
+
+    Attributes
+    ----------
+    words:
+        The run's words, with conditional ones marked.
+    order:
+        The choice's arms in source order.
+    aside:
+        The option-only blocks beside the choice.
+    nested:
+        Word positions of nested value-taking options.
+    launch:
+        The blocks open at the run's launch.
+    """
+
+    words: list[str | ConditionalWord | None]
+    order: list[int]
+    aside: frozenset[int]
+    nested: frozenset[int]
+    launch: tuple[int, ...]
+
+
+class _ArmContext(typ.NamedTuple):
+    """One arm's classification context.
+
+    Attributes
+    ----------
+    choice:
+        The choice whose words are being classified.
+    arm:
+        The arm whose path is being built.
+    valued:
+        The option-only blocks beside the choice that take a value.
+    chosen:
+        Every arm of the choice, for deciding nested option ownership.
+    """
+
+    choice: _Choice
+    arm: int
+    valued: frozenset[int]
+    chosen: frozenset[int]
+
+
+def _choice_paths(choice: _Choice) -> list[list[str | None]] | _Overflow:
+    """Return bounded representative paths through the choice's arms.
 
     Each arm is read with the optional value-taking blocks beside it and the
     optional value-taking options nested inside further blocks; a block of
     non-value options beside the choice is omitted because it cannot change
-    the subcommand. Paths that reach the same argument-reader state with the
-    same still-open optional decisions are merged, keeping one representative
-    path, so independent option blocks do not multiply the work. When the
-    frontier exceeds its bound, None is returned for the caller's fallback.
+    the subcommand. A nested option that belongs to one of the chosen arms is
+    offered only for that arm, while one in a block outside the choice is
+    offered for every arm. Paths that reach the same argument-reader state
+    with the same still-open optional decisions are merged, keeping one
+    representative path, so independent option blocks do not multiply the
+    work. When the frontier exceeds its bound, `_OVERFLOW` is returned so the
+    caller declines to classify the run instead of reading the plain sequence.
 
     Returns
     -------
-    list[list[str | None]] | None
-        Representative paths in cargo's read order, or None when the state
-        frontier exceeds its bound.
+    list[list[str | None]] | _Overflow
+        Representative paths in cargo's read order, or `_OVERFLOW` when the
+        state frontier exceeds its bound.
     """
     valued = frozenset(
         arm
-        for arm in aside
-        if any(word in _VALUE_OPTIONS for word in _words_in(words, arm))
+        for arm in choice.aside
+        if any(word in _VALUE_OPTIONS for word in _words_in(choice.words, arm))
     )
     paths: list[list[str | None]] = []
-    for arm in order:
-        picks = _classify(words, arm, valued, nested)
+    for arm in choice.order:
+        picks = _classify(choice, arm, valued)
         walked = _walk(picks, _last_positions(picks))
         if walked is None:
-            return None
+            return _OVERFLOW
         paths.extend(walked)
     return paths
 
 
-def _classify(
-    words: list[str | ConditionalWord | None],
-    arm: int,
-    valued: frozenset[int],
-    nested: frozenset[int],
-) -> list[_Pick]:
+def _classify(choice: _Choice, arm: int, valued: frozenset[int]) -> list[_Pick]:
     """Return how each word position takes part in *arm*'s paths.
-
-    A plain word and the chosen arm's own word are always given. A word in a
-    nested value-taking block belongs to that nested block's optional unit, and
-    a word in a valued option-only block beside the choice belongs to that
-    block's optional unit. Any other conditional word is omitted.
 
     Returns
     -------
     list[_Pick]
         One pick for each word position, in source order.
     """
-    picks: list[_Pick] = []
-    for position, word in enumerate(words):
-        if not isinstance(word, ConditionalWord):
-            picks.append(_Pick(_ALWAYS, _NO_UNIT, word))
-        elif word.blocks[-1] == arm:
-            picks.append(_Pick(_ALWAYS, _NO_UNIT, word.word))
-        elif position in nested:
-            unit = _Unit(_NESTED_UNIT, word.blocks)
-            picks.append(_Pick(_OPTIONAL, unit, word.word))
-        elif word.blocks[-1] in valued:
-            unit = _Unit(_ASIDE_UNIT, (word.blocks[-1],))
-            picks.append(_Pick(_OPTIONAL, unit, word.word))
-        else:
-            picks.append(_Pick(_SKIP, _NO_UNIT, None))
-    return picks
+    context = _ArmContext(choice, arm, valued, frozenset(choice.order))
+    return [
+        _pick(context, position, word) for position, word in enumerate(choice.words)
+    ]
+
+
+def _pick(
+    context: _ArmContext,
+    position: int,
+    word: str | ConditionalWord | None,
+) -> _Pick:
+    """Return how one word position takes part in its arm's path.
+
+    A plain word and the chosen arm's own word are always given; an optional
+    word is classified by its blocks.
+
+    Returns
+    -------
+    _Pick
+        The pick for this position.
+    """
+    if not isinstance(word, ConditionalWord):
+        return _Pick(_ALWAYS, _NO_UNIT, word)
+    if word.blocks[-1] == context.arm:
+        return _Pick(_ALWAYS, _NO_UNIT, word.word)
+    return _optional_pick(context, position, word)
+
+
+def _optional_pick(context: _ArmContext, position: int, word: ConditionalWord) -> _Pick:
+    """Return the pick for a conditional word outside the chosen arm.
+
+    A word in a nested value-taking block belongs to that nested block's
+    optional unit, unless the block sits inside another chosen arm; a word in
+    a valued option-only block beside the choice belongs to that block's unit.
+    Any other conditional word is omitted.
+
+    Returns
+    -------
+    _Pick
+        The optional, skipped or aside pick for this position.
+    """
+    choice = context.choice
+    if position not in choice.nested:
+        return _aside_pick(word, context.valued)
+    if _in_another_arm(word, choice.launch, context.arm, context.chosen):
+        return _Pick(_SKIP, _NO_UNIT, None)
+    return _Pick(_OPTIONAL, _Unit(_NESTED_UNIT, word.blocks), word.word)
+
+
+def _aside_pick(word: ConditionalWord, valued: frozenset[int]) -> _Pick:
+    """Return the pick for a conditional word outside the nested options.
+
+    Returns
+    -------
+    _Pick
+        The optional pick when its block can take a value, otherwise omitted.
+    """
+    if word.blocks[-1] not in valued:
+        return _Pick(_SKIP, _NO_UNIT, None)
+    unit = _Unit(_ASIDE_UNIT, (word.blocks[-1],))
+    return _Pick(_OPTIONAL, unit, word.word)
+
+
+def _in_another_arm(
+    word: ConditionalWord,
+    launch: tuple[int, ...],
+    arm: int,
+    chosen: frozenset[int],
+) -> bool:
+    """Report whether *word* sits in a different chosen arm of the choice.
+
+    A nested option belongs to the arm whose brace first follows the launch's
+    blocks. An option in a block outside the choice has no chosen owner and is
+    offered to every arm.
+
+    Returns
+    -------
+    bool
+        True when the word's owning arm is chosen and is not *arm*.
+    """
+    if len(word.blocks) <= len(launch) or word.blocks[: len(launch)] != launch:
+        return False
+    owner = word.blocks[len(launch)]
+    return owner in chosen and owner != arm
 
 
 def _last_positions(picks: list[_Pick]) -> _Bounds:
@@ -407,8 +519,9 @@ def _optional_nodes(
     """Return the states after an optional *pick* at *position*.
 
     On the unit's first word both choices are returned; on a later word the
-    recorded decision picks one. A unit's decision is dropped after its last
-    word so paths that differ only in completed choices merge again.
+    recorded decision picks one. Only the unit's own decision is dropped after
+    its last word, so other still-open decisions stay live and paths that
+    differ only in completed choices merge again.
 
     Returns
     -------
@@ -451,8 +564,8 @@ def _both_options(node: _Step, pick: _Pick, *, last: bool) -> tuple[_Step, _Step
     excluded = _Step(node.read, excluded_active, node.path)
     included = _always(node, pick.value)
     included_active = (
-        ()
-        if last or included.read.stopped
+        _without(included.active, pick.unit)
+        if last
         else _decide(included.active, pick.unit, taken=True)
     )
     return (excluded, _Step(included.read, included_active, included.path))

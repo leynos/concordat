@@ -14,6 +14,8 @@ from __future__ import annotations
 import re
 import typing as typ
 
+from .nested_cargo_syntax import generic_arguments_end
+
 if typ.TYPE_CHECKING:
     from .nested_cargo_shadows import FileIndex
 
@@ -22,8 +24,8 @@ SHORT_CIRCUIT: typ.Final = re.compile(r"&&|\|\|")
 
 
 BINDING: typ.Final = re.compile(
-    r"let[ \t]+(?:mut[ \t]+)?(?P<name>\w+)[ \t]*(?::[^=;]+)?=\s*"
-    r"(?P<group>(?:\([ \t\r\n]*)*)(?:[A-Za-z_]\w*[ \t]*::[ \t]*)*$"
+    r"let\s+(?:mut\s+)?(?P<name>\w+)\s*(?::[^=;]+)?=\s*"
+    r"(?P<group>(?:\(\s*)*)(?:[A-Za-z_]\w*\s*::\s*)*$"
 )
 
 
@@ -114,12 +116,21 @@ def _groups_one_chain(masked: str, start: int, opens: int) -> bool:
         before the outermost group closes.
     """
     depth = 0
-    for char in masked[start:]:
+    index = start
+    while index < len(masked):
+        if masked.startswith("::<", index):
+            end = generic_arguments_end(masked, index + 3)
+            if end is None:
+                return False
+            index = end
+            continue
+        char = masked[index]
         if char in ",;" and depth <= 0:
             return False
         depth = _group_depth_after(char, depth)
         if depth == -opens:
             return True
+        index += 1
     return False
 
 

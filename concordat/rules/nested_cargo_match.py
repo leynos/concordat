@@ -20,7 +20,7 @@ from __future__ import annotations
 import re
 import typing as typ
 
-from .nested_cargo_syntax import top_level_item
+from .nested_cargo_syntax import generic_arguments_end, top_level_item
 from .rust_source import scan_balanced
 
 # An arm arrow, its guard's `if`, and the brackets that hold a pattern
@@ -32,6 +32,8 @@ _ARM_TOKENS: typ.Final = re.compile(r"=>|\bif\b|[()\[\]{},]")
 # Only that brace opens the arm's body; a struct literal's brace closes an
 # inner expression and leaves the arm's binding in scope.
 _ARROW_TAIL: typ.Final = re.compile(r"=>\s*$")
+# A pattern that can never match, used when only the arm's state is wanted.
+_EMPTY_BOUND: typ.Final = re.compile(r"(?!)")
 
 
 class _ArmState(typ.NamedTuple):
@@ -88,9 +90,51 @@ def _arm_pattern_binds(segment: str, name: str) -> bool:
     """
     bound = re.compile(rf"\b{re.escape(name)}\b")
     state = _ArmState()
-    for found in _ARM_TOKENS.finditer(segment):
+    for found in _arm_tokens(segment):
         state = _arm_step(segment, found, bound, state)
     return state.binds if (state.in_body or state.in_guard) else False
+
+
+def _arm_tokens(segment: str) -> typ.Iterator[re.Match[str]]:
+    """Yield the arm tokens outside every turbofish's generic arguments.
+
+    A comma between generic arguments (`inspect::<u8, u16>`) separates types,
+    not arms, so it must not end the active pattern. Brackets inside the
+    generic arguments belong to the types for the same reason.
+
+    Yields
+    ------
+    re.Match[str]
+        Each arm token in source order.
+    """
+    index = 0
+    while index < len(segment):
+        found = _ARM_TOKENS.search(segment, index)
+        generic = segment.find("::<", index)
+        if _generic_comes_first(found, generic):
+            end = generic_arguments_end(segment, generic + 3)
+            if end is None:
+                return
+            index = end
+            continue
+        if found is None:
+            return
+        yield found
+        index = found.end()
+
+
+def _generic_comes_first(found: re.Match[str] | None, generic: int) -> bool:
+    """Report whether a turbofish begins before the next arm token.
+
+    Returns
+    -------
+    bool
+        True when a generic argument list starts before *found*, or no token
+        was found at all.
+    """
+    if generic < 0:
+        return False
+    return found is None or generic < found.start()
 
 
 def _arm_step(
@@ -333,3 +377,28 @@ def open_braces(masked: str, base: int, at: int) -> list[int]:
         elif char == "}" and openers:
             openers.pop()
     return openers
+
+
+def in_match_pattern(masked: str, at: int) -> bool:
+    """Report whether *at* lies in a match arm's pattern before its `=>`.
+
+    A leading or grouped or-pattern writes a `|` where an expression can begin,
+    so it can look like a closure header. The innermost enclosing match body is
+    found and its arm state is read up to *at*: a separator inside a pattern is
+    not a closure, while a `|` after an arrow or in an arm's guard is an
+    expression and may open one.
+
+    Returns
+    -------
+    bool
+        True when *at* is in an arm's pattern rather than its body or guard.
+    """
+    for brace in reversed(open_braces(masked, 0, at)):
+        if not _opens_a_match(masked, 0, brace):
+            continue
+        segment = masked[brace + 1 : at]
+        state = _ArmState()
+        for found in _arm_tokens(segment):
+            state = _arm_step(segment, found, _EMPTY_BOUND, state)
+        return not state.in_body and not state.in_guard
+    return False

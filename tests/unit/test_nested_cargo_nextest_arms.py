@@ -632,6 +632,7 @@ INNER_ELSE_AFTER_A_RUN = (
     '            command.arg("-Zunstable");\n'
     "        } else {\n"
     '            command.arg("-Zother");\n'
+    '            command.arg("input.rs").status().unwrap();\n'
     "        }\n"
     "    }\n"
     "}\n"

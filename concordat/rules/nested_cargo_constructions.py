@@ -29,10 +29,11 @@ COMMAND_NEW: typ.Final = re.compile(r"\bCommand\s*::\s*new\s*\(")
 # dot and before the argument list.
 _POSTFIX_CALL: typ.Final = re.compile(r"\s*\.\s*[A-Za-z_]\w*\s*\(")
 # Control flow around a tracked call still decides whether the call runs:
-# short-circuit operators, blocks, and the keywords that pair arms or return.
-# Blanks leave these tokens in place so a retained launch keeps its guard.
+# short-circuit operators, blocks, argument commas, and the keywords that pair
+# arms or return. Blanks leave these tokens in place so a retained launch keeps
+# its guard and an earlier argument's short circuit stays inside that argument.
 _STRUCTURE: typ.Final = re.compile(
-    r"&&|\|\||[{}]"
+    r"&&|\|\||[{}]|,"
     r"|(?<![A-Za-z0-9_])(?:if|else|match|while|loop|for|return)(?![A-Za-z0-9_])"
 )
 
@@ -129,14 +130,16 @@ def _own_calls(masked: str, begin: int, stop: int, name: str) -> list[tuple[int,
     """Return the tracked command's calls inside ``masked[begin:stop]``.
 
     A field or path receiver (`holder . cmd`) is not the binding, so its calls
-    do not belong to the command under review.
+    do not belong to the command under review. The lookbehind only keeps the
+    name whole; :func:`reaches_through` tells a field's dot or a path's `::`
+    from a range's `..`, so `0..cmd.arg("build")` still calls the command.
 
     Returns
     -------
     list[tuple[int, int]]
         Each call's start and exclusive end, in source order.
     """
-    pattern = rf"(?<![\w.]){re.escape(name)}\s*\."
+    pattern = rf"(?<![\w]){re.escape(name)}\s*\."
     return [
         _call_span(masked, begin + found.start())
         for found in re.finditer(pattern, masked[begin:stop])

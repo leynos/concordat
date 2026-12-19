@@ -39,6 +39,128 @@ PARAMETER: typ.Final = re.compile(
 _OPENER: typ.Final = {")": "(", "]": "["}
 # `pub(crate)` is a parenthesis that holds no parameter, so it is not the list.
 _VISIBILITY: typ.Final = re.compile(r"\bpub\s*$")
+# The opener each closing bracket matches inside a turbofish's type arguments.
+# A `>` only closes an innermost `<`, so the shift in an array length
+# (`[u8; 4 >> 1]`) or a comparison in a const block is not a generic closer.
+_GENERIC_OPENERS: typ.Final = {")": "(", "]": "[", "}": "{", ">": "<"}
+
+
+def generic_arguments_end(masked: str, after: int) -> int | None:
+    """Return the offset just past the `>` closing a turbofish's arguments.
+
+    *after* is the offset just past the opening `<` of a `::<` path. The type
+    arguments are matched by bracket kind, so commas and arrows inside them
+    belong to the types rather than the surrounding expression. A return arrow
+    inside a function-pointer type (`fn() -> ()`) closes no generic, and inside
+    a const block (`Flag<{ 1 < 2 }>`) only braces are read, so the comparison's
+    `<` opens nothing.
+
+    Returns
+    -------
+    int | None
+        The offset just past the matching `>`, or None when it never closes.
+    """
+    openers: list[str] = ["<"]
+    index = after
+    while index < len(masked):
+        if masked.startswith("->", index):
+            index += 2
+            continue
+        if _generic_closed(openers, masked[index]):
+            return index + 1
+        index += 1
+    return None
+
+
+def _generic_closed(openers: list[str], char: str) -> bool:
+    """Apply one character inside type arguments to *openers*.
+
+    Returns
+    -------
+    bool
+        True when the character closes the turbofish's outermost `<`.
+    """
+    if openers[-1] == "{":
+        _const_brace_step(openers, char)
+        return False
+    if char in "([{<":
+        openers.append(char)
+        return False
+    if char not in _GENERIC_OPENERS or openers[-1] != _GENERIC_OPENERS[char]:
+        return False
+    openers.pop()
+    return char == ">"
+
+
+def _const_brace_step(openers: list[str], char: str) -> None:
+    """Apply one character inside a const block to *openers*."""
+    match char:
+        case "{":
+            openers.append("{")
+        case "}":
+            openers.pop()
+
+
+def initializer_equals(masked: str, after: int, end: int) -> int | None:
+    """Return the offset of the first top-level `=` between *after* and *end*.
+
+    An assignment operator (`==`, `=>`) is not the initializer's `=`, and a
+    bracket holds a type or pattern rather than the definition.
+
+    Returns
+    -------
+    int | None
+        The offset of the `=`, or None when none is written before *end*.
+    """
+    depth = 0
+    for index in range(after, min(end, len(masked))):
+        char = masked[index]
+        if _is_initializer_equals(masked, index, depth):
+            return index
+        depth = _bracket_depth_after(char, depth)
+    return None
+
+
+def _is_initializer_equals(masked: str, index: int, depth: int) -> bool:
+    """Report whether the character at *index* is a top-level assignment `=`.
+
+    Returns
+    -------
+    bool
+        True for an assignment `=` outside every bracket.
+    """
+    if depth or masked[index] != "=":
+        return False
+    return _is_assignment_equals(masked, index)
+
+
+def _is_assignment_equals(masked: str, index: int) -> bool:
+    """Report whether the `=` at *index* is an assignment rather than an operator.
+
+    Returns
+    -------
+    bool
+        True when the `=` is not part of `==`, `=>`, `!=`, `<=` or `>=`.
+    """
+    following = masked[index + 1 : index + 2]
+    previous = masked[index - 1 : index] if index else ""
+    return following not in "=>" and previous not in "=!<>"
+
+
+def _bracket_depth_after(char: str, depth: int) -> int:
+    """Return the bracket depth after reading *char*.
+
+    Returns
+    -------
+    int
+        One deeper for an opener, one shallower for a closer, unchanged
+        otherwise.
+    """
+    if char in "([{":
+        return depth + 1
+    if char in ")]}":
+        return max(depth - 1, 0)
+    return depth
 
 
 def _depths(

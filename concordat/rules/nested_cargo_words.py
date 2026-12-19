@@ -70,9 +70,10 @@ _SHORT_ESCAPES: typ.Final = {
     "0": "\0",
 }
 _HEX_ESCAPE: typ.Final = re.compile(r"[0-9A-Fa-f]{2}")
-# A `\u{..}` escape's braces and digits, read after the `u`. Underscores may
-# separate the digits, so they are removed before the number is counted.
-_UNICODE_ESCAPE: typ.Final = re.compile(r"\{([0-9A-Fa-f_]+)\}")
+# A `\u{..}` escape's braces and digits, read after the `u`. Rust requires the
+# first character to be a hexadecimal digit; underscores may separate later
+# digits, so they are removed before the number is counted.
+_UNICODE_ESCAPE: typ.Final = re.compile(r"\{([0-9A-Fa-f][0-9A-Fa-f_]*)\}")
 # Options cargo reads one value for before the subcommand.
 _VALUE_OPTIONS: typ.Final = frozenset({
     "--color",
@@ -162,15 +163,21 @@ def _escape_at(literal: str, index: int) -> tuple[str, int] | None:
 def _hex_escape(digits: str) -> tuple[str, int] | None:
     r"""Return the character an `\xNN` escape names, and the escape's width.
 
+    An ordinary Rust string allows only an ASCII `\xNN` escape, so a value
+    above 0x7F is malformed source rather than a word to decode.
+
     Returns
     -------
     tuple[str, int] | None
         The decoded character and the escape's width, or None when *digits* is
-        not two hexadecimal digits.
+        not two hexadecimal digits naming an ASCII character.
     """
     if _HEX_ESCAPE.fullmatch(digits) is None:
         return None
-    return chr(int(digits, 16)), 4
+    code = int(digits, 16)
+    if code > 0x7F:
+        return None
+    return chr(code), 4
 
 
 def _unicode_escape(rest: str) -> tuple[str, int] | None:

@@ -3,10 +3,12 @@
 A command's name can be rebound by a declaration, a loop pattern or an
 assignment; the pattern here finds that move and tells which statement still
 calls the command rather than another receiver. A short circuit before a launch
-is asked whether its operand still holds the launch, so a launch after a comma
-or closing bracket is unconditional. A call is checked for a short circuit only
-back to its own bracket or statement boundary, so an operator in a header or an
-earlier argument does not guard it.
+is asked whether its operand still holds the launch, so a launch after a comma,
+a closing bracket or a finished control-flow condition is unconditional. A call
+is checked for a short circuit only back to its own bracket or statement
+boundary; an earlier call's balanced argument list on the same chain is skipped
+whole, so an enclosing operator still reaches a later call while an operator in
+a header or an earlier argument does not guard it.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from __future__ import annotations
 import re
 
 from .nested_cargo_receivers import (
+    _matching_opener,
     _opens_a_group,
     call_chains,
     owns_chain,
@@ -186,7 +189,9 @@ def _still_operand(masked: str, after: int, launch: int) -> bool:
 
     The operand ends at a comma or closer at the operator's own level: a comma
     separates tuple elements, and a closer ends an expression the operator sat
-    inside.
+    inside. It also ends when the balanced block of a control-flow condition
+    closes before the launch (`if a && b {} cmd.arg(..)`): the `if` statement
+    has ended, so the launch runs whether or not the operand was evaluated.
 
     Returns
     -------
@@ -194,13 +199,62 @@ def _still_operand(masked: str, after: int, launch: int) -> bool:
         True when the launch is still within the operator's right operand.
     """
     depth = 0
-    for char in masked[after:launch]:
-        depth += _depth_change(char)
-        if depth < 0:
-            return False
-        if char == "," and depth == 0:
+    for index in range(after, launch):
+        depth += _depth_change(masked[index])
+        if _operand_stopped(masked, index, depth):
             return False
     return True
+
+
+def _operand_stopped(masked: str, index: int, depth: int) -> bool:
+    """Report whether an operand has ended at *index* at bracket *depth*.
+
+    Returns
+    -------
+    bool
+        True at an unmatched closer, a top-level comma, or a closed block that
+        is not followed by something continuing the expression.
+    """
+    if depth < 0:
+        return True
+    char = masked[index]
+    if char == "," and depth == 0:
+        return True
+    if char != "}" or depth != 0:
+        return False
+    following = _after_space(masked, index + 1)
+    return following >= len(masked) or not _continues_expression(masked, following)
+
+
+def _after_space(masked: str, index: int) -> int:
+    """Return the offset of the next non-space character at or after *index*.
+
+    Returns
+    -------
+    int
+        The next offset, or the length of *masked* when none follows.
+    """
+    while index < len(masked) and masked[index].isspace():
+        index += 1
+    return index
+
+
+def _continues_expression(masked: str, index: int) -> bool:
+    """Report whether the token at *index* continues an expression.
+
+    A block may be followed by a postfix call or a binary operator, which keeps
+    the operand going; a statement or an enclosing block after it ends the
+    operand.
+
+    Returns
+    -------
+    bool
+        True when the token can continue the expression the block ended.
+    """
+    char = masked[index]
+    if char in ".?[{&|+-*/%^<>=!":
+        return True
+    return re.match(r"(?:as|else)\b", masked[index:]) is not None
 
 
 def _guards_the_call(masked: str, call: int) -> bool:
@@ -210,8 +264,11 @@ def _guards_the_call(masked: str, call: int) -> bool:
     at any bracket or statement boundary, so a `&&` or `||` in an `if`/`while`
     header does not reach a call in the body (`if a && b { setup(..) }`), nor
     does one inside another call's argument or a tuple. A grouping parenthesis
-    around the operand (`query && (target.arg(..))`) is transparent, while a
-    call's own parenthesis still stops the scan. A `;` inside the call's own
+    around the operand (`query && (target.arg(..))`) is transparent, while an
+    earlier call's own argument list is skipped whole, so a later call on the
+    same chain still finds the operator that encloses it
+    (`ready && cmd.env(..).arg(..)`), while an operator inside an earlier
+    argument does not leak out of that argument. A `;` inside the call's own
     argument list sits after the call's name and is never crossed, so
     `ready() && setup(&mut cmd, { let x = a; x })` still finds its operator.
 
@@ -224,10 +281,29 @@ def _guards_the_call(masked: str, call: int) -> bool:
     while index >= 0:
         if masked.startswith(("&&", "||"), index):
             return True
-        if masked[index] == "(" and _opens_a_group(masked, index):
-            index -= 1
-            continue
-        if masked[index] in ";,{}()[]=":
+        index = _guard_skip(masked, index)
+        if index is None:
             return False
-        index -= 1
     return False
+
+
+def _guard_skip(masked: str, index: int) -> int | None:
+    """Return the next offset backwards for the guard scan, or None to stop.
+
+    A balanced earlier call argument or grouping parenthesis is skipped whole;
+    a statement boundary or unmatched closer stops the scan.
+
+    Returns
+    -------
+    int | None
+        The next offset to inspect, or None when the scan must stop.
+    """
+    char = masked[index]
+    if char in ")]":
+        opener = _matching_opener(masked, index)
+        return None if opener is None else opener - 1
+    if char == "(" and _opens_a_group(masked, index):
+        return index - 1
+    if char in ";,{}()[]=":
+        return None
+    return index - 1

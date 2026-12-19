@@ -88,6 +88,19 @@ def ids(root: pathlib.Path) -> set[str]:
     return {finding.rule_id for finding in runner.run_rule(RULE_ID, root).findings}
 
 
+def ids_for(root: pathlib.Path, source: str) -> set[str]:
+    """Write a minimal checkout holding *source* and return the rule ids.
+
+    Returns
+    -------
+    set[str]
+        The rule ids the real policy reports for the checkout.
+    """
+    put(root, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(root, "tests/common/mod.rs", source)
+    return ids(root)
+
+
 @dataclasses.dataclass(frozen=True, slots=True)
 class Case:
     """One source, one configuration and the findings they must draw."""

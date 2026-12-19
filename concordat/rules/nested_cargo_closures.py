@@ -11,7 +11,10 @@ A `|` that follows an operand is bitwise or rather than a header, so
 `a | command.arg("build") | b` holds no closure, and a `?` ends its operand, so
 `ready()? || { .. }` is a boolean operator rather than a header; an `async`
 qualifier stands where an expression begins even though it ends in a letter, so
-`async || { .. }` is a header just as `move ||` is. A header's closing pipe is
+`async || { .. }` is a header just as `move ||` is. A `|` in a match arm's
+pattern (`| true | false =>`) is a pattern separator rather than a header, so
+the arm's body is not mistaken for deferred work and a later real closure is
+still found. A header's closing pipe is
 found outside every bracket, so a grouped or-pattern's inner pipes
 (`|(Slot::Left(x) | Slot::Right(x)): Slot|`) stay inside the header. A return
 type before the body is part of the closure, so the body begins after the type
@@ -33,6 +36,7 @@ from __future__ import annotations
 import re
 import typing as typ
 
+from .nested_cargo_match import in_match_pattern
 from .rust_source import _depth_change, scan_balanced
 
 # A closure's opening pipe. Rust permits `move |..|`, and the parameter list
@@ -82,6 +86,10 @@ def _opens_a_closure(masked: str, found: re.Match[str]) -> bool:
     """
     if found.group().startswith("move"):
         return True
+    if in_match_pattern(masked, found.start()):
+        # A match arm's leading or grouped or-pattern writes a `|` where an
+        # expression can begin; it is a pattern separator, not deferred work.
+        return False
     before = masked[: found.start()].rstrip()
     if not before:
         return True

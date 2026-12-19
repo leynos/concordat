@@ -80,6 +80,7 @@ from .nested_cargo_runs import (
     Statement,
     _block_at,
     _depth_at,
+    _else_body_brace,
     _Placement,
     _record_statement,
     _starts_a_run,
@@ -425,15 +426,25 @@ class _StatementRead:
         found: re.Match[str],
         open_blocks: list[int],
     ) -> None:
-        """Record the arm opened by the `else` at *found*, in place."""
+        """Record the arm opened by the `else` at *found*, in place.
+
+        A plain `else` opens its body at the next brace, while an `else if`
+        writes a condition before its body. The condition may itself hold a
+        block, such as `else if ({ b }) { .. }` or `else if { b } { .. }`, so
+        the body brace is found after the condition rather than being the
+        first brace written. The arm IDs must match the body braces the
+        argument reader sees, or an all-probe choice is not recognized.
+        """
         if not open_blocks:
             return
         closed = open_blocks.pop()
-        brace = masked_statement.find("{", found.end())
+        rest = masked_statement[found.end() :]
+        is_if = re.match(r"\s*if\b", rest) is not None
+        brace = _else_body_brace(masked_statement, found.end(), is_if=is_if)
         if brace < 0:
             return
         self._arms[closed] = self._offset + brace
-        if not masked_statement[found.end() :].lstrip().startswith("if"):
+        if not is_if:
             self._exhaustive.add(closed)
 
     def _attribute(self, statement: _StatementAt) -> None:
