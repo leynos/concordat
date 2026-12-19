@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import typing as typ
 
+from concordat.rules.nested_cargo_syntax import generic_arguments_end
 from concordat.rules.nested_cargo_words import _literal_word
 from tests.unit.nested_cargo_nextest_support import ids_for
 
@@ -93,7 +94,7 @@ SHORT_CIRCUIT_INSIDE_AN_EARLIER_CHAIN_ARGUMENT = (
     "use std::process::Command;\n"
     "fn run(ready: bool, other: bool) {\n"
     '    let mut cmd = Command::new("rustc");\n'
-    '    cmd.env("X", ready && other)\n'
+    '    cmd.env("X", (ready && other).to_string())\n'
     '        .arg("--version")\n'
     "        .status()\n"
     "        .unwrap();\n"
@@ -132,6 +133,52 @@ def test_an_else_if_condition_block_is_not_the_arm_body(
     assert ids_for(tmp_path, ELSE_IF_CONDITION_BLOCK) == set()
 
 
+ELSE_IF_PARENTHESIZED_CONDITION_NO_SPACE = (
+    "use std::process::Command;\n"
+    "fn run(a: bool, b: bool) {\n"
+    '    let mut cmd = Command::new("rustc");\n'
+    "    if a {\n"
+    '        cmd.arg("--version");\n'
+    "    } else if ({ b }){\n"
+    '        cmd.arg("-vV");\n'
+    "    } else {\n"
+    '        cmd.arg("--version");\n'
+    "    }\n"
+    '    cmd.arg("main.rs").status().unwrap();\n'
+    "}\n"
+)
+
+
+def test_an_else_if_grouped_condition_without_spacing_keeps_the_body(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The body brace immediately after the grouped condition is still the body."""
+    assert ids_for(tmp_path, ELSE_IF_PARENTHESIZED_CONDITION_NO_SPACE) == set()
+
+
+ELSE_IF_BARE_CONDITION_NO_SPACE = (
+    "use std::process::Command;\n"
+    "fn run(a: bool, b: bool) {\n"
+    '    let mut cmd = Command::new("rustc");\n'
+    "    if a {\n"
+    '        cmd.arg("--version");\n'
+    "    } else if { b }{\n"
+    '        cmd.arg("-vV");\n'
+    "    } else {\n"
+    '        cmd.arg("--version");\n'
+    "    }\n"
+    '    cmd.arg("main.rs").status().unwrap();\n'
+    "}\n"
+)
+
+
+def test_an_else_if_bare_condition_without_spacing_keeps_the_body(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A bare condition block followed immediately by the body pairs correctly."""
+    assert ids_for(tmp_path, ELSE_IF_BARE_CONDITION_NO_SPACE) == set()
+
+
 NEWLINE_MUT_BINDING = (
     "use std::process::Command;\n"
     "fn configure(target: &mut Command) {\n"
@@ -160,8 +207,14 @@ GENERIC_TUPLE_CHAIN = (
     '    target.arg("build");\n'
     "}\n"
     "fn run() {\n"
+    "    trait OwnedArgs {\n"
+    "        fn owned_args<A, B>(self, _: A) -> Self;\n"
+    "    }\n"
+    "    impl OwnedArgs for Command {\n"
+    "        fn owned_args<A, B>(self, _: A) -> Self { self }\n"
+    "    }\n"
     "    let mut cmd = (\n"
-    '        Command::new("cargo").args::<[&str; 1], &str>(["--quiet"])\n'
+    '        Command::new("cargo").owned_args::<Vec<&str>, &str>(Vec::new())\n'
     "    );\n"
     "    configure(&mut cmd);\n"
     "    cmd.status().unwrap();\n"
@@ -172,8 +225,23 @@ GENERIC_TUPLE_CHAIN = (
 def test_a_generic_argument_comma_does_not_make_the_binding_a_tuple(
     tmp_path: pathlib.Path,
 ) -> None:
-    """The comma is inside `args::<..>`, so the parenthesized chain is one value."""
+    """A nested generic comma stays inside type arguments, not a tuple."""
     assert ids_for(tmp_path, GENERIC_TUPLE_CHAIN) == {"NC-004"}
+
+
+def test_generic_arguments_end_closes_only_the_outermost_turbofish() -> None:
+    """Nested generics, arrows, shifts and const blocks keep the outer close."""
+    sources = [
+        "consume::<Vec<&str>, &str>(x)",
+        "consume::<Vec<u8>, u16>(x)",
+        "consume::<fn() -> Vec<u8>, [u8; 4 >> 1]>(x)",
+        "consume::<Flag<{ 1 < 2 }>, u8>(x)",
+    ]
+    for source in sources:
+        after_open = source.index("::<") + 3
+        assert generic_arguments_end(source, after_open) == source.index("(x)")
+    unclosed = "consume::<Vec<u8>, &str"
+    assert generic_arguments_end(unclosed, unclosed.index("::<") + 3) is None
 
 
 def test_malformed_string_escapes_are_not_decoded() -> None:

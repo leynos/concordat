@@ -55,10 +55,13 @@ def generic_arguments_end(masked: str, after: int) -> int | None:
     a const block (`Flag<{ 1 < 2 }>`) only braces are read, so the comparison's
     `<` opens nothing.
 
+    Nested generic arguments (`Vec<&str>`) keep their own `<` and `>` open, so
+    only the outer turbofish's `>` ends the list.
+
     Returns
     -------
     int | None
-        The offset just past the matching `>`, or None when it never closes.
+        The offset just past the outer `>`, or None when it never closes.
     """
     openers: list[str] = ["<"]
     index = after
@@ -89,7 +92,7 @@ def _generic_closed(openers: list[str], char: str) -> bool:
     if char not in _GENERIC_OPENERS or openers[-1] != _GENERIC_OPENERS[char]:
         return False
     openers.pop()
-    return char == ">"
+    return char == ">" and not openers
 
 
 def _const_brace_step(openers: list[str], char: str) -> None:

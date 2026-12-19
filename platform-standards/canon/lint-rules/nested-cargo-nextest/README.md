@@ -75,12 +75,14 @@ configuration from a repository that needs none:
   (`let mut command = ((Command::new("cargo")), other);`) bind another value
   and are declined. A comma inside a turbofish's type arguments
   (`Command::new("cargo").args::<[&str; 1], &str>(["--quiet"])`) is type syntax
-  rather than a tuple separator, and `let`, `mut` and the name may be separated
-  by line breaks (`let mut` then `command = ..`); a parenthesized chain with
-  such a comma still binds the command. A launch may be spaced on either side
-  of its dot or before its parenthesis (`command . status ()`), and a
-  parenthesized chain (`(Command::new("cargo").arg("build")).status()`) is read
-  like the ungrouped one while a call's own parenthesis around the chain
+  rather than a tuple separator, and nested type arguments
+  (`::<Vec<&str>, &str>`) keep their own `<` and `>` open, so only the outer
+  `>` ends the list; `let`, `mut` and the name may be separated by line breaks
+  (`let mut` then `command = ..`); a parenthesized chain with such a comma
+  still binds the command. A launch may be spaced on either side of its dot or
+  before its parenthesis (`command . status ()`), and a parenthesized chain
+  (`(Command::new("cargo").arg("build")).status()`) is read like the ungrouped
+  one while a call's own parenthesis around the chain
   (`consume(Command::new(..))`) still declines it. A `CARGO` lookup passed to
   the constructor (`Command::new(env::var_os("CARGO").unwrap())`, with or
   without whitespace around the lookup's `::`) is that constructor's argument
@@ -216,8 +218,8 @@ configuration from a repository that needs none:
   command, so the helper is declined at the statement that holds it, and an
   arm's binding holds through the whole arm expression, so a closed call
   earlier in it does not end the arm. A comma inside a generic argument list
-  (`inspect::<u8, u16>`) does not end the arm, while the comma after the call
-  does. A helper that rebinds its parameter with a shadowing `let` still
+  (`inspect::<Vec<u8>, u16>`) does not end the arm, while the comma after the
+  call does. A helper that rebinds its parameter with a shadowing `let` still
   contributes the initializer's call on the old receiver
   (`let target = target.arg("build").status().unwrap();`) before the read
   stops, and an assignment rebinds only its whole name (`other_target = ..` is
@@ -257,21 +259,21 @@ configuration from a repository that needs none:
   and the chain is read whole: when every other arm returns, the one arm that
   does not is the only path, while two arms that reach the launch promote
   neither. An `else if` body brace is found after its condition, so a block in
-  the condition (`else if ({ b }) { .. }`, `else if { b } { .. }`) is not taken
-  for the arm's body. A `;` inside a block argument of the command's own call
-  does not end the statement, so
-  `command.arg({ let flag = "--quiet"; flag }).status()` keeps its launch, and
-  the same holds for a block argument to any builder method on the chain
-  (`Command::new("cargo").current_dir({ let dir = "."; dir })`); a `;` inside
-  square brackets is an array repeat (`[value; count]`) rather than a statement
-  end. Every run of a `rustc` command that launches must be a probe, while any
-  run of a cargo command that compiles is enough. A command must reach a launch
-  inside its read to count at all, for `cargo` and `rustc` alike: a command
-  that is built and given words but never run starts no child process, a
-  `rustc` command with no launch at all is not a probe, and a launch beyond the
-  read is declined rather than guessed at. A later declaration of the command's
-  name shadows it inside that block only, whether the declaration writes the
-  name after `let` or binds it in a destructuring pattern
+  the condition (`else if ({ b }) { .. }`, `else if { b } { .. }`, including
+  when the body brace follows without space) is not taken for the arm's body. A
+  `;` inside a block argument of the command's own call does not end the
+  statement, so `command.arg({ let flag = "--quiet"; flag }).status()` keeps
+  its launch, and the same holds for a block argument to any builder method on
+  the chain (`Command::new("cargo").current_dir({ let dir = "."; dir })`); a
+  `;` inside square brackets is an array repeat (`[value; count]`) rather than
+  a statement end. Every run of a `rustc` command that launches must be a
+  probe, while any run of a cargo command that compiles is enough. A command
+  must reach a launch inside its read to count at all, for `cargo` and `rustc`
+  alike: a command that is built and given words but never run starts no child
+  process, a `rustc` command with no launch at all is not a probe, and a launch
+  beyond the read is declined rather than guessed at. A later declaration of
+  the command's name shadows it inside that block only, whether the declaration
+  writes the name after `let` or binds it in a destructuring pattern
   (`let (mut command,) = (other,)`); the initializer is read first, because it
   runs before the new value is bound
   (`let command = command.arg("build").status().unwrap();`), while an

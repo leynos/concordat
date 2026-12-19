@@ -32,7 +32,7 @@ MATCH_PIPE_BEFORE_A_LATER_CLOSURE = (
     "use std::process::Command;\n"
     "fn run(flag: bool) {\n"
     '    let mut cmd = Command::new("cargo");\n'
-    "    match flag { | true => {} }\n"
+    "    match flag { | true => {} _ => {} }\n"
     '    let deferred = || cmd.arg("build").status().unwrap();\n'
     "    drop(deferred);\n"
     "}\n"
@@ -48,8 +48,9 @@ def test_a_match_pattern_pipe_does_not_hide_a_later_closure(
 
 SHORT_CIRCUIT_IN_AN_EARLIER_ARGUMENT = (
     "use std::process::Command;\n"
-    "fn select<T>(_: bool, _: T) -> bool { true }\n"
-    "fn run(flag: bool, ready: bool) {\n"
+    "fn ready() -> bool { true }\n"
+    'fn select<T>(_: bool, _: T) -> &\'static str { "echo" }\n'
+    "fn run(flag: bool) {\n"
     '    let mut cmd = Command::new("rustc");\n'
     "    drop(Command::new(select(\n"
     '        flag && ready(), cmd.arg("--version").get_program()\n'
@@ -66,9 +67,34 @@ def test_a_short_circuit_in_an_earlier_argument_does_not_guard_the_probe(
     assert ids_for(tmp_path, SHORT_CIRCUIT_IN_AN_EARLIER_ARGUMENT) == set()
 
 
+SHORT_CIRCUIT_IN_AN_EARLIER_ARGUMENT_HELPER = (
+    "use std::process::Command;\n"
+    "fn flag() -> bool { true }\n"
+    "fn ready() -> bool { true }\n"
+    'fn select<T>(_: bool, _: T) -> &\'static str { "echo" }\n'
+    "fn configure(target: &mut Command) {\n"
+    "    drop(Command::new(select(\n"
+    '        flag() && ready(), target.arg("--version").get_program()\n'
+    "    )));\n"
+    "}\n"
+    "fn run() {\n"
+    '    let mut cmd = Command::new("rustc");\n'
+    "    configure(&mut cmd);\n"
+    '    cmd.arg("main.rs").status().unwrap();\n'
+    "}\n"
+)
+
+
+def test_a_helper_short_circuit_in_an_earlier_argument_keeps_the_probe(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The helper's earlier `&&` does not guard `target`'s `--version` probe."""
+    assert ids_for(tmp_path, SHORT_CIRCUIT_IN_AN_EARLIER_ARGUMENT_HELPER) == set()
+
+
 RANGE_CALL_IN_A_CONSTRUCTOR = (
     "use std::process::Command;\n"
-    "fn select<T>(_: T) -> bool { true }\n"
+    'fn select<T>(_: T) -> &\'static str { "echo" }\n'
     "fn configure(target: &mut Command) {\n"
     "    let _ = Command::new(select(\n"
     '        0..target.arg("build").get_args().count()\n'
@@ -159,11 +185,11 @@ GENERIC_COMMA_IN_A_MATCH_ARM = (
     "use std::process::Command;\n"
     "fn configure(target: &mut Command) {\n"
     "    match Some(target) {\n"
-    '        Some(target) => inspect::<u8, u16>(target.arg("build")),\n'
+    '        Some(target) => inspect::<Vec<u8>, u16>(target.arg("build")),\n'
     "        None => {}\n"
     "    }\n"
     "}\n"
-    "fn inspect<A, B>(_x: &mut Command) -> usize { 0 }\n"
+    "fn inspect<A, B>(_x: &mut Command) {}\n"
     "fn run() {\n"
     '    let mut command = Command::new(env!("CARGO"));\n'
     "    configure(&mut command);\n"
@@ -175,7 +201,7 @@ GENERIC_COMMA_IN_A_MATCH_ARM = (
 def test_a_generic_argument_comma_keeps_the_match_binding(
     tmp_path: pathlib.Path,
 ) -> None:
-    """`target` stays shadowed after `inspect::<u8, u16>`.
+    """`target` stays shadowed after `inspect::<Vec<u8>, u16>`.
 
     Its `build` is therefore not attributed to the caller's command.
     """
@@ -185,7 +211,7 @@ def test_a_generic_argument_comma_keeps_the_match_binding(
 def test_a_comma_after_a_generic_call_ends_the_match_arm() -> None:
     """The outer comma still closes the arm after its generic call."""
     source = (
-        "match Some(target) { Some(target) => inspect::<u8, u16>("
+        "match Some(target) { Some(target) => inspect::<Vec<u8>, u16>("
         'target.arg("metadata")), None => target.arg("build") }'
     )
     masked = mask_literals(source)

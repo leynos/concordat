@@ -494,7 +494,7 @@ def _condition_step(masked: str, index: int) -> tuple[int, int]:
     char = masked[index]
     if char in "([":
         close = scan_balanced(masked, index)
-        return (-1 if close is None else close + 1), -1
+        return (-1 if close is None else close), -1
     if char == "{":
         return _condition_brace(masked, index)
     return index + 1, -1
@@ -517,7 +517,7 @@ def _condition_brace(masked: str, brace: int) -> tuple[int, int]:
         return len(masked), brace
     following = _after_space(masked, close)
     if following < len(masked) and _continues_condition(masked, following):
-        return close + 1, -1
+        return close, -1
     return brace, brace
 
 
