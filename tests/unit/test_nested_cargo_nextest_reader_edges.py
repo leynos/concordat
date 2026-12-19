@@ -296,6 +296,35 @@ def test_match_ownership_keeps_scrutinee_blocks_and_rejects_later_ifs() -> None:
     assert not in_match_pattern(masked_closure, masked_closure.index("||"))
 
 
+def test_match_ownership_accepts_an_adjacent_scrutinee_block() -> None:
+    """A block scrutinee directly after `match` still opens pattern scope."""
+    source = "match{true}{ |true | false => () }"
+    masked = mask_literals(source)
+    assert in_match_pattern(masked, masked.index("|"))
+
+
+MATCH_ARM_BLOCK_SCRUTINEES = (
+    (
+        'match { Some(target) } { Some(target) => target.arg("metadata"), '
+        'None => target.arg("build") }'
+    ),
+    (
+        'match{Some(target)}{ Some(target) => target.arg("metadata"), '
+        'None => target.arg("build") }'
+    ),
+)
+
+
+def test_match_arm_binds_keeps_spaced_and_adjacent_block_scrutinees() -> None:
+    """Both block-scrutinee spellings keep the arm's binding in scope."""
+    for source in MATCH_ARM_BLOCK_SCRUTINEES:
+        masked = mask_literals(source)
+        first = masked.index("target.arg(")
+        second = masked.index("target.arg(", first + 1)
+        assert match_arm_binds(masked, "target", 0, first)
+        assert not match_arm_binds(masked, "target", 0, second)
+
+
 LET_CHAIN_DESTRUCTURED_SHADOW = (
     "use std::process::Command;\n"
     "fn configure(target: &mut Command) {\n"

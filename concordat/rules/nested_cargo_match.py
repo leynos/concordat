@@ -339,7 +339,7 @@ def _arm_brace_of(
     index, char = item
     if char != "{":
         return False
-    if masked[after:index].isspace():
+    if not masked[after:index].strip():
         close = scan_balanced(masked, index)
         if close is None:
             return False
