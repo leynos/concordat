@@ -76,11 +76,12 @@ configuration from a repository that needs none:
   and are declined. A comma inside a turbofish's type arguments
   (`Command::new("cargo").args::<[&str; 1], &str>(["--quiet"])`) is type syntax
   rather than a tuple separator, and nested type arguments
-  (`::<Vec<&str>, &str>`) keep their own `<` and `>` open, so only the outer
-  `>` ends the list; `let`, `mut` and the name may be separated by line breaks
-  (`let mut` then `command = ..`); a parenthesized chain with such a comma
-  still binds the command. A launch may be spaced on either side of its dot or
-  before its parenthesis (`command . status ()`), and a parenthesized chain
+  (`::<Vec<&str>, &str>`, even when whitespace separates `::` from `<`) keep
+  their own `<` and `>` open, so only the outer `>` ends the list; `let`, `mut`
+  and the name may be separated by line breaks (`let mut` then `command = ..`);
+  a parenthesized chain with such a comma still binds the command. A launch may
+  be spaced on either side of its dot or before its parenthesis
+  (`command . status ()`), and a parenthesized chain
   (`(Command::new("cargo").arg("build")).status()`) is read like the ungrouped
   one while a call's own parenthesis around the chain
   (`consume(Command::new(..))`) still declines it. A `CARGO` lookup passed to
@@ -170,12 +171,14 @@ configuration from a repository that needs none:
   `|_: (), configure: fn(&mut Command)|`, a name bound by a `match` arm's
   pattern such as `match callback { configure => configure(&mut command) }`,
   which hides it through the whole arm expression, including past a struct
-  literal in it (`Value { n: 0 }.n + configure(&mut command)`), while a block
-  scrutinee (`match { hook() } { .. }`) is skipped to the arm list after it, so
-  a later arm's call is not hidden by an earlier arm's binding while a call
-  after an earlier call in the same arm has closed
-  (`configure => noop() + configure(..)`) still reaches the bound value, and
-  through the arm's guard as well, because the pattern is in scope there
+  literal in it (`Value { n: 0 }.n + configure(&mut command)`), while only the
+  first brace directly after `match` is a block scrutinee
+  (`match { hook() } { .. }`), and an earlier match's closed body
+  (`match flag { .. } if flag { .. }`) is not skipped as one, so a closure in
+  the later `if` is still deferred; a later arm's call is not hidden by an
+  earlier arm's binding while a call after an earlier call in the same arm has
+  closed (`configure => noop() + configure(..)`) still reaches the bound value,
+  and through the arm's guard as well, because the pattern is in scope there
   (`configure if { configure(&mut command); false } => ..`), a `const` or
   `static` item of that name, mutable or not, in the caller's block or a block
   enclosing it (an item is in scope for its whole block, even before its
@@ -185,7 +188,11 @@ configuration from a repository that needs none:
   declared in an inner block that has closed is out of scope, and a sibling
   block's item is not in scope at the call; an `if let` or `while let` binds
   only inside the block it guards, so a call after that block reaches the free
-  function again, and an initializer that begins with a block
+  function again, while a `let` chained after `&&` in an `if`/`while` condition
+  (`if let Some(configure) = .. && let Some(configure) = ..`) binds in later
+  condition operands and the guarded block for both plain and destructuring
+  patterns, and an ordinary `let` keeps its end-of-statement scope; an
+  initializer that begins with a block
   (`if let Some(configure) = { hook() } { .. }`, and the plain pattern
   `if let configure = { .. } { .. }`) -- the first thing after the `=` -- is
   skipped to its guard, along with any postfix expression on it
@@ -222,14 +229,18 @@ configuration from a repository that needs none:
   call does. A helper that rebinds its parameter with a shadowing `let` still
   contributes the initializer's call on the old receiver
   (`let target = target.arg("build").status().unwrap();`) before the read
-  stops, and an assignment rebinds only its whole name (`other_target = ..` is
-  another name, while `holder.target = ..` moves a field). A function item ends
-  the arguments however it is qualified (`unsafe fn`, `default fn`,
-  `extern "C" fn`), because the qualifiers do not change where the next scope
-  begins, and it does so even when it begins on the line that ends the previous
-  item (`} fn later(..)`): the boundary is the `fn` keyword, not the start of a
-  line, and the name may stand on the line after its `fn` (`fn\nrun(..)`),
-  which is the same item and the same scope.
+  stops, while calls on the new `target` after the initializer's end are not;
+  the initializer keeps its enclosing branch structure
+  (`if probe { let target = target.arg("--version"); }`), so a conditional
+  initializer stays conditional while a top-level one is still read; and an
+  assignment rebinds only its whole name (`other_target = ..` is another name,
+  while `holder.target = ..` moves a field). A function item ends the arguments
+  however it is qualified (`unsafe fn`, `default fn`, `extern "C" fn`), because
+  the qualifiers do not change where the next scope begins, and it does so even
+  when it begins on the line that ends the previous item (`} fn later(..)`):
+  the boundary is the `fn` keyword, not the start of a line, and the name may
+  stand on the line after its `fn` (`fn\nrun(..)`), which is the same item and
+  the same scope.
 - each launch is read as its own **run**. A launch reached with no block open
   ends the read, because everything after it is a reuse; a launch that a
   `&&`/`||` before it may skip is the exception, since the path that skips it
@@ -260,20 +271,23 @@ configuration from a repository that needs none:
   does not is the only path, while two arms that reach the launch promote
   neither. An `else if` body brace is found after its condition, so a block in
   the condition (`else if ({ b }) { .. }`, `else if { b } { .. }`, including
-  when the body brace follows without space) is not taken for the arm's body. A
-  `;` inside a block argument of the command's own call does not end the
-  statement, so `command.arg({ let flag = "--quiet"; flag }).status()` keeps
-  its launch, and the same holds for a block argument to any builder method on
-  the chain (`Command::new("cargo").current_dir({ let dir = "."; dir })`); a
-  `;` inside square brackets is an array repeat (`[value; count]`) rather than
-  a statement end. Every run of a `rustc` command that launches must be a
-  probe, while any run of a cargo command that compiles is enough. A command
-  must reach a launch inside its read to count at all, for `cargo` and `rustc`
-  alike: a command that is built and given words but never run starts no child
-  process, a `rustc` command with no launch at all is not a probe, and a launch
-  beyond the read is declined rather than guessed at. A later declaration of
-  the command's name shadows it inside that block only, whether the declaration
-  writes the name after `let` or binds it in a destructuring pattern
+  when the body brace follows without space) is not taken for the arm's body; a
+  nested `if` expression in the condition
+  (`else if if b { true } else { false } { .. }`) is read whole, including its
+  `else` branches, so its braces are not taken for the arm's body either. A `;`
+  inside a block argument of the command's own call does not end the statement,
+  so `command.arg({ let flag = "--quiet"; flag }).status()` keeps its launch,
+  and the same holds for a block argument to any builder method on the chain
+  (`Command::new("cargo").current_dir({ let dir = "."; dir })`); a `;` inside
+  square brackets is an array repeat (`[value; count]`) rather than a statement
+  end. Every run of a `rustc` command that launches must be a probe, while any
+  run of a cargo command that compiles is enough. A command must reach a launch
+  inside its read to count at all, for `cargo` and `rustc` alike: a command
+  that is built and given words but never run starts no child process, a
+  `rustc` command with no launch at all is not a probe, and a launch beyond the
+  read is declined rather than guessed at. A later declaration of the command's
+  name shadows it inside that block only, whether the declaration writes the
+  name after `let` or binds it in a destructuring pattern
   (`let (mut command,) = (other,)`); the initializer is read first, because it
   runs before the new value is bound
   (`let command = command.arg("build").status().unwrap();`), while an
@@ -300,32 +314,32 @@ configuration from a repository that needs none:
   header. A leading or grouped or-pattern pipe in a match arm
   (`| true | false => ..`) is a pattern separator rather than a closure header,
   so the arm's body is not deferred and a later real `||` closure is still
-  found. A closure's expression body runs to its `;`, but the commas of a
-  call's type arguments (`consume::<u8, u16>(..)`) separate types rather than
-  statements and do not end it, and a shift in an array return type
-  (`-> [u8; 4 >> 1]`) does not close the type before its body; a shift in a
-  turbofish's array length (`consume::<[u8; 4 >> 1]>(..)`) closes no type
-  argument, and a comparison in a const block of a return type
-  (`|| -> Flag<{ 1 < 2 }> { Flag }`) opens no generic, so the body is still
-  found; a launch written after a closure that has ended is the caller's own.
-  An untyped block body ends only after the calls written past its brace
-  (`|| { .. }.status()`), so a launch there is still the closure's, while a
-  typed body ends at the brace because no call can follow a return type. A
-  statement that begins by closing a block (`} command.arg("-v")`) is read at
-  the depth it is reached at, so its argument is on every path that reaches it
-  rather than only inside the block it leaves. The subcommand is the first
-  argument of the run that is neither an option nor an option's value, so
-  `--color always nextest run` runs `nextest` and `cargo help build` prints
-  help rather than building; a value the reader cannot see fills its option's
-  slot rather than ending the read. A conditional word never fills an option's
-  value slot, because the path that skips its block gives the next word as the
-  value: `--color`, a conditional `never`, then `always` is `--color always` on
-  the path that skips the block. A conditional word likewise cannot hide the
-  subcommand on the path that skips its block, so a `help` inside an `if`
-  leaves an unconditional `build` still compiling, and each arm of a fully
-  paired chain is read for its own subcommand, so a `metadata` in the `if` arm
-  does not hide the `build` in its `else` arm. On the path that runs its block
-  a conditional word keeps its position, so
+  found. A closure's expression body ends at the first `,`, `)`, `]`, `}` or
+  `;` outside its own brackets, but the commas of a call's type arguments
+  (`consume::<u8, u16>(..)`) separate types rather than statements and do not
+  end it, and a shift in an array return type (`-> [u8; 4 >> 1]`) does not
+  close the type before its body; a shift in a turbofish's array length
+  (`consume::<[u8; 4 >> 1]>(..)`) closes no type argument, and a comparison in
+  a const block of a return type (`|| -> Flag<{ 1 < 2 }> { Flag }`) opens no
+  generic, so the body is still found; a launch written after a closure that
+  has ended is the caller's own. An untyped block body ends only after the
+  calls written past its brace (`|| { .. }.status()`), so a launch there is
+  still the closure's, while a typed body ends at the brace because no call can
+  follow a return type. A statement that begins by closing a block
+  (`} command.arg("-v")`) is read at the depth it is reached at, so its
+  argument is on every path that reaches it rather than only inside the block
+  it leaves. The subcommand is the first argument of the run that is neither an
+  option nor an option's value, so `--color always nextest run` runs `nextest`
+  and `cargo help build` prints help rather than building; a value the reader
+  cannot see fills its option's slot rather than ending the read. A conditional
+  word never fills an option's value slot, because the path that skips its
+  block gives the next word as the value: `--color`, a conditional `never`, then
+  `always` is `--color always` on the path that skips the block. A conditional
+  word likewise cannot hide the subcommand on the path that skips its block, so
+  a `help` inside an `if` leaves an unconditional `build` still compiling, and
+  each arm of a fully paired chain is read for its own subcommand, so a
+  `metadata` in the `if` arm does not hide the `build` in its `else` arm. On
+  the path that runs its block a conditional word keeps its position, so
   `if show { command.args(["help", "build"]); }` gives `help` before `build`
   when the block runs and `build` is its topic rather than the subcommand. A
   run with no unconditional subcommand at all is compiled when any path names
@@ -376,24 +390,30 @@ configuration from a repository that needs none:
   value-taking option nested deeper than the choice
   (`if a { if b { --color } }`) is read both present and absent too, because
   its blocks may not run and it can consume the following word; a nested switch
-  that takes no value is still ignored. A nested option inside one arm of the
-  paired choice is offered only for that arm, while one in a block outside the
-  choice is offered for every arm. The alternatives are walked through a small
-  argument-reader state, merging paths that reach the same reader state and
-  still-open optional decisions and keeping one representative path for each,
-  so independent option blocks do not multiply the work; finishing one optional
-  unit keeps the other still-open decisions, so the two words of one block are
-  taken together or not at all. A frontier beyond its bound (4096 states) is
-  not read through the plain fallback, which could report a compiling `build`
-  beside a help-only choice; the run is declined instead, so a help-only result
-  is preserved without inventing compiler work. A flag added on only some
-  paths, behind a `&&`/`||` short circuit or inside a block that may not run,
-  does not make a run a probe -- except when one fully paired `if`/`else` chain
-  gives a probe in every arm, whether that choice is written across statements
-  or on one line (`let _ = if c { .. } else { .. };`), since then no path
-  reaches the launch without one. Each arm is read with the words given before
-  the branch, so a `--print` in one arm and a `cfg` after the choice complete
-  each other; a short circuit inside an arm
+  that takes no value is still ignored. Every word of a retained nested call
+  travels together in one optional unit (`args(["--help", "--color"])`), so a
+  help flag in that call is not dropped, and a nested option keeps its ancestor
+  blocks' decisions and relevant words, so
+  `if outer { --help; if inner { --color } }` never offers `--color` without
+  `--help`; independent option blocks remain independent. A nested option
+  inside one arm of the paired choice is offered only for that arm, while one
+  in a block outside the choice is offered for every arm. The alternatives are
+  walked through a small argument-reader state, merging paths that reach the
+  same reader state and still-open optional decisions and keeping one
+  representative path for each, so independent option blocks do not multiply
+  the work; finishing one optional unit keeps the other still-open decisions,
+  so the two words of one block are taken together or not at all. A frontier
+  beyond its bound (4096 states) is not read through the plain fallback, which
+  could report a compiling `build` beside a help-only choice; the run is
+  declined instead, so a help-only result is preserved without inventing
+  compiler work. A flag added on only some paths, behind a `&&`/`||` short
+  circuit or inside a block that may not run, does not make a run a probe --
+  except when one fully paired `if`/`else` chain gives a probe in every arm,
+  whether that choice is written across statements or on one line
+  (`let _ = if c { .. } else { .. };`), since then no path reaches the launch
+  without one. Each arm is read with the words given before the branch, so a
+  `--print` in one arm and a `cfg` after the choice complete each other; a
+  short circuit inside an arm
   (`query && command.arg("-V").get_args().next().is_some()`) can still skip
   that arm's flag, so the arm does not cover its path. `cargo metadata` and
   `cargo config` do not count;

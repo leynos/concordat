@@ -251,3 +251,15 @@ def test_malformed_string_escapes_are_not_decoded() -> None:
     assert _literal_word(r'"\x62"') == "b"
     assert _literal_word(r'"\u{6_2}"') == "b"
     assert _literal_word(r'"\u{62_}"') == "b"
+
+
+GENERIC_TUPLE_CHAIN_SPACED = GENERIC_TUPLE_CHAIN.replace(
+    "owned_args::<Vec<&str>, &str>", "owned_args:: <Vec<&str>, &str>"
+)
+
+
+def test_a_spaced_turbofish_keeps_a_grouped_chain_from_reading_as_a_tuple(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Whitespace before `<` still hides the generic comma from the tuple test."""
+    assert ids_for(tmp_path, GENERIC_TUPLE_CHAIN_SPACED) == {"NC-004"}

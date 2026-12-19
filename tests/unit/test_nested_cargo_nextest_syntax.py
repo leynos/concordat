@@ -5,7 +5,7 @@ from __future__ import annotations
 import typing as typ
 
 from concordat.rules.nested_cargo_closures import closure_spans
-from concordat.rules.nested_cargo_shadows import _guarded_block
+from concordat.rules.nested_cargo_guards import _guard_body
 from concordat.rules.rust_source import mask_literals
 from tests.unit.nested_cargo_nextest_support import (
     ids,
@@ -523,8 +523,7 @@ def test_a_postfix_call_on_a_block_initializer_returns_the_guard() -> None:
     source = "if let Some(configure) = { hook() }.or(None) { configure(&mut command); }"
     masked = mask_literals(source)
     binder = masked.index("Some(configure) =") + len("Some(configure) =")
-    call_at = masked.index("configure(&mut")
-    guard = _guarded_block(masked, binder, 0, call_at)
+    guard = _guard_body(masked, binder)
     assert guard is not None
     assert masked[guard + 1 :].lstrip().startswith("configure(&mut")
 

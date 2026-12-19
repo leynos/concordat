@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 import typing as typ
 
-from .nested_cargo_syntax import generic_arguments_end
+from .nested_cargo_syntax import TURBOFISH, generic_arguments_end
 
 if typ.TYPE_CHECKING:
     from .nested_cargo_shadows import FileIndex
@@ -118,8 +118,9 @@ def _groups_one_chain(masked: str, start: int, opens: int) -> bool:
     depth = 0
     index = start
     while index < len(masked):
-        if masked.startswith("::<", index):
-            end = generic_arguments_end(masked, index + 3)
+        generic = TURBOFISH.match(masked, index)
+        if generic is not None:
+            end = generic_arguments_end(masked, generic.end())
             if end is None:
                 return False
             index = end

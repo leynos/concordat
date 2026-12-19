@@ -161,6 +161,21 @@ class _Step(typ.NamedTuple):
     path: _Path
 
 
+class _WalkContext(typ.NamedTuple):
+    """The bounds and optional dependencies shared by every walk step.
+
+    Attributes
+    ----------
+    bounds:
+        Maps each optional unit to its last possible word position.
+    deps:
+        Maps each optional unit to its strict ancestor optional units.
+    """
+
+    bounds: _Bounds
+    deps: dict[_Unit, frozenset[_Unit]]
+
+
 def _words_in(words: list[str | ConditionalWord | None], arm: int) -> list[str | None]:
     """Return the words a conditional block at *arm* gives the command."""
     return [
@@ -180,9 +195,9 @@ class _Choice(typ.NamedTuple):
     order:
         The choice's arms in source order.
     aside:
-        The option-only blocks beside the choice.
+        The option blocks beside the choice whose words are kept on paths.
     nested:
-        Word positions of nested value-taking options.
+        Word positions of every word in a retained nested option block.
     launch:
         The blocks open at the run's launch.
     """
@@ -203,31 +218,29 @@ class _ArmContext(typ.NamedTuple):
         The choice whose words are being classified.
     arm:
         The arm whose path is being built.
-    valued:
-        The option-only blocks beside the choice that take a value.
     chosen:
         Every arm of the choice, for deciding nested option ownership.
     """
 
     choice: _Choice
     arm: int
-    valued: frozenset[int]
     chosen: frozenset[int]
 
 
 def _choice_paths(choice: _Choice) -> list[list[str | None]] | _Overflow:
     """Return bounded representative paths through the choice's arms.
 
-    Each arm is read with the optional value-taking blocks beside it and the
-    optional value-taking options nested inside further blocks; a block of
-    non-value options beside the choice is omitted because it cannot change
-    the subcommand. A nested option that belongs to one of the chosen arms is
-    offered only for that arm, while one in a block outside the choice is
-    offered for every arm. Paths that reach the same argument-reader state
-    with the same still-open optional decisions are merged, keeping one
-    representative path, so independent option blocks do not multiply the
-    work. When the frontier exceeds its bound, `_OVERFLOW` is returned so the
-    caller declines to classify the run instead of reading the plain sequence.
+    Each arm is read with its optional option blocks and retained nested
+    blocks; a block of non-value options beside the choice is omitted because
+    it cannot change the subcommand. A nested option that belongs to one of
+    the chosen arms is offered only for that arm, while one in a block outside
+    the choice is offered for every arm. A nested unit's ancestors are
+    prerequisites, so it is never offered unless they are taken. Paths that
+    reach the same argument-reader state with the same still-open optional
+    decisions are merged, keeping one representative path, so independent
+    option blocks do not multiply the work. When the frontier exceeds its
+    bound, `_OVERFLOW` is returned so the caller declines to classify the run
+    instead of reading the plain sequence.
 
     Returns
     -------
@@ -235,22 +248,18 @@ def _choice_paths(choice: _Choice) -> list[list[str | None]] | _Overflow:
         Representative paths in cargo's read order, or `_OVERFLOW` when the
         state frontier exceeds its bound.
     """
-    valued = frozenset(
-        arm
-        for arm in choice.aside
-        if any(word in _VALUE_OPTIONS for word in _words_in(choice.words, arm))
-    )
     paths: list[list[str | None]] = []
     for arm in choice.order:
-        picks = _classify(choice, arm, valued)
-        walked = _walk(picks, _last_positions(picks))
+        picks = _classify(choice, arm)
+        deps = _unit_dependencies(picks)
+        walked = _walk(picks, _last_positions(picks, deps), deps)
         if walked is None:
             return _OVERFLOW
         paths.extend(walked)
     return paths
 
 
-def _classify(choice: _Choice, arm: int, valued: frozenset[int]) -> list[_Pick]:
+def _classify(choice: _Choice, arm: int) -> list[_Pick]:
     """Return how each word position takes part in *arm*'s paths.
 
     Returns
@@ -258,7 +267,7 @@ def _classify(choice: _Choice, arm: int, valued: frozenset[int]) -> list[_Pick]:
     list[_Pick]
         One pick for each word position, in source order.
     """
-    context = _ArmContext(choice, arm, valued, frozenset(choice.order))
+    context = _ArmContext(choice, arm, frozenset(choice.order))
     return [
         _pick(context, position, word) for position, word in enumerate(choice.words)
     ]
@@ -289,35 +298,24 @@ def _pick(
 def _optional_pick(context: _ArmContext, position: int, word: ConditionalWord) -> _Pick:
     """Return the pick for a conditional word outside the chosen arm.
 
-    A word in a nested value-taking block belongs to that nested block's
-    optional unit, unless the block sits inside another chosen arm; a word in
-    a valued option-only block beside the choice belongs to that block's unit.
-    Any other conditional word is omitted.
+    A word in a retained nested block belongs to that block chain's optional
+    unit, unless the block sits inside another chosen arm; a word in a kept
+    option block beside the choice belongs to that block's optional unit. Any
+    other conditional word is omitted.
 
     Returns
     -------
     _Pick
-        The optional, skipped or aside pick for this position.
+        The optional or skipped pick for this position.
     """
     choice = context.choice
-    if position not in choice.nested:
-        return _aside_pick(word, context.valued)
-    if _in_another_arm(word, choice.launch, context.arm, context.chosen):
+    if position in choice.nested:
+        if _in_another_arm(word, choice.launch, context.arm, context.chosen):
+            return _Pick(_SKIP, _NO_UNIT, None)
+        return _Pick(_OPTIONAL, _Unit(_NESTED_UNIT, word.blocks), word.word)
+    if word.blocks[-1] not in choice.aside:
         return _Pick(_SKIP, _NO_UNIT, None)
-    return _Pick(_OPTIONAL, _Unit(_NESTED_UNIT, word.blocks), word.word)
-
-
-def _aside_pick(word: ConditionalWord, valued: frozenset[int]) -> _Pick:
-    """Return the pick for a conditional word outside the nested options.
-
-    Returns
-    -------
-    _Pick
-        The optional pick when its block can take a value, otherwise omitted.
-    """
-    if word.blocks[-1] not in valued:
-        return _Pick(_SKIP, _NO_UNIT, None)
-    unit = _Unit(_ASIDE_UNIT, (word.blocks[-1],))
+    unit = _Unit(_ASIDE_UNIT, word.blocks)
     return _Pick(_OPTIONAL, unit, word.word)
 
 
@@ -344,19 +342,72 @@ def _in_another_arm(
     return owner in chosen and owner != arm
 
 
-def _last_positions(picks: list[_Pick]) -> _Bounds:
-    """Return the last position of each optional unit.
+def _unit_dependencies(picks: list[_Pick]) -> dict[_Unit, frozenset[_Unit]]:
+    """Return each optional unit's ancestor units from its block chain.
+
+    A unit nested inside another optional block is only available when that
+    ancestor block is taken, so the ancestor's decision stays live until the
+    last descendant word and the child cannot be taken without it.
+
+    Returns
+    -------
+    dict[_Unit, frozenset[_Unit]]
+        Maps each optional unit to its strict ancestor optional units.
+    """
+    units = {pick.unit for pick in picks if pick.kind == _OPTIONAL}
+    return {
+        unit: frozenset(
+            ancestor
+            for ancestor in units
+            if ancestor != unit and _is_ancestor_unit(ancestor, unit)
+        )
+        for unit in units
+    }
+
+
+def _is_ancestor_unit(ancestor: _Unit, unit: _Unit) -> bool:
+    """Report whether *ancestor*'s block chain strictly prefixes *unit*'s.
+
+    Returns
+    -------
+    bool
+        True when *ancestor* encloses *unit*.
+    """
+    keys = ancestor.key
+    return 0 < len(keys) < len(unit.key) and unit.key[: len(keys)] == keys
+
+
+def _last_positions(
+    picks: list[_Pick], deps: dict[_Unit, frozenset[_Unit]] | None = None
+) -> _Bounds:
+    """Return the last position of each optional unit, including descendants.
+
+    An ancestor unit's decision must stay live until its last descendant word,
+    so its bound extends over every dependent unit's last position.
 
     Returns
     -------
     _Bounds
-        Maps from each optional unit to its last pick position.
+        Maps from each optional unit to its last pick position or descendant.
     """
-    last: _Bounds = {}
-    for position, pick in enumerate(picks):
-        if pick.kind == _OPTIONAL:
-            last[pick.unit] = position
+    last: _Bounds = {
+        pick.unit: position
+        for position, pick in enumerate(picks)
+        if pick.kind == _OPTIONAL
+    }
+    for unit, ancestors in (deps or {}).items():
+        _extend_ancestor_bounds(last, unit, ancestors)
     return last
+
+
+def _extend_ancestor_bounds(
+    bounds: _Bounds, unit: _Unit, ancestors: frozenset[_Unit]
+) -> None:
+    """Extend every ancestor's bound to cover *unit*'s last position."""
+    if unit not in bounds:
+        return
+    for ancestor in ancestors:
+        bounds[ancestor] = max(bounds.get(ancestor, -1), bounds[unit])
 
 
 def _next_stage(read: _Read, word: str | None) -> tuple[int, bool]:
@@ -499,29 +550,17 @@ def _decide(active: _Active, unit: _Unit, *, taken: bool) -> _Active:
     return tuple(sorted((*active, (unit, taken))))
 
 
-def _without(active: _Active, unit: _Unit) -> _Active:
-    """Return *active* without *unit*'s decision.
-
-    Returns
-    -------
-    _Active
-        The remaining decisions.
-    """
-    return tuple(item for item in active if item[0] != unit)
-
-
 def _optional_nodes(
     node: _Step,
     pick: _Pick,
-    position: int,
-    bounds: _Bounds,
+    deps: dict[_Unit, frozenset[_Unit]],
 ) -> tuple[_Step, ...]:
-    """Return the states after an optional *pick* at *position*.
+    """Return the states after an optional *pick*.
 
-    On the unit's first word both choices are returned; on a later word the
-    recorded decision picks one. Only the unit's own decision is dropped after
-    its last word, so other still-open decisions stay live and paths that
-    differ only in completed choices merge again.
+    On the unit's first word both choices are returned, unless an ancestor
+    unit was omitted; on a later word the recorded decision picks one. Taking a
+    unit also takes every ancestor unit, and decisions are forgotten once
+    their (possibly extended) last position has passed.
 
     Returns
     -------
@@ -529,53 +568,60 @@ def _optional_nodes(
         One or two next states.
     """
     unit = pick.unit
-    last = position == bounds[unit]
     decision = _decided(node.active, unit)
+    ancestors = deps.get(unit, frozenset())
     if decision is None:
-        return _both_options(node, pick, last=last)
-    after = _always(node, pick.value) if decision else node
-    if last:
-        return (_drop_unit(after, unit),)
-    return (after,)
+        if any(_decided(node.active, ancestor) is False for ancestor in ancestors):
+            excluded = _Step(
+                node.read, _decide(node.active, unit, taken=False), node.path
+            )
+            return (excluded,)
+        excluded = _Step(node.read, _decide(node.active, unit, taken=False), node.path)
+        return (excluded, _include(node, pick, ancestors))
+    if not decision:
+        return (node,)
+    return (_include(node, pick, ancestors),)
 
 
-def _drop_unit(node: _Step, unit: _Unit) -> _Step:
-    """Return *node* with the completed decision for *unit* forgotten.
+def _include(node: _Step, pick: _Pick, ancestors: frozenset[_Unit]) -> _Step:
+    """Return *node* after taking *pick*'s unit and its ancestors.
 
     Returns
     -------
     _Step
-        The state after the unit's last word.
+        The included state with all required decisions recorded.
     """
-    return _Step(node.read, _without(node.active, unit), node.path)
+    after = _always(node, pick.value)
+    if after.read.stopped:
+        return after
+    active = after.active
+    for unit in (*ancestors, pick.unit):
+        if _decided(active, unit) is None:
+            active = _decide(active, unit, taken=True)
+    return _Step(after.read, active, after.path)
 
 
-def _both_options(node: _Step, pick: _Pick, *, last: bool) -> tuple[_Step, _Step]:
-    """Return the states with *pick*'s unit omitted and included.
+def _finish(step: _Step, position: int, bounds: _Bounds) -> _Step:
+    """Return *step* with decisions whose last position has passed dropped.
 
     Returns
     -------
-    tuple[_Step, _Step]
-        The omitted and included states, in that order.
+    _Step
+        The state with completed optional decisions forgotten.
     """
-    excluded_active = (
-        node.active if last else _decide(node.active, pick.unit, taken=False)
+    active = tuple(
+        (unit, taken)
+        for unit, taken in step.active
+        if bounds.get(unit, position + 1) > position
     )
-    excluded = _Step(node.read, excluded_active, node.path)
-    included = _always(node, pick.value)
-    included_active = (
-        _without(included.active, pick.unit)
-        if last
-        else _decide(included.active, pick.unit, taken=True)
-    )
-    return (excluded, _Step(included.read, included_active, included.path))
+    return _Step(step.read, active, step.path)
 
 
 def _advance(
     frontier: _Frontier,
     pick: _Pick,
     position: int,
-    bounds: _Bounds,
+    context: _WalkContext,
 ) -> _Frontier | None:
     """Return the frontier after one word position, or None when it overflows.
 
@@ -591,16 +637,21 @@ def _advance(
     following: _Frontier = {}
     for (read, active), path in frontier.items():
         node = _Step(read, active, path)
-        steps = _steps(node, pick, position, bounds)
+        steps = tuple(
+            _finish(step, position, context.bounds)
+            for step in _steps(node, pick, context.deps)
+        )
         if _record(following, steps):
             return None
     return following
 
 
 def _steps(
-    node: _Step, pick: _Pick, position: int, bounds: _Bounds
+    node: _Step,
+    pick: _Pick,
+    deps: dict[_Unit, frozenset[_Unit]],
 ) -> tuple[_Step, ...]:
-    """Return the states one frontier entry reaches at *position*.
+    """Return the states one frontier entry reaches at the current position.
 
     A stopped reader or an omitted word keeps the entry unchanged, an always
     present word is consumed, and an optional word branches.
@@ -615,7 +666,7 @@ def _steps(
         return (_Step(node.read, active, node.path),)
     if pick.kind == _ALWAYS:
         return (_always(node, pick.value),)
-    return _optional_nodes(node, pick, position, bounds)
+    return _optional_nodes(node, pick, deps)
 
 
 def _record(following: _Frontier, steps: tuple[_Step, ...]) -> bool:
@@ -631,7 +682,11 @@ def _record(following: _Frontier, steps: tuple[_Step, ...]) -> bool:
     return len(following) > _MAX_FRONTIER
 
 
-def _walk(picks: list[_Pick], bounds: _Bounds) -> list[list[str | None]] | None:
+def _walk(
+    picks: list[_Pick],
+    bounds: _Bounds,
+    deps: dict[_Unit, frozenset[_Unit]] | None = None,
+) -> list[list[str | None]] | None:
     """Return representative paths after walking all *picks*, bounded.
 
     Returns
@@ -639,9 +694,11 @@ def _walk(picks: list[_Pick], bounds: _Bounds) -> list[list[str | None]] | None:
     list[list[str | None]] | None
         Representative word paths, or None when the frontier overflows.
     """
+    dependencies = deps or {}
+    context = _WalkContext(bounds, dependencies)
     frontier: _Frontier = {(_START, ()): ()}
     for position, pick in enumerate(picks):
-        following = _advance(frontier, pick, position, bounds)
+        following = _advance(frontier, pick, position, context)
         if following is None:
             return None
         frontier = following

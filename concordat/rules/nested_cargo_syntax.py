@@ -43,6 +43,9 @@ _VISIBILITY: typ.Final = re.compile(r"\bpub\s*$")
 # A `>` only closes an innermost `<`, so the shift in an array length
 # (`[u8; 4 >> 1]`) or a comparison in a const block is not a generic closer.
 _GENERIC_OPENERS: typ.Final = {")": "(", "]": "[", "}": "{", ">": "<"}
+# Rust allows whitespace between the `::` and `<` of a turbofish, so the
+# opening bracket is found by its token pair rather than as the exact `::<`.
+TURBOFISH: typ.Final = re.compile(r"::\s*<")
 
 
 def generic_arguments_end(masked: str, after: int) -> int | None:

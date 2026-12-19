@@ -29,7 +29,6 @@ arm is the surviving path, and its statements join the run that launches.
 
 from __future__ import annotations
 
-import re
 import typing as typ
 from itertools import pairwise
 
@@ -466,59 +465,224 @@ def _else_body_brace(masked: str, after: int, *, is_if: bool) -> int:
     return _if_body_brace(masked, index + len("if"))
 
 
+class _ConditionScan(typ.NamedTuple):
+    """Where an `if` condition scan is and whether it expects an operand.
+
+    Attributes
+    ----------
+    index:
+        The next offset to read, or a negative offset when a group is
+        unclosed.
+    expects_operand:
+        True when the next token starts an operand rather than ending one.
+    """
+
+    index: int
+    expects_operand: bool
+
+
 def _if_body_brace(masked: str, index: int) -> int:
     """Return the body brace of an `if` condition scanned from *index*.
+
+    A nested `if` expression is read whole, including its `else` branches, so
+    its braces and `else` are not mistaken for the enclosing arm's body. A
+    block written where an operand is expected is a condition expression; once
+    an operand is complete, the next brace opens the body.
 
     Returns
     -------
     int
         The body brace's offset, or -1 when none follows.
     """
-    while 0 <= index < len(masked):
-        index, body = _condition_step(masked, index)
+    scan = _ConditionScan(index, expects_operand=True)
+    while 0 <= scan.index < len(masked):
+        scan, body = _condition_scan_step(masked, scan)
         if body >= 0:
             return body
     return -1
 
 
-def _condition_step(masked: str, index: int) -> tuple[int, int]:
-    """Return the next condition offset and a found body brace, or -1.
+def _condition_scan_step(
+    masked: str, scan: _ConditionScan
+) -> tuple[_ConditionScan, int]:
+    """Return the scan after one condition token and any body brace found.
 
     Returns
     -------
-    tuple[int, int]
-        The next offset to scan, or a negative offset when a group is
-        unclosed, and the body brace's offset or -1 while the condition
-        continues.
+    tuple[_ConditionScan, int]
+        The updated scan and the body brace's offset, or -1 while the
+        condition continues.
     """
+    index = scan.index
     char = masked[index]
+    if char.isspace():
+        return _ConditionScan(index + 1, expects_operand=scan.expects_operand), -1
     if char in "([":
-        close = scan_balanced(masked, index)
-        return (-1 if close is None else close), -1
+        return _condition_group_end(masked, index), -1
     if char == "{":
-        return _condition_brace(masked, index)
-    return index + 1, -1
+        return _condition_brace_step(masked, index, scan)
+    if _keyword_at(masked, index, "if"):
+        return _nested_if_scan(masked, index), -1
+    if _is_word_char(char):
+        return _ConditionScan(_identifier_end(masked, index), expects_operand=False), -1
+    return _condition_symbol_step(masked, index, scan)
 
 
-def _condition_brace(masked: str, brace: int) -> tuple[int, int]:
-    """Return the next scan offset and whether *brace* opens the body.
+def _condition_brace_step(
+    masked: str, index: int, scan: _ConditionScan
+) -> tuple[_ConditionScan, int]:
+    """Return the scan after a depth-zero brace in a condition.
 
-    A block followed by more of the condition (`{ b } && c`) is part of the
-    condition; the block followed by anything else is the arm's body.
+    A brace in operand position opens a block expression; a brace after a
+    completed operand opens the condition's own body.
 
     Returns
     -------
-    tuple[int, int]
-        The offset to resume scanning at, and the body brace's offset or -1
-        when the block is part of the condition.
+    tuple[_ConditionScan, int]
+        The updated scan and the body brace's offset, or -1 while the
+        condition continues.
     """
-    close = scan_balanced(masked, brace)
+    if scan.expects_operand:
+        return _condition_group_end(masked, index), -1
+    return scan, index
+
+
+def _nested_if_scan(masked: str, index: int) -> _ConditionScan:
+    """Return a completed-operand scan after the nested `if` at *index*.
+
+    Returns
+    -------
+    _ConditionScan
+        The scan past the whole `if` expression, or an unclosed marker when a
+        branch cannot be read.
+    """
+    end = _nested_if_end(masked, index)
+    return _ConditionScan(-1 if end is None else end, expects_operand=False)
+
+
+def _condition_symbol_step(
+    masked: str, index: int, scan: _ConditionScan
+) -> tuple[_ConditionScan, int]:
+    """Return the scan after an operator or other single character.
+
+    Returns
+    -------
+    tuple[_ConditionScan, int]
+        The updated scan and -1, since a symbol never opens the body directly.
+    """
+    operator = _condition_operator(masked, index)
+    if operator:
+        return _ConditionScan(index + len(operator), expects_operand=True), -1
+    return _ConditionScan(index + 1, expects_operand=scan.expects_operand), -1
+
+
+def _condition_group_end(masked: str, index: int) -> _ConditionScan:
+    """Return a completed operand scan after the bracket group at *index*.
+
+    A brace group is only read here when it is a block operand; a completed
+    operand sets the scan to expect an operator or the body brace.
+
+    Returns
+    -------
+    _ConditionScan
+        The scan after the group, or an unclosed marker when it never closes.
+    """
+    close = scan_balanced(masked, index)
+    return _ConditionScan(-1 if close is None else close, expects_operand=False)
+
+
+def _is_word_char(char: str) -> bool:
+    """Report whether *char* continues an identifier or number.
+
+    Returns
+    -------
+    bool
+        True for letters, digits and the underscore.
+    """
+    return char.isalnum() or char == "_"
+
+
+def _identifier_end(masked: str, index: int) -> int:
+    """Return the offset just past the word or number at *index*.
+
+    Returns
+    -------
+    int
+        The first offset that is no longer an identifier or number character.
+    """
+    end = index + 1
+    while end < len(masked) and _is_word_char(masked[end]):
+        end += 1
+    return end
+
+
+def _keyword_at(masked: str, index: int, word: str) -> bool:
+    """Report whether *word* is a whole keyword at *index*.
+
+    Returns
+    -------
+    bool
+        True when *masked* has *word* bounded by non-word characters.
+    """
+    end = index + len(word)
+    if not masked.startswith(word, index):
+        return False
+    before = masked[index - 1] if index else ""
+    following = masked[end] if end < len(masked) else ""
+    return not (_is_word_char(before) or _is_word_char(following))
+
+
+def _condition_operator(masked: str, index: int) -> str:
+    """Return the condition operator at *index*, if one starts there.
+
+    Returns
+    -------
+    str
+        The operator text, or an empty string when none starts at *index*.
+    """
+    for operator in ("&&", "||", "==", "!=", "<=", ">=", "<<", ">>"):
+        if masked.startswith(operator, index):
+            return operator
+    char = masked[index]
+    return char if char in "<>+-*/%^&|=!" else ""
+
+
+def _nested_if_end(masked: str, index: int) -> int | None:
+    """Return the offset just past the `if` expression ending at *index*.
+
+    Returns
+    -------
+    int | None
+        The offset after the whole `if` expression and its `else` tail, or
+        None when a branch cannot be read.
+    """
+    body = _if_body_brace(masked, index + len("if"))
+    if body < 0:
+        return None
+    close = scan_balanced(masked, body)
     if close is None:
-        return len(masked), brace
-    following = _after_space(masked, close)
-    if following < len(masked) and _continues_condition(masked, following):
-        return close, -1
-    return brace, brace
+        return None
+    return _else_tail_end(masked, close)
+
+
+def _else_tail_end(masked: str, after: int) -> int | None:
+    """Return the offset after an `if` expression's optional `else` tail.
+
+    Returns
+    -------
+    int | None
+        The offset after the tail, or None when an `else` branch cannot be
+        read.
+    """
+    following = _after_space(masked, after)
+    if not _keyword_at(masked, following, "else"):
+        return after
+    start = _after_space(masked, following + len("else"))
+    if _keyword_at(masked, start, "if"):
+        return _nested_if_end(masked, start)
+    if start >= len(masked) or masked[start] != "{":
+        return None
+    return scan_balanced(masked, start)
 
 
 def _after_space(masked: str, index: int) -> int:
@@ -532,23 +696,3 @@ def _after_space(masked: str, index: int) -> int:
     while index < len(masked) and masked[index].isspace():
         index += 1
     return index
-
-
-def _continues_condition(masked: str, index: int) -> bool:
-    """Report whether the token at *index* continues an `if` condition.
-
-    A condition block may be followed by a binary operator or a postfix
-    operation, or by the body brace when the block was the whole condition.
-
-    Returns
-    -------
-    bool
-        True when the token continues the condition rather than opening the
-        arm's body.
-    """
-    if masked[index] == "{":
-        return True
-    char = masked[index]
-    if char in ".?[{&|+-*/%^<>=!":
-        return True
-    return re.match(r"(?:as)\b", masked[index:]) is not None

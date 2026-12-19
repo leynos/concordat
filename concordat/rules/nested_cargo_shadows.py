@@ -43,6 +43,7 @@ import re
 import typing as typ
 
 from .nested_cargo_closures import _closure_headers, closure_end
+from .nested_cargo_guards import _condition_operand_start, _guard_body
 from .nested_cargo_match import match_arm_binds, open_braces
 from .nested_cargo_syntax import (
     _binding_pattern,
@@ -167,100 +168,6 @@ def _innermost(masked: str, start: int, at: int) -> int | None:
     return openers[-1] if openers else None
 
 
-class _GuardScan(typ.NamedTuple):
-    """The bracket depth and initializer state while a guard is scanned.
-
-    Attributes
-    ----------
-    depth:
-        The nesting depth of the brackets read so far.
-    seen_initializer:
-        True once anything but whitespace has been read since the `=`.
-    """
-
-    depth: int = 0
-    seen_initializer: bool = False
-
-
-def _guarded_block(masked: str, after: int, start: int, at: int) -> int | None:
-    """Return the block an `if let` or `while let` after *after* guards at *at*.
-
-    The block is the first brace written outside the initializer's own
-    brackets. An initializer that begins with a block
-    (`if let Some(configure) = { hook() } { .. }`) is skipped, along with any
-    postfix expression on it (`{ hook() }.or(None)`), because the next brace
-    written at the guard's depth opens the body; a call written inside the
-    initializer still runs before the binding and stays the free function's. A
-    block is skipped only while the scan is still in the initializer -- nothing
-    but whitespace has been read since the `=` -- so the guard body itself is
-    never mistaken for an initializer when a block happens to follow it
-    (`if let Some(configure) = hook { configure(&mut command); } { noop(); }`).
-    A guard whose block has closed before the call does not hold it, so the
-    call after the guard reaches whatever the name meant before it.
-
-    Returns
-    -------
-    int | None
-        The guarded block's opening brace, or None when it does not hold *at*.
-    """
-    open_at = open_braces(masked, start, at)
-    scan = _GuardScan()
-    index = after
-    while index < at:
-        char = masked[index]
-        if char == "{" and scan.depth == 0:
-            skipping = _guard_brace(masked, index, scan)
-            if skipping is None:
-                return index if index in open_at else None
-            index, scan = skipping
-            continue
-        scan = _guard_bracket(char, scan)
-        index += 1
-    return None
-
-
-def _guard_brace(
-    masked: str, index: int, scan: _GuardScan
-) -> tuple[int, _GuardScan] | None:
-    """Handle a depth-zero brace while scanning a guard's initializer.
-
-    An initializer block is skipped whole; the guard's own block ends the scan.
-    A block is an initializer block only when it is the whole initializer, that
-    is, the first thing after the `=` (allowing whitespace). Once any other
-    text has been read, the next depth-zero block is the guard's own, even when
-    another block happens to follow it.
-
-    Returns
-    -------
-    tuple[int, _GuardScan] | None
-        The next index and scan state when the brace is a skipped initializer
-        block, or None when it opens the guard's own block.
-    """
-    if scan.seen_initializer:
-        return None
-    close = scan_balanced(masked, index)
-    if close is None:
-        return None
-    return close, _GuardScan(depth=scan.depth, seen_initializer=True)
-
-
-def _guard_bracket(char: str, scan: _GuardScan) -> _GuardScan:
-    """Return the guard scan state after reading one non-brace character.
-
-    Returns
-    -------
-    _GuardScan
-        The updated scan state.
-    """
-    if char in "([":
-        return _GuardScan(depth=scan.depth + 1, seen_initializer=True)
-    if char in ")]":
-        return _GuardScan(depth=max(scan.depth - 1, 0), seen_initializer=True)
-    if char.isspace():
-        return scan
-    return _GuardScan(depth=scan.depth, seen_initializer=True)
-
-
 def _statement_end_after(masked: str, after: int) -> int:
     """Return the offset just past the statement that continues after *after*.
 
@@ -329,21 +236,30 @@ def _let_holds(site: _LetSite) -> bool:
     masked = site.masked
     before = masked[site.start : site.found.start()].rstrip()
     if _follows_a_condition(before):
-        return (
-            _guarded_block(masked, site.after_equals, site.start, site.at) is not None
-        )
+        guard = _guard_body(masked, site.after_equals)
+        if guard is None:
+            return False
+        if guard in open_braces(masked, site.start, site.at):
+            return True
+        live_from = _condition_operand_start(masked, site.after_equals)
+        return live_from <= site.at < guard
     return site.at >= _statement_end_after(masked, site.after_equals)
 
 
 def _follows_a_condition(before: str) -> bool:
-    """Report whether the text before a `let` ends in `if` or `while`.
+    """Report whether the text before a `let` places it in a condition chain.
+
+    A plain `if let` or `while let` writes `if` or `while` before the binding;
+    later bindings in the same chain follow `&&`.
 
     Returns
     -------
     bool
-        True when the `let` belongs to an `if let` or `while let` guard.
+        True when the `let` belongs to an `if`/`while` condition chain.
     """
-    return re.search(r"(?<!\w)(?:if|while)$", before) is not None
+    return re.search(r"(?<!\w)(?:if|while)$", before) is not None or before.endswith(
+        "&&"
+    )
 
 
 def _let_binds(masked: str, name: str, start: int, at: int) -> bool:

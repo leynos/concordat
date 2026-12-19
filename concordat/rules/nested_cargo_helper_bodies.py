@@ -24,6 +24,9 @@ from .nested_cargo_syntax import _RETURN, initializer_equals
 from .nested_cargo_window import RustFile, Window
 
 _BRACES_AND_ARMS: typ.Final = re.compile(r"\belse\s+if\b|\belse\b|\breturn\b|[{}]")
+# A shadowing initializer keeps the branch structure around it, while calls
+# after the new binding are not the caller's and are dropped.
+_SHADOW_MARKERS: typ.Final = re.compile(r"\belse\s+if\b|\belse\b|[{}]")
 
 
 _BRACKET_DELTAS: typ.Final = {"(": 1, "[": 1, "{": 1, ")": -1, "]": -1, "}": -1}
@@ -353,18 +356,22 @@ def _collect_statement(
 def _shadow_initializer(
     file: RustFile, start: int, piece: _Statement, helper: _Helper
 ) -> _Statement | None:
-    """Return the initializer of a shadowing `let` that calls the parameter.
+    """Return the shadowing `let`'s initializer with its branch structure.
 
     The call on the old receiver runs before the new binding comes into scope,
-    so it stays the caller's command's. A declaration whose initializer does
-    not call the parameter contributes nothing, and a declaration that binds
-    another name is not a shadow of the parameter at all.
+    so it stays the caller's command's, while calls after the initializer now
+    run on the new binding and are dropped. The enclosing branches and their
+    braces are kept so a conditional initializer stays conditional; the
+    declaration itself is blanked, because the new binding is not the caller's
+    command. A declaration whose initializer does not call the parameter
+    contributes nothing, and a declaration that binds another name is not a
+    shadow of the parameter at all.
 
     Returns
     -------
     _Statement | None
-        The initializer slice and its offset, or None when no shadowing `let`'s
-        initializer calls the parameter.
+        The masked statement with the initializer and its branches kept, or
+        None when no shadowing `let`'s initializer calls the parameter.
     """
     binder = re.compile(rf"\blet\b[^=;]*\b{re.escape(helper.parameter)}\b").search(
         piece.text
@@ -374,14 +381,62 @@ def _shadow_initializer(
     equals = initializer_equals(piece.text, binder.end(), len(piece.text))
     if equals is None:
         return None
-    text = piece.text[equals + 1 :]
-    offset = piece.offset + equals + 1
-    initializer = _Statement(text, offset)
-    if helper.own.search(text) is None or _hidden_use(
+    init_start = equals + 1
+    init_end = _initializer_end(piece.text, init_start)
+    initializer = _Statement(piece.text[init_start:init_end], piece.offset + init_start)
+    if helper.own.search(initializer.text) is None or _hidden_use(
         file.masked, start, initializer, helper
     ):
         return None
-    return initializer
+    return _Statement(
+        _shadow_text(piece.text, binder.start(), init_start, init_end), piece.offset
+    )
+
+
+def _initializer_end(masked: str, start: int) -> int:
+    """Return the offset just past the initializer starting at *start*.
+
+    The initializer ends at the first `;` outside its brackets or at a closing
+    bracket that closes the declaration's enclosing block, so a block
+    initializer's own semicolons stay inside it.
+
+    Returns
+    -------
+    int
+        The exclusive end of the initializer expression.
+    """
+    depth = 0
+    for index in range(start, len(masked)):
+        char = masked[index]
+        depth += _BRACKET_DELTAS.get(char, 0)
+        if depth < 0:
+            return index
+        if char == ";" and depth == 0:
+            return index
+    return len(masked)
+
+
+def _shadow_text(masked: str, binder: int, init_start: int, init_end: int) -> str:
+    """Return *masked* with the declaration blanked and later calls dropped.
+
+    The returned text has the same length and offsets as *masked*, so the
+    original source slice still supplies the raw form; only the initializer
+    and the branch structure around it remain.
+
+    Returns
+    -------
+    str
+        The masked text with the binder and post-binding code blanked.
+    """
+    kept = [" "] * len(masked)
+    for index in range(binder):
+        kept[index] = masked[index]
+    for index in range(init_start, init_end):
+        kept[index] = masked[index]
+    for token in _SHADOW_MARKERS.finditer(masked, init_end):
+        for index in range(token.start(), token.end()):
+            kept[index] = masked[index]
+    return "".join(kept)
 
 
 def _receiver_statement(

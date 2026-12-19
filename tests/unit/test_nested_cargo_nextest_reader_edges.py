@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import typing as typ
 
-from concordat.rules.nested_cargo_match import match_arm_binds
+from concordat.rules.nested_cargo_match import in_match_pattern, match_arm_binds
+from concordat.rules.nested_cargo_shadows import file_index, shadowed
 from concordat.rules.rust_source import mask_literals
 from tests.unit.nested_cargo_nextest_support import ids_for
 
@@ -220,3 +221,219 @@ def test_a_comma_after_a_generic_call_ends_the_match_arm() -> None:
     second = masked.index("target.arg(", first + 1)
     assert match_arm_binds(masked, "target", 0, first)
     assert not match_arm_binds(masked, "target", 0, second)
+
+
+GENERIC_COMMA_WITH_SPACED_TURBOFISH = (
+    "use std::process::Command;\n"
+    "fn configure(target: &mut Command) {\n"
+    '    let mut other = Command::new("git");\n'
+    "    match Some(&mut other) {\n"
+    "        Some(target) => "
+    'inspect:: <Vec<u8>, u16>(target.arg("build")),\n'
+    "        None => {}\n"
+    "    }\n"
+    "}\n"
+    "fn inspect<A, B>(_x: &mut Command) {}\n"
+    "fn run() {\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    "    configure(&mut command);\n"
+    "    command.status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_a_spaced_turbofish_still_hides_its_generic_comma(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`inspect:: <Vec<u8>, u16>` keeps the binding and ends at the call."""
+    assert ids_for(tmp_path, GENERIC_COMMA_WITH_SPACED_TURBOFISH) == set()
+
+
+def test_a_comma_after_a_spaced_generic_call_ends_the_arm() -> None:
+    """Whitespace before `<` does not make the generic comma an arm boundary."""
+    source = (
+        "match Some(target) { Some(target) => inspect:: <Vec<u8>, u16>("
+        'target.arg("metadata")), None => target.arg("build") }'
+    )
+    masked = mask_literals(source)
+    first = masked.index("target.arg(")
+    second = masked.index("target.arg(", first + 1)
+    assert match_arm_binds(masked, "target", 0, first)
+    assert not match_arm_binds(masked, "target", 0, second)
+
+
+MATCH_BODY_BEFORE_IF_CLOSURE = (
+    "use std::process::Command;\n"
+    "fn work() {}\n"
+    "fn run(flag: bool) {\n"
+    '    let mut cmd = Command::new(env!("CARGO"));\n'
+    "    match flag { true => {}, false => {} } if flag {\n"
+    '        let deferred = || cmd.arg("build").status().unwrap();\n'
+    "        drop(deferred);\n"
+    "    }\n"
+    "    cmd.status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_an_earlier_match_body_is_not_later_ifs_match_body(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The closure inside the later `if` stays a closure, not a pattern."""
+    assert ids_for(tmp_path, MATCH_BODY_BEFORE_IF_CLOSURE) == set()
+
+
+def test_match_ownership_keeps_scrutinee_blocks_and_rejects_later_ifs() -> None:
+    """Only a brace that is the match body opens a pattern scope."""
+    pattern_source = "match { value() } { | true | false => {} }"
+    masked_pattern = mask_literals(pattern_source)
+    assert in_match_pattern(masked_pattern, masked_pattern.index("|"))
+
+    closure_source = (
+        "match flag { true => {}, false => {} } if flag { let f = || work(); }"
+    )
+    masked_closure = mask_literals(closure_source)
+    assert not in_match_pattern(masked_closure, masked_closure.index("||"))
+
+
+LET_CHAIN_DESTRUCTURED_SHADOW = (
+    "use std::process::Command;\n"
+    "fn configure(target: &mut Command) {\n"
+    '    target.arg("build").status().unwrap();\n'
+    "}\n"
+    "fn noop(_target: &mut Command) {}\n"
+    "fn run() {\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    "    if let Some(_) = Some(())\n"
+    "        && let Some(configure) = Some(noop as fn(&mut Command))\n"
+    "    {\n"
+    "        configure(&mut command);\n"
+    "    }\n"
+    "    command.status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_a_destructured_let_chain_binding_shadows_in_the_guarded_block(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`&& let Some(configure) = ..` does not attribute the callback to `fn`."""
+    assert ids_for(tmp_path, LET_CHAIN_DESTRUCTURED_SHADOW) == set()
+
+
+LET_CHAIN_PLAIN_SHADOW = (
+    "use std::process::Command;\n"
+    "fn configure(target: &mut Command) {\n"
+    '    target.arg("build").status().unwrap();\n'
+    "}\n"
+    "fn noop(_target: &mut Command) {}\n"
+    "fn run(ready: bool) {\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    "    if ready && let configure = noop as fn(&mut Command) {\n"
+    "        configure(&mut command);\n"
+    "    }\n"
+    "    command.status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_a_plain_let_chain_binding_shadows_in_the_guarded_block(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A plain chained `let` binds inside the condition's guarded block."""
+    assert ids_for(tmp_path, LET_CHAIN_PLAIN_SHADOW) == set()
+
+
+def test_a_let_chain_binding_shadows_later_condition_operands() -> None:
+    """Plain and destructuring `let` chains govern later operands and body."""
+    sources = [
+        "fn run() { if let configure = noop && configure() { configure(); } }",
+        (
+            "fn run() { if let Some(configure) = Some(noop) && configure() "
+            "{ configure(); } }"
+        ),
+        (
+            "fn run() { if let Some(_) = Some(()) && let Some(configure) = "
+            "Some(noop) && configure() { configure(); } }"
+        ),
+        (
+            "fn run() { if let Some(configure) = Some(noop) "
+            "&& { configure(); true } { configure(); } }"
+        ),
+    ]
+    for source in sources:
+        masked = mask_literals(source)
+        index = file_index(masked)
+        first = masked.index("configure()")
+        second = masked.index("configure()", first + 1)
+        assert shadowed(masked, "configure", first, index)
+        assert shadowed(masked, "configure", second, index)
+
+
+HELPER_INITIALIZER_WITH_LATER_CALL = (
+    "use std::process::Command;\n"
+    "fn configure(target: &mut Command) {\n"
+    "    {\n"
+    "        let mut target = {\n"
+    '            target.arg("--quiet");\n'
+    '            Command::new("echo")\n'
+    "        };\n"
+    '        target.arg("build").status().unwrap();\n'
+    "    }\n"
+    "}\n"
+    "fn run() {\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    "    configure(&mut command);\n"
+    '    command.arg("metadata").status().unwrap();\n'
+    "}\n"
+)
+
+
+def test_a_shadowing_initializer_stops_before_calls_on_the_new_binding(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`target.arg("build")` after the new `target` is not the caller's cmd."""
+    assert ids_for(tmp_path, HELPER_INITIALIZER_WITH_LATER_CALL) == set()
+
+
+HELPER_INITIALIZER_IN_BRANCH = (
+    "use std::process::Command;\n"
+    "fn configure(probe: bool, target: &mut Command) {\n"
+    "    if probe {\n"
+    '        let target = target.arg("--version");\n'
+    "    }\n"
+    "}\n"
+    "fn run() {\n"
+    '    let mut command = Command::new("rustc");\n'
+    "    configure(true, &mut command);\n"
+    '    command.arg("main.rs").status().unwrap();\n'
+    "}\n"
+)
+
+
+def test_a_shadowing_initializer_keeps_its_enclosing_branch(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The guarded `--version` leaves the compiling path when `probe` is false."""
+    assert ids_for(tmp_path, HELPER_INITIALIZER_IN_BRANCH) == {"NC-004"}
+
+
+NESTED_IF_CONDITION_ELSE_CHAIN = (
+    "use std::process::Command;\n"
+    "fn run(b: bool) {\n"
+    '    let mut cmd = Command::new("rustc");\n'
+    "    if b {\n"
+    '        cmd.arg("-V");\n'
+    "    } else if if b { true } else { false } {\n"
+    '        cmd.arg("--version");\n'
+    "    } else {\n"
+    '        cmd.arg("-vV");\n'
+    "    }\n"
+    '    cmd.arg("main.rs").status().unwrap();\n'
+    "}\n"
+)
+
+
+def test_a_nested_if_condition_keeps_the_arm_chain(tmp_path: pathlib.Path) -> None:
+    """The inner `else` belongs to the condition, not the outer arm chain."""
+    assert ids_for(tmp_path, NESTED_IF_CONDITION_ELSE_CHAIN) == set()

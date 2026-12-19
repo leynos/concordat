@@ -20,7 +20,7 @@ from __future__ import annotations
 import re
 import typing as typ
 
-from .nested_cargo_syntax import generic_arguments_end, top_level_item
+from .nested_cargo_syntax import TURBOFISH, generic_arguments_end, top_level_item
 from .rust_source import scan_balanced
 
 # An arm arrow, its guard's `if`, and the brackets that hold a pattern
@@ -110,9 +110,11 @@ def _arm_tokens(segment: str) -> typ.Iterator[re.Match[str]]:
     index = 0
     while index < len(segment):
         found = _ARM_TOKENS.search(segment, index)
-        generic = segment.find("::<", index)
+        generic = TURBOFISH.search(segment, index)
         if _generic_comes_first(found, generic):
-            end = generic_arguments_end(segment, generic + 3)
+            if generic is None:
+                return
+            end = generic_arguments_end(segment, generic.end())
             if end is None:
                 return
             index = end
@@ -123,7 +125,9 @@ def _arm_tokens(segment: str) -> typ.Iterator[re.Match[str]]:
         index = found.end()
 
 
-def _generic_comes_first(found: re.Match[str] | None, generic: int) -> bool:
+def _generic_comes_first(
+    found: re.Match[str] | None, generic: re.Match[str] | None
+) -> bool:
     """Report whether a turbofish begins before the next arm token.
 
     Returns
@@ -132,9 +136,9 @@ def _generic_comes_first(found: re.Match[str] | None, generic: int) -> bool:
         True when a generic argument list starts before *found*, or no token
         was found at all.
     """
-    if generic < 0:
+    if generic is None:
         return False
-    return found is None or generic < found.start()
+    return found is None or generic.start() < found.start()
 
 
 def _arm_step(
@@ -305,31 +309,41 @@ def _opens_a_match(masked: str, base: int, brace: int) -> bool:
     """
     for found in _MATCH.finditer(masked, base, brace):
         item = top_level_item(masked, found.end())
-        if _arm_brace_of(masked, item, brace):
+        if _arm_brace_of(masked, found.end(), item, brace):
             return True
     return False
 
 
-def _arm_brace_of(masked: str, item: tuple[int, str] | None, brace: int) -> bool:
+def _arm_brace_of(
+    masked: str,
+    after: int,
+    item: tuple[int, str] | None,
+    brace: int,
+) -> bool:
     """Report whether the match's first item opens the block at *brace*.
 
-    A scrutinee that is itself a block (`match { hook() } { .. }`) is skipped
-    whole, so the arm list is the brace after it rather than the scrutinee's
-    own brace.
+    A scrutinee that is itself a block (`match { hook() } { .. }`) begins
+    directly after the `match` keyword, so that brace is skipped whole and the
+    arm list is the brace after it. Any other first brace is the arm list
+    itself: an earlier match's body (`match flag { .. } if flag { .. }`) must
+    not be skipped as though it were this match's scrutinee.
 
     Returns
     -------
     bool
-        True when the item's brace, after any leading block scrutinee, is
+        True when the item's brace, after a leading scrutinee block, is
         *brace*.
     """
     if item is None:
         return False
     index, char = item
-    if char == "{" and index != brace:
+    if char != "{":
+        return False
+    if masked[after:index].isspace():
         close = scan_balanced(masked, index)
-        if close is not None:
-            item = top_level_item(masked, close)
+        if close is None:
+            return False
+        item = top_level_item(masked, close)
     return item == (brace, "{")
 
 

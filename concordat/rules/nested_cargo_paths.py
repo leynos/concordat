@@ -29,7 +29,13 @@ from __future__ import annotations
 
 import typing as typ
 
-from .nested_cargo_path_walk import COMPILING, _Choice, _choice_paths, _Overflow
+from .nested_cargo_path_walk import (
+    COMPILING,
+    _Choice,
+    _choice_paths,
+    _Overflow,
+    _words_in,
+)
 from .nested_cargo_words import (
     _HELP_FLAGS,
     _VALUE_OPTIONS,
@@ -43,18 +49,21 @@ if typ.TYPE_CHECKING:
 
 
 class _ArmScan(typ.NamedTuple):
-    """The arm words and nested value options found on a choice's paths.
+    """The arm words and nested option blocks found on a choice's paths.
 
     Attributes
     ----------
     by_arm:
         Each arm block's words, in the order cargo reads them.
     nested:
-        Word positions of nested value-taking options kept on a path.
+        Word positions of every word in a retained nested option block.
+    nested_chains:
+        The block chains of those retained nested option blocks.
     """
 
     by_arm: dict[int, list[str | None]]
     nested: frozenset[int]
+    nested_chains: frozenset[tuple[int, ...]]
 
 
 def _arm_chain(
@@ -74,10 +83,10 @@ def _arm_chain(
     """
     if len(by_arm) < 2:
         return None
-    starts = [arm for arm in by_arm if arm not in arms.next_arm.values()]
+    starts = set(by_arm) - set(arms.next_arm.values())
     if len(starts) != 1:
         return None
-    order = _following_arms(starts[0], by_arm, arms)
+    order = _following_arms(next(iter(starts)), by_arm, arms)
     if order is None or not _covers_every_arm(order, by_arm):
         return None
     return order if order[-2] in arms.exhaustive else None
@@ -177,13 +186,14 @@ def _arm_paths(
         aside, order = _aside_options(scan.by_arm, arms)
         if order is None:
             return None
+        aside = _retained_aside(aside, scan, words, launch)
     return _choice_paths(_Choice(words, order, frozenset(aside), scan.nested, launch))
 
 
 def _scan_arms(
     words: list[str | ConditionalWord | None], launch: tuple[int, ...]
 ) -> _ArmScan | None:
-    """Split the conditional words into arm words and nested value options.
+    """Split the conditional words into arm words and nested option blocks.
 
     A word inside an arm is collected under that arm's block. A word outside
     the arms must be an option that can be ignored or kept: a word that can
@@ -191,18 +201,19 @@ def _scan_arms(
     `--` given on one path sends every later word to the program, so the arms'
     help flags no longer excuse the run on that path. A plain switch cannot
     change the subcommand, but a value-taking option can consume a later word,
-    so its position is kept for the path where its blocks run
-    (`if a { if b { --color } }`).
+    so its whole block is retained for the path where its blocks run
+    (`if a { if b { --color } }`). A retained call keeps every word it gives,
+    including a help flag beside its value-taking option.
 
     Returns
     -------
     _ArmScan | None
-        The arm words and nested value-option positions, or None when a word
-        cannot be placed on a path.
+        The arm words and retained nested option positions, or None when a
+        word cannot be placed on a path.
     """
     depth = len(launch)
     by_arm: dict[int, list[str | None]] = {}
-    nested: set[int] = set()
+    outside: dict[tuple[int, ...], list[int]] = {}
     for position, word in enumerate(words):
         if not isinstance(word, ConditionalWord):
             continue
@@ -210,9 +221,80 @@ def _scan_arms(
             by_arm.setdefault(word.blocks[depth], []).append(word.word)
         elif not _is_nestable_option(word):
             return None
-        elif word.word in _VALUE_OPTIONS:
-            nested.add(position)
-    return _ArmScan(by_arm, frozenset(nested))
+        else:
+            outside.setdefault(word.blocks, []).append(position)
+    chains = _retained_chains(outside, words, depth)
+    nested = {position for chain in chains for position in outside[chain]}
+    return _ArmScan(by_arm, frozenset(nested), frozenset(chains))
+
+
+def _retained_chains(
+    outside: dict[tuple[int, ...], list[int]],
+    words: list[str | ConditionalWord | None],
+    depth: int,
+) -> set[tuple[int, ...]]:
+    """Return the nested block chains whose words stay on the path.
+
+    A nested block is retained when it supplies a value-taking option, because
+    that option can consume a later word, and so is any ancestor with words of
+    its own so its prerequisite is represented.
+
+    Returns
+    -------
+    set[tuple[int, ...]]
+        The retained block chains.
+    """
+    primary = {
+        chain
+        for chain, positions in outside.items()
+        if any(_is_value_word(words[position]) for position in positions)
+    }
+    retained = set(primary)
+    for chain in primary:
+        retained.update(chain[:length] for length in range(depth + 2, len(chain)))
+    return retained & set(outside)
+
+
+def _is_value_word(word: str | ConditionalWord | None) -> bool:
+    """Report whether *word* is a value-taking option word.
+
+    Returns
+    -------
+    bool
+        True when the conditional word is in `_VALUE_OPTIONS`.
+    """
+    return isinstance(word, ConditionalWord) and word.word in _VALUE_OPTIONS
+
+
+def _retained_aside(
+    aside: set[int],
+    scan: _ArmScan,
+    words: list[str | ConditionalWord | None],
+    launch: tuple[int, ...],
+) -> set[int]:
+    """Return the aside option blocks that keep their words on the path.
+
+    A block that takes a value can consume a later word, and a block that is
+    an ancestor of a retained nested option supplies its prerequisite words
+    (such as `--help`) whenever that nested option is offered.
+
+    Returns
+    -------
+    set[int]
+        The aside block ids whose words are kept.
+    """
+    depth = len(launch)
+    ancestors = {
+        chain[depth]
+        for chain in scan.nested_chains
+        if len(chain) > depth and chain[:depth] == launch
+    }
+    return {
+        block
+        for block in aside
+        if block in ancestors
+        or any(word in _VALUE_OPTIONS for word in _words_in(words, block))
+    }
 
 
 def _is_nestable_option(word: ConditionalWord) -> bool:
@@ -308,10 +390,10 @@ def _path_compiles(path: list[str | None]) -> bool:
     """
     first = _first_positional(path)
     if first is None:
-        return any(word in COMPILING for word in path if word is not None)
+        return any(word in COMPILING for word in path)
     return first in COMPILING
 
 
 def _asks_for_help(path: list[str | None]) -> bool:
     """Report whether one path is given a help flag."""
-    return any(word in _HELP_FLAGS for word in path if word is not None)
+    return any(word in _HELP_FLAGS for word in path)

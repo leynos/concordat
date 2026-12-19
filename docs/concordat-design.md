@@ -3183,17 +3183,18 @@ tuple or pair at any enclosing level
 are declined. A comma inside a turbofish's type arguments
 (`Command::new("cargo").args::<[&str; 1], &str>(["--quiet"])`) is type syntax
 rather than a tuple separator, and nested type arguments
-(`::<Vec<&str>, &str>`) keep their own `<` and `>` open, so only the outer `>`
-ends the list; `let`, `mut` and the name may be separated by line breaks
-(`let mut` then `command = ..`); a parenthesized chain with such a comma still
-binds the command. A command bound to a name and handed to a helper defined
-once in the same file is also read against that helper's body, because the
-helper adds the arguments. The call may span lines, and only statements on the
-parameter that receives the command count, so another command built in the
-helper does not contribute. A statement that builds another command keeps its
-other operands: only that constructor's own chain is dropped, so a use of the
-parameter beside it still counts and the caller's launch compiles. A call chain
-the parameter makes inside that constructor's argument
+(`::<Vec<&str>, &str>`, even when whitespace separates `::` from `<`) keep
+their own `<` and `>` open, so only the outer `>` ends the list; `let`, `mut`
+and the name may be separated by line breaks (`let mut` then `command = ..`); a
+parenthesized chain with such a comma still binds the command. A command bound
+to a name and handed to a helper defined once in the same file is also read
+against that helper's body, because the helper adds the arguments. The call may
+span lines, and only statements on the parameter that receives the command
+count, so another command built in the helper does not contribute. A statement
+that builds another command keeps its other operands: only that constructor's
+own chain is dropped, so a use of the parameter beside it still counts and the
+caller's launch compiles. A call chain the parameter makes inside that
+constructor's argument
 (`Command::new(command.arg("build").arg("--message").get_program())`) runs
 before it and is kept whole, every chained call included, however whitespace
 sits around each call's dot (`command . arg("build")`); only the other
@@ -3285,52 +3286,63 @@ its initializer (`let configure = configure(command);`) still reaches the free
 function, one declared in an inner block that has closed is out of scope, and a
 sibling block's item is not in scope at the call; an `if let` or `while let`
 binds only inside the block it guards, so a call after that block reaches the
-free function again, and an initializer that begins with a block
+free function again, while a `let` chained after `&&` in an `if`/`while`
+condition (`if let Some(configure) = .. && let Some(configure) = ..`) binds in
+later condition operands and the guarded block for both plain and destructuring
+patterns, and an ordinary `let` keeps its end-of-statement scope; an
+initializer that begins with a block
 (`if let Some(configure) = { hook() } { .. }`, and the plain pattern
 `if let configure = { .. } { .. }`) -- the first thing after the `=` -- is
 skipped to its guard, along with any postfix expression on it
 (`{ hook() }.or(None)`), while a block that merely follows the guard body is
 not taken for the initializer, so the binding is kept; a call written inside
-the initializer runs before the binding and stays the free function's; a block
-scrutinee (`match { hook() } { .. }`) is skipped to its arm list), and a
-borrowed binding such as `let ref configure = ..`), a call written as a path or
-method (`support::configure(..)`, however it is spaced around the separator), a
-name a `use` item could import, or a helper that reassigns the parameter,
-redeclares its name, or rebinds it with a loop pattern
+the initializer runs before the binding and stays the free function's; only the
+first brace directly after `match` is a block scrutinee
+(`match { hook() } { .. }`), while an earlier match's closed body
+(`match flag { .. } if flag { .. }`) is not skipped as one, so a closure in the
+later `if` is still deferred), and a borrowed binding such as
+`let ref configure = ..`), a call written as a path or method
+(`support::configure(..)`, however it is spaced around the separator), a name a
+`use` item could import, or a helper that reassigns the parameter, redeclares
+its name, or rebinds it with a loop pattern
 (`for (target,) in [(other,)] { .. }`, whose body is another command's). A
 shadowing `let` still contributes the initializer's call on the old receiver
 (`let target = target.arg("build").status().unwrap();`) before the read stops,
-while calls on the new `target` after the declaration are not; an assignment
-rebinds only its whole name (`other_target = ..` is another name). An
-assignment reached through a separator (`holder.target = ..`) moves that field
-rather than the parameter, so it ends nothing. The parameters read are those of
-the innermost function whose body holds the call, so a function item declared
-inside the caller is not mistaken for its scope. A helper whose body also names
-the caller's binding is declined too: rewriting its receiving parameter to that
-name would make the helper's own uses of it read as the caller's. So is a
-helper whose receiving parameter a closure rebinds in its own `|..|` list
-(`|_: (), target: &mut Command| target.arg(..)`), because that `target` is the
-closure's argument, not the command handed in. A call written inside a closure
-body is declined as well (`let deferred = |_| configure(&mut command);`): the
-body runs when the closure is called, not where it is written, so its
-statements are not the call site's. The same holds for a helper's own
-parameter: a use of it inside a closure body or inside a `match` arm whose
-pattern binds the parameter's name is not the caller's command, so the helper
-is declined at the statement that holds it, and an arm's binding holds through
-the whole arm expression, so a closed call earlier in it does not end the arm.
-The scan does not resolve imports, and a `use` may name an inline module in the
-same file (`use self::support::configure`) as readily as a helper in another
-file, so an imported name is declined either way. A function item ends the
-arguments however it is qualified (`unsafe fn`, `default fn`, `extern "C" fn`),
-because the qualifiers do not move where the next scope begins, and it does so
-even when it begins on the line that ends the previous item (`} fn later(..)`):
-the boundary is the `fn` keyword, not the start of a line, and the name may
-begin on the following line (`fn` then `run(..)`), which still opens the
-function's scope. A glob import spells no name but could bring any in, so it
-declines every handoff in the file, whether it is written `use support::*` or
-with the glob inside a group (`use support::{*}`). A callee in another file is
-not seen either. These declinations err towards not demanding configuration and
-can miss compiler work.
+while calls on the new `target` after the initializer's end are not; the
+initializer keeps its enclosing branch structure
+(`if probe { let target = target.arg("--version"); }`), so a conditional
+initializer stays conditional while a top-level one is still read; an
+assignment rebinds only its whole name (`other_target = ..` is another name).
+An assignment reached through a separator (`holder.target = ..`) moves that
+field rather than the parameter, so it ends nothing. The parameters read are
+those of the innermost function whose body holds the call, so a function item
+declared inside the caller is not mistaken for its scope. A helper whose body
+also names the caller's binding is declined too: rewriting its receiving
+parameter to that name would make the helper's own uses of it read as the
+caller's. So is a helper whose receiving parameter a closure rebinds in its own
+`|..|` list (`|_: (), target: &mut Command| target.arg(..)`), because that
+`target` is the closure's argument, not the command handed in. A call written
+inside a closure body is declined as well
+(`let deferred = |_| configure(&mut command);`): the body runs when the closure
+is called, not where it is written, so its statements are not the call site's.
+The same holds for a helper's own parameter: a use of it inside a closure body
+or inside a `match` arm whose pattern binds the parameter's name is not the
+caller's command, so the helper is declined at the statement that holds it, and
+an arm's binding holds through the whole arm expression, so a closed call
+earlier in it does not end the arm. The scan does not resolve imports, and a
+`use` may name an inline module in the same file
+(`use self::support::configure`) as readily as a helper in another file, so an
+imported name is declined either way. A function item ends the arguments
+however it is qualified (`unsafe fn`, `default fn`, `extern "C" fn`), because
+the qualifiers do not move where the next scope begins, and it does so even
+when it begins on the line that ends the previous item (`} fn later(..)`): the
+boundary is the `fn` keyword, not the start of a line, and the name may begin
+on the following line (`fn` then `run(..)`), which still opens the function's
+scope. A glob import spells no name but could bring any in, so it declines
+every handoff in the file, whether it is written `use support::*` or with the
+glob inside a group (`use support::{*}`). A callee in another file is not seen
+either. These declinations err towards not demanding configuration and can miss
+compiler work.
 
 A launch is read per path. A launch reached with no block open ends the read,
 because everything after it is a reuse of the command; a launch that a `&&` or
@@ -3383,17 +3395,22 @@ both with that block present and with it absent; a following
 and the arm's own word the subcommand when it does not. A value-taking option
 nested deeper than the choice (`if a { if b { --color } }`) is read both
 present and absent too, because its blocks may not run and it can consume the
-following word; a nested switch that takes no value is still ignored. The
-alternatives are walked through a small argument-reader state, merging paths
-that reach the same reader state and still-open optional decisions and keeping
-one representative path for each, so independent option blocks do not multiply
-the work; finishing one optional unit keeps the other still-open decisions, so
-the words of one block are taken together or not at all. A nested option inside
-one arm of a paired choice is offered only for that arm, while one in a block
-outside the choice is offered for every arm. A frontier beyond its bound (4096
-states) is not read through the plain fallback, which could report a compiling
-`build` beside a help-only choice; the run is declined instead, so a help-only
-result is preserved without inventing compiler work. A later declaration of the
+following word; a nested switch that takes no value is still ignored. Every
+word of a retained nested call travels together in one optional unit
+(`args(["--help", "--color"])`), so a help flag in that call is not dropped,
+and a nested option keeps its ancestor blocks' decisions and relevant words, so
+`if outer { --help; if inner { --color } }` never offers `--color` without
+`--help`; independent option blocks remain independent. The alternatives are
+walked through a small argument-reader state, merging paths that reach the same
+reader state and still-open optional decisions and keeping one representative
+path for each, so independent option blocks do not multiply the work; finishing
+one optional unit keeps the other still-open decisions, so the words of one
+block are taken together or not at all. A nested option inside one arm of a
+paired choice is offered only for that arm, while one in a block outside the
+choice is offered for every arm. A frontier beyond its bound (4096 states) is
+not read through the plain fallback, which could report a compiling `build`
+beside a help-only choice; the run is declined instead, so a help-only result
+is preserved without inventing compiler work. A later declaration of the
 command's name shadows it inside that block only, whether the declaration
 writes the name after `let` or binds it in a destructuring pattern
 (`let (mut command,) = (other,)`), while an assignment to it ends the read
@@ -3416,22 +3433,23 @@ stay inside it, and a `?` ends its operand, so `ready()? || { .. }` is a
 boolean operator rather than a header. A leading or grouped or-pattern pipe in
 a match arm (`| true | false => ..`) is a pattern separator rather than a
 closure header, so the arm's body is not deferred and a later real `||` closure
-is still found. A closure's expression body runs to its `;`, but the commas of
-a call's type arguments (`consume::<u8, u16>(..)`) separate types rather than
-statements and do not end it, and a shift in an array return type
-(`-> [u8; 4 >> 1]`) does not close the type before its body because a return
-type's brackets are matched by kind, so a comparison inside a const block
-(`-> Flag<{ 1 < 2 }>`) is an operator rather than a generic and a shift inside
-a turbofish's type argument (`consume::<[u8; 4 >> 1]>(..)`) closes the array's
-generic rather than the turbofish; a launch written after a closure that has
-ended is the caller's own. An untyped block body ends only after the calls
-written past its brace (`|| { .. }.status()`), so a launch there is still the
-closure's, while a typed body ends at the brace because no call can follow a
-return type. A `;` inside the closure body splits the statement rather than the
-closure's scope, so the body stays hidden to its closing brace, and a statement
-that begins by closing a block (`} command.arg("-v")`) is read at the depth it
-is reached at, so its argument runs on every path that reaches it. A `;` inside
-a block argument of the command's own call does not end the statement, so
+is still found. A closure's expression body ends at the first `,`, `)`, `]`,
+`}` or `;` outside its own brackets, but the commas of a call's type arguments
+(`consume::<u8, u16>(..)`) separate types rather than statements and do not end
+it, and a shift in an array return type (`-> [u8; 4 >> 1]`) does not close the
+type before its body because a return type's brackets are matched by kind, so a
+comparison inside a const block (`-> Flag<{ 1 < 2 }>`) is an operator rather
+than a generic and a shift inside a turbofish's type argument
+(`consume::<[u8; 4 >> 1]>(..)`) closes no generic, so the turbofish stays open;
+a launch written after a closure that has ended is the caller's own. An untyped
+block body ends only after the calls written past its brace
+(`|| { .. }.status()`), so a launch there is still the closure's, while a typed
+body ends at the brace because no call can follow a return type. A `;` inside
+the closure body splits the statement rather than the closure's scope, so the
+body stays hidden to its closing brace, and a statement that begins by closing
+a block (`} command.arg("-v")`) is read at the depth it is reached at, so its
+argument runs on every path that reaches it. A `;` inside a block argument of
+the command's own call does not end the statement, so
 `command.arg({ let flag = "--quiet"; flag }).status()` keeps its launch, and
 the same holds for a block argument to any builder method on the chain
 (`Command::new("cargo").current_dir({ let dir = "."; dir })`), because the
@@ -3445,8 +3463,11 @@ supplies a condition of its own, so an arm is not promoted merely because the
 arm beside it returns. An `else if` body brace is found after its condition, so
 a block in the condition (`else if ({ b }) { .. }`, `else if { b } { .. }`,
 including when the body brace follows without space) is not taken for the arm's
-body. A cargo subcommand is the first word the arguments give that is neither
-an option nor an option's value (`--color always nextest` runs `nextest`, while
+body; a nested `if` expression in the condition
+(`else if if b { true } else { false } { .. }`) is read whole, including its
+`else` branches, so its braces are not taken for the arm's body either. A cargo
+subcommand is the first word the arguments give that is neither an option nor
+an option's value (`--color always nextest` runs `nextest`, while
 `cargo help build` prints help), so an option's value is not mistaken for the
 subcommand, and a value the reader cannot see fills its option's slot rather
 than ending the read. A conditional word never fills an option's value slot,
