@@ -33,13 +33,14 @@ indeterminate rather than reporting missing coverage.
   family in the minor class and leaves the others as the groups left them.
   Dependabot runs one job per covering entry and each job applies its own
   `ignore` rules, so a class is held back only when every job that reaches a
-  member ignores it for that class. Holding every member back within a class on
-  every job that reaches it is not a finding. Every update class a member can
-  receive is checked, not only the one that breaks the current line. A family
-  whose members join one multi-ecosystem group while their entry-level groups
-  disagree is indeterminate (DF-006), because Dependabot does not document
-  which selection wins. Repair: add a group for the family, or hold the whole
-  family back together.
+  member ignores it for that class; a workspace member is reached by jobs for
+  both its own directory and its workspace root. Holding every member back
+  within a class on every job that reaches it is not a finding. Every update
+  class a member can receive is checked, not only the one that breaks the
+  current line. A family whose members join one multi-ecosystem group while
+  their entry-level groups disagree is indeterminate (DF-006), because
+  Dependabot does not document which selection wins. Repair: add a group for
+  the family, or hold the whole family back together.
 - **DF-002** A `tuple` of independently versioned packages (for example maturin
   with PyO3) with no upper bound and no `ignore` rule that holds a member back
   for the class that can break it. Dependabot runs one job per covering entry

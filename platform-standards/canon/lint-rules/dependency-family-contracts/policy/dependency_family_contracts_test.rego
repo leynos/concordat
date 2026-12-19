@@ -265,6 +265,16 @@ test_workspace_member_grouped if {
   count(findings) == 0
 }
 
+# The member job and the workspace-root job both reach the member. Ignoring
+# every family member in the member job must not hide that the root job can
+# still update them, so the missing narrow group is reported.
+test_workspace_member_root_job_updates if {
+  findings := policy.deny with input as data.fixtures.workspace_member_root_job_updates
+  ids(findings) == {"DF-001"}
+  some finding in findings
+  finding.path == "native/Cargo.toml"
+}
+
 # The shape Dependabot needs: the group entry takes pyo3, its build crate and
 # maturin into one pull request, and a plain entry ignores them and keeps the
 # rest. The family is grouped, and the plain entries' breaking-class ignores

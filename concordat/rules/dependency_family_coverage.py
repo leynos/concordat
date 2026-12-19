@@ -441,22 +441,27 @@ def _covering_entries(
     directories: cabc.Sequence[str],
     branch: str | None = None,
 ) -> list[tuple[int, dict[str, object]]]:
-    """Return the entries covering the nearest directory that any entry covers.
+    """Return every entry covering any applicable directory, without duplicates.
+
+    A workspace member can be reached by a job for the member directory and a
+    job for its workspace root, both of which may update the same dependency;
+    the nearest job must not hide the other from holdback checks. Iterating
+    the entries once also keeps a single entry whose globs match several
+    directories from being counted twice.
 
     Returns
     -------
     list[tuple[int, dict[str, object]]]
         Index and entry, in document order; empty when none covers a directory.
     """
-    for directory in directories:
-        found = [
-            (index, typ.cast("dict[str, object]", entry))
-            for index, entry in enumerate(updates)
-            if entry_covers(entry, ecosystem, directory, branch)
-        ]
-        if found:
-            return found
-    return []
+    return [
+        (index, typ.cast("dict[str, object]", entry))
+        for index, entry in enumerate(updates)
+        if any(
+            entry_covers(entry, ecosystem, directory, branch)
+            for directory in directories
+        )
+    ]
 
 
 def _handling_entry(

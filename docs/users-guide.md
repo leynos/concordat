@@ -468,7 +468,9 @@ A relationship applies only where the repository declares every member:
   reaches it is not a finding because nothing can move. Dependabot builds one
   job per covering entry and each job applies its own `ignore` rules, so a
   class is held back only when every job that reaches the member ignores it for
-  that class;
+  that class. A workspace member is reached by jobs for both its own directory
+  and its workspace root, so an ignoring member job does not hide a root job
+  that still updates the member;
 - independently versioned packages (for example maturin with PyO3) need an upper
   bound, a breaking-class `ignore` rule, or a documented `fixed_from` floor on
   a member (DF-002); an exact pin is not one. A relationship may record
@@ -488,10 +490,10 @@ A relationship applies only where the repository declares every member:
   family is indeterminate (DF-006) unless every job holds it back for that
   class. Dependabot builds one job per entry, and an entry that joins a group
   runs only that group, over the dependencies its `patterns` take, so the rule
-  reads the first entry covering a directory that actually processes each
-  package: a group entry for what its `patterns` take, otherwise the first
-  entry that does not ignore it. An ecosystem that needs the rest of its
-  dependencies updated keeps a second, plain entry beside the group entry,
+  reads the first entry covering any applicable directory that actually
+  processes each package: a group entry for what its `patterns` take, otherwise
+  the first entry that does not ignore it. An ecosystem that needs the rest of
+  its dependencies updated keeps a second, plain entry beside the group entry,
   ignoring the group's members. An entry's `target-branch` is compared with the
   branch the checkout is reading: an entry targeting another branch covers
   nothing, one naming the audited branch counts, and when the checkout is

@@ -776,6 +776,19 @@ SCENARIOS: dict[str, dict[str, str]] = {
         "Cargo.lock": LOCK,
         ".github/dependabot.yml": dependabot(NARROW_FAMILY + CATCH_ALL),
     },
+    # A workspace member is reached by both the member-directory job and the
+    # workspace-root job. The member job ignores every family member, but the
+    # root job leaves them free, so the family can still move and the missing
+    # narrow group must be reported rather than hidden behind the member job.
+    "workspace_member_root_job_updates": {
+        "Cargo.toml": ROOT_WORKSPACE,
+        "native/Cargo.toml": NESTED_MEMBER,
+        "Cargo.lock": LOCK,
+        ".github/dependabot.yml": dependabot(
+            CATCH_ALL, Location(directory="/native"), extra=IGNORE_FAMILY
+        )
+        + entries_of(dependabot(CATCH_ALL)),
+    },
     # A renamed bridge: Dependabot matches the published name, not the alias.
     "renamed_bridge_unprotected": base(
         NARROW_FAMILY + CATCH_ALL, cargo=SERDE_CARGO, lock=SERDE_LOCK

@@ -403,6 +403,52 @@ def test_a_version_limited_rule_never_holds_a_class_back() -> None:
     }
 
 
+def test_a_member_job_does_not_hide_an_unignored_workspace_root_job() -> None:
+    """A workspace member's coverage includes jobs for both applicable roots."""
+    member = _ignoring_entry(None)
+    member["directory"] = "/native"
+    root = _ignoring_entry(None)
+    root.pop("ignore")
+    config = _entries_config(member, root)
+
+    fact = coverage(
+        CoverageContext(config),
+        "cargo",
+        ["/native", "/"],
+        Target("pyo3", "0.28.3"),
+    )
+
+    assert fact["held_back_by_update_type"] == {
+        "major": False,
+        "minor": False,
+        "patch": False,
+    }
+    assert fact["held_back_by_breaking"] is False
+    assert fact["entry"] == 1
+
+
+def test_a_multi_directory_entry_is_counted_once_for_holdback() -> None:
+    """One job matching both member and root directories still holds back."""
+    entry = _ignoring_entry(None)
+    entry.pop("directory")
+    entry["directories"] = ["/native", "/"]
+    config = _entries_config(entry)
+
+    fact = coverage(
+        CoverageContext(config),
+        "cargo",
+        ["/native", "/"],
+        Target("pyo3", "0.28.3"),
+    )
+
+    assert fact["held_back_by_update_type"] == {
+        "major": True,
+        "minor": True,
+        "patch": True,
+    }
+    assert fact["held_back_by_breaking"] is True
+
+
 def _branch_config(target_branch: str | None, ecosystem: str = "cargo") -> ConfigFile:
     """Return a one-entry configuration targeting *target_branch* when given."""
     entry: dict[str, object] = {
