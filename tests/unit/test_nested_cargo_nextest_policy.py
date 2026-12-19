@@ -1,90 +1,45 @@
-"""Audit the nextest configuration of compiler-spawning tests through real files.
-
-The configurations mirror the corpus: rstest-bdd and netsuke after their fixes
-(a serial group, timeouts and filters that name the spawning tests), catnap's
-slow-timeout-only file, and the conservative cases that must stay quiet
-(`cargo metadata`, Python tests, helpers).
-"""
+"""Policy, configuration and exemptions for the nextest rule."""
 
 from __future__ import annotations
 
-import dataclasses
 import typing as typ
 
 import pygit2
 import pytest
 
-from concordat.rules import packages, runner
+from concordat.rules import (
+    packages,
+    runner,
+)
 from concordat.rules.nested_cargo_nextest_envelope import (
     build_nested_cargo_nextest_envelope,
 )
+from tests.unit.nested_cargo_nextest_support import (
+    BUILD_TEST,
+    CLEAN,
+    METADATA_TEST,
+    NO_GLOBAL,
+    NO_GROUP,
+    NO_SLOW,
+    NOT_NAMED,
+    RULE_ID,
+    RUSTC_PRINT_TEST,
+    RUSTC_SHORT_VERSION_TEST,
+    RUSTC_TEST,
+    RUSTC_VERBOSE_VERSION_TEST,
+    RUSTC_VERSION_TEST,
+    RUSTC_VERSION_THEN_COMPILE_TEST,
+    Case,
+    exemption,
+    ids,
+    put,
+    result_with,
+    unbounded_checkout,
+)
 
 if typ.TYPE_CHECKING:
-    import collections.abc as cabc
     import pathlib
 
-RULE_ID = "nested-cargo-nextest"
-BUILD_TEST = (
-    "use std::process::Command;\n"
-    "#[test]\nfn compiles() {\n"
-    '    Command::new("cargo").args(["build", "--bin", "x"]).status().unwrap();\n'
-    "}\n"
-)
-RUSTC_TEST = (
-    "use std::process::Command;\n"
-    "#[test]\nfn direct() {\n"
-    '    Command::new("rustc").arg("fixture.rs").status().unwrap();\n}\n'
-)
-RUSTC_VERSION_TEST = RUSTC_TEST.replace('"fixture.rs"', '"--version"')
-RUSTC_VERBOSE_VERSION_TEST = RUSTC_TEST.replace('"fixture.rs"', '"-vV"')
-RUSTC_SHORT_VERSION_TEST = RUSTC_TEST.replace('.arg("fixture.rs")', '.args(["-V"])')
-RUSTC_PRINT_TEST = RUSTC_TEST.replace('"fixture.rs"', '"--print=sysroot"')
-RUSTC_VERSION_THEN_COMPILE_TEST = (
-    "use std::process::Command;\n"
-    "#[test]\nfn probe_then_compile() {\n"
-    '    Command::new("rustc").arg("--version").status().unwrap();\n'
-    '    Command::new("rustc").arg("fixture.rs").status().unwrap();\n}\n'
-)
-METADATA_TEST = (
-    "use std::process::Command;\n"
-    "#[test]\nfn reads() {\n"
-    '    Command::new("cargo").args(["metadata"]).output().unwrap();\n}\n'
-)
-CLEAN = (
-    "[test-groups.cargo-spawning]\nmax-threads = 1\n"
-    '[profile.default]\nslow-timeout = { period = "60s", terminate-after = 5 }\n'
-    'global-timeout = "30m"\n'
-    '[[profile.default.overrides]]\nfilter = "binary(ui)"\n'
-    'test-group = "cargo-spawning"\n'
-)
-
-
-def put(root: pathlib.Path, relative: str, text: str) -> None:
-    """Write one file, creating its directory."""
-    path = root / relative
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-
-
-def ids(root: pathlib.Path) -> set[str]:
-    """Return the rule ids the real policy reports for a checkout."""
-    return {finding.rule_id for finding in runner.run_rule(RULE_ID, root).findings}
-
-
-@dataclasses.dataclass(frozen=True, slots=True)
-class Case:
-    """One source, one configuration and the findings they must draw."""
-
-    source: str
-    config: str | None
-    expected: set[str]
-    path: str = "tests/ui.rs"
-
-
-NO_GROUP = CLEAN.replace("max-threads = 1", "max-threads = 4")
-NO_SLOW = CLEAN.replace('slow-timeout = { period = "60s", terminate-after = 5 }\n', "")
-NO_GLOBAL = CLEAN.replace('global-timeout = "30m"\n', "")
-NOT_NAMED = CLEAN.replace("binary(ui)", "binary(other)")
 CASES = {
     "bounded": Case(BUILD_TEST, CLEAN, set()),
     "no-configuration": Case(BUILD_TEST, None, {"NC-004"}),
@@ -295,41 +250,6 @@ def test_a_global_timeout_in_another_profile_counts(tmp_path: pathlib.Path) -> N
     assert ids(tmp_path) == set()
 
 
-def result_with(
-    monkeypatch: pytest.MonkeyPatch,
-    root: pathlib.Path,
-    parameters: cabc.Mapping[str, object],
-) -> runner.RuleRunResult:
-    """Run the rule as if its manifest declared *parameters*.
-
-    Returns
-    -------
-    runner.RuleRunResult
-        The result the package reports under *parameters*.
-    """
-    monkeypatch.setattr(runner, "_rule_parameters", lambda _rule_dir: dict(parameters))
-    return runner.run_rule(RULE_ID, root)
-
-
-def unbounded_checkout(root: pathlib.Path) -> None:
-    """Write a repository whose cargo-spawning test has no nextest configuration."""
-    pygit2.init_repository(str(root)).remotes.create(
-        "origin", "https://github.com/leynos/example.git"
-    )
-    put(root, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
-    put(root, "tests/ui.rs", BUILD_TEST)
-
-
-def exemption(**overrides: str) -> dict[str, str]:
-    """Return a complete exemption for the spawner, with overrides."""
-    return {
-        "repository": "leynos/example",
-        "path": "tests/ui.rs",
-        "rationale": "runs a prebuilt compiler fixture bounded by the job",
-        "review_trigger": "review when the fixture starts compiling",
-    } | overrides
-
-
 def test_a_finding_is_reported_but_does_not_block(tmp_path: pathlib.Path) -> None:
     """The package ships at warning, so the estate can be surveyed first."""
     unbounded_checkout(tmp_path)
@@ -389,6 +309,17 @@ def test_the_manifest_declares_each_parameter_default(key: str) -> None:
     assert key in defaults
 
 
+def _checkout_at(tmp_path: pathlib.Path, name: str, path: str, source: str) -> set[str]:
+    """Return the rule ids reported for *path* in *name*'s repository."""
+    root = tmp_path / name
+    pygit2.init_repository(str(root)).remotes.create(
+        "origin", f"https://github.com/leynos/{name}.git"
+    )
+    put(root, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
+    put(root, path, source)
+    return ids(root)
+
+
 @pytest.mark.parametrize(
     "path",
     [
@@ -401,14 +332,8 @@ def test_the_shipped_exemptions_apply_to_netsuke_only(
     tmp_path: pathlib.Path, path: str
 ) -> None:
     """Netsuke's single-file compile tests are exempt by default, but only at home."""
-    for name, expected in (("netsuke", set()), ("other", {"NC-004"})):
-        root = tmp_path / name
-        pygit2.init_repository(str(root)).remotes.create(
-            "origin", f"https://github.com/leynos/{name}.git"
-        )
-        put(root, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
-        put(root, path, RUSTC_TEST)
-        assert ids(root) == expected, name
+    assert _checkout_at(tmp_path, "netsuke", path, RUSTC_TEST) == set()
+    assert _checkout_at(tmp_path, "other", path, RUSTC_TEST) == {"NC-004"}
 
 
 def test_the_shared_actions_toy_app_is_exempt_at_home_only(
@@ -416,14 +341,8 @@ def test_the_shared_actions_toy_app_is_exempt_at_home_only(
 ) -> None:
     """The fixture crate's own build test is exempt by default, but only there."""
     path = "rust-toy-app/tests/manpage_generation.rs"
-    for name, expected in (("shared-actions", set()), ("other", {"NC-004"})):
-        root = tmp_path / name
-        pygit2.init_repository(str(root)).remotes.create(
-            "origin", f"https://github.com/leynos/{name}.git"
-        )
-        put(root, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
-        put(root, path, BUILD_TEST)
-        assert ids(root) == expected, name
+    assert _checkout_at(tmp_path, "shared-actions", path, BUILD_TEST) == set()
+    assert _checkout_at(tmp_path, "other", path, BUILD_TEST) == {"NC-004"}
 
 
 MIXED_TEST = (
@@ -436,6 +355,8 @@ MIXED_TEST = (
     '        Command::new("cargo").arg("metadata").output().unwrap();\n'
     "    }\n}\n"
 )
+
+
 TWO_COMMANDS_TEST = (
     "use std::process::Command;\n"
     "#[test]\nfn reads() {\n"
@@ -459,122 +380,3 @@ def test_a_compiling_argument_elsewhere_does_not_make_metadata_a_spawner(
     put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
     put(tmp_path, path, source)
     assert ids(tmp_path) == set()
-
-
-HANDED_ON = (
-    "use std::process::Command;\n"
-    "fn build_test_binary() {\n"
-    '    let mut command = Command::new(env!("CARGO"));\n'
-    "    add_build_request(&mut command);\n}\n"
-    "fn add_build_request(command: &mut Command) {\n"
-    '    command.arg("build").status().unwrap();\n}\n'
-)
-HANDED_ON_QUERY = HANDED_ON.replace('"build"', '"metadata"')
-
-
-def test_a_bound_command_handed_to_a_helper_is_read_with_the_helper(
-    tmp_path: pathlib.Path,
-) -> None:
-    """The callee that adds `build` still makes the spawn compiler work."""
-    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
-    put(tmp_path, "tests/common/mod.rs", HANDED_ON)
-    assert ids(tmp_path) == {"NC-004"}
-
-
-def test_a_bound_command_handed_to_a_query_helper_is_not_compiler_work(
-    tmp_path: pathlib.Path,
-) -> None:
-    """The same shape with `metadata` compiles nothing."""
-    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
-    put(tmp_path, "tests/common/mod.rs", HANDED_ON_QUERY)
-    assert ids(tmp_path) == set()
-
-
-def grouped_config(filter_expression: str) -> str:
-    """Return a bounded configuration whose one grouped override uses a filter."""
-    return CLEAN.replace("binary(ui)", filter_expression)
-
-
-@pytest.mark.parametrize(
-    ("filter_expression", "expected"),
-    [
-        ("binary(ui)", set()),
-        ("binary(=ui)", set()),
-        ("test(/^compiles($|::)/)", set()),
-        ("binary(other) | test(compiles)", set()),
-        ("binary(ui_extra)", {"NC-005"}),
-        ("binary(extra_ui)", {"NC-005"}),
-        ("test(/^compiles_more($|::)/)", {"NC-005"}),
-        ("package(ui)", {"NC-005"}),
-    ],
-)
-def test_a_name_counts_only_as_a_whole_word_inside_a_predicate(
-    tmp_path: pathlib.Path, filter_expression: str, expected: set[str]
-) -> None:
-    """`binary(ui_extra)` does not name the `ui` binary, nor `package(ui)` a test."""
-    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
-    put(tmp_path, "tests/ui.rs", BUILD_TEST)
-    put(tmp_path, ".config/nextest.toml", grouped_config(filter_expression))
-    assert ids(tmp_path) == expected
-
-
-TOOLCHAIN_TEST = BUILD_TEST.replace('["build", "--bin", "x"]', '["+nightly", "build"]')
-
-
-def test_a_toolchain_selector_before_the_subcommand_is_still_a_compile(
-    tmp_path: pathlib.Path,
-) -> None:
-    """`cargo +nightly build` compiles, so its test needs the configuration."""
-    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
-    put(tmp_path, "tests/ui.rs", TOOLCHAIN_TEST)
-    assert ids(tmp_path) == {"NC-004"}
-
-
-AFTER_TEST_MODULE = (
-    "use std::process::Command;\n"
-    "#[cfg(test)]\nmod tests {\n    #[test]\n    fn reads() {\n"
-    '        Command::new("cargo").arg("metadata").output().unwrap();\n    }\n}\n'
-    "pub fn build() {\n"
-    '    Command::new("cargo").arg("build").status().unwrap();\n}\n'
-)
-COMMENTED_MARKER = (
-    "// #[cfg(test)]\nuse std::process::Command;\n"
-    "pub fn build() {\n"
-    '    Command::new("cargo").arg("build").status().unwrap();\n}\n'
-)
-SECOND_TEST_BLOCK = (
-    "use std::process::Command;\n"
-    "#[cfg(test)]\nmod helpers {}\n"
-    "pub fn run() {}\n"
-    "#[cfg(test)]\nmod tests {\n    #[test]\n    fn compiles() {\n"
-    '        Command::new("cargo").arg("build").status().unwrap();\n    }\n}\n'
-)
-HANDED_ON_QUERY_THEN_GIT = HANDED_ON_QUERY + (
-    'fn other() {\n    Command::new("git").arg("build").status().unwrap();\n}\n'
-)
-
-
-@pytest.mark.parametrize(
-    ("path", "source", "expected"),
-    [
-        ("src/lib.rs", AFTER_TEST_MODULE, set()),
-        ("src/lib.rs", COMMENTED_MARKER, set()),
-        ("src/lib.rs", SECOND_TEST_BLOCK, {"NC-004"}),
-        ("tests/common/mod.rs", HANDED_ON_QUERY_THEN_GIT, set()),
-        ("tests/common/mod.rs", HANDED_ON, {"NC-004"}),
-    ],
-    ids=[
-        "production-build-after-a-closed-test-module",
-        "marker-in-a-comment",
-        "build-in-a-second-test-block",
-        "query-helper-then-an-unrelated-build",
-        "build-helper",
-    ],
-)
-def test_test_scope_is_lexical_and_handed_on_commands_read_their_callee(
-    tmp_path: pathlib.Path, path: str, source: str, expected: set[str]
-) -> None:
-    """A `#[cfg(test)]` item scopes its braces, and a callee scopes its arguments."""
-    put(tmp_path, "Cargo.toml", '[package]\nname = "x"\nversion = "0.1.0"\n')
-    put(tmp_path, path, source)
-    assert ids(tmp_path) == expected
