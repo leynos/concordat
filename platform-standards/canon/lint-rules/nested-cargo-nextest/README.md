@@ -197,23 +197,27 @@ configuration from a repository that needs none:
   `if let configure = { .. } { .. }`) -- the first thing after the `=` -- is
   skipped to its guard, along with any postfix expression on it
   (`{ hook() }.or(None)`), while a block that merely follows the guard body is
-  not taken for the initializer, so the binding is kept. A call written inside
-  the initializer runs before the binding and stays the free function's), and a
-  borrowed binding such as `let ref configure = ..`), a call written as a path
-  or method (`support::configure(..)`, however it is spaced around the
-  separator), a name a `use` item could import, or a helper that reassigns the
-  parameter (an assignment reached through a separator, `holder.target = ..`,
-  moves that field rather than the parameter and ends nothing). The parameters
-  read are those of the innermost function whose body holds the call, so a
-  function item declared inside the caller is not mistaken for its scope. The
-  scan does not resolve imports, and a `use` may name an inline module in the
-  same file (`use self::support::configure`) as easily as a helper in another
-  file, so an imported name is declined either way; a glob import
-  (`use support::*`, `use support::{*}`) spells no name but could bring any in,
-  so it declines every handoff in the file. A helper whose body names the
-  caller's binding is declined too: rewriting its receiving parameter to that
-  name would make the helper's own uses of it read as the caller's. So is a
-  helper whose receiving parameter a closure rebinds in its own `|..|` list
+  not taken for the initializer, so the binding is kept; a call written inside
+  the initializer runs before the binding and stays the free function's; an
+  initializer whose block expression is introduced by a keyword
+  (`unsafe { .. }`, `async { .. }`, `async move { .. }`, `const { .. }` or
+  `loop { .. }`) is skipped as the initializer rather than read as the guard
+  body, so the binding still governs the guarded block; a borrowed binding such
+  as `let ref configure = ..`), a call written as a path or method
+  (`support::configure(..)`, however it is spaced around the separator), a name
+  a `use` item could import, or a helper that reassigns the parameter (an
+  assignment reached through a separator, `holder.target = ..`, moves that
+  field rather than the parameter and ends nothing). The parameters read are
+  those of the innermost function whose body holds the call, so a function item
+  declared inside the caller is not mistaken for its scope. The scan does not
+  resolve imports, and a `use` may name an inline module in the same file
+  (`use self::support::configure`) as easily as a helper in another file, so an
+  imported name is declined either way; a glob import (`use support::*`,
+  `use support::{*}`) spells no name but could bring any in, so it declines
+  every handoff in the file. A helper whose body names the caller's binding is
+  declined too: rewriting its receiving parameter to that name would make the
+  helper's own uses of it read as the caller's. So is a helper whose receiving
+  parameter a closure rebinds in its own `|..|` list
   (`|_: (), target: &mut Command| target.arg(..)`), because that `target` is
   the closure's argument, not the command the helper was given. A loop pattern
   that rebinds the receiving parameter (`for (target,) in [(other,)] { .. }`)

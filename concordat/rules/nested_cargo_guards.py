@@ -10,10 +10,14 @@ that follow it in the same chain.
 
 from __future__ import annotations
 
+import re
 import typing as typ
 
 from .nested_cargo_syntax import initializer_equals
 from .rust_source import scan_balanced
+
+# Keywords that introduce a block expression rather than complete an operand.
+_BLOCK_PREFIX: typ.Final = re.compile(r"\b(?:unsafe|async|const|loop|move)\b")
 
 
 class _GuardScan(typ.NamedTuple):
@@ -141,9 +145,27 @@ def _guard_condition_step(
     """
     if _at_chain(masked, index, scan):
         return index
+    prefix_end = _block_prefix_end(masked, index) if scan.depth == 0 else None
+    if prefix_end is not None:
+        return prefix_end, _GuardScan(expects_operand=True)
     if masked[index] == "{" and scan.depth == 0:
         return _brace_step(masked, index, scan)
     return index + 1, _guard_bracket(masked[index], scan)
+
+
+def _block_prefix_end(masked: str, index: int) -> int | None:
+    """Return the end of a block-expression keyword starting at *index*.
+
+    Returns
+    -------
+    int | None
+        The offset just past the keyword, or None when no block prefix begins
+        at *index*.
+    """
+    if index and masked[index - 1] == "#":
+        return None
+    keyword = _BLOCK_PREFIX.match(masked, index)
+    return None if keyword is None else keyword.end()
 
 
 def _at_chain(masked: str, index: int, scan: _GuardScan) -> bool:

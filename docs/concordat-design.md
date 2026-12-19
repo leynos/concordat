@@ -3296,11 +3296,14 @@ initializer that begins with a block
 skipped to its guard, along with any postfix expression on it
 (`{ hook() }.or(None)`), while a block that merely follows the guard body is
 not taken for the initializer, so the binding is kept; a call written inside
-the initializer runs before the binding and stays the free function's; only the
-first brace directly after `match` is a block scrutinee
-(`match { hook() } { .. }`), while an earlier match's closed body
-(`match flag { .. } if flag { .. }`) is not skipped as one, so a closure in the
-later `if` is still deferred), and a borrowed binding such as
+the initializer runs before the binding and stays the free function's; an
+initializer whose block expression is introduced by a keyword (`unsafe { .. }`,
+`async { .. }`, `async move { .. }`, `const { .. }` or `loop { .. }`) is
+skipped as the initializer rather than read as the guard body, so the binding
+still governs the guarded block; only the first brace directly after `match` is
+a block scrutinee (`match { hook() } { .. }`), while an earlier match's closed
+body (`match flag { .. } if flag { .. }`) is not skipped as one, so a closure
+in the later `if` is still deferred), and a borrowed binding such as
 `let ref configure = ..`), a call written as a path or method
 (`support::configure(..)`, however it is spaced around the separator), a name a
 `use` item could import, or a helper that reassigns the parameter, redeclares

@@ -399,6 +399,70 @@ def test_a_let_chain_binding_shadows_later_condition_operands() -> None:
         assert shadowed(masked, "configure", second, index)
 
 
+UNSAFE_BLOCK_LET_CHAINS = (
+    (
+        "fn run(ready: bool) { if ready && let Some(configure) = "
+        "unsafe { Some(noop) } && configure() { configure(); } }"
+    ),
+    (
+        "fn run(ready: bool) { if ready && let configure = "
+        "unsafe { noop } && configure() { configure(); } }"
+    ),
+    (
+        "fn run(ready: bool) { while ready && let Some(configure) = "
+        "unsafe { Some(noop) } && configure() { configure(); break; } }"
+    ),
+    (
+        "fn run(ready: bool) { while ready && let configure = "
+        "unsafe { noop } && configure() { configure(); break; } }"
+    ),
+    (
+        "fn run(ready: bool) { if ready && let Some(configure) = "
+        "async move { Some(noop) } && configure() { configure(); } }"
+    ),
+)
+
+
+def test_unsafe_block_let_chains_shadow_later_operands_and_body() -> None:
+    """`unsafe { .. }` initializers stay initializers in if and while chains."""
+    for source in UNSAFE_BLOCK_LET_CHAINS:
+        masked = mask_literals(source)
+        index = file_index(masked)
+        first = masked.index("configure()")
+        second = masked.index("configure()", first + 1)
+        assert shadowed(masked, "configure", first, index)
+        assert shadowed(masked, "configure", second, index)
+
+
+LET_CHAIN_UNSAFE_BLOCK_SHADOW = (
+    "use std::process::Command;\n"
+    "fn configure(target: &mut Command) {\n"
+    '    target.arg("build").status().unwrap();\n'
+    "}\n"
+    "fn noop(_target: &mut Command) {}\n"
+    "fn run(ready: bool) {\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    "    if ready && let Some(configure) = "
+    "unsafe { Some(noop as fn(&mut Command)) } {\n"
+    "        configure(&mut command);\n"
+    "    }\n"
+    "    while ready && let Some(configure) = "
+    "unsafe { Some(noop as fn(&mut Command)) } {\n"
+    "        configure(&mut command);\n"
+    "        break;\n"
+    "    }\n"
+    "    command.status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_an_unsafe_block_let_chain_binding_shadows_in_if_and_while(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The callback inside `unsafe { .. }` is not attributed to the free helper."""
+    assert ids_for(tmp_path, LET_CHAIN_UNSAFE_BLOCK_SHADOW) == set()
+
+
 HELPER_INITIALIZER_WITH_LATER_CALL = (
     "use std::process::Command;\n"
     "fn configure(target: &mut Command) {\n"
