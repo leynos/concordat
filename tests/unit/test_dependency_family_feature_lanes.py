@@ -2,9 +2,9 @@
 
 A Cargo edge is activated by more than the table it sits in: `[features]`
 decides which optional dependencies a build includes, and an inherited
-`default-features` override applies only in editions and toolchains this audit
-does not read. These facts decide whether a relationship's members are actually
-built together.
+`default-features = false` against a workspace that enables defaults is
+rejected or ignored by edition, which this audit does not read. These facts
+decide whether a relationship's members are actually built together.
 """
 
 from __future__ import annotations
@@ -219,6 +219,12 @@ def test_a_direct_dependency_keeps_its_own_default_features(
             id="both-disable-it",
         ),
         pytest.param(
+            {"default-features": True},
+            {"default-features": False},
+            True,
+            id="member-enables-what-workspace-disables",
+        ),
+        pytest.param(
             {"default-features": False}, {}, None, id="override-cargo-may-ignore"
         ),
         pytest.param(
@@ -236,11 +242,12 @@ def test_an_inherited_default_features_override_that_cargo_may_ignore_is_unknown
     *,
     expected: bool | None,
 ) -> None:
-    """Cargo honours a member's override only from edition 2024 with Rust 1.99.
+    """Cargo's merge turns defaults on for a member `true`, and is edition-bound.
 
-    Before that it is ignored or rejected unless the workspace table also
-    disables defaults, and the audit does not read the member's edition or the
-    resolving toolchain. Reporting either answer would be a guess.
+    A member's `default-features = true` enables defaults a workspace table
+    disables. The reverse override is rejected in edition 2024 and ignored with
+    a warning before it, and the audit reads neither the member's edition nor
+    the resolving toolchain, so reporting either answer would be a guess.
     """
 
     def table(fields: dict[str, object]) -> str:

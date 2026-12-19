@@ -177,6 +177,12 @@ shared_narrow_group(rel, update_type) if {
 	not unclaimed(rel, update_type)
 	count(group_keys(rel, update_type)) == 1
 	not catch_all_selected(rel, update_type)
+	# A multi-ecosystem group selection is not an entry-level narrow group:
+	# it says nothing about which job selection wins when the entries' own
+	# groups disagree, so it cannot clear the precedence check.
+	every m in taken(rel, update_type) {
+		m.selection == "single"
+	}
 }
 
 # An `ignore` rule removes one member from every update in the classes it
@@ -246,6 +252,9 @@ unverified_precedence(rel, update_type) if {
 	shared_multi_group(rel)
 	activation(rel, update_type)
 	not shared_narrow_group(rel, update_type)
+	# A family every job holds back for this class cannot move, so which
+	# selection would win never arises.
+	not fully_held_back(rel, update_type)
 }
 
 deny contains finding("DF-006", "indeterminate", first_path(rel), msg) if {
@@ -810,9 +819,17 @@ config_readable if {
 	input.config.error == null
 }
 
+deny contains finding("DF-006", "indeterminate", fact.manifest, msg) if {
+	config_readable
+	some fact in input.monitoring
+	fact.reason != null
+	msg := sprintf("%s cannot be judged: %s", [fact.manifest, fact.reason])
+}
+
 deny contains finding("DF-008", "noncompliant", fact.manifest, msg) if {
 	config_readable
 	some fact in input.monitoring
+	fact.reason == null
 	fact.duplicate
 	msg := sprintf(
 		"%s is covered by both pip and uv entries; keep one native entry so the same requirements are not updated twice",
@@ -823,6 +840,7 @@ deny contains finding("DF-008", "noncompliant", fact.manifest, msg) if {
 deny contains finding("DF-008", "noncompliant", fact.manifest, msg) if {
 	config_readable
 	some fact in input.monitoring
+	fact.reason == null
 	not fact.native in fact.covered
 	msg := sprintf(
 		"%s is not monitored by its native %s ecosystem (covered by: %s); add a native %s entry",

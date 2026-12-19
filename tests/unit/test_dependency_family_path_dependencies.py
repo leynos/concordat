@@ -184,7 +184,9 @@ def test_a_named_workspace_is_not_widened_by_the_root_table(
 
     Cargo resolves `workspace = true` from the named workspace alone. Reading
     the checkout root's table as a fallback would resolve a key the owner
-    never defines, so the manifest would be passed over as unrelated.
+    never defines, so the manifest would be passed over as unrelated. The
+    root's package is deliberately unrelated to every recorded relationship,
+    so only the unresolved-inheritance diagnostic can report the manifest.
     """
     _write(repository, ".github/dependabot.yml", _CONFIG)
     _write(
@@ -197,20 +199,75 @@ def test_a_named_workspace_is_not_widened_by_the_root_table(
         "Cargo.toml",
         '[package]\nname = "root"\nversion = "0.1.0"\n\n'
         "[workspace]\nmembers = []\n\n[workspace.dependencies]\n"
-        'pyo3-serde = { package = "serde-pyobject", version = "0.9.0" }\n',
+        'unicorn-alias = { package = "unicorn", version = "0.9.0" }\n',
     )
     _write(repository, "rust/Cargo.toml", _WORKSPACE)
     _write(
         repository,
         "tools/Cargo.toml",
         '[package]\nname = "tool"\nversion = "0.1.0"\nworkspace = "../rust"\n\n'
-        "[dependencies]\npyo3-serde.workspace = true\n",
+        "[dependencies]\nunicorn-alias.workspace = true\n",
     )
 
     problems = build_dependency_family_envelope(repository)["problems"]
 
     assert any(
-        "tools/Cargo.toml" in problem and "pyo3-serde" in problem
+        "tools/Cargo.toml" in problem
+        and "unicorn-alias" in problem
+        and "inherits" in problem
+        for problem in problems
+    ), problems
+
+
+@pytest.mark.parametrize(
+    "workspace",
+    [
+        pytest.param('[workspace]\nmembers = ["member"]\n', id="no-table"),
+        pytest.param(
+            '[workspace]\nmembers = ["member"]\n\n'
+            '[workspace.dependencies]\nother = "1"\n',
+            id="empty-table",
+        ),
+    ],
+)
+def test_an_ancestor_workspace_owns_inheritance_without_a_root_fallback(
+    repository: pathlib.Path, workspace: str
+) -> None:
+    """The nearest ancestor workspace owns the lookup, table or not.
+
+    The checkout root defines the inherited alias, but the workspace that
+    actually owns the member does not. Cargo reads only the owner's table, and
+    a root table borrowed into an ancestor's lookup would hide the unresolved
+    inheritance.
+    """
+    _write(repository, ".github/dependabot.yml", _CONFIG)
+    _write(
+        repository,
+        ".concordat",
+        "language:\n  rust:\n    surfaces:\n      - path: rust/Cargo.toml\n",
+    )
+    _write(repository, "rust/Cargo.toml", _WORKSPACE)
+    _write(
+        repository,
+        "Cargo.toml",
+        '[package]\nname = "root"\nversion = "0.1.0"\n\n'
+        "[workspace]\nmembers = []\n\n[workspace.dependencies]\n"
+        'unicorn-alias = { package = "unicorn", version = "0.9.0" }\n',
+    )
+    _write(repository, "sub/Cargo.toml", workspace)
+    _write(
+        repository,
+        "sub/member/Cargo.toml",
+        '[package]\nname = "m"\nversion = "0.1.0"\n\n'
+        "[dependencies]\nunicorn-alias.workspace = true\n",
+    )
+
+    problems = build_dependency_family_envelope(repository)["problems"]
+
+    assert any(
+        "sub/member/Cargo.toml" in problem
+        and "unicorn-alias" in problem
+        and "inherits" in problem
         for problem in problems
     ), problems
 

@@ -103,6 +103,17 @@ def on_branch(entries: str, branch: str) -> str:
     )
 
 
+_MAIN_SHA: typ.Final = "0" * 40
+
+
+def checkout_on_branch(branch: str = "main") -> dict[str, str]:
+    """Return Git metadata naming *branch* as the audited checkout's HEAD."""
+    return {
+        ".git/HEAD": f"ref: refs/heads/{branch}\n",
+        f".git/refs/heads/{branch}": _MAIN_SHA + "\n",
+    }
+
+
 def dependabot(
     groups: str, location: Location = _DEFAULT_LOCATION, *, extra: str = ""
 ) -> str:
@@ -850,10 +861,11 @@ SCENARIOS: dict[str, dict[str, str]] = {
     },
     # A `target-branch` entry updates another branch's manifests, so its
     # breaking-class ignore says nothing about the job that can still take the
-    # update on the default branch. Crediting it would call the tuple
-    # protected; the plain default-branch entry can still move maturin.
+    # update on the audited branch. Crediting it would call the tuple
+    # protected; the plain audited-branch entry can still move maturin.
     "maturin_release_branch_ignore": {
         **base(),
+        **checkout_on_branch("main"),
         "pyproject.toml": MATURIN_PYPROJECT.format(spec="==1.13.3"),
         ".github/dependabot.yml": dependabot(NARROW_FAMILY + CATCH_ALL)
         + PIP_ENTRY
@@ -863,6 +875,45 @@ SCENARIOS: dict[str, dict[str, str]] = {
                 dependabot(CATCH_ALL, Location(ecosystem="uv"), extra=IGNORE_MATURIN)
             ).replace("package-ecosystem: pip", "package-ecosystem: uv"),
             "release",
+        ),
+    },
+    # An entry whose `target-branch` names the audited branch still updates
+    # that branch, so it counts as coverage. Excluding every target-branch
+    # entry would drop the only group and report the family as unmonitored.
+    "maturin_target_branch_audited": {
+        **base(),
+        **checkout_on_branch("main"),
+        ".github/dependabot.yml": on_branch(
+            dependabot(NARROW_FAMILY + CATCH_ALL), "main"
+        ),
+    },
+    # The audited-branch jobs hold every tuple member back, while a release
+    # entry in the same pip ecosystem ignores nothing. It is excluded because
+    # its target branch is not the audited one; without branch filtering it
+    # would become a covering job that moves maturin and report DF-002.
+    "maturin_release_branch_unignored": {
+        **base(),
+        **checkout_on_branch("main"),
+        "pyproject.toml": MATURIN_PYPROJECT.format(spec="==1.13.3"),
+        ".github/dependabot.yml": two_entry_config(
+            CARGO_GROUP_ENTRY + IGNORE_FAMILY + PIP_GROUP_ENTRY + IGNORE_MATURIN,
+            dependabot(NARROW_FAMILY + CATCH_ALL, extra=IGNORE_FAMILY)
+            + PIP_ENTRY
+            + CATCH_ALL
+            + IGNORE_MATURIN,
+        )
+        + on_branch(
+            entries_of(dependabot(CATCH_ALL, Location(ecosystem="pip"))),
+            "release",
+        ),
+    },
+    # No Git metadata means the audited branch is unknown, so a target-branch
+    # entry's scope cannot be compared. That is uncertainty, not confirmed
+    # missing coverage.
+    "maturin_branch_unknown": {
+        **base(),
+        ".github/dependabot.yml": on_branch(
+            dependabot(NARROW_FAMILY + CATCH_ALL), "main"
         ),
     },
     # The group entry is the job that handles maturin and it ignores the
@@ -1012,9 +1063,11 @@ SCENARIOS: dict[str, dict[str, str]] = {
             "language:\n  rust:\n    surfaces:\n"
             "      - path: Cargo.toml\n      - path: native/Cargo.toml\n"
         ),
-        "Cargo.lock": 'version = 4\n[[package]]\nname = "serde"\nversion = "1.0.200"\n',
+        "Cargo.lock": 'version = 4\n[[package]]\nname = "serde"\nversion = "1.0.100"\n',
         # Each standalone surface has its own lock, as Cargo gives a package
-        # no other; a shared lock would leave the second surface unjudged.
+        # no other; a shared lock would leave the second surface unjudged. The
+        # two locks pin distinct versions so a policy that compared them would
+        # flag the unrelated crates.
         "native/Cargo.lock": (
             'version = 4\n[[package]]\nname = "serde"\nversion = "1.0.200"\n'
         ),

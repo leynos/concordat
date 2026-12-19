@@ -19,14 +19,14 @@ def _defaults_enabled(
     """Return whether a dependency's default features stay enabled.
 
     `features` are additive across the workspace table and the member, but
-    `default-features` is not: for an inherited dependency the member's value
-    overrides the workspace's. Cargo honours that override only from edition
-    2024 with Rust 1.99 or later; before then it is ignored or rejected unless
-    the workspace table also disables defaults. The audit reads neither the
-    member's edition nor the resolving toolchain, so an inherited dependency
-    whose member disables defaults the workspace keeps enabled is unknown
-    rather than either answer. A dependency named directly in the member has
-    no workspace value to override, so its own setting is definite.
+    `default-features` is not. Cargo's merge turns defaults back on when the
+    member's `default-features = true` meets a workspace table that disables
+    them. The reverse, a member disabling defaults the workspace keeps enabled
+    (explicitly or by omission), is rejected in edition 2024 and ignored with a
+    warning before it. The audit reads neither the member's edition nor the
+    resolving toolchain, so that combination is unknown rather than either
+    answer. A dependency named directly in the member has no workspace value to
+    override, so its own setting is definite.
 
     Returns
     -------
@@ -37,6 +37,8 @@ def _defaults_enabled(
     member = table.get("default-features")
     if not is_inherited:
         return member is not False
+    if member is True:
+        return True
     if parent.get("default-features") is False:
         return False
     if member is not False:
@@ -50,9 +52,9 @@ def cargo_features(
     """Return the features an edge requests and whether defaults stay on.
 
     A workspace member's `features` are added to the inherited ones. A
-    member's `default-features` overrides the inherited value only where Cargo
-    applies the override, so the answer is unknown when it cannot be
-    established here.
+    member's `default-features = true` overrides a workspace that disables
+    defaults, while `false` against an enabled workspace is unknown because
+    Cargo rejects or ignores it by edition.
 
     Returns
     -------

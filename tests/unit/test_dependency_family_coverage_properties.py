@@ -26,6 +26,7 @@ from concordat.rules.dependency_family_coverage import (
 from concordat.rules.dependency_family_envelope import (
     build_dependency_family_envelope,
 )
+from concordat.rules.dependency_family_facts import monitoring_coverage
 
 if typ.TYPE_CHECKING:
     from concordat.rules.dependabot_envelope import ConfigFile
@@ -287,6 +288,80 @@ def test_a_patch_only_ignore_does_not_protect_the_breaking_class() -> None:
 
     assert fact["ignored"] is True
     assert fact["held_back_by_breaking"] is False
+
+
+def _branch_config(target_branch: str | None, ecosystem: str = "cargo") -> ConfigFile:
+    """Return a one-entry configuration targeting *target_branch* when given."""
+    entry: dict[str, object] = {
+        "package-ecosystem": ecosystem,
+        "directory": "/",
+        "groups": {"family": {"patterns": ["*"]}},
+    }
+    if target_branch is not None:
+        entry["target-branch"] = target_branch
+    return {
+        "path": ".github/dependabot.yml",
+        "parsed": {"version": 2, "updates": [entry]},
+        "error": None,
+        "group_order": [["family"]],
+    }
+
+
+def test_a_target_branch_entry_naming_the_audited_branch_covers() -> None:
+    """An entry explicitly targeting the audited branch still updates it."""
+    fact = coverage(
+        _branch_config("main"),
+        "cargo",
+        ["/"],
+        Target("serde"),
+        branch="main",
+    )
+
+    assert fact["entry"] == 0
+    assert fact["reason"] is None
+
+
+def test_a_target_branch_entry_for_another_branch_contributes_nothing() -> None:
+    """A release-branch job says nothing about the audited branch's manifests."""
+    covered, reason = monitoring_coverage(
+        _branch_config("release"),
+        ["/"],
+        native="cargo",
+        branch="main",
+    )
+    fact = coverage(
+        _branch_config("release"),
+        "cargo",
+        ["/"],
+        Target("serde"),
+        branch="main",
+    )
+
+    assert fact["entry"] is None
+    assert fact["reason"] == "no cargo entry covers /"
+    assert covered == []
+    assert reason is None
+
+
+def test_an_unknown_audited_branch_keeps_target_branch_coverage_uncertain() -> None:
+    """An unreadable branch leaves the entry unconfirmed, not missing coverage."""
+    covered, reason = monitoring_coverage(
+        _branch_config("main", ecosystem="pip"),
+        ["/"],
+        native="uv",
+        branch=None,
+    )
+    fact = coverage(
+        _branch_config("main", ecosystem="pip"),
+        "pip",
+        ["/"],
+        Target("maturin"),
+        branch=None,
+    )
+
+    assert "audited branch is unknown" in (fact["reason"] or "")
+    assert "audited branch is unknown" in (reason or "")
+    assert covered == []
 
 
 def _typed_config() -> ConfigFile:

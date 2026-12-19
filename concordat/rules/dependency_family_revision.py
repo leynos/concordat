@@ -19,12 +19,19 @@ _SHA: typ.Final = re.compile(r"^[0-9a-f]{40}$")
 
 
 class RepositoryFacts(typ.TypedDict):
-    """The audited checkout's identity and the revision the facts describe."""
+    """The audited checkout's identity and the revision the facts describe.
+
+    `branch` is the local branch HEAD names, or None when HEAD is detached or
+    cannot be read. Dependabot's `target-branch` is compared with it so an
+    entry aimed at the audited branch still counts and one aimed at another
+    branch does not.
+    """
 
     path: str
     name: str | None
     revision: str | None
     ref: str | None
+    branch: str | None
     revision_reason: str | None
 
 
@@ -145,6 +152,22 @@ def revision(checkout: pathlib.Path) -> tuple[str | None, str | None, str | None
     return None, ref, reason or f"{ref} does not name a revision"
 
 
+def _branch(ref: str | None) -> str | None:
+    """Return the local branch a symbolic ref names, or None.
+
+    A detached HEAD (a raw SHA) records no ref, so the branch the checkout is
+    reading is unknown rather than guessed from a remote or the current
+    directory's name.
+
+    Returns
+    -------
+    str | None
+        The branch name when *ref* names a local branch, otherwise None.
+    """
+    prefix = "refs/heads/"
+    return ref[len(prefix) :] if ref is not None and ref.startswith(prefix) else None
+
+
 def repository(checkout: pathlib.Path) -> RepositoryFacts:
     """Return the audited checkout's identity facts."""
     sha, ref, reason = revision(checkout)
@@ -153,5 +176,6 @@ def repository(checkout: pathlib.Path) -> RepositoryFacts:
         "name": None,
         "revision": sha,
         "ref": ref,
+        "branch": _branch(ref),
         "revision_reason": reason,
     }

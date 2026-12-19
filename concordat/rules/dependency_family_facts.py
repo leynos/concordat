@@ -13,10 +13,14 @@ import re
 import tomllib
 import typing as typ
 
+from .dependency_family_branch_scope import (
+    directory_matches,
+    entry_branch_unknown,
+    entry_directories,
+    entry_targets_audited_branch,
+)
 from .dependency_family_coverage import (
     Coverage,
-    directory_matches,
-    entry_directories,
     mapping,
     sequence,
 )
@@ -87,6 +91,11 @@ class Monitoring(typ.TypedDict):
         The ecosystems that have an entry covering the directory.
     duplicate:
         Whether both `pip` and `uv` entries cover the same project.
+    reason:
+        Why monitoring cannot be judged, or None when the covered set is
+        definite. A `target-branch` entry whose branch cannot be compared with
+        an unknown audited branch leaves coverage uncertain rather than
+        confirming a missing entry.
     """
 
     manifest: str
@@ -94,6 +103,7 @@ class Monitoring(typ.TypedDict):
     native: str
     covered: list[str]
     duplicate: bool
+    reason: str | None
 
 
 def text(value: object) -> str | None:
@@ -168,48 +178,93 @@ def representative(requirement: str, resolved: Resolution) -> str | None:
     return lowest_version(requirement)
 
 
-def covered_ecosystems(
-    config: ConfigFile | None, directories: cabc.Sequence[str]
-) -> list[str]:
-    """Return the ecosystems with an `updates` entry covering any directory.
+def monitoring_coverage(
+    config: ConfigFile | None,
+    directories: cabc.Sequence[str],
+    *,
+    native: str,
+    branch: str | None = None,
+) -> tuple[list[str], str | None]:
+    """Return the ecosystems covering a project and any uncertainty reason.
 
     A workspace member is updated through its workspace root, so the caller
     passes the member's own directory and the ancestor workspace directories
     that actually list it. Dependabot then needs only one native entry anywhere
-    on that chain.
+    on that chain. An entry whose `target-branch` cannot be compared with an
+    unknown audited branch leaves native coverage uncertain rather than
+    reporting a missing entry.
 
     Returns
     -------
-    list[str]
-        The distinct native ecosystems that cover the declared surface.
+    tuple[list[str], str | None]
+        The distinct ecosystems covering the declared surface, and why that
+        set is uncertain when a relevant target-branch entry was excluded.
     """
     if config is None or config["error"] is not None:
-        return []
+        return [], None
     updates = sequence((mapping(config["parsed"]) or {}).get("updates")) or []
-    return sorted({
+    tables = [table for entry in updates if (table := mapping(entry)) is not None]
+    covered = sorted({
         str(table["package-ecosystem"])
-        for entry in updates
-        if (table := mapping(entry)) is not None
-        and isinstance(table.get("package-ecosystem"), str)
-        and _monitors(table, directories)
+        for table in tables
+        if isinstance(table.get("package-ecosystem"), str)
+        and _monitors(table, directories, branch)
     })
+    if _relevant_branch_unknown(tables, directories, native=native, branch=branch):
+        reason = (
+            "the audited branch is unknown, so a target-branch entry covering "
+            f"{directories[0]} cannot be compared"
+        )
+        return covered, reason
+    return covered, None
 
 
-def _monitors(entry: dict[str, object], directories: cabc.Sequence[str]) -> bool:
+def _relevant_ecosystems(native: str) -> frozenset[str]:
+    """Return the ecosystems whose coverage can change one project's fact."""
+    if native in {"pip", "uv"}:
+        return frozenset({"pip", "uv"})
+    return frozenset({native})
+
+
+def _relevant_branch_unknown(
+    tables: list[dict[str, object]],
+    directories: cabc.Sequence[str],
+    *,
+    native: str,
+    branch: str | None,
+) -> bool:
+    """Return whether a relevant target-branch entry cannot be compared."""
+    if branch is not None:
+        return False
+    relevant = _relevant_ecosystems(native)
+    return any(
+        table.get("package-ecosystem") in relevant
+        and entry_branch_unknown(table, branch)
+        and _entry_covers(table, directories)
+        for table in tables
+    )
+
+
+def _monitors(
+    table: dict[str, object], directories: cabc.Sequence[str], branch: str | None
+) -> bool:
     """Return whether one `updates` entry monitors this checkout's manifests.
 
-    A `target-branch` entry updates another branch's manifests, so it covers
-    neither those manifests nor their dependency families.
+    A `target-branch` entry aimed at another branch updates that branch's
+    manifests, so it covers neither those manifests nor their dependency
+    families.
 
     Returns
     -------
     bool
         Whether the entry applies to the manifests under *directories*.
     """
-    return entry.get("target-branch") is None and _entry_covers(entry, directories)
+    return entry_targets_audited_branch(table, branch) and _entry_covers(
+        table, directories
+    )
 
 
-def _entry_covers(entry: dict[str, object], directories: cabc.Sequence[str]) -> bool:
+def _entry_covers(table: dict[str, object], directories: cabc.Sequence[str]) -> bool:
     """Return whether one `updates` entry's directories reach any *directories*.
 
     Returns
@@ -219,6 +274,6 @@ def _entry_covers(entry: dict[str, object], directories: cabc.Sequence[str]) -> 
     """
     return any(
         directory_matches(pattern, directory)
-        for pattern in entry_directories(entry)
+        for pattern in entry_directories(table)
         for directory in directories
     )

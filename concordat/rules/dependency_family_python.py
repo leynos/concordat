@@ -33,7 +33,7 @@ from .dependency_family_facts import (
     Declaration,
     Monitoring,
     classify,
-    covered_ecosystems,
+    monitoring_coverage,
     no_resolution,
     read_lock,
     representative,
@@ -67,12 +67,14 @@ def python_declarations(
     config: ConfigFile | None,
     problems: list[str],
     member_names: cabc.Collection[str],
+    *,
+    branch: str | None = None,
 ) -> tuple[list[Declaration], list[Monitoring]]:
     """Return every dependency edge of every `pyproject.toml` in the checkout.
 
     The root project and each nested one (hidden and vendored trees excepted)
-    are read, each against the `uv.lock` beside it and the Dependabot entries
-    for its own directory.
+    are read, each against the governing `uv.lock` and the Dependabot entries
+    for its own directory and workspace root.
 
     Returns
     -------
@@ -88,7 +90,10 @@ def python_declarations(
         if parsed is None:
             continue
         found, fact = _project_declarations(
-            (checkout, config), (manifest, parsed), member_names, problems
+            _ProjectContext(checkout, config, branch),
+            (manifest, parsed),
+            member_names,
+            problems,
         )
         declarations += found
         monitoring.append(fact)
@@ -185,21 +190,39 @@ def _decoded(
         return None
 
 
+class _ProjectContext(typ.NamedTuple):
+    """The checkout, configuration and audited branch one project is read under."""
+
+    checkout: pathlib.Path
+    config: ConfigFile | None
+    branch: str | None
+
+
+class _PythonEvidence(typ.NamedTuple):
+    """The configuration, branch and resolutions one declaration is judged by."""
+
+    config: ConfigFile | None
+    branch: str | None
+    ecosystem: str
+    resolutions: dict[ResolutionKey, Resolution]
+
+
 def _project_declarations(
-    context: tuple[pathlib.Path, ConfigFile | None],
+    context: _ProjectContext,
     project: tuple[str, dict[str, object]],
     member_names: cabc.Collection[str],
     problems: list[str],
 ) -> tuple[list[Declaration], Monitoring]:
     """Return the dependency edges and monitoring fact of one `pyproject.toml`."""
-    checkout, config = context
     manifest, parsed = project
     parent = pathlib.PurePosixPath(manifest).parent
-    lock_name, owner, workspace_root = _uv_workspace(checkout, manifest)
+    lock_name, owner, workspace_root = _uv_workspace(context.checkout, manifest)
     ecosystem = "uv" if lock_name else "pip"
     valid = _requirement_rows(manifest, parsed, problems)
     resolutions = _resolutions(
-        _LockContext(checkout, (lock_name, owner), problems), valid, member_names
+        _LockContext(context.checkout, (lock_name, owner), problems),
+        valid,
+        member_names,
     )
     directory = "/" if str(parent) == "." else f"/{parent.as_posix()}"
     directories = _directories(directory, workspace_root)
@@ -212,13 +235,13 @@ def _project_declarations(
     declarations = [
         _python_declaration(
             (match, section, extra),
-            (config, ecosystem, resolutions),
+            _PythonEvidence(context.config, context.branch, ecosystem, resolutions),
             (manifest, directories, kinds[normalise(match.group("name"))]),
         )
         for match, section, extra in valid
     ]
     fact = _ProjectFact(manifest, directory, ecosystem)
-    return declarations, _monitoring(config, fact, directories)
+    return declarations, _monitoring(context.config, fact, directories, context.branch)
 
 
 def _directories(directory: str, workspace_root: str | None) -> list[str]:
@@ -240,15 +263,19 @@ def _monitoring(
     config: ConfigFile | None,
     project: _ProjectFact,
     directories: list[str],
+    branch: str | None,
 ) -> Monitoring:
     """Return one project's native-ecosystem monitoring fact."""
-    covered = covered_ecosystems(config, directories)
+    covered, reason = monitoring_coverage(
+        config, directories, native=project.ecosystem, branch=branch
+    )
     return {
         "manifest": project.manifest,
         "directory": project.directory,
         "native": project.ecosystem,
         "covered": covered,
         "duplicate": "pip" in covered and "uv" in covered,
+        "reason": reason,
     }
 
 
@@ -501,17 +528,16 @@ def _effective_kinds(
 
 def _python_declaration(
     requirement: tuple[re.Match[str], str, str | None],
-    evidence: tuple[ConfigFile | None, str, dict[ResolutionKey, Resolution]],
+    evidence: _PythonEvidence,
     where: tuple[str, cabc.Sequence[str], str | None],
 ) -> Declaration:
     """Return one `pyproject.toml` requirement as a declaration fact."""
     match, section, extra = requirement
-    config, ecosystem, resolutions = evidence
     manifest, directories, dependency_type = where
     package = normalise(match.group("name"))
     spec = match.group("spec")
     kind, bounded = classify(spec)
-    resolved = resolutions.get((
+    resolved = evidence.resolutions.get((
         package,
         spec,
         section,
@@ -523,7 +549,7 @@ def _python_declaration(
     version = representative(spec, resolved)
     return {
         "manifest": manifest,
-        "ecosystem": ecosystem,
+        "ecosystem": evidence.ecosystem,
         "section": section if extra is None else f"{section}:{extra}",
         "target": None,
         "optional": section == "optional-dependencies",
@@ -543,9 +569,10 @@ def _python_declaration(
         "lowest_known": known_floor(spec, resolved["versions"]),
         "resolved": resolved,
         "coverage": coverage(
-            config,
-            ecosystem,
+            evidence.config,
+            evidence.ecosystem,
             directories,
             Target(package, version, dependency_type),
+            branch=evidence.branch,
         ),
     }
