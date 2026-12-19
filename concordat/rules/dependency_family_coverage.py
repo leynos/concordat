@@ -16,8 +16,9 @@ Dependabot builds one job per `updates` entry. When several entries cover the
 same directory, the facts belong to the first entry that processes the package:
 one that joins a multi-ecosystem group runs only that group, over the
 dependencies its `patterns` take, and an entry that ignores the package skips
-it. An `ignore` rule therefore holds a package back only when every covering
-entry ignores it.
+it. Because each job applies its own `ignore` rules, a package is held back
+for an update class only when every job that reaches it ignores it for that
+class; the fact records that answer per class.
 """
 
 from __future__ import annotations
@@ -69,12 +70,12 @@ class Coverage(typ.TypedDict):
     matching_narrow: list[str]
     ignored: bool
     held_back_by_breaking: bool
+    held_back_by_update_type: dict[str, bool]
     multi_group: str | None
     reason: str | None
     by_update_type: dict[str, GroupMatch | None]
     matching_narrow_by_update_type: dict[str, list[GroupMatch]]
     breaking_update_type: str | None
-    ignore_rules: list[IgnoreRule]
     multi_ecosystem_group: GroupMatch | None
 
 
@@ -181,12 +182,12 @@ def _missing_coverage(reason: str, breaking: str | None) -> Coverage:
         "matching_narrow": [],
         "ignored": False,
         "held_back_by_breaking": False,
+        "held_back_by_update_type": dict.fromkeys(UPDATE_TYPES, False),
         "multi_group": None,
         "reason": reason,
         "by_update_type": _empty_types(),
         "matching_narrow_by_update_type": {kind: [] for kind in UPDATE_TYPES},
         "breaking_update_type": breaking,
-        "ignore_rules": [],
         "multi_ecosystem_group": None,
     }
 
@@ -226,6 +227,17 @@ class Target(typ.NamedTuple):
     kind: str | None = None
 
 
+class CoverageContext(typ.NamedTuple):
+    """The Dependabot configuration and audited branch one lookup reads.
+
+    Configuration and branch travel together through every coverage fact, so
+    they are held as one value rather than passed beside each other.
+    """
+
+    config: ConfigFile | None
+    branch: str | None = None
+
+
 def declaration_type(ecosystem: str, section: str) -> str | None:
     """Return the dependency type Dependabot reads for one declaration.
 
@@ -261,19 +273,19 @@ def declaration_type(ecosystem: str, section: str) -> str | None:
 
 
 def coverage(
-    config: ConfigFile | None,
+    context: CoverageContext,
     ecosystem: str,
     directories: cabc.Sequence[str],
     target: Target,
-    *,
-    branch: str | None = None,
 ) -> Coverage:
     """Return how Dependabot's configuration treats one published package.
 
     Parameters
     ----------
-    config:
-        The decoded Dependabot configuration, or None.
+    context:
+        The decoded Dependabot configuration or None, and the branch under
+        audit used to compare each entry's `target-branch` (None when the
+        checkout's branch cannot be established).
     ecosystem:
         The declaration's ecosystem, which selects the entry.
     directories:
@@ -282,9 +294,6 @@ def coverage(
         The published package name Dependabot matches, the resolved or
         declared representative version, and the dependency type it reads for
         the declaration.
-    branch:
-        The branch under audit, used to compare each entry's `target-branch`;
-        None when the checkout's branch cannot be established.
 
     Returns
     -------
@@ -293,6 +302,7 @@ def coverage(
         class, whether the first group is a catch-all, ignore-rule protection,
         and the reason when none could be established.
     """
+    config, branch = context
     breaking = breaking_update_type(ecosystem, target.version)
     if config is None or config["error"] is not None:
         return _missing_coverage("no decodable Dependabot configuration", breaking)
@@ -314,7 +324,9 @@ def coverage(
             f"no {ecosystem} entry covers {directories[0]}", breaking
         )
     index, table = _handling_entry(config, covering, target.package, python=python)
-    rules = ignore_rules(table, target.package, python=python, breaking=breaking)
+    held_back = _held_back_by_update_type(
+        config, covering, target.package, python=python
+    )
     return {
         **_entry_coverage(
             config,
@@ -323,60 +335,62 @@ def coverage(
             _EntryQuery(ecosystem, directories, target, breaking, None),
         ),
         "ignored": _is_held_back(config, covering, target.package, python=python),
-        "held_back_by_breaking": _held_back_by_breaking(
-            _HeldBackQuery(config, covering, target.package, breaking, python)
-        ),
+        "held_back_by_breaking": (breaking is not None and held_back[breaking]),
+        "held_back_by_update_type": held_back,
         "multi_group": _multi_group(config, table, target.package, python=python),
-        "ignore_rules": rules,
     }
 
 
-class _HeldBackQuery(typ.NamedTuple):
-    """The covering entries and declaration one held-back check reads."""
+def _ignores_class(rules: list[IgnoreRule], update_type: str) -> bool:
+    """Return whether a job's matching `ignore` rules hold back *update_type*.
 
-    config: ConfigFile
-    covering: list[tuple[int, dict[str, object]]]
-    package: str
-    breaking: str | None
-    python: bool
-
-
-def _held_back_by_breaking(query: _HeldBackQuery) -> bool:
-    """Return whether an `ignore` rule holds *package* back for its breaking class.
-
-    `ignored` records that every covering entry leaves the package alone, but a
-    patch-only or version-limited rule can do that too. Only a rule that covers
-    the breaking class keeps a tuple from drifting, so this is the fact the
-    tuple check reads.
+    A rule with no `update-types` covers every class. A rule that also lists
+    `versions` is partial evidence: it ignores only the versions it names, so
+    it does not establish that the whole class is held back.
 
     Returns
     -------
     bool
-        Whether a covering entry's ignore rule protects the breaking class.
+        Whether one non-partial rule names the package and covers the class.
     """
-    if query.breaking is None:
-        return False
-    # Dependabot builds one job per covering entry and each job applies its own
-    # `ignore` rules. A member is therefore held back for a class only when
-    # every job that can update it ignores it for that class: one ignoring
-    # entry beside another that still takes the package leaves the member free
-    # to move, and the tuple free to drift.
+    return any(
+        rule["partial"] is False
+        and (not rule["update_types"] or update_type in rule["update_types"])
+        for rule in rules
+    )
+
+
+def _held_back_by_update_type(
+    config: ConfigFile,
+    covering: list[tuple[int, dict[str, object]]],
+    package: str,
+    *,
+    python: bool,
+) -> dict[str, bool]:
+    """Return whether every job that reaches *package* ignores it per class.
+
+    Dependabot builds one job per covering entry and each job applies its own
+    `ignore` rules. A member is therefore held back for a class only when
+    every job that can update it ignores it for that class: one ignoring
+    entry beside another that still takes the package leaves the member free
+    to move.
+
+    Returns
+    -------
+    dict[str, bool]
+        One answer per update class, false when no job reaches the package.
+    """
     scoping = [
-        (index, entry)
-        for index, entry in query.covering
-        if _scopes(query.config, entry, query.package, python=query.python)
+        ignore_rules(entry, package, python=python)
+        for _, entry in covering
+        if _scopes(config, entry, package, python=python)
     ]
     if not scoping:
-        return False
-    return all(
-        any(
-            rule["protects_breaking"]
-            for rule in ignore_rules(
-                entry, query.package, python=query.python, breaking=query.breaking
-            )
-        )
-        for _, entry in scoping
-    )
+        return dict.fromkeys(UPDATE_TYPES, False)
+    return {
+        update_type: all(_ignores_class(rules, update_type) for rules in scoping)
+        for update_type in UPDATE_TYPES
+    }
 
 
 def _scopes(
@@ -654,12 +668,12 @@ def _entry_coverage(
         "matching_narrow": narrow,
         "ignored": False,
         "held_back_by_breaking": False,
+        "held_back_by_update_type": dict.fromkeys(UPDATE_TYPES, False),
         "multi_group": None,
         "reason": None,
         "by_update_type": by_type,
         "matching_narrow_by_update_type": narrow_by_type,
         "breaking_update_type": query.breaking,
-        "ignore_rules": [],
         "multi_ecosystem_group": multi,
     }
 

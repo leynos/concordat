@@ -26,7 +26,7 @@ from __future__ import annotations
 import typing as typ
 
 from .dependabot_envelope import read_dependabot_config
-from .dependency_family_coverage import Target, coverage
+from .dependency_family_coverage import CoverageContext, Target, coverage
 from .nested_cargo import (
     MANIFEST,
     has_registry_dependency,
@@ -134,7 +134,10 @@ def _covered(config: ConfigFile | None, directory: str) -> bool | None:
     if config["error"] is not None:
         return None
     target = Target("")
-    return coverage(config, ECOSYSTEM, [f"/{directory}"], target)["entry"] is not None
+    return (
+        coverage(CoverageContext(config), ECOSYSTEM, [f"/{directory}"], target)["entry"]
+        is not None
+    )
 
 
 def _registry_manifest(

@@ -464,8 +464,11 @@ A relationship applies only where the repository declares every member:
   the group by `serde-pyobject`, not by the alias. A breaking-class `ignore`
   rule holds a member back from every update in that class: when it covers only
   some members of a family, the rest still update and the family is reported
-  (DF-001), while an `ignore` rule covering every member is not a finding
-  because nothing can move;
+  (DF-001), while an `ignore` rule covering every member on every job that
+  reaches it is not a finding because nothing can move. Dependabot builds one
+  job per covering entry and each job applies its own `ignore` rules, so a
+  class is held back only when every job that reaches the member ignores it for
+  that class;
 - independently versioned packages (for example maturin with PyO3) need an upper
   bound, a breaking-class `ignore` rule, or a documented `fixed_from` floor on
   a member (DF-002); an exact pin is not one. A relationship may record

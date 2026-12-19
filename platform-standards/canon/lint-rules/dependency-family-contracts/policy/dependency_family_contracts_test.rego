@@ -359,6 +359,17 @@ test_family_ignore_is_read_per_class if {
   count(findings) == 1
 }
 
+# Dependabot runs each covering entry as its own job. One job ignores the major
+# class for every family member and the other ignores only patch: the second
+# still updates the family in major, so the missing major-class group is
+# reported rather than suppressed as fully held back.
+test_family_jobs_ignore_different_classes if {
+  findings := policy.deny with input as data.fixtures.family_jobs_ignore_different_classes
+  profile(findings) == {["DF-001", "noncompliant"]}
+  some finding in findings
+  contains(finding.msg, "major update class")
+}
+
 # A patch-only ignore rule empties the update but leaves the breaking class
 # free, so it does not protect the tuple.
 test_pytest_bdd_patch_ignored if {

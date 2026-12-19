@@ -186,19 +186,12 @@ shared_narrow_group(rel, update_type) if {
 }
 
 # An `ignore` rule removes one member from every update in the classes it
-# lists, so a finding about one class must read only the rules that cover that
-# class. A rule with no `update-types` covers every class; a rule that also
-# lists `versions` is partial evidence and is never counted here.
+# lists, so a finding about one class must read only that class. Dependabot
+# runs one job per covering entry and each job applies its own rules, so a
+# member is held back only when every job that reaches it ignores it for the
+# class; the collector records that answer per update class.
 ignored_for(d, update_type) if {
-	some rule in d.coverage.ignore_rules
-	rule.partial == false
-	count(rule.update_types) == 0
-}
-
-ignored_for(d, update_type) if {
-	some rule in d.coverage.ignore_rules
-	rule.partial == false
-	update_type in rule.update_types
+	d.coverage.held_back_by_update_type[update_type]
 }
 
 # Only the members a rule leaves eligible can move, so a family needs every

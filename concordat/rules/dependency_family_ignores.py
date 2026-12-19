@@ -7,8 +7,10 @@ one class and protects nothing, while a rule covering the breaking class keeps
 the package where it is. Dependabot reads `dependency-name` as a pattern and
 compares Python names in their PEP 503 form.
 
-The facts are values, not policy: whether a rule protects a family is decided
-by the Rego policy from `protects_breaking` and `update_types`.
+The facts are values, not policy: each rule records the update classes it
+covers and whether a `versions` list makes it partial evidence. The collector
+combines the rules of every job that reaches a package into its per-class
+holdback fact, and the Rego policy reads that fact.
 """
 
 from __future__ import annotations
@@ -27,7 +29,6 @@ class IgnoreRule(typ.TypedDict):
     update_types: list[str]
     versions: str | None
     partial: bool
-    protects_breaking: bool
 
 
 _SEMVER_PREFIX: typ.Final = "version-update:semver-"
@@ -71,26 +72,16 @@ def is_ignored(entry: dict[str, object], package: str, *, python: bool) -> bool:
     )
 
 
-def _ignore_fact(
-    index: int,
-    name: str,
-    rule: dict[str, object],
-    breaking: str | None,
-) -> IgnoreRule:
-    """Return one ignore rule's fact and whether it protects the breaking class."""
+def _ignore_fact(index: int, name: str, rule: dict[str, object]) -> IgnoreRule:
+    """Return one ignore rule's fact: the classes it covers and its limits."""
     classes = _update_types(rule.get("update-types")) or []
     versions = rule.get("versions")
-    partial = versions is not None
-    protects = not partial and (
-        not classes or (breaking is not None and breaking in classes)
-    )
     return {
         "rule": index,
         "dependency_name": name,
         "update_types": classes,
         "versions": str(versions) if versions is not None else None,
-        "partial": partial,
-        "protects_breaking": protects,
+        "partial": versions is not None,
     }
 
 
@@ -110,13 +101,13 @@ def ignore_rules(
     package: str,
     *,
     python: bool,
-    breaking: str | None,
 ) -> list[IgnoreRule]:
-    """Return the ignore rules naming *package*, with their protection scope.
+    """Return the ignore rules naming *package*, with their class scope.
 
-    A rule with `versions` protects only the versions it lists, which this
+    A rule with `versions` ignores only the versions it lists, which this
     audit does not interpret, so it is recorded as partial evidence rather than
-    as a bound. A rule without `update-types` covers every class.
+    as a hold-back for the whole class. A rule without `update-types` covers
+    every class.
 
     Returns
     -------
@@ -128,5 +119,5 @@ def ignore_rules(
         matched = _matching_ignore(raw, package, python=python)
         if matched is None:
             continue
-        found.append(_ignore_fact(index, *matched, breaking))
+        found.append(_ignore_fact(index, *matched))
     return found

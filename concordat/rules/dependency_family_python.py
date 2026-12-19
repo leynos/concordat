@@ -16,6 +16,7 @@ import typing as typ
 from itertools import starmap
 
 from .dependency_family_coverage import (
+    CoverageContext,
     Target,
     coverage,
     declaration_type,
@@ -30,6 +31,7 @@ from .dependency_family_discovery import (
     workspace_includes,
 )
 from .dependency_family_facts import (
+    CollectionContext,
     Declaration,
     Monitoring,
     classify,
@@ -63,12 +65,8 @@ _REQUIREMENT_NAME: typ.Final = re.compile(
 
 
 def python_declarations(
-    checkout: pathlib.Path,
-    config: ConfigFile | None,
-    problems: list[str],
+    collection: CollectionContext,
     member_names: cabc.Collection[str],
-    *,
-    branch: str | None = None,
 ) -> tuple[list[Declaration], list[Monitoring]]:
     """Return every dependency edge of every `pyproject.toml` in the checkout.
 
@@ -82,6 +80,7 @@ def python_declarations(
         One declaration per requirement, with its locked identity and
         coverage, and one monitoring fact per project.
     """
+    checkout, config, branch, problems = collection
     manifests = _manifest_paths(checkout, problems)
     declarations: list[Declaration] = []
     monitoring: list[Monitoring] = []
@@ -199,10 +198,9 @@ class _ProjectContext(typ.NamedTuple):
 
 
 class _PythonEvidence(typ.NamedTuple):
-    """The configuration, branch and resolutions one declaration is judged by."""
+    """The coverage context, ecosystem and resolutions one declaration reads."""
 
-    config: ConfigFile | None
-    branch: str | None
+    coverage: CoverageContext
     ecosystem: str
     resolutions: dict[ResolutionKey, Resolution]
 
@@ -232,16 +230,17 @@ def _project_declarations(
     # classifying each row alone would let a development-only group appear to
     # take it.
     kinds = _effective_kinds(ecosystem, valid)
+    coverage_context = CoverageContext(context.config, context.branch)
     declarations = [
         _python_declaration(
             (match, section, extra),
-            _PythonEvidence(context.config, context.branch, ecosystem, resolutions),
+            _PythonEvidence(coverage_context, ecosystem, resolutions),
             (manifest, directories, kinds[normalise(match.group("name"))]),
         )
         for match, section, extra in valid
     ]
     fact = _ProjectFact(manifest, directory, ecosystem)
-    return declarations, _monitoring(context.config, fact, directories, context.branch)
+    return declarations, _monitoring(coverage_context, fact, directories)
 
 
 def _directories(directory: str, workspace_root: str | None) -> list[str]:
@@ -260,14 +259,13 @@ class _ProjectFact(typ.NamedTuple):
 
 
 def _monitoring(
-    config: ConfigFile | None,
+    context: CoverageContext,
     project: _ProjectFact,
     directories: list[str],
-    branch: str | None,
 ) -> Monitoring:
     """Return one project's native-ecosystem monitoring fact."""
     covered, reason = monitoring_coverage(
-        config, directories, native=project.ecosystem, branch=branch
+        context, directories, native=project.ecosystem
     )
     return {
         "manifest": project.manifest,
@@ -569,10 +567,9 @@ def _python_declaration(
         "lowest_known": known_floor(spec, resolved["versions"]),
         "resolved": resolved,
         "coverage": coverage(
-            evidence.config,
+            evidence.coverage,
             evidence.ecosystem,
             directories,
             Target(package, version, dependency_type),
-            branch=evidence.branch,
         ),
     }

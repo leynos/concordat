@@ -271,6 +271,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -326,7 +331,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -384,6 +388,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -439,7 +448,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -769,6 +777,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -794,7 +807,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -849,6 +861,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -874,7 +891,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -1202,6 +1218,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -1278,7 +1299,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -1336,6 +1356,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -1391,7 +1416,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -1727,6 +1751,11 @@
             "matching_narrow": [],
             "ignored": true,
             "held_back_by_breaking": true,
+            "held_back_by_update_type": {
+              "major": true,
+              "minor": true,
+              "patch": true
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -1752,16 +1781,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [
-              {
-                "rule": 0,
-                "dependency_name": "pyo3",
-                "update_types": [],
-                "versions": null,
-                "partial": false,
-                "protects_breaking": true
-              }
-            ],
             "multi_ecosystem_group": null
           }
         },
@@ -1816,6 +1835,11 @@
             "matching_narrow": [],
             "ignored": true,
             "held_back_by_breaking": true,
+            "held_back_by_update_type": {
+              "major": true,
+              "minor": true,
+              "patch": true
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -1841,16 +1865,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [
-              {
-                "rule": 1,
-                "dependency_name": "pyo3-build-config",
-                "update_types": [],
-                "versions": null,
-                "partial": false,
-                "protects_breaking": true
-              }
-            ],
             "multi_ecosystem_group": null
           }
         }
@@ -2181,6 +2195,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -2206,7 +2225,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -2263,6 +2281,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -2288,7 +2311,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -2611,6 +2633,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -2636,7 +2663,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -2691,6 +2717,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -2716,7 +2747,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -3052,6 +3082,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -3107,7 +3142,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -3165,6 +3199,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -3220,7 +3259,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -3560,6 +3598,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -3585,7 +3628,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -3640,6 +3682,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -3665,7 +3712,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -3991,6 +4037,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -4046,7 +4097,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -4104,6 +4154,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -4159,7 +4214,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -4492,6 +4546,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -4547,7 +4606,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -4605,6 +4663,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -4660,7 +4723,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -4717,6 +4779,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -4742,7 +4809,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -5075,6 +5141,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -5130,7 +5201,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -5188,6 +5258,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -5243,7 +5318,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -5303,6 +5377,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -5358,7 +5437,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -5692,6 +5770,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -5747,7 +5830,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -5805,6 +5887,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -5860,7 +5947,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -5917,6 +6003,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -5942,7 +6033,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -6276,6 +6366,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -6331,7 +6426,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -6389,6 +6483,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -6444,7 +6543,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -6495,6 +6593,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -6520,7 +6623,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -6886,6 +6988,11 @@
             ],
             "ignored": true,
             "held_back_by_breaking": true,
+            "held_back_by_update_type": {
+              "major": true,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -6941,18 +7048,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [
-              {
-                "rule": 0,
-                "dependency_name": "pyo3",
-                "update_types": [
-                  "major"
-                ],
-                "versions": null,
-                "partial": false,
-                "protects_breaking": true
-              }
-            ],
             "multi_ecosystem_group": null
           }
         },
@@ -7010,6 +7105,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -7065,7 +7165,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -7116,6 +7215,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -7141,7 +7245,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -7515,6 +7618,11 @@
             ],
             "ignored": true,
             "held_back_by_breaking": true,
+            "held_back_by_update_type": {
+              "major": true,
+              "minor": true,
+              "patch": true
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -7570,16 +7678,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [
-              {
-                "rule": 0,
-                "dependency_name": "pyo3",
-                "update_types": [],
-                "versions": null,
-                "partial": false,
-                "protects_breaking": true
-              }
-            ],
             "multi_ecosystem_group": null
           }
         },
@@ -7637,6 +7735,11 @@
             ],
             "ignored": true,
             "held_back_by_breaking": true,
+            "held_back_by_update_type": {
+              "major": true,
+              "minor": true,
+              "patch": true
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -7692,16 +7795,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [
-              {
-                "rule": 1,
-                "dependency_name": "pyo3-build-config",
-                "update_types": [],
-                "versions": null,
-                "partial": false,
-                "protects_breaking": true
-              }
-            ],
             "multi_ecosystem_group": null
           }
         },
@@ -7752,6 +7845,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -7777,7 +7875,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -8151,6 +8248,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -8206,7 +8308,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -8264,6 +8365,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -8319,7 +8425,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -8370,6 +8475,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -8395,7 +8505,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -8761,6 +8870,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": "maturin-pyo3",
             "reason": null,
             "by_update_type": {
@@ -8837,7 +8951,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": {
               "entry": 0,
               "group": "maturin-pyo3",
@@ -8901,6 +9014,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -8956,7 +9074,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -8997,6 +9114,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": "maturin-pyo3",
             "reason": null,
             "by_update_type": {
@@ -9052,7 +9174,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": {
               "entry": 1,
               "group": "maturin-pyo3",
@@ -9436,6 +9557,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": "maturin-pyo3",
             "reason": null,
             "by_update_type": {
@@ -9491,7 +9617,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": {
               "entry": 0,
               "group": "maturin-pyo3",
@@ -9552,6 +9677,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": "maturin-pyo3",
             "reason": null,
             "by_update_type": {
@@ -9607,7 +9737,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": {
               "entry": 0,
               "group": "maturin-pyo3",
@@ -9951,6 +10080,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": "maturin-pyo3",
             "reason": null,
             "by_update_type": {
@@ -10027,7 +10161,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": {
               "entry": 0,
               "group": "maturin-pyo3",
@@ -10091,6 +10224,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -10146,7 +10284,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -10187,6 +10324,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -10212,7 +10354,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -10589,6 +10730,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": "maturin-pyo3",
             "reason": null,
             "by_update_type": {
@@ -10665,7 +10811,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": {
               "entry": 0,
               "group": "maturin-pyo3",
@@ -10729,6 +10874,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -10784,7 +10934,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -10825,6 +10974,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": "other-group",
             "reason": null,
             "by_update_type": {
@@ -10880,7 +11034,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": {
               "entry": 1,
               "group": "other-group",
@@ -11272,6 +11425,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -11327,7 +11485,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -11385,6 +11542,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -11440,7 +11602,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -11481,6 +11642,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -11506,7 +11672,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -11880,6 +12045,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": "maturin-pyo3",
             "reason": null,
             "by_update_type": {
@@ -11956,7 +12126,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": {
               "entry": 0,
               "group": "maturin-pyo3",
@@ -12020,6 +12189,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -12075,7 +12249,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -12116,6 +12289,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -12141,7 +12319,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -12517,6 +12694,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": true,
+            "held_back_by_update_type": {
+              "major": true,
+              "minor": true,
+              "patch": true
+            },
             "multi_group": "maturin-pyo3",
             "reason": null,
             "by_update_type": {
@@ -12572,16 +12754,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [
-              {
-                "rule": 0,
-                "dependency_name": "pyo3",
-                "update_types": [],
-                "versions": null,
-                "partial": false,
-                "protects_breaking": true
-              }
-            ],
             "multi_ecosystem_group": {
               "entry": 0,
               "group": "maturin-pyo3",
@@ -12640,6 +12812,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": true,
+            "held_back_by_update_type": {
+              "major": true,
+              "minor": true,
+              "patch": true
+            },
             "multi_group": "maturin-pyo3",
             "reason": null,
             "by_update_type": {
@@ -12695,16 +12872,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [
-              {
-                "rule": 1,
-                "dependency_name": "pyo3-build-config",
-                "update_types": [],
-                "versions": null,
-                "partial": false,
-                "protects_breaking": true
-              }
-            ],
             "multi_ecosystem_group": {
               "entry": 0,
               "group": "maturin-pyo3",
@@ -12749,6 +12916,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": true,
+            "held_back_by_update_type": {
+              "major": true,
+              "minor": true,
+              "patch": true
+            },
             "multi_group": "maturin-pyo3",
             "reason": null,
             "by_update_type": {
@@ -12804,16 +12976,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [
-              {
-                "rule": 0,
-                "dependency_name": "maturin",
-                "update_types": [],
-                "versions": null,
-                "partial": false,
-                "protects_breaking": true
-              }
-            ],
             "multi_ecosystem_group": {
               "entry": 1,
               "group": "maturin-pyo3",
@@ -13237,6 +13399,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -13292,7 +13459,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -13350,6 +13516,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -13405,7 +13576,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -13446,6 +13616,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -13471,7 +13646,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -13864,6 +14038,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -13919,7 +14098,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -13977,6 +14155,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -14032,7 +14215,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -14361,6 +14543,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": true,
+            "held_back_by_update_type": {
+              "major": true,
+              "minor": true,
+              "patch": true
+            },
             "multi_group": "maturin-pyo3",
             "reason": null,
             "by_update_type": {
@@ -14416,16 +14603,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [
-              {
-                "rule": 0,
-                "dependency_name": "pyo3",
-                "update_types": [],
-                "versions": null,
-                "partial": false,
-                "protects_breaking": true
-              }
-            ],
             "multi_ecosystem_group": {
               "entry": 0,
               "group": "maturin-pyo3",
@@ -14484,6 +14661,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": true,
+            "held_back_by_update_type": {
+              "major": true,
+              "minor": true,
+              "patch": true
+            },
             "multi_group": "maturin-pyo3",
             "reason": null,
             "by_update_type": {
@@ -14539,16 +14721,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [
-              {
-                "rule": 1,
-                "dependency_name": "pyo3-build-config",
-                "update_types": [],
-                "versions": null,
-                "partial": false,
-                "protects_breaking": true
-              }
-            ],
             "multi_ecosystem_group": {
               "entry": 0,
               "group": "maturin-pyo3",
@@ -14593,6 +14765,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": true,
+            "held_back_by_update_type": {
+              "major": true,
+              "minor": true,
+              "patch": true
+            },
             "multi_group": "maturin-pyo3",
             "reason": null,
             "by_update_type": {
@@ -14648,16 +14825,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [
-              {
-                "rule": 0,
-                "dependency_name": "maturin",
-                "update_types": [],
-                "versions": null,
-                "partial": false,
-                "protects_breaking": true
-              }
-            ],
             "multi_ecosystem_group": {
               "entry": 1,
               "group": "maturin-pyo3",
@@ -15098,6 +15265,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": "the audited branch is unknown, so a target-branch cargo entry covering / cannot be compared",
             "by_update_type": {
@@ -15111,7 +15283,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -15164,6 +15335,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": "the audited branch is unknown, so a target-branch cargo entry covering / cannot be compared",
             "by_update_type": {
@@ -15177,7 +15353,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -15504,6 +15679,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": "maturin-pyo3",
             "reason": null,
             "by_update_type": {
@@ -15559,7 +15739,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": {
               "entry": 0,
               "group": "maturin-pyo3",
@@ -15618,6 +15797,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": "maturin-pyo3",
             "reason": null,
             "by_update_type": {
@@ -15673,7 +15857,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": {
               "entry": 0,
               "group": "maturin-pyo3",
@@ -15718,6 +15901,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": "maturin-pyo3",
             "reason": null,
             "by_update_type": {
@@ -15773,16 +15961,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [
-              {
-                "rule": 0,
-                "dependency_name": "maturin",
-                "update_types": [],
-                "versions": null,
-                "partial": false,
-                "protects_breaking": true
-              }
-            ],
             "multi_ecosystem_group": {
               "entry": 1,
               "group": "maturin-pyo3",
@@ -16180,6 +16358,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": "maturin-pyo3",
             "reason": null,
             "by_update_type": {
@@ -16235,7 +16418,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": {
               "entry": 0,
               "group": "maturin-pyo3",
@@ -16294,6 +16476,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": "maturin-pyo3",
             "reason": null,
             "by_update_type": {
@@ -16349,7 +16536,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": {
               "entry": 0,
               "group": "maturin-pyo3",
@@ -16394,6 +16580,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": "maturin-pyo3",
             "reason": null,
             "by_update_type": {
@@ -16449,7 +16640,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": {
               "entry": 1,
               "group": "maturin-pyo3",
@@ -16843,6 +17033,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -16868,7 +17063,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -16917,6 +17111,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -16942,7 +17141,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -17251,6 +17449,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -17276,7 +17479,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -17317,6 +17519,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -17342,7 +17549,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -17659,6 +17865,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -17684,7 +17895,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -17733,6 +17943,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -17758,7 +17973,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -18075,6 +18289,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -18100,7 +18319,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -18149,6 +18367,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -18174,7 +18397,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -18483,6 +18705,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -18508,7 +18735,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -18549,6 +18775,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -18574,7 +18805,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -18883,6 +19113,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -18908,7 +19143,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -18949,6 +19183,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -18974,7 +19213,6 @@
               "patch": []
             },
             "breaking_update_type": null,
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -19281,6 +19519,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": "maturin-pyo3",
             "reason": null,
             "by_update_type": {
@@ -19336,7 +19579,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": {
               "entry": 0,
               "group": "maturin-pyo3",
@@ -19383,6 +19625,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -19408,7 +19655,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -19447,6 +19693,11 @@
             "matching_narrow": [],
             "ignored": true,
             "held_back_by_breaking": true,
+            "held_back_by_update_type": {
+              "major": true,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -19460,7 +19711,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -19810,6 +20060,11 @@
             ],
             "ignored": true,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": true,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -19865,18 +20120,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [
-              {
-                "rule": 0,
-                "dependency_name": "pyo3",
-                "update_types": [
-                  "minor"
-                ],
-                "versions": null,
-                "partial": false,
-                "protects_breaking": false
-              }
-            ],
             "multi_ecosystem_group": null
           }
         },
@@ -19934,6 +20177,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -19989,7 +20237,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -20055,6 +20302,529 @@
           [
             "family",
             "minor-and-patch"
+          ]
+        ]
+      },
+      "exceptions": [],
+      "protected_bounds": [],
+      "derived_inputs": [],
+      "unmonitored_manifests": [],
+      "problems": []
+    },
+    "family_jobs_ignore_different_classes": {
+      "schema_version": 2,
+      "kind": "policy-input/dependency-family-contracts",
+      "repository": {
+        "path": ".",
+        "name": null,
+        "revision": null,
+        "ref": null,
+        "branch": null,
+        "revision_reason": "the checkout has no Git metadata"
+      },
+      "relationships_version": 2,
+      "relationships": [
+        {
+          "id": "pyo3-build-config-family",
+          "kind": "family",
+          "members": [
+            {
+              "package": "pyo3",
+              "ecosystem": "cargo"
+            },
+            {
+              "package": "pyo3-build-config",
+              "ecosystem": "cargo"
+            }
+          ],
+          "owner": "tei-rapporteur",
+          "provenance": [
+            "tei-rapporteur tei-py/Cargo.toml declares pyo3 and pyo3-build-config at one version",
+            "leynos/tei-rapporteur#185 (the 0.29.2 update failed on a source deprecation, not on the family)"
+          ],
+          "relation": "same-group",
+          "migrations": [
+            "https://github.com/leynos/tei-rapporteur/issues/185"
+          ]
+        },
+        {
+          "id": "pyo3-serde-bridge",
+          "kind": "type-identity",
+          "members": [
+            {
+              "package": "pyo3",
+              "ecosystem": "cargo"
+            },
+            {
+              "package": "serde-pyobject",
+              "ecosystem": "cargo"
+            }
+          ],
+          "owner": "tei-rapporteur",
+          "provenance": [
+            "tei-rapporteur tei-py/Cargo.toml renames serde-pyobject to pyo3-serde; Dependabot matches the published name",
+            "serde-pyobject converts to and from pyo3 types, so an ignore rule would freeze the bridge and let a PyO3 bump arrive alone; the two move together"
+          ],
+          "relation": "same-group",
+          "boundary": {
+            "exchanged": [
+              "PyObject",
+              "Bound",
+              "PyAny"
+            ],
+            "providers": [
+              "pyo3",
+              "serde-pyobject"
+            ]
+          },
+          "migrations": [
+            "https://github.com/leynos/shared-actions/issues/588"
+          ]
+        },
+        {
+          "id": "maturin-pyo3",
+          "kind": "tuple",
+          "members": [
+            {
+              "package": "maturin",
+              "ecosystem": "pip"
+            },
+            {
+              "package": "pyo3",
+              "ecosystem": "cargo"
+            }
+          ],
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml pins maturin and rust/cuprum-rust builds PyO3 (leynos/cuprum#589)",
+            "femtologging pyproject.toml pins maturin[patchelf] and rust_extension/Cargo.toml declares PyO3 0.29.0",
+            "cuprum#593 and cuprum#562 record the maturin and PyO3 updates that motivated the bound"
+          ],
+          "relation": "upper-bound-or-ignore",
+          "migrations": [
+            "https://github.com/leynos/shared-actions/issues/588"
+          ]
+        },
+        {
+          "id": "ortho-config-fluent-bundle",
+          "kind": "type-identity",
+          "members": [
+            {
+              "package": "ortho_config",
+              "ecosystem": "cargo"
+            },
+            {
+              "package": "fluent-bundle",
+              "ecosystem": "cargo"
+            }
+          ],
+          "owner": "netsuke",
+          "provenance": [
+            "netsuke Cargo.toml constrains fluent-bundle to the version ortho_config resolves, or the FluentValue types would differ"
+          ],
+          "relation": "same-group",
+          "boundary": {
+            "exchanged": [
+              "FluentValue"
+            ],
+            "providers": [
+              "ortho_config",
+              "fluent-bundle"
+            ]
+          },
+          "migrations": [
+            "https://github.com/leynos/netsuke/issues/477"
+          ]
+        },
+        {
+          "id": "rustcrypto-digest-family",
+          "kind": "type-identity",
+          "members": [
+            {
+              "package": "digest",
+              "ecosystem": "cargo"
+            },
+            {
+              "package": "sha2",
+              "ecosystem": "cargo"
+            },
+            {
+              "package": "sha1",
+              "ecosystem": "cargo"
+            },
+            {
+              "package": "md-5",
+              "ecosystem": "cargo"
+            }
+          ],
+          "owner": "netsuke",
+          "provenance": [
+            "netsuke Cargo.toml declares digest, sha2, sha1 and md-5 at 0.11 (leynos/netsuke#477, closed)",
+            "the hashers implement the digest traits, so a split digest version yields two incompatible Digests"
+          ],
+          "relation": "same-group",
+          "boundary": {
+            "exchanged": [
+              "Digest",
+              "DigestMut"
+            ],
+            "providers": [
+              "sha2",
+              "sha1",
+              "md-5"
+            ]
+          },
+          "migrations": [
+            "https://github.com/leynos/netsuke/issues/477"
+          ]
+        },
+        {
+          "id": "pylint-astroid",
+          "kind": "family",
+          "members": [
+            {
+              "package": "pylint",
+              "ecosystem": "pip"
+            },
+            {
+              "package": "astroid",
+              "ecosystem": "pip"
+            }
+          ],
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml pins Pylint 4.0.9 and Astroid 4.0.4 as a mutually compatible pair, and Pylint declares the Astroid range it supports, so the pair moves together"
+          ],
+          "relation": "same-group"
+        },
+        {
+          "id": "pytest-pytest-bdd",
+          "kind": "tuple",
+          "members": [
+            {
+              "package": "pytest",
+              "ecosystem": "pip"
+            },
+            {
+              "package": "pytest-bdd",
+              "ecosystem": "pip"
+            }
+          ],
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2",
+            "leynos/concordat#34 records the pytest update that broke the plugin without a companion bump"
+          ],
+          "relation": "upper-bound-or-ignore",
+          "migrations": [
+            "https://github.com/leynos/cuprum/issues/384"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
+        }
+      ],
+      "family_contracts": [],
+      "declarations": [
+        {
+          "manifest": "Cargo.toml",
+          "ecosystem": "cargo",
+          "section": "dependencies",
+          "target": null,
+          "optional": false,
+          "in_default": true,
+          "activating_features": [],
+          "in_default_feature": false,
+          "default_features": true,
+          "requested_features": [],
+          "extras": [],
+          "markers": null,
+          "workspace_inherited": false,
+          "declared_name": "pyo3",
+          "package": "pyo3",
+          "requirement": "0.28.3",
+          "requirement_kind": "caret",
+          "upper_bounded": false,
+          "lowest_known": "0.28.3",
+          "resolved": {
+            "versions": [
+              "0.28.3"
+            ],
+            "lock": "Cargo.lock",
+            "reason": null,
+            "package_id": "pyo3 0.28.3",
+            "member_edges": {
+              "digest": [],
+              "fluent-bundle": [],
+              "md-5": [],
+              "ortho_config": [],
+              "pyo3": [
+                "pyo3 0.28.3"
+              ],
+              "pyo3-build-config": [],
+              "serde-pyobject": [],
+              "sha1": [],
+              "sha2": []
+            }
+          },
+          "coverage": {
+            "entry": 0,
+            "group": "family",
+            "catch_all": false,
+            "matching": [
+              "family"
+            ],
+            "matching_narrow": [
+              "family"
+            ],
+            "ignored": true,
+            "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
+            "multi_group": null,
+            "reason": null,
+            "by_update_type": {
+              "major": null,
+              "minor": {
+                "entry": 0,
+                "group": "family",
+                "directory": "/",
+                "catch_all": false,
+                "selection": "single"
+              },
+              "patch": {
+                "entry": 0,
+                "group": "family",
+                "directory": "/",
+                "catch_all": false,
+                "selection": "single"
+              }
+            },
+            "matching_narrow_by_update_type": {
+              "major": [],
+              "minor": [
+                {
+                  "entry": 0,
+                  "group": "family",
+                  "directory": "/",
+                  "catch_all": false,
+                  "selection": "single"
+                }
+              ],
+              "patch": [
+                {
+                  "entry": 0,
+                  "group": "family",
+                  "directory": "/",
+                  "catch_all": false,
+                  "selection": "single"
+                }
+              ]
+            },
+            "breaking_update_type": "major",
+            "multi_ecosystem_group": null
+          }
+        },
+        {
+          "manifest": "Cargo.toml",
+          "ecosystem": "cargo",
+          "section": "dependencies",
+          "target": null,
+          "optional": false,
+          "in_default": true,
+          "activating_features": [],
+          "in_default_feature": false,
+          "default_features": true,
+          "requested_features": [],
+          "extras": [],
+          "markers": null,
+          "workspace_inherited": false,
+          "declared_name": "pyo3-build-config",
+          "package": "pyo3-build-config",
+          "requirement": "0.28.3",
+          "requirement_kind": "caret",
+          "upper_bounded": false,
+          "lowest_known": "0.28.3",
+          "resolved": {
+            "versions": [
+              "0.28.3"
+            ],
+            "lock": "Cargo.lock",
+            "reason": null,
+            "package_id": "pyo3-build-config 0.28.3",
+            "member_edges": {
+              "digest": [],
+              "fluent-bundle": [],
+              "md-5": [],
+              "ortho_config": [],
+              "pyo3": [],
+              "pyo3-build-config": [
+                "pyo3-build-config 0.28.3"
+              ],
+              "serde-pyobject": [],
+              "sha1": [],
+              "sha2": []
+            }
+          },
+          "coverage": {
+            "entry": 0,
+            "group": "family",
+            "catch_all": false,
+            "matching": [
+              "family"
+            ],
+            "matching_narrow": [
+              "family"
+            ],
+            "ignored": true,
+            "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
+            "multi_group": null,
+            "reason": null,
+            "by_update_type": {
+              "major": null,
+              "minor": {
+                "entry": 0,
+                "group": "family",
+                "directory": "/",
+                "catch_all": false,
+                "selection": "single"
+              },
+              "patch": {
+                "entry": 0,
+                "group": "family",
+                "directory": "/",
+                "catch_all": false,
+                "selection": "single"
+              }
+            },
+            "matching_narrow_by_update_type": {
+              "major": [],
+              "minor": [
+                {
+                  "entry": 0,
+                  "group": "family",
+                  "directory": "/",
+                  "catch_all": false,
+                  "selection": "single"
+                }
+              ],
+              "patch": [
+                {
+                  "entry": 0,
+                  "group": "family",
+                  "directory": "/",
+                  "catch_all": false,
+                  "selection": "single"
+                }
+              ]
+            },
+            "breaking_update_type": "major",
+            "multi_ecosystem_group": null
+          }
+        }
+      ],
+      "monitoring": [
+        {
+          "manifest": "Cargo.toml",
+          "directory": "/",
+          "native": "cargo",
+          "covered": [
+            "cargo"
+          ],
+          "duplicate": false,
+          "reason": null
+        }
+      ],
+      "config": {
+        "path": ".github/dependabot.yml",
+        "parsed": {
+          "version": 2,
+          "updates": [
+            {
+              "package-ecosystem": "cargo",
+              "directory": "/",
+              "schedule": {
+                "interval": "daily"
+              },
+              "groups": {
+                "family": {
+                  "patterns": [
+                    "pyo3",
+                    "pyo3-build-config"
+                  ],
+                  "update-types": [
+                    "minor",
+                    "patch"
+                  ]
+                }
+              },
+              "ignore": [
+                {
+                  "dependency-name": "pyo3",
+                  "update-types": [
+                    "version-update:semver-major"
+                  ]
+                },
+                {
+                  "dependency-name": "pyo3-build-config",
+                  "update-types": [
+                    "version-update:semver-major"
+                  ]
+                }
+              ]
+            },
+            {
+              "package-ecosystem": "cargo",
+              "directory": "/",
+              "schedule": {
+                "interval": "daily"
+              },
+              "groups": {
+                "family": {
+                  "patterns": [
+                    "pyo3",
+                    "pyo3-build-config"
+                  ],
+                  "update-types": [
+                    "minor",
+                    "patch"
+                  ]
+                }
+              },
+              "ignore": [
+                {
+                  "dependency-name": "pyo3",
+                  "update-types": [
+                    "version-update:semver-patch"
+                  ]
+                },
+                {
+                  "dependency-name": "pyo3-build-config",
+                  "update-types": [
+                    "version-update:semver-patch"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "error": null,
+        "group_order": [
+          [
+            "family"
+          ],
+          [
+            "family"
           ]
         ]
       },
@@ -20335,6 +21105,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -20390,7 +21165,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -20448,6 +21222,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -20503,7 +21282,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -20554,6 +21332,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -20579,7 +21362,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -20620,6 +21402,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -20645,7 +21432,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -21040,6 +21826,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -21065,7 +21856,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -21106,6 +21896,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -21131,7 +21926,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -21172,6 +21966,11 @@
             "matching_narrow": [],
             "ignored": true,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": true
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -21197,18 +21996,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [
-              {
-                "rule": 0,
-                "dependency_name": "pytest-bdd",
-                "update_types": [
-                  "patch"
-                ],
-                "versions": null,
-                "partial": false,
-                "protects_breaking": false
-              }
-            ],
             "multi_ecosystem_group": null
           }
         }
@@ -21537,6 +22324,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": "maturin-pyo3",
             "reason": null,
             "by_update_type": {
@@ -21592,7 +22384,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": {
               "entry": 0,
               "group": "maturin-pyo3",
@@ -21651,6 +22442,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -21664,7 +22460,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -21968,6 +22763,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -21993,7 +22793,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -22310,6 +23109,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -22335,7 +23139,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -22384,6 +23187,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -22409,7 +23217,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -22737,6 +23544,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -22792,7 +23604,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -22850,6 +23661,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -22905,7 +23721,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -23238,6 +24053,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -23293,7 +24113,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -23351,6 +24170,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -23406,7 +24230,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -23738,6 +24561,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -23763,7 +24591,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -23818,6 +24645,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -23843,7 +24675,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -24155,6 +24986,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -24210,7 +25046,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -24254,6 +25089,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -24309,7 +25149,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -24640,6 +25479,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -24665,7 +25509,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -24719,6 +25562,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -24744,7 +25592,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -25859,6 +26706,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -25884,7 +26736,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -25939,6 +26790,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -25964,7 +26820,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -26295,6 +27150,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -26320,7 +27180,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -26375,6 +27234,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -26400,7 +27264,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -26723,6 +27586,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": "no decodable Dependabot configuration",
             "by_update_type": {
@@ -26736,7 +27604,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -26789,6 +27656,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": "no decodable Dependabot configuration",
             "by_update_type": {
@@ -26802,7 +27674,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -27334,6 +28205,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": "no pip entry covers /sub",
             "by_update_type": {
@@ -27347,7 +28223,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -27927,6 +28802,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -27982,7 +28862,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -28040,6 +28919,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -28095,7 +28979,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -28428,6 +29311,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -28483,7 +29371,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -28541,6 +29428,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -28596,7 +29488,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -28656,6 +29547,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -28711,7 +29607,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -29047,6 +29942,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -29102,7 +30002,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -29158,6 +30057,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -29213,7 +30117,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -29546,6 +30449,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -29601,7 +30509,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -29659,6 +30566,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -29714,7 +30626,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -30059,6 +30970,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -30114,7 +31030,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -30172,6 +31087,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -30227,7 +31147,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -30572,6 +31491,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -30627,7 +31551,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -30685,6 +31608,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -30740,7 +31668,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -31085,6 +32012,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -31140,7 +32072,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -31198,6 +32129,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -31253,7 +32189,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -31619,6 +32554,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -31674,7 +32614,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -31732,6 +32671,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -31787,7 +32731,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -32153,6 +33096,11 @@
             ],
             "ignored": true,
             "held_back_by_breaking": true,
+            "held_back_by_update_type": {
+              "major": true,
+              "minor": true,
+              "patch": true
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -32208,16 +33156,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [
-              {
-                "rule": 0,
-                "dependency_name": "pyo3",
-                "update_types": [],
-                "versions": null,
-                "partial": false,
-                "protects_breaking": true
-              }
-            ],
             "multi_ecosystem_group": null
           }
         },
@@ -32275,6 +33213,11 @@
             ],
             "ignored": true,
             "held_back_by_breaking": true,
+            "held_back_by_update_type": {
+              "major": true,
+              "minor": true,
+              "patch": true
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -32330,16 +33273,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [
-              {
-                "rule": 1,
-                "dependency_name": "pyo3-build-config",
-                "update_types": [],
-                "versions": null,
-                "partial": false,
-                "protects_breaking": true
-              }
-            ],
             "multi_ecosystem_group": null
           }
         },
@@ -32390,6 +33323,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -32415,7 +33353,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -32822,6 +33759,11 @@
             ],
             "ignored": true,
             "held_back_by_breaking": true,
+            "held_back_by_update_type": {
+              "major": true,
+              "minor": true,
+              "patch": true
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -32877,16 +33819,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [
-              {
-                "rule": 0,
-                "dependency_name": "pyo3",
-                "update_types": [],
-                "versions": null,
-                "partial": false,
-                "protects_breaking": true
-              }
-            ],
             "multi_ecosystem_group": null
           }
         },
@@ -32944,6 +33876,11 @@
             ],
             "ignored": true,
             "held_back_by_breaking": true,
+            "held_back_by_update_type": {
+              "major": true,
+              "minor": true,
+              "patch": true
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -32999,16 +33936,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [
-              {
-                "rule": 1,
-                "dependency_name": "pyo3-build-config",
-                "update_types": [],
-                "versions": null,
-                "partial": false,
-                "protects_breaking": true
-              }
-            ],
             "multi_ecosystem_group": null
           }
         },
@@ -33059,6 +33986,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -33084,7 +34016,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -33505,6 +34436,11 @@
             ],
             "ignored": true,
             "held_back_by_breaking": true,
+            "held_back_by_update_type": {
+              "major": true,
+              "minor": true,
+              "patch": true
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -33560,16 +34496,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [
-              {
-                "rule": 0,
-                "dependency_name": "pyo3",
-                "update_types": [],
-                "versions": null,
-                "partial": false,
-                "protects_breaking": true
-              }
-            ],
             "multi_ecosystem_group": null
           }
         },
@@ -33627,6 +34553,11 @@
             ],
             "ignored": true,
             "held_back_by_breaking": true,
+            "held_back_by_update_type": {
+              "major": true,
+              "minor": true,
+              "patch": true
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -33682,16 +34613,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [
-              {
-                "rule": 1,
-                "dependency_name": "pyo3-build-config",
-                "update_types": [],
-                "versions": null,
-                "partial": false,
-                "protects_breaking": true
-              }
-            ],
             "multi_ecosystem_group": null
           }
         },
@@ -33742,6 +34663,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -33767,7 +34693,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -34188,6 +35113,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -34243,7 +35173,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -34301,6 +35230,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -34356,7 +35290,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -34705,6 +35638,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -34730,7 +35668,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -35104,6 +36041,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -35129,7 +36071,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -35487,6 +36428,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -35542,7 +36488,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -35600,6 +36545,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -35655,7 +36605,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -35992,6 +36941,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -36047,7 +37001,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -36390,6 +37343,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -36445,7 +37403,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -36501,6 +37458,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -36556,7 +37518,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -36612,6 +37573,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -36667,7 +37633,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }
@@ -37021,6 +37986,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -37076,7 +38046,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -37134,6 +38103,11 @@
             ],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -37189,7 +38163,6 @@
               ]
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -37230,6 +38203,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -37255,7 +38233,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         },
@@ -37296,6 +38273,11 @@
             "matching_narrow": [],
             "ignored": true,
             "held_back_by_breaking": true,
+            "held_back_by_update_type": {
+              "major": true,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -37321,18 +38303,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [
-              {
-                "rule": 0,
-                "dependency_name": "maturin",
-                "update_types": [
-                  "major"
-                ],
-                "versions": null,
-                "partial": false,
-                "protects_breaking": true
-              }
-            ],
             "multi_ecosystem_group": null
           }
         }
@@ -37730,6 +38700,11 @@
             "matching_narrow": [],
             "ignored": false,
             "held_back_by_breaking": false,
+            "held_back_by_update_type": {
+              "major": false,
+              "minor": false,
+              "patch": false
+            },
             "multi_group": null,
             "reason": null,
             "by_update_type": {
@@ -37755,7 +38730,6 @@
               "patch": []
             },
             "breaking_update_type": "major",
-            "ignore_rules": [],
             "multi_ecosystem_group": null
           }
         }

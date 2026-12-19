@@ -21,6 +21,7 @@ from .dependency_family_branch_scope import (
 )
 from .dependency_family_coverage import (
     Coverage,
+    CoverageContext,
     mapping,
     sequence,
 )
@@ -36,6 +37,15 @@ if typ.TYPE_CHECKING:
 
     from .dependabot_envelope import ConfigFile
     from .dependency_family_resolution import Resolution
+
+
+class CollectionContext(typ.NamedTuple):
+    """The checkout, configuration, audited branch and problem list in force."""
+
+    checkout: pathlib.Path
+    config: ConfigFile | None
+    branch: str | None
+    problems: list[str]
 
 
 class Declaration(typ.TypedDict):
@@ -179,11 +189,10 @@ def representative(requirement: str, resolved: Resolution) -> str | None:
 
 
 def monitoring_coverage(
-    config: ConfigFile | None,
+    context: CoverageContext,
     directories: cabc.Sequence[str],
     *,
     native: str,
-    branch: str | None = None,
 ) -> tuple[list[str], str | None]:
     """Return the ecosystems covering a project and any uncertainty reason.
 
@@ -200,23 +209,49 @@ def monitoring_coverage(
         The distinct ecosystems covering the declared surface, and why that
         set is uncertain when a relevant target-branch entry was excluded.
     """
+    config, branch = context
     if config is None or config["error"] is not None:
         return [], None
+    tables = _update_tables(config)
+    covered = _covered_ecosystems(tables, directories, branch)
+    reason = _unknown_branch_reason(tables, directories, native=native, branch=branch)
+    return covered, reason
+
+
+def _update_tables(config: ConfigFile) -> list[dict[str, object]]:
+    """Return the configuration's `updates` entries that are mappings."""
     updates = sequence((mapping(config["parsed"]) or {}).get("updates")) or []
-    tables = [table for entry in updates if (table := mapping(entry)) is not None]
-    covered = sorted({
+    return [table for entry in updates if (table := mapping(entry)) is not None]
+
+
+def _covered_ecosystems(
+    tables: list[dict[str, object]],
+    directories: cabc.Sequence[str],
+    branch: str | None,
+) -> list[str]:
+    """Return the sorted ecosystems with an entry covering *directories*."""
+    return sorted({
         str(table["package-ecosystem"])
         for table in tables
         if isinstance(table.get("package-ecosystem"), str)
         and _monitors(table, directories, branch)
     })
-    if _relevant_branch_unknown(tables, directories, native=native, branch=branch):
-        reason = (
-            "the audited branch is unknown, so a target-branch entry covering "
-            f"{directories[0]} cannot be compared"
-        )
-        return covered, reason
-    return covered, None
+
+
+def _unknown_branch_reason(
+    tables: list[dict[str, object]],
+    directories: cabc.Sequence[str],
+    *,
+    native: str,
+    branch: str | None,
+) -> str | None:
+    """Return why native coverage is uncertain, or None when it is definite."""
+    if not _relevant_branch_unknown(tables, directories, native=native, branch=branch):
+        return None
+    return (
+        "the audited branch is unknown, so a target-branch entry covering "
+        f"{directories[0]} cannot be compared"
+    )
 
 
 def _relevant_ecosystems(native: str) -> frozenset[str]:

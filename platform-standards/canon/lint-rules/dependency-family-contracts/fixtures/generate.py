@@ -688,6 +688,23 @@ MINOR_IGNORE = (
     "    ignore:\n      - dependency-name: pyo3\n"
     "        update-types: ['version-update:semver-minor']\n"
 )
+FAMILY_MINOR_PATCH = """\
+      family:
+        patterns: ['pyo3', 'pyo3-build-config']
+        update-types: [minor, patch]
+"""
+MAJOR_FAMILY_IGNORE = (
+    "    ignore:\n      - dependency-name: pyo3\n"
+    "        update-types: ['version-update:semver-major']\n"
+    "      - dependency-name: pyo3-build-config\n"
+    "        update-types: ['version-update:semver-major']\n"
+)
+PATCH_FAMILY_IGNORE = (
+    "    ignore:\n      - dependency-name: pyo3\n"
+    "        update-types: ['version-update:semver-patch']\n"
+    "      - dependency-name: pyo3-build-config\n"
+    "        update-types: ['version-update:semver-patch']\n"
+)
 PATCH_IGNORE = (
     "    ignore:\n      - dependency-name: pytest-bdd\n"
     "        update-types: ['version-update:semver-patch']\n"
@@ -981,6 +998,19 @@ SCENARIOS: dict[str, dict[str, str]] = {
         ".github/dependabot.yml": dependabot(
             CLASS_FAMILY + CLASS_CATCH_ALL, extra=MINOR_IGNORE
         ),
+    },
+    # Dependabot runs each covering entry as its own job. The first job ignores
+    # the major class for every family member and the second ignores only the
+    # patch class, so the second job can still move the family in the major
+    # class: the family is not held back there and the major-class grouping
+    # finding must be reported.
+    "family_jobs_ignore_different_classes": {
+        "Cargo.toml": CARGO,
+        "Cargo.lock": LOCK,
+        ".github/dependabot.yml": dependabot(
+            FAMILY_MINOR_PATCH, extra=MAJOR_FAMILY_IGNORE
+        )
+        + entries_of(dependabot(FAMILY_MINOR_PATCH, extra=PATCH_FAMILY_IGNORE)),
     },
     # The only ceiling on maturin is in the nested manifest the repository has
     # reviewed out of the tuple. Honouring the exemption leaves the tuple

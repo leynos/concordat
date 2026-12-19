@@ -31,22 +31,25 @@ indeterminate rather than reporting missing coverage.
   members can still update while the held-back ones stay behind. An ignore rule
   is read per update class, so a rule covering only minor updates splits the
   family in the minor class and leaves the others as the groups left them.
-  Holding every member back within a class is not a finding. Every update class
-  a member can receive is checked, not only the one that breaks the current
-  line. A family whose members join one multi-ecosystem group while their
-  entry-level groups disagree is indeterminate (DF-006), because Dependabot
-  does not document which selection wins. Repair: add a group for the family,
-  or hold the whole family back together.
+  Dependabot runs one job per covering entry and each job applies its own
+  `ignore` rules, so a class is held back only when every job that reaches a
+  member ignores it for that class. Holding every member back within a class on
+  every job that reaches it is not a finding. Every update class a member can
+  receive is checked, not only the one that breaks the current line. A family
+  whose members join one multi-ecosystem group while their entry-level groups
+  disagree is indeterminate (DF-006), because Dependabot does not document
+  which selection wins. Repair: add a group for the family, or hold the whole
+  family back together.
 - **DF-002** A `tuple` of independently versioned packages (for example maturin
   with PyO3) with no upper bound and no `ignore` rule that holds a member back
   for the class that can break it. Dependabot runs one job per covering entry
   and each job applies its own `ignore` rules, so every job that reaches the
-  member must ignore it: an ignore on one entry beside another that still takes
-  the package protects nothing. A group cannot select mutually compatible
-  latest versions, an exact pin is the thing a version update replaces, and a
-  shared multi-ecosystem group only coordinates delivery: it selects no
-  compatible versions and proves no ABI compatibility, so it is not protection.
-  An `ignore` rule must name the published package, not an alias. A
+  member must ignore it for that class: an ignore on one entry beside another
+  that still takes the package protects nothing. A group cannot select mutually
+  compatible latest versions, an exact pin is the thing a version update
+  replaces, and a shared multi-ecosystem group only coordinates delivery: it
+  selects no compatible versions and proves no ABI compatibility, so it is not
+  protection. An `ignore` rule must name the published package, not an alias. A
   relationship may record `fixed_from` (a member and the release that ended the
   incompatibility): a repository whose requirement floor or locked version of
   that member is at or above it needs no bound. An unknown version is not
@@ -56,7 +59,9 @@ indeterminate rather than reporting missing coverage.
   does not settle a contradictory declaration. Pip's normal absence of a lock
   is not such a failure. A family whose every member a breaking-class `ignore`
   rule holds back on every job that reaches it draws no grouping finding,
-  because nothing can move.
+  because nothing can move. Holding a class back is evaluated per update class
+  across every job that reaches the member, so one job's major ignore does not
+  mask another job that ignores only patch.
 - **DF-003** A narrow group matches every member of a family, but an earlier
   group takes one of them first. Repair: move it ahead of the shadowing group.
 - **DF-004** A derived input declared in `.concordat` no longer matches its

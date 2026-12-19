@@ -22,6 +22,7 @@ from urllib.parse import quote
 from concordat.errors import OperationalRuleError
 
 from .dependency_family_coverage import (
+    CoverageContext,
     Target,
     coverage,
     directories_of,
@@ -37,6 +38,7 @@ from .dependency_family_discovery import (
     ungoverned_problems,
 )
 from .dependency_family_facts import (
+    CollectionContext,
     Declaration,
     Monitoring,
     classify,
@@ -345,14 +347,11 @@ def _member_surfaces(
 
 
 def cargo_declarations(
-    checkout: pathlib.Path,
-    config: ConfigFile | None,
-    problems: list[str],
+    collection: CollectionContext,
     scope: DeclarationScope,
-    *,
-    branch: str | None = None,
 ) -> tuple[list[Declaration], list[Monitoring]]:
     """Return every dependency edge and monitoring fact of the Cargo surfaces."""
+    checkout, config, branch, problems = collection
     surfaces, documents = _cargo_surfaces(checkout, problems, scope)
     # Membership feeds both the lock a manifest resolves against and the
     # Dependabot entry that covers it, so it is resolved once for the run.
@@ -377,10 +376,9 @@ def cargo_declarations(
         # Dependabot can update in its own right carries a monitoring fact.
         if surface.get("role") != "workspace-member":
             covered, reason = monitoring_coverage(
-                config,
+                CoverageContext(config, branch),
                 cargo_directories(checkout, manifest, membership),
                 native="cargo",
-                branch=branch,
             )
             monitoring.append({
                 "manifest": manifest,
@@ -775,10 +773,9 @@ def _cargo_declaration(
         "lowest_known": edge.lowest_known,
         "resolved": edge.resolved,
         "coverage": coverage(
-            context.config,
+            CoverageContext(context.config, context.branch),
             "cargo",
             cargo_directories(context.checkout, manifest, context.membership),
             Target(edge.package, edge.version),
-            branch=context.branch,
         ),
     }

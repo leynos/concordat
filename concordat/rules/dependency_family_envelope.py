@@ -46,6 +46,7 @@ from .dependency_family_derived import (
     derived_inputs,
     protected_bounds,
 )
+from .dependency_family_facts import CollectionContext
 from .dependency_family_python import python_declarations
 from .dependency_family_revision import RepositoryFacts, repository
 from .fs_probe import probe_file
@@ -592,17 +593,8 @@ def _member_names(
     }
 
 
-class EnvelopeContext(typ.NamedTuple):
-    """The checkout, Dependabot configuration and problem list in force."""
-
-    checkout: pathlib.Path
-    config: ConfigFile | None
-    branch: str | None
-    problems: list[str]
-
-
 def _collected_facts(
-    context: EnvelopeContext,
+    context: CollectionContext,
     section: dict[str, object],
     relationships: cabc.Sequence[dict[str, object]],
 ) -> tuple[list[Declaration], list[Monitoring]]:
@@ -612,15 +604,9 @@ def _collected_facts(
         _member_names(relationships, {"cargo"}),
         [fact["path"] for fact in unmonitored],
     )
-    declarations, monitoring = cargo_declarations(
-        context.checkout, context.config, context.problems, scope, branch=context.branch
-    )
+    declarations, monitoring = cargo_declarations(context, scope)
     python_edges, python_monitoring = python_declarations(
-        context.checkout,
-        context.config,
-        context.problems,
-        _member_names(relationships, {"pip", "uv"}),
-        branch=context.branch,
+        context, _member_names(relationships, {"pip", "uv"})
     )
     return declarations + python_edges, monitoring + python_monitoring
 
@@ -664,7 +650,7 @@ def build_dependency_family_envelope(
     concordat = _read_concordat(checkout / ".concordat", problems)
     section = _dependencies_section(concordat, problems)
     repository_facts = repository(checkout)
-    context = EnvelopeContext(checkout, config, repository_facts["branch"], problems)
+    context = CollectionContext(checkout, config, repository_facts["branch"], problems)
     declarations, monitoring = _collected_facts(context, section, relationships)
     return {
         "schema_version": ENVELOPE_SCHEMA_VERSION,

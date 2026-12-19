@@ -19,6 +19,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from concordat.rules.dependency_family_coverage import (
+    CoverageContext,
     Target,
     coverage,
     declaration_type,
@@ -117,7 +118,9 @@ def test_the_first_group_in_document_order_takes_the_package(
     # even when it also names the family.
     narrow = _narrow_groups(groups, expected)
 
-    fact = coverage(_config(groups, "/", []), "cargo", ["/"], Target(package))
+    fact = coverage(
+        CoverageContext(_config(groups, "/", [])), "cargo", ["/"], Target(package)
+    )
 
     assert fact["matching"] == expected
     assert fact["matching_narrow"] == narrow
@@ -152,7 +155,10 @@ def test_a_directory_glob_covers_what_dependabot_reads_it_to_cover(
     config = _config([(["*"], [])], glob, [])
 
     covered = (
-        coverage(config, "cargo", [directory], Target("serde"))["entry"] is not None
+        coverage(CoverageContext(config), "cargo", [directory], Target("serde"))[
+            "entry"
+        ]
+        is not None
     )
 
     assert covered is expected
@@ -163,11 +169,15 @@ def test_an_ignore_rule_names_a_package_by_pattern(
     ignored: list[str], package: str
 ) -> None:
     """A wildcard `dependency-name` ignores every package it spans."""
-    fact = coverage(_config([], "/", ignored), "cargo", ["/"], Target(package))
+    fact = coverage(
+        CoverageContext(_config([], "/", ignored)), "cargo", ["/"], Target(package)
+    )
     naming = [name for name in ignored if _matches(name, package)]
 
     assert fact["ignored"] is bool(naming)
-    assert [rule["dependency_name"] for rule in fact["ignore_rules"]] == naming
+    assert fact["held_back_by_update_type"] == dict.fromkeys(
+        ("major", "minor", "patch"), bool(naming)
+    )
 
 
 @given(
@@ -180,13 +190,16 @@ def test_an_ignore_rule_names_a_package_by_pattern(
 def test_python_ignore_names_are_compared_normalised(spelling: str) -> None:
     """PEP 503 spellings of one package are one package to a Python ignore."""
     python = coverage(
-        _config([], "/", [spelling], ecosystem="pip"),
+        CoverageContext(_config([], "/", [spelling], ecosystem="pip")),
         "pip",
         ["/"],
         Target("typing-extensions"),
     )
     cargo = coverage(
-        _config([], "/", [spelling]), "cargo", ["/"], Target("typing-extensions")
+        CoverageContext(_config([], "/", [spelling])),
+        "cargo",
+        ["/"],
+        Target("typing-extensions"),
     )
 
     assert python["ignored"] is True
@@ -280,14 +293,114 @@ def test_a_patch_only_ignore_does_not_protect_the_breaking_class() -> None:
     ]
 
     fact = coverage(
-        config,
+        CoverageContext(config),
         "pip",
         ["/"],
         Target("maturin", "1.13.3"),
     )
 
     assert fact["ignored"] is True
+    assert fact["held_back_by_update_type"] == {
+        "major": False,
+        "minor": False,
+        "patch": True,
+    }
     assert fact["held_back_by_breaking"] is False
+
+
+def _entries_config(*entries: dict[str, object]) -> ConfigFile:
+    """Return a decoded configuration with *entries* in document order."""
+    return {
+        "path": ".github/dependabot.yml",
+        "parsed": {"version": 2, "updates": list(entries)},
+        "error": None,
+        "group_order": [
+            list(typ.cast("dict[str, object]", entry.get("groups") or {}))
+            for entry in entries
+        ],
+    }
+
+
+def _ignoring_entry(update_types: list[str] | None) -> dict[str, object]:
+    """Return a cargo entry ignoring `pyo3` for *update_types*.
+
+    A None *update_types* omits the key, so the rule covers every class.
+
+    Returns
+    -------
+    dict[str, object]
+        The Dependabot entry mapping.
+    """
+    rule: dict[str, object] = {"dependency-name": "pyo3"}
+    if update_types is not None:
+        rule["update-types"] = [
+            f"version-update:semver-{update_type}" for update_type in update_types
+        ]
+    return {
+        "package-ecosystem": "cargo",
+        "directory": "/",
+        "groups": {
+            "minor-and-patch": {
+                "patterns": ["*"],
+                "update-types": ["minor", "patch"],
+            }
+        },
+        "ignore": [rule],
+    }
+
+
+def test_a_class_is_held_back_only_when_every_job_ignores_it() -> None:
+    """One job ignoring major and another patch leaves both classes free."""
+    config = _entries_config(
+        _ignoring_entry(["major"]),
+        _ignoring_entry(["patch"]),
+    )
+
+    fact = coverage(CoverageContext(config), "cargo", ["/"], Target("pyo3", "0.28.3"))
+
+    assert fact["held_back_by_update_type"] == {
+        "major": False,
+        "minor": False,
+        "patch": False,
+    }
+    assert fact["held_back_by_breaking"] is False
+
+
+def test_a_class_every_job_ignores_is_held_back() -> None:
+    """An all-class rule beside a major rule holds only major back."""
+    config = _entries_config(
+        _ignoring_entry(["major"]),
+        _ignoring_entry(None),
+    )
+
+    fact = coverage(CoverageContext(config), "cargo", ["/"], Target("pyo3", "0.28.3"))
+
+    assert fact["held_back_by_update_type"] == {
+        "major": True,
+        "minor": False,
+        "patch": False,
+    }
+    assert fact["held_back_by_breaking"] is True
+
+
+def test_a_version_limited_rule_never_holds_a_class_back() -> None:
+    """A `versions` list ignores only those versions, not the whole class."""
+    entry = _ignoring_entry(["major"])
+    rule = typ.cast("list[dict[str, object]]", entry["ignore"])[0]
+    rule["versions"] = ["0.28.3"]
+
+    fact = coverage(
+        CoverageContext(_entries_config(entry)),
+        "cargo",
+        ["/"],
+        Target("pyo3", "0.28.3"),
+    )
+
+    assert fact["held_back_by_update_type"] == {
+        "major": False,
+        "minor": False,
+        "patch": False,
+    }
 
 
 def _branch_config(target_branch: str | None, ecosystem: str = "cargo") -> ConfigFile:
@@ -310,11 +423,10 @@ def _branch_config(target_branch: str | None, ecosystem: str = "cargo") -> Confi
 def test_a_target_branch_entry_naming_the_audited_branch_covers() -> None:
     """An entry explicitly targeting the audited branch still updates it."""
     fact = coverage(
-        _branch_config("main"),
+        CoverageContext(_branch_config("main"), "main"),
         "cargo",
         ["/"],
         Target("serde"),
-        branch="main",
     )
 
     assert fact["entry"] == 0
@@ -324,17 +436,15 @@ def test_a_target_branch_entry_naming_the_audited_branch_covers() -> None:
 def test_a_target_branch_entry_for_another_branch_contributes_nothing() -> None:
     """A release-branch job says nothing about the audited branch's manifests."""
     covered, reason = monitoring_coverage(
-        _branch_config("release"),
+        CoverageContext(_branch_config("release"), "main"),
         ["/"],
         native="cargo",
-        branch="main",
     )
     fact = coverage(
-        _branch_config("release"),
+        CoverageContext(_branch_config("release"), "main"),
         "cargo",
         ["/"],
         Target("serde"),
-        branch="main",
     )
 
     assert fact["entry"] is None
@@ -346,17 +456,15 @@ def test_a_target_branch_entry_for_another_branch_contributes_nothing() -> None:
 def test_an_unknown_audited_branch_keeps_target_branch_coverage_uncertain() -> None:
     """An unreadable branch leaves the entry unconfirmed, not missing coverage."""
     covered, reason = monitoring_coverage(
-        _branch_config("main", ecosystem="pip"),
+        CoverageContext(_branch_config("main", ecosystem="pip")),
         ["/"],
         native="uv",
-        branch=None,
     )
     fact = coverage(
-        _branch_config("main", ecosystem="pip"),
+        CoverageContext(_branch_config("main", ecosystem="pip")),
         "pip",
         ["/"],
         Target("maturin"),
-        branch=None,
     )
 
     assert "audited branch is unknown" in (fact["reason"] or "")
@@ -386,7 +494,12 @@ def _typed_config() -> ConfigFile:
 
 def test_a_production_declaration_skips_a_development_only_group() -> None:
     """A pip production dependency is not taken by a development group."""
-    fact = coverage(_typed_config(), "pip", ["/"], Target("pytest", kind="production"))
+    fact = coverage(
+        CoverageContext(_typed_config()),
+        "pip",
+        ["/"],
+        Target("pytest", kind="production"),
+    )
 
     assert fact["group"] == "prod"
     assert fact["matching"] == ["prod", "any"]
@@ -414,7 +527,9 @@ def test_a_development_declaration_skips_a_production_only_group() -> None:
         "group_order": [list(groups)],
     }
 
-    fact = coverage(config, "pip", ["/"], Target("pytest", kind="development"))
+    fact = coverage(
+        CoverageContext(config), "pip", ["/"], Target("pytest", kind="development")
+    )
 
     assert fact["group"] == "dev"
     assert fact["matching"] == ["dev"]
@@ -423,13 +538,15 @@ def test_a_development_declaration_skips_a_production_only_group() -> None:
 def test_a_group_without_dependency_type_takes_either_kind() -> None:
     """A group naming no type stays eligible, as Dependabot reads it."""
     for kind in ("production", "development"):
-        fact = coverage(_typed_config(), "pip", ["/"], Target("pytest", kind=kind))
+        fact = coverage(
+            CoverageContext(_typed_config()), "pip", ["/"], Target("pytest", kind=kind)
+        )
         assert "any" in fact["matching"]
 
 
 def test_a_declaration_of_unknown_type_keeps_every_group_eligible() -> None:
     """An unestablished type must not exclude a group that names one."""
-    fact = coverage(_typed_config(), "pip", ["/"], Target("pytest"))
+    fact = coverage(CoverageContext(_typed_config()), "pip", ["/"], Target("pytest"))
 
     assert fact["matching"] == ["dev", "prod", "any"]
 
