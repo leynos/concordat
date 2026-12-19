@@ -184,7 +184,8 @@ def test_removed_constructor_text_leaves_adjacent_tokens_separate(
 GENERIC_COMMA_IN_A_MATCH_ARM = (
     "use std::process::Command;\n"
     "fn configure(target: &mut Command) {\n"
-    "    match Some(target) {\n"
+    '    let mut other = Command::new("git");\n'
+    "    match Some(&mut other) {\n"
     '        Some(target) => inspect::<Vec<u8>, u16>(target.arg("build")),\n'
     "        None => {}\n"
     "    }\n"
