@@ -4,8 +4,8 @@ Report-only audit of four pinned consumers against the
 `dependency-family-contracts` rule package. No consumer configuration was
 written and no scheduled or estate-wide CI was dispatched.
 
-- Date: 2026-12-15.
-- Rule package: `dependency-family-contracts` v0.6.8.
+- Date: 2026-12-19.
+- Rule package: `dependency-family-contracts` v0.6.9.
 - Relationship data:
   `platform-standards/canon/data/dependency-families.yaml`, SHA-256
   `2571ad9b3e3baa6108cba36ff407d50a12a5e544f6f2ea50c1447fb66da70386`.
@@ -33,10 +33,11 @@ head, so the result can be reproduced after the branches move.
 | netsuke        | noncompliant | DF-008: no native `pip` entry                                                                                                     |
 
 Every run since v0.4.1, including the rebased #456 floor evidence and the
-v0.6.8 corrections to source, lane, class-specific ignore and `dependency-type`
-handling, reproduces these verdicts at the same pinned revisions: the collector
-corrections changed how facts are established, not which relationship these
-four repositories leave unprotected.
+v0.6.9 corrections to source, lane, class-specific ignore, `dependency-type`,
+target-branch, ancestor-workspace, inherited `default-features` and
+multi-ecosystem precedence handling, reproduces these verdicts at the same
+pinned revisions: the collector corrections changed how facts are established,
+not which relationship these four repositories leave unprotected.
 
 ## Hypothesis assessment
 
