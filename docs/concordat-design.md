@@ -2323,47 +2323,53 @@ fact that is true only when every job that reaches the member ignores it for
 that class; one job's major ignore cannot mask another job that ignores only
 patch. A workspace member is reached by jobs covering every applicable
 directory, so a job for the member's own directory cannot hide a workspace root
-job that still updates it. Independently versioned packages such as maturin and
-PyO3 form a supported tuple that a group cannot select, so a member needs an
-upper bound, a breaking-class `ignore` rule or a recorded `fixed_from` release
-(DF-002); an exact pin is not protection, and a shared multi-ecosystem group is
-not either: it delivers the members in one pull request but selects no
-compatible versions and proves no ABI compatibility, so it is recorded as
-family-coordination evidence and never as tuple protection. A relationship may
-record `fixed_from`, the release of one member after which its incompatibility
-ended: a declaration of that member whose requirement floor or locked version
-is at or above it is protected without a ceiling, while an unknown version is
-never enough. Every job that reaches a member must carry the ignore rule for
-the class that can break it, because each job applies its own: one that ignores
-the breaking class beside another that still takes the package leaves the
-member free to move. Dependabot builds one job per entry and an entry that
-joins a group runs only that group, so the collector reads, among the entries
-covering any applicable directory, the first that processes each package: a
-group entry for what its `patterns` take, otherwise one that does not ignore
-it. An entry's `target-branch` is compared with the branch the checkout is
-reading: an entry targeting another branch is not a covering job, one naming
-the audited branch counts, and an unknown audited branch leaves such an entry
-indeterminate rather than confirming missing coverage. A multi-ecosystem group
-selection is not an entry-level narrow group, so a family the shared group
-takes without the entries' own narrow groups agreeing stays unverified (DF-006)
-unless every job holds it back for that class. A tool pin and its generated
-inputs are compared directly, so a copied value that drifts is DF-004, and a
-documented compatibility bound a declaration no longer holds is DF-005, which
-makes a behavioural migration reviewable rather than inferred. Type identity is
-checked against the lock: members whose exchanged type resolves at more than
-one identity, or whose declaration resolves to a different identity from the
-one the lock links, are DF-007. The recorded edges are the declaring package's
-own edge to the package being resolved plus the resolved entry's own edges to
-the other members; an owner edge to a sibling is not repeated, because two
-packages that merely coexist under one project do not show that either links
-the other, so a type identity the lock connects only that way is DF-006 rather
-than compliant. DF-008 requires each Python and Cargo surface to be monitored
-by its native ecosystem without duplicate `pip` and `uv` coverage, and DF-009
-requires the action a `dependencies.derived_inputs` entry declares as its
-canonical value to be among that entry's reviewed pins. DF-009 therefore checks
-only the actions a repository registers; a SHA-pinned action no derived input
-names is not checked by this package, because nothing tells the audit which pin
-is intended. The envelope builder collects the facts outside policy evaluation:
+job that still updates it. Grouping is judged for every job that can update a
+member in the class: the collector records each covering job's selected group
+and narrow matches per class, and every relevant job must take all members
+together in one narrow group ahead of the catch-all, with shadowing checked in
+that job. A grouped member job therefore cannot hide an ungrouped workspace
+root job that can split the family, nor a shadowed narrow group in that job.
+Independently versioned packages such as maturin and PyO3 form a supported
+tuple that a group cannot select, so a member needs an upper bound, a
+breaking-class `ignore` rule or a recorded `fixed_from` release (DF-002); an
+exact pin is not protection, and a shared multi-ecosystem group is not either:
+it delivers the members in one pull request but selects no compatible versions
+and proves no ABI compatibility, so it is recorded as family-coordination
+evidence and never as tuple protection. A relationship may record `fixed_from`,
+the release of one member after which its incompatibility ended: a declaration
+of that member whose requirement floor or locked version is at or above it is
+protected without a ceiling, while an unknown version is never enough. Every
+job that reaches a member must carry the ignore rule for the class that can
+break it, because each job applies its own: one that ignores the breaking class
+beside another that still takes the package leaves the member free to move.
+Dependabot builds one job per entry and an entry that joins a group runs only
+that group, so each declaration records every covering job that can reach it,
+with that job's selected group and narrow matches per update class; a job that
+ignores the member in a class is not relevant to that class's grouping check.
+An entry's `target-branch` is compared with the branch the checkout is reading:
+an entry targeting another branch is not a covering job, one naming the audited
+branch counts, and an unknown audited branch leaves such an entry indeterminate
+rather than confirming missing coverage. A multi-ecosystem group selection is
+not an entry-level narrow group, so a family the shared group takes without the
+entries' own narrow groups agreeing stays unverified (DF-006) unless every job
+holds it back for that class. A tool pin and its generated inputs are compared
+directly, so a copied value that drifts is DF-004, and a documented
+compatibility bound a declaration no longer holds is DF-005, which makes a
+behavioural migration reviewable rather than inferred. Type identity is checked
+against the lock: members whose exchanged type resolves at more than one
+identity, or whose declaration resolves to a different identity from the one
+the lock links, are DF-007. The recorded edges are the declaring package's own
+edge to the package being resolved plus the resolved entry's own edges to the
+other members; an owner edge to a sibling is not repeated, because two packages
+that merely coexist under one project do not show that either links the other,
+so a type identity the lock connects only that way is DF-006 rather than
+compliant. DF-008 requires each Python and Cargo surface to be monitored by its
+native ecosystem without duplicate `pip` and `uv` coverage, and DF-009 requires
+the action a `dependencies.derived_inputs` entry declares as its canonical
+value to be among that entry's reviewed pins. DF-009 therefore checks only the
+actions a repository registers; a SHA-pinned action no derived input names is
+not checked by this package, because nothing tells the audit which pin is
+intended. The envelope builder collects the facts outside policy evaluation:
 declarations from every governed Cargo surface (reusing the nested surface
 resolver) and every `pyproject.toml`, each with its section, target,
 optionality, published package identity (a renamed dependency resolves to the

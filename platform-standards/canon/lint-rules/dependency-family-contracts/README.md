@@ -34,13 +34,17 @@ indeterminate rather than reporting missing coverage.
   Dependabot runs one job per covering entry and each job applies its own
   `ignore` rules, so a class is held back only when every job that reaches a
   member ignores it for that class; a workspace member is reached by jobs for
-  both its own directory and its workspace root. Holding every member back
-  within a class on every job that reaches it is not a finding. Every update
-  class a member can receive is checked, not only the one that breaks the
-  current line. A family whose members join one multi-ecosystem group while
-  their entry-level groups disagree is indeterminate (DF-006), because
-  Dependabot does not document which selection wins. Repair: add a group for
-  the family, or hold the whole family back together.
+  both its own directory and its workspace root. Grouping is judged for every
+  job that can update a member in the class: each such job must take every
+  member together in one narrow group ahead of the catch-all, so a grouped
+  member job cannot hide an ungrouped workspace-root job that can split the
+  family. Holding every member back within a class on every job that reaches it
+  is not a finding. Every update class a member can receive is checked, not
+  only the one that breaks the current line. A family whose members join one
+  multi-ecosystem group while their entry-level groups disagree is
+  indeterminate (DF-006), because Dependabot does not document which selection
+  wins. Repair: add a group for the family, or hold the whole family back
+  together.
 - **DF-002** A `tuple` of independently versioned packages (for example maturin
   with PyO3) with no upper bound and no `ignore` rule that holds a member back
   for the class that can break it. Dependabot runs one job per covering entry
@@ -64,7 +68,9 @@ indeterminate rather than reporting missing coverage.
   across every job that reaches the member, so one job's major ignore does not
   mask another job that ignores only patch.
 - **DF-003** A narrow group matches every member of a family, but an earlier
-  group takes one of them first. Repair: move it ahead of the shadowing group.
+  group takes one of them first. Shadowing is judged in each job that can
+  update a member, so a clean narrow group in another job does not excuse it.
+  Repair: move it ahead of the shadowing group.
 - **DF-004** A derived input declared in `.concordat` no longer matches its
   canonical value: a copied Makefile variable, recipe, workflow environment
   value or action input has drifted. Repair: update the occurrence, or record

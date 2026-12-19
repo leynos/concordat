@@ -403,6 +403,55 @@ def test_a_version_limited_rule_never_holds_a_class_back() -> None:
     }
 
 
+def test_every_covering_job_records_its_own_group_selection() -> None:
+    """A workspace member sees both its own job and the workspace-root job."""
+    config = _entries_config(
+        {
+            "package-ecosystem": "cargo",
+            "directory": "/native",
+            "groups": {"pyo3": {"patterns": ["pyo3", "pyo3-build-config"]}},
+        },
+        {
+            "package-ecosystem": "cargo",
+            "directory": "/",
+            "groups": {
+                "minor-and-patch": {
+                    "patterns": ["*"],
+                    "update-types": ["minor", "patch"],
+                }
+            },
+            "ignore": [{"dependency-name": "pyo3"}],
+        },
+    )
+
+    fact = coverage(
+        CoverageContext(config),
+        "cargo",
+        ["/native", "/"],
+        Target("pyo3", "0.28.3"),
+    )
+
+    jobs = fact["jobs"]
+    assert [job["entry"] for job in jobs] == [0, 1]
+    member_major = jobs[0]["by_update_type"]["major"]
+    assert member_major is not None
+    assert member_major["group"] == "pyo3"
+    assert jobs[1]["by_update_type"]["major"] is None
+    root_minor = jobs[1]["by_update_type"]["minor"]
+    assert root_minor is not None
+    assert root_minor["catch_all"] is True
+    assert jobs[1]["ignored_by_update_type"] == {
+        "major": True,
+        "minor": True,
+        "patch": True,
+    }
+    assert jobs[0]["ignored_by_update_type"] == {
+        "major": False,
+        "minor": False,
+        "patch": False,
+    }
+
+
 def test_a_member_job_does_not_hide_an_unignored_workspace_root_job() -> None:
     """A workspace member's coverage includes jobs for both applicable roots."""
     member = _ignoring_entry(None)

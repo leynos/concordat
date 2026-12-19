@@ -275,6 +275,56 @@ test_workspace_member_root_job_updates if {
   finding.path == "native/Cargo.toml"
 }
 
+# A grouped member job does not hide an ungrouped workspace-root job that can
+# update the same family members. Grouping is judged for every reaching job.
+test_workspace_member_grouped_root_ungrouped if {
+  findings := policy.deny with input as data.fixtures.workspace_member_grouped_root_ungrouped
+  ids(findings) == {"DF-001"}
+  some finding in findings
+  finding.path == "native/Cargo.toml"
+}
+
+# A shadowed narrow group in the workspace-root job is DF-003 even though the
+# member-directory job groups the family cleanly.
+test_workspace_member_grouped_root_shadowed if {
+  findings := policy.deny with input as data.fixtures.workspace_member_grouped_root_shadowed
+  ids(findings) == {"DF-003"}
+  some finding in findings
+  finding.path == "native/Cargo.toml"
+}
+
+# A workspace-root job that ignores every family member for every class cannot
+# move the family, so the grouped member job alone coordinates it.
+test_workspace_member_grouped_root_ignored_family if {
+  findings := policy.deny with input as data.fixtures.workspace_member_grouped_root_ignored_family
+  count(findings) == 0
+}
+
+# A root job that ignores only major can still split the family in minor and
+# patch. The major class is clean because that job cannot move it.
+test_workspace_member_grouped_root_major_ignored if {
+  findings := policy.deny with input as data.fixtures.workspace_member_grouped_root_major_ignored
+  ids(findings) == {"DF-001"}
+  matches := [finding |
+    some finding in findings
+    finding.rule_id == "DF-001"
+    contains(finding.msg, "minor update class")
+  ]
+  count(matches) == 1
+  patches := [finding |
+    some finding in findings
+    finding.rule_id == "DF-001"
+    contains(finding.msg, "patch update class")
+  ]
+  count(patches) == 1
+  majors := [finding |
+    some finding in findings
+    finding.rule_id == "DF-001"
+    contains(finding.msg, "major update class")
+  ]
+  count(majors) == 0
+}
+
 # The shape Dependabot needs: the group entry takes pyo3, its build crate and
 # maturin into one pull request, and a plain entry ignores them and keeps the
 # rest. The family is grouped, and the plain entries' breaking-class ignores

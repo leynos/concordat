@@ -789,6 +789,55 @@ SCENARIOS: dict[str, dict[str, str]] = {
         )
         + entries_of(dependabot(CATCH_ALL)),
     },
+    # The member-directory job groups the family, but the workspace-root job
+    # reaches the same member dependencies through its catch-all alone. The
+    # root job can still split the family, so the member job's narrow group
+    # must not suppress the grouping finding.
+    "workspace_member_grouped_root_ungrouped": {
+        "Cargo.toml": ROOT_WORKSPACE,
+        "native/Cargo.toml": NESTED_MEMBER,
+        "Cargo.lock": LOCK,
+        ".github/dependabot.yml": dependabot(
+            NARROW_FAMILY + CATCH_ALL, Location(directory="/native")
+        )
+        + entries_of(dependabot(CATCH_ALL)),
+    },
+    # The root job matches every family member with a narrow group, but an
+    # earlier group takes pyo3 first. That shadowing in the root job is still
+    # a DF-003 split even though the member job groups the family cleanly.
+    "workspace_member_grouped_root_shadowed": {
+        "Cargo.toml": ROOT_WORKSPACE,
+        "native/Cargo.toml": NESTED_MEMBER,
+        "Cargo.lock": LOCK,
+        ".github/dependabot.yml": dependabot(
+            NARROW_FAMILY + CATCH_ALL, Location(directory="/native")
+        )
+        + entries_of(dependabot(SHADOWING + CATCH_ALL)),
+    },
+    # The workspace-root job ignores every family member for every class, so
+    # the grouped member job is the only job that can move the family and the
+    # relationship is protected in every class.
+    "workspace_member_grouped_root_ignored_family": {
+        "Cargo.toml": ROOT_WORKSPACE,
+        "native/Cargo.toml": NESTED_MEMBER,
+        "Cargo.lock": LOCK,
+        ".github/dependabot.yml": dependabot(
+            NARROW_FAMILY + CATCH_ALL, Location(directory="/native")
+        )
+        + entries_of(dependabot(CATCH_ALL, extra=IGNORE_FAMILY)),
+    },
+    # The workspace-root job ignores only the major class, so it can still
+    # split the family in minor and patch while the grouped member job remains
+    # clean in major. The report names the two classes the root job can move.
+    "workspace_member_grouped_root_major_ignored": {
+        "Cargo.toml": ROOT_WORKSPACE,
+        "native/Cargo.toml": NESTED_MEMBER,
+        "Cargo.lock": LOCK,
+        ".github/dependabot.yml": dependabot(
+            NARROW_FAMILY + CATCH_ALL, Location(directory="/native")
+        )
+        + entries_of(dependabot(CATCH_ALL, extra=MAJOR_FAMILY_IGNORE)),
+    },
     # A renamed bridge: Dependabot matches the published name, not the alias.
     "renamed_bridge_unprotected": base(
         NARROW_FAMILY + CATCH_ALL, cargo=SERDE_CARGO, lock=SERDE_LOCK

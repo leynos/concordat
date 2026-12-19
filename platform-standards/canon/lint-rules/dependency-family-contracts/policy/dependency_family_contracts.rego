@@ -154,34 +154,49 @@ activation(rel, update_type) if {
 	count(breaking_classes(rel)) == 1
 }
 
-taken(rel, update_type) := [m |
+# Dependabot builds one job per covering `updates` entry. A declaration records
+# the grouping facts of every job that can update it, not only one handling
+# entry, and grouping is evaluated for every job that reaches a family member
+# in the update class. A job that ignores the member for the class cannot
+# update it, so it is not relevant to that class.
+
+job_entries(rel, update_type) := {entry |
 	some d in checked_declarations(rel)
-	m := d.coverage.by_update_type[update_type]
+	some job in d.coverage.jobs
+	not job.ignored_by_update_type[update_type]
+	entry := job.entry
+}
+
+job_matches(rel, update_type, entry) := [m |
+	some d in checked_declarations(rel)
+	some job in d.coverage.jobs
+	job.entry == entry
+	not job.ignored_by_update_type[update_type]
+	m := job.by_update_type[update_type]
 	m != null
 ]
 
-group_keys(rel, update_type) := {[m.entry, m.group] |
-	some m in taken(rel, update_type)
+job_group_keys(rel, update_type, entry) := {[m.entry, m.group] |
+	some m in job_matches(rel, update_type, entry)
 }
 
-catch_all_selected(rel, update_type) if {
-	some m in taken(rel, update_type)
-	m.catch_all
-}
-
-unclaimed(rel, update_type) if {
-	count(taken(rel, update_type)) < count(checked_declarations(rel))
+job_shared_narrow(rel, update_type, entry) if {
+	count(job_matches(rel, update_type, entry)) == count(checked_declarations(rel))
+	count(job_group_keys(rel, update_type, entry)) == 1
+	every m in job_matches(rel, update_type, entry) {
+		not m.catch_all
+		# A multi-ecosystem group selection is not an entry-level narrow group:
+		# it says nothing about which job selection wins when the entries' own
+		# groups disagree, so it cannot clear the precedence check.
+		m.selection == "single"
+	}
 }
 
 shared_narrow_group(rel, update_type) if {
-	not unclaimed(rel, update_type)
-	count(group_keys(rel, update_type)) == 1
-	not catch_all_selected(rel, update_type)
-	# A multi-ecosystem group selection is not an entry-level narrow group:
-	# it says nothing about which job selection wins when the entries' own
-	# groups disagree, so it cannot clear the precedence check.
-	every m in taken(rel, update_type) {
-		m.selection == "single"
+	entries := job_entries(rel, update_type)
+	count(entries) > 0
+	every entry in entries {
+		job_shared_narrow(rel, update_type, entry)
 	}
 }
 
@@ -229,11 +244,27 @@ eligible_packages(rel, update_type) := sort([d["package"] |
 # it does not select mutually compatible versions and establishes no ABI
 # compatibility, so it is recorded as evidence for a family but never as proof
 # that an independently versioned tuple is supported.
+member_active_jobs(d) := [job |
+	some job in d.coverage.jobs
+	some update_type in {"major", "minor", "patch"}
+	not job.ignored_by_update_type[update_type]
+]
+
+declaration_multi_groups(d) := {job.multi_group |
+	some job in member_active_jobs(d)
+	job.multi_group != null
+}
+
 shared_multi_group(rel) if {
-	multi_groups := {d.coverage.multi_group | some d in member_declarations(rel)}
-	count(multi_groups) == 1
-	every d in member_declarations(rel) {
-		d.coverage.multi_group != null
+	decls := member_declarations(rel)
+	count(decls) > 0
+	groups := {group |
+		some d in decls
+		some group in declaration_multi_groups(d)
+	}
+	count(groups) == 1
+	every d in decls {
+		count(declaration_multi_groups(d)) > 0
 	}
 }
 
@@ -263,21 +294,35 @@ deny contains finding("DF-006", "indeterminate", first_path(rel), msg) if {
 }
 
 # A narrow group names every member for the breaking class, but another group
-# takes at least one of them first, so the family still splits.
-common_narrow(rel, update_type) := {key |
-	some m in taken(rel, update_type)
+# takes at least one of them first, so the family still splits. Shadowing is
+# judged per job: a clean narrow group in another job does not excuse a job
+# that shadows the family.
+some_narrow(d, update_type, entry) := [key |
+	some job in d.coverage.jobs
+	job.entry == entry
+	not job.ignored_by_update_type[update_type]
+	some m in job.matching_narrow_by_update_type[update_type]
 	key := [m.entry, m.group]
-	some d in checked_declarations(rel)
-	group_key_exists(some_narrow(d, update_type), key)
-	every other in checked_declarations(rel) {
-		group_key_exists(some_narrow(other, update_type), key)
+]
+
+job_narrow_matches(rel, update_type, entry, key) if {
+	every d in checked_declarations(rel) {
+		group_key_exists(some_narrow(d, update_type, entry), key)
 	}
 }
 
-some_narrow(d, update_type) := [key |
-	some m in d.coverage.matching_narrow_by_update_type[update_type]
+job_has_other_match(rel, update_type, entry, key) if {
+	some m in job_matches(rel, update_type, entry)
+	[m.entry, m.group] != key
+}
+
+common_narrow(rel, update_type) := {key |
+	some entry in job_entries(rel, update_type)
+	some m in job_matches(rel, update_type, entry)
 	key := [m.entry, m.group]
-]
+	job_narrow_matches(rel, update_type, entry, key)
+	job_has_other_match(rel, update_type, entry, key)
+}
 
 group_key_exists(keys, wanted) if {
 	some key in keys
@@ -289,13 +334,18 @@ group_family(rel) if {
 }
 
 group_names(rel, update_type) := sort({m.group |
-	some m in taken(rel, update_type)
+	some entry in job_entries(rel, update_type)
+	some m in job_matches(rel, update_type, entry)
 }) if {
-	count(taken(rel, update_type)) > 0
+	count(job_entries(rel, update_type)) > 0
+	some entry in job_entries(rel, update_type)
+	some m in job_matches(rel, update_type, entry)
 }
 
 group_names(rel, update_type) := ["no group"] if {
-	count(taken(rel, update_type)) == 0
+	every entry in job_entries(rel, update_type) {
+		count(job_matches(rel, update_type, entry)) == 0
+	}
 }
 
 # A relationship that records no migration must still render its finding. Read
