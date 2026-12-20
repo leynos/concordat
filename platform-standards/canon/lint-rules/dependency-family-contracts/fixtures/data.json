@@ -32687,9 +32687,9 @@
           "workspace_inherited": false,
           "declared_name": "maturin",
           "package": "maturin",
-          "requirement": "==1.13.3",
-          "requirement_kind": "exact",
-          "upper_bounded": false,
+          "requirement": ">=1.13.3,<2",
+          "requirement_kind": "bounded",
+          "upper_bounded": true,
           "lowest_known": "1.13.3",
           "resolved": {
             "versions": [
@@ -32800,9 +32800,9 @@
           "workspace_inherited": false,
           "declared_name": "maturin",
           "package": "maturin",
-          "requirement": ">=1.13.3,<2",
-          "requirement_kind": "bounded",
-          "upper_bounded": true,
+          "requirement": ">=1.13.3",
+          "requirement_kind": "caret",
+          "upper_bounded": false,
           "lowest_known": "1.13.3",
           "resolved": {
             "versions": [],

@@ -574,11 +574,11 @@ dependencies:
       review_trigger: review when netsuke#477 lands
 """
 )
-BOUNDED_NESTED_MATURIN = """\
+UNBOUNDED_NESTED_MATURIN = """\
 [project]
 name = "nested"
 version = "0.1.0"
-dependencies = ["maturin>=1.13.3,<2"]
+dependencies = ["maturin>=1.13.3"]
 """
 BOUNDED_MATURIN_PYPROJECT = """\
 [project]
@@ -1114,16 +1114,16 @@ SCENARIOS: dict[str, dict[str, str]] = {
         "Cargo.lock": LOCK,
         ".github/dependabot.yml": dependabot(CATCH_ALL + NARROW_FAMILY),
     },
-    # The only ceiling on maturin is in the nested manifest the repository has
-    # reviewed out of the tuple. Honouring the exemption leaves the tuple
-    # unprotected, which is DF-002; reading the exempted declaration would
-    # find a bound and report nothing, hiding the lack of protection.
+    # The root's ceiling protects the tuple; the nested manifest the
+    # repository has reviewed out of the tuple is unbounded. Honouring the
+    # exemption leaves only the bounded root declaration, so the tuple is
+    # protected; reading the exempted declaration too would report DF-002.
     "tuple_exemption_elsewhere": {
         "Cargo.toml": CARGO,
         "Cargo.lock": LOCK,
-        "pyproject.toml": MATURIN_PYPROJECT.format(spec="==1.13.3"),
+        "pyproject.toml": MATURIN_PYPROJECT.format(spec=">=1.13.3,<2"),
         "uv.lock": UV_LOCK,
-        "native/pyproject.toml": BOUNDED_NESTED_MATURIN,
+        "native/pyproject.toml": UNBOUNDED_NESTED_MATURIN,
         ".concordat": TUPLE_EXCEPTION,
         ".github/dependabot.yml": define_multi(
             "version: 2\nupdates:\n"

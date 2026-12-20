@@ -26,6 +26,35 @@ from tests.unit.test_dependency_family_envelope import (
 if typ.TYPE_CHECKING:
     import pathlib
 
+_DEMO_PROJECT = '[project]\nname = "demo"\nversion = "0.1.0"\n'
+_DEP_PACKAGES = (
+    '[[package]]\nname = "dep"\nversion = "1.2.0"\n\n'
+    '[[package]]\nname = "dep"\nversion = "1.4.0"\n'
+)
+_MARKER_EDGES = (
+    '  { name = "dep", version = "1.2.0", '
+    "marker = \"python_version < '3.13'\" },\n"
+    '  { name = "dep", version = "1.4.0", '
+    "marker = \"python_version >= '3.13'\" },\n"
+)
+
+
+def _write_uv_project(
+    tmp_path: pathlib.Path,
+    pyproject: str,
+    owner: str,
+    *,
+    packages: str = _DEP_PACKAGES,
+) -> None:
+    """Write a uv project whose virtual root has *owner* lock tables."""
+    _write(tmp_path, "pyproject.toml", pyproject)
+    _write(
+        tmp_path,
+        "uv.lock",
+        'version = 1\n\n[[package]]\nname = "demo"\nversion = "0.1.0"\n'
+        'source = { virtual = "." }\n' + owner + "\n" + packages,
+    )
+
 
 def test_an_exception_needs_a_rationale_and_a_review_trigger(
     layout: pathlib.Path,
@@ -163,24 +192,20 @@ def test_marker_specific_python_requirements_resolve_independently(
     tmp_path: pathlib.Path,
 ) -> None:
     """Two locked versions are selected by each requirement's own marker line."""
-    _write(
+    _write_uv_project(
         tmp_path,
-        "pyproject.toml",
-        '[project]\nname = "demo"\nversion = "0.1.0"\n'
-        "dependencies = [\n"
+        _DEMO_PROJECT + "dependencies = [\n"
         "  \"typing-extensions==4.12.0; python_version < '3.13'\",\n"
         "  \"typing-extensions==4.13.0; python_version >= '3.13'\",\n"
         "]\n",
-    )
-    _write(
-        tmp_path,
-        "uv.lock",
-        'version = 1\n\n[[package]]\nname = "demo"\nversion = "0.1.0"\n'
-        'source = { virtual = "." }\ndependencies = [\n'
+        "dependencies = [\n"
         '  { name = "typing-extensions", version = "4.12.0" },\n'
         '  { name = "typing-extensions", version = "4.13.0" },\n'
-        ']\n\n[[package]]\nname = "typing-extensions"\nversion = "4.12.0"\n\n'
-        '[[package]]\nname = "typing-extensions"\nversion = "4.13.0"\n',
+        "]\n",
+        packages=(
+            '[[package]]\nname = "typing-extensions"\nversion = "4.12.0"\n\n'
+            '[[package]]\nname = "typing-extensions"\nversion = "4.13.0"\n'
+        ),
     )
 
     declared = [
@@ -196,6 +221,97 @@ def test_marker_specific_python_requirements_resolve_independently(
     assert by_marker["python_version >= '3.13'"]["resolved"]["package_id"] == (
         "typing-extensions 4.13.0"
     )
+
+
+def test_matching_specifiers_with_distinct_markers_resolve_independently(
+    tmp_path: pathlib.Path,
+) -> None:
+    """One specifier under disjoint markers keeps each requirement's lock edge."""
+    _write_uv_project(
+        tmp_path,
+        _DEMO_PROJECT + "dependencies = [\n"
+        "  \"dep>=1,<2; python_version < '3.13'\",\n"
+        "  \"dep>=1,<2; python_version >= '3.13'\",\n"
+        "]\n",
+        "dependencies = [\n" + _MARKER_EDGES + "]\n",
+    )
+
+    declared = [
+        item
+        for item in build_dependency_family_envelope(tmp_path)["declarations"]
+        if item["package"] == "dep"
+    ]
+    by_marker = {item["markers"]: item for item in declared}
+
+    assert by_marker["python_version < '3.13'"]["resolved"]["package_id"] == (
+        "dep 1.2.0"
+    )
+    assert by_marker["python_version >= '3.13'"]["resolved"]["package_id"] == (
+        "dep 1.4.0"
+    )
+
+
+def test_a_declaration_spanning_disjoint_markers_stays_indeterminate(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A marker-free declaration cannot borrow one fork's marker-bound edge."""
+    _write_uv_project(
+        tmp_path,
+        _DEMO_PROJECT + 'dependencies = ["dep>=1,<2"]\n',
+        "dependencies = [\n" + _MARKER_EDGES + "]\n",
+    )
+
+    resolved = next(
+        item["resolved"]
+        for item in build_dependency_family_envelope(tmp_path)["declarations"]
+        if item["package"] == "dep"
+    )
+
+    assert resolved["package_id"] is None
+    assert resolved["reason"] is not None
+
+
+@pytest.mark.parametrize(
+    ("pyproject_section", "lock_table", "declared_section"),
+    [
+        pytest.param(
+            '[project.optional-dependencies]\ntest = ["dep>=1,<2"]\n',
+            "[package.optional-dependencies]",
+            "optional-dependencies:test",
+            id="extra",
+        ),
+        pytest.param(
+            '[dependency-groups]\ntest = ["dep>=1,<2"]\n',
+            "[package.dev-dependencies]",
+            "dependency-groups:test",
+            id="dependency-group",
+        ),
+    ],
+)
+def test_python_lanes_resolve_through_their_own_lock_edges(
+    tmp_path: pathlib.Path,
+    pyproject_section: str,
+    lock_table: str,
+    declared_section: str,
+) -> None:
+    """The collector resolves an extra or group via its own lane's lock edges."""
+    _write_uv_project(
+        tmp_path,
+        _DEMO_PROJECT + 'dependencies = ["dep>=1,<2"]\n\n' + pyproject_section,
+        "dependencies = [\n"
+        '  { name = "dep", version = "1.4.0" },\n]\n\n'
+        f"{lock_table}\ntest = [\n"
+        '  { name = "dep", version = "1.2.0" },\n]\n',
+    )
+
+    declared = {
+        item["section"]: item
+        for item in build_dependency_family_envelope(tmp_path)["declarations"]
+        if item["package"] == "dep"
+    }
+
+    assert declared["dependencies"]["resolved"]["package_id"] == "dep 1.4.0"
+    assert declared[declared_section]["resolved"]["package_id"] == "dep 1.2.0"
 
 
 def test_a_uv_workspace_member_uses_the_root_lock_and_owner_edges(

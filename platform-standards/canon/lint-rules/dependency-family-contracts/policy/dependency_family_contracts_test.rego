@@ -550,13 +550,18 @@ test_action_pin_unreviewed if {
   profile(findings) == {["DF-009", "noncompliant"]}
 }
 
-# The same project covered by pip and uv is updated twice.
 # A reviewed exception removes that manifest's declaration from the tuple
-# check. The only ceiling on maturin is in the exempted manifest, so honouring
-# the exemption leaves the tuple unprotected: DF-002. Reading the exempted
-# declaration would find a bound and report nothing.
+# check. The root declaration carries the only ceiling and the exempted nested
+# declaration is unbounded, so honouring the exemption leaves the tuple
+# protected; without the exemption the nested declaration would be DF-002.
 test_tuple_exemption_excludes_its_declarations if {
   findings := policy.deny with input as data.fixtures.tuple_exemption_elsewhere
+  ids(findings) == set()
+}
+
+test_tuple_without_exemption_is_unprotected if {
+  without := object.union(data.fixtures.tuple_exemption_elsewhere, {"exceptions": []})
+  findings := policy.deny with input as without
   ids(findings) == {"DF-002"}
 }
 

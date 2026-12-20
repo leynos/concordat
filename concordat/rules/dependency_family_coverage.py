@@ -146,7 +146,7 @@ class CoverageContext(typ.NamedTuple):
 
 
 def declaration_type(ecosystem: str, section: str) -> str | None:
-    """Return the dependency type Dependabot reads for one declaration.
+    """Return the dependency type one manifest section records for pip.
 
     Dependabot decides a pip dependency's type from the group its parser
     recorded, and its production check names only `default`, `install_requires`
@@ -161,8 +161,14 @@ def declaration_type(ecosystem: str, section: str) -> str | None:
     production and every other extra is development. The documentation calls
     all optional dependencies production, and that disagreement is an open bug
     (dependabot-core#10606); until it is fixed, the implementation is what the
-    service does. Cargo and uv groups do not support `dependency-type`
-    grouping, so those declarations match any group.
+    service does.
+
+    This is the per-section input to the collector's project-wide effective
+    kind: Dependabot merges a package's requirements in one project into one
+    dependency whose groups are the union, so the collector applies production
+    to every declaration of a package that is production anywhere in the
+    project. Cargo and uv groups do not support `dependency-type` grouping, so
+    those declarations match any group.
 
     Returns
     -------

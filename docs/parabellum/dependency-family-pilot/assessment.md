@@ -5,7 +5,7 @@ Report-only audit of four pinned consumers against the
 written and no scheduled or estate-wide CI was dispatched.
 
 - Date: 2026-12-19.
-- Rule package: `dependency-family-contracts` v0.6.14.
+- Rule package: `dependency-family-contracts` v0.6.15.
 - Relationship data:
   `platform-standards/canon/data/dependency-families.yaml`, SHA-256
   `2571ad9b3e3baa6108cba36ff407d50a12a5e544f6f2ea50c1447fb66da70386`.
@@ -33,14 +33,14 @@ head, so the result can be reproduced after the branches move.
 | netsuke        | noncompliant | DF-008: no native `pip` entry                                                                                                     |
 
 Every run since v0.4.1, including the rebased #456 floor evidence and the
-v0.6.9, v0.6.10, v0.6.11, v0.6.12, v0.6.13 and v0.6.14 corrections to source,
-lane, consistent per-job holdback and grouping evaluation across workspace
-member and root jobs, per-job shadowed and missing narrow-group diagnostics,
-`dependency-type`, target-branch, ancestor-workspace, inherited
-`default-features` and multi-ecosystem precedence handling, reproduces these
-verdicts at the same pinned revisions: the collector corrections changed how
-facts are established, not which relationship these four repositories leave
-unprotected.
+v0.6.9, v0.6.10, v0.6.11, v0.6.12, v0.6.13, v0.6.14 and v0.6.15 corrections to
+source, lane, consistent per-job holdback and grouping evaluation across
+workspace member and root jobs, per-job shadowed and missing narrow-group
+diagnostics, tuple-exemption coverage, `dependency-type`, target-branch,
+ancestor-workspace, inherited `default-features` and multi-ecosystem precedence
+handling, reproduces these verdicts at the same pinned revisions: the collector
+corrections changed how facts are established, not which relationship these
+four repositories leave unprotected.
 
 ## Hypothesis assessment
 
