@@ -7,12 +7,13 @@ from __future__ import annotations
 import dataclasses
 import typing as typ
 from contextlib import contextmanager
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import pygit2
 from pygit2 import RemoteCallbacks, Repository, Signature
-from ruamel.yaml import YAML
+from ruamel.yaml import YAML, YAMLError
 
 from .errors import ConcordatError
 from .gitutils import build_remote_callbacks
@@ -25,7 +26,6 @@ from .platform_standards import (
 )
 
 CONCORDAT_FILENAME = ".concordat"
-CONCORDAT_DOCUMENT = {"enrolled": True}
 COMMIT_MESSAGE = "chore: enrol repository with concordat"
 DISENROL_COMMIT_MESSAGE = "chore: disenrol repository with concordat"
 ERROR_NO_REPOSITORIES = "At least one repository must be provided."
@@ -225,11 +225,6 @@ class DisenrollmentOutcome:
         return _format_outcome(self.repository, status_parts)
 
 
-_yaml = YAML(typ="safe")
-_yaml.version = (1, 2)
-_yaml.default_flow_style = False
-
-
 def enrol_repositories(
     repositories: typ.Sequence[str],
     *,
@@ -400,7 +395,9 @@ def _enrol_repository(
             github_owner,
             specification,
         )
-        created = _ensure_concordat_document(context.location)
+        created = _set_enrolled_value(
+            context.location, value=True, specification=specification
+        )
         if not created:
             platform_result = None
             if force:
@@ -676,70 +673,28 @@ def _push_document(repository: Repository, callbacks: RemoteCallbacks | None) ->
         raise _push_failed_error(error) from error
 
 
-def _write_document(destination: Path, document: dict[str, object]) -> None:
-    """Write *document* as YAML to *destination*, creating parent directories."""
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    with destination.open("w", encoding="utf-8") as handle:
-        _yaml.dump(document, handle)
-
-
-def _ensure_concordat_document(location: Path) -> bool:
-    """Write the enrolment document unless the repository is already enrolled.
-
-    Returns
-    -------
-    bool
-        True when the document was written, and False when it already enrolled
-        the repository.
-    """
-    destination = location / CONCORDAT_FILENAME
-    if destination.exists():
-        existing = _load_yaml(destination)
-        if isinstance(existing, dict):
-            mapping = typ.cast("dict[str, object]", existing)
-            enrolled_value = mapping.get("enrolled")
-            if isinstance(enrolled_value, bool) and enrolled_value is True:
-                return False
-
-    _write_document(destination, dict(CONCORDAT_DOCUMENT))
-    return True
-
-
 def _set_enrolled_value(location: Path, *, value: bool, specification: str) -> bool:
-    """Set the enrolled flag in the document and return whether it changed.
-
-    Returns
-    -------
-    bool
-        True when the flag was changed, and False when it already held *value*.
-
-    Raises
-    ------
-    _missing_document_error
-        Builds the ConcordatError raised when the document does not exist.
-    _invalid_document_error
-        Builds the ConcordatError raised when the document is not a mapping,
-        or its ``enrolled`` value is not a boolean.
-    """
+    """Update only the enrolment flag, retaining repository policy and comments."""
     destination = location / CONCORDAT_FILENAME
-    if not destination.exists():
-        raise _missing_document_error(specification)
-
-    existing = _load_yaml(destination)
-    if not isinstance(existing, dict):
+    yaml = YAML(typ="rt")
+    yaml.version = (1, 2)
+    yaml.preserve_quotes = True
+    document = _load_yaml(destination, yaml, allow_missing=value)
+    if not isinstance(document, dict):
         raise _invalid_document_error(specification)
 
-    mapping = typ.cast("dict[str, object]", existing)
+    mapping = typ.cast("dict[str, object]", document)
     current = mapping.get("enrolled")
-    if not isinstance(current, bool):
+    if not value and not isinstance(current, bool):
         raise _invalid_document_error(specification)
-
     if current is value:
         return False
 
-    updated = dict(mapping)
-    updated["enrolled"] = value
-    _write_document(destination, updated)
+    mapping["enrolled"] = value
+    # Finish serialization before opening the existing policy for writing.
+    output = StringIO()
+    yaml.dump(mapping, output)
+    destination.write_text(output.getvalue(), encoding="utf-8")
     return True
 
 
@@ -790,12 +745,16 @@ def _guard_slug_format(slug: str, specification: str) -> None:
     raise ConcordatError(detail)
 
 
-def _load_yaml(path: Path) -> object:
-    """Load a YAML file, treating an empty document as an empty mapping."""
+def _load_yaml(path: Path, yaml: YAML, *, allow_missing: bool) -> object:
+    """Treat a blank file as a new mapping without coercing falsy YAML values."""
     try:
-        with path.open("r", encoding="utf-8") as handle:
-            return _yaml.load(handle) or {}
-    except OSError as error:
+        source = path.read_text(encoding="utf-8")
+        return yaml.load(source) if source.strip() else {}
+    except FileNotFoundError as error:
+        if allow_missing:
+            return {}
+        raise _read_error(path, error) from error
+    except (OSError, UnicodeError, YAMLError) as error:
         raise _read_error(path, error) from error
 
 
