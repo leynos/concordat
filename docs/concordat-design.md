@@ -3300,11 +3300,17 @@ the initializer runs before the binding and stays the free function's; an
 initializer whose block expression is introduced by a keyword (`unsafe { .. }`,
 `async { .. }`, `async move { .. }`, `const { .. }` or `loop { .. }`) is
 skipped as the initializer rather than read as the guard body, so the binding
-still governs the guarded block; only the first brace directly after `match` is
-a block scrutinee (`match { hook() } { .. }`), while an earlier match's closed
-body (`match flag { .. } if flag { .. }`) is not skipped as one, so a closure
-in the later `if` is still deferred), and a borrowed binding such as
-`let ref configure = ..`), a call written as a path or method
+still governs the guarded block; a nested `if` initializer
+(`if let Some(configure) = if ready { Some(hook) } else { None } { .. }`) is
+read whole, including its branches, so its braces are not taken for the guard
+body, and a leading `&&` (`if let configure = &&configure(..) {}`) is prefix
+borrowing rather than a let-chain separator, so the borrowed call stays before
+the binding's scope; a first brace directly after `match` is a block scrutinee
+(`match { hook() } { .. }`), including a block introduced by `unsafe`, `async`,
+`async move`, `const` or `loop` (`match unsafe { hook() } { .. }`), while an
+earlier match's closed body (`match flag { .. } if flag { .. }`) is not skipped
+as one, so a closure in the later `if` is still deferred), and a borrowed
+binding such as `let ref configure = ..`), a call written as a path or method
 (`support::configure(..)`, however it is spaced around the separator), a name a
 `use` item could import, or a helper that reassigns the parameter, redeclares
 its name, or rebinds it with a loop pattern
@@ -3468,48 +3474,50 @@ a block in the condition (`else if ({ b }) { .. }`, `else if { b } { .. }`,
 including when the body brace follows without space) is not taken for the arm's
 body; a nested `if` expression in the condition
 (`else if if b { true } else { false } { .. }`) is read whole, including its
-`else` branches, so its braces are not taken for the arm's body either. A cargo
-subcommand is the first word the arguments give that is neither an option nor
-an option's value (`--color always nextest` runs `nextest`, while
-`cargo help build` prints help), so an option's value is not mistaken for the
-subcommand, and a value the reader cannot see fills its option's slot rather
-than ending the read. A conditional word never fills an option's value slot,
-because the path that skips its block gives the next word as the value:
-`--color`, a conditional `never`, then `always` is `--color always` on the path
-that skips the block. A conditional word likewise cannot hide the subcommand on
-the path that skips its block, so a `help` inside an `if` leaves an
-unconditional `build` still compiling, and each arm of a fully paired chain is
-read for its own subcommand, so a `metadata` in the `if` arm does not hide the
-`build` in its `else` arm. On the path that runs its block a conditional word
-keeps its position, so `if show { command.args(["help", "build"]); }` gives
-`help` before `build` when the block runs and `build` is its topic rather than
-the subcommand. A run with no unconditional subcommand at all is compiled when
-any path names one, so a `metadata` in one block beside a `build` in another
-still compiles when only the build's block runs, and two conditional words
-before a topic are each read as a possible subcommand. A `-h` or `--help` given
-on every path makes cargo print help whatever the subcommand is, while one
-added inside a block does not excuse the build on the path that skips it. A
-help flag given in the block that also holds a conditional subcommand travels
-with it, so `if show { command.args(["build", "--help"]); }` compiles nothing,
-unless a short circuit may skip the flag (`query && command.arg("--help")`),
-which leaves the word without help on the path that takes the left side. Each
-path is read from the words it gives and not from one flattened list, so a
-`build` in a block that a path skips is not that path's subcommand and a later
-`metadata` is still read on its own. A help flag in one arm excuses only the
-path through that arm, so a `build --help` in the `if` arm does not excuse the
-`check` its `else` arm runs, while a help flag in every arm excuses the whole
-run, and an arm holding only options is still a path when the choice is fully
-paired. A word after a `--` belongs to the program the command runs, not to
-cargo, and a `--` given only on some path is still a separator on that path, so
-a help flag written after it is passed to the program and does not excuse the
-build, whether the separator is unconditional or given in a conditional block
-beside the flag (`if show { command.args(["test", "--", "--help"]); }`), and a
-plain compiling word after a separator is not cargo's either; a `--` in one arm
-of a fully paired choice applies only to that arm's path, so the other arm's
-later `--help` is still cargo's. The words of one guarded `.args(..)` call
-travel together, so a guarded `["help", "build"]` gives both or neither. A word
-is the text its string literal has at run time, so an escape (`\x64`, `\u{64}`)
-is decoded and cannot hide `build` or `--version` from the read, and an escaped
+`else` branches, so its braces are not taken for the arm's body either, and a
+condition nested past the shared depth budget declines the read rather than
+exhausting the interpreter's recursion limit. A cargo subcommand is the first
+word the arguments give that is neither an option nor an option's value
+(`--color always nextest` runs `nextest`, while `cargo help build` prints
+help), so an option's value is not mistaken for the subcommand, and a value the
+reader cannot see fills its option's slot rather than ending the read. A
+conditional word never fills an option's value slot, because the path that
+skips its block gives the next word as the value: `--color`, a conditional
+`never`, then `always` is `--color always` on the path that skips the block. A
+conditional word likewise cannot hide the subcommand on the path that skips its
+block, so a `help` inside an `if` leaves an unconditional `build` still
+compiling, and each arm of a fully paired chain is read for its own subcommand,
+so a `metadata` in the `if` arm does not hide the `build` in its `else` arm. On
+the path that runs its block a conditional word keeps its position, so
+`if show { command.args(["help", "build"]); }` gives `help` before `build` when
+the block runs and `build` is its topic rather than the subcommand. A run with
+no unconditional subcommand at all is compiled when any path names one, so a
+`metadata` in one block beside a `build` in another still compiles when only
+the build's block runs, and two conditional words before a topic are each read
+as a possible subcommand. A `-h` or `--help` given on every path makes cargo
+print help whatever the subcommand is, while one added inside a block does not
+excuse the build on the path that skips it. A help flag given in the block that
+also holds a conditional subcommand travels with it, so
+`if show { command.args(["build", "--help"]); }` compiles nothing, unless a
+short circuit may skip the flag (`query && command.arg("--help")`), which
+leaves the word without help on the path that takes the left side. Each path is
+read from the words it gives and not from one flattened list, so a `build` in a
+block that a path skips is not that path's subcommand and a later `metadata` is
+still read on its own. A help flag in one arm excuses only the path through
+that arm, so a `build --help` in the `if` arm does not excuse the `check` its
+`else` arm runs, while a help flag in every arm excuses the whole run, and an
+arm holding only options is still a path when the choice is fully paired. A
+word after a `--` belongs to the program the command runs, not to cargo, and a
+`--` given only on some path is still a separator on that path, so a help flag
+written after it is passed to the program and does not excuse the build,
+whether the separator is unconditional or given in a conditional block beside
+the flag (`if show { command.args(["test", "--", "--help"]); }`), and a plain
+compiling word after a separator is not cargo's either; a `--` in one arm of a
+fully paired choice applies only to that arm's path, so the other arm's later
+`--help` is still cargo's. The words of one guarded `.args(..)` call travel
+together, so a guarded `["help", "build"]` gives both or neither. A word is the
+text its string literal has at run time, so an escape (`\x64`, `\u{64}`) is
+decoded and cannot hide `build` or `--version` from the read, and an escaped
 quote does not end the literal early. A malformed escape Rust rejects (`\xFF`
 above ASCII, or `\u{_62}` with a separator before its first hex digit) is not
 decoded; a Unicode escape's digits may be separated by underscores, which are

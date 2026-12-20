@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import typing as typ
 
+from concordat.rules.nested_cargo_guards import (
+    _condition_operand_start,
+    _guard_body,
+)
 from concordat.rules.nested_cargo_match import in_match_pattern, match_arm_binds
+from concordat.rules.nested_cargo_runs import _else_body_brace
 from concordat.rules.nested_cargo_shadows import file_index, shadowed
 from concordat.rules.rust_source import mask_literals
 from tests.unit.nested_cargo_nextest_support import ids_for
@@ -325,6 +330,54 @@ def test_match_arm_binds_keeps_spaced_and_adjacent_block_scrutinees() -> None:
         assert not match_arm_binds(masked, "target", 0, second)
 
 
+UNSAFE_BLOCK_SCRUTINEE = (
+    'match unsafe { Some(target) } { Some(target) => target.arg("metadata"), '
+    'None => target.arg("build") }'
+)
+
+
+def test_match_ownership_accepts_keyword_prefixed_scrutinee_blocks() -> None:
+    """Keyword-prefixed block scrutinees still open the pattern scope."""
+    patterns = (
+        "match unsafe { true } { |true | false => () }",
+        "match async move { true } { |true | false => () }",
+        "match const { true } { |true | false => () }",
+        "match loop { break true; } { |true | false => () }",
+    )
+    for pattern in patterns:
+        masked_pattern = mask_literals(pattern)
+        assert in_match_pattern(masked_pattern, masked_pattern.index("|"))
+
+    masked = mask_literals(UNSAFE_BLOCK_SCRUTINEE)
+    first = masked.index("target.arg(")
+    second = masked.index("target.arg(", first + 1)
+    assert match_arm_binds(masked, "target", 0, first)
+    assert not match_arm_binds(masked, "target", 0, second)
+
+
+MATCH_UNSAFE_SCRUTINEE_SHADOW = (
+    "use std::process::Command;\n"
+    "fn configure(target: &mut Command) {\n"
+    '    target.arg("build").status().unwrap();\n'
+    "}\n"
+    "fn noop(_target: &mut Command) {}\n"
+    "fn run() {\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    "    let _ = match unsafe { Some(noop as fn(&mut Command)) } {\n"
+    "        Some(configure) => configure(&mut command),\n"
+    "        None => {}\n"
+    "    };\n"
+    "}\n"
+)
+
+
+def test_a_keyword_prefixed_match_scrutinee_keeps_the_arm_binding(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The bound callback is not attributed to the same-named free helper."""
+    assert ids_for(tmp_path, MATCH_UNSAFE_SCRUTINEE_SHADOW) == set()
+
+
 LET_CHAIN_DESTRUCTURED_SHADOW = (
     "use std::process::Command;\n"
     "fn configure(target: &mut Command) {\n"
@@ -461,6 +514,97 @@ def test_an_unsafe_block_let_chain_binding_shadows_in_if_and_while(
 ) -> None:
     """The callback inside `unsafe { .. }` is not attributed to the free helper."""
     assert ids_for(tmp_path, LET_CHAIN_UNSAFE_BLOCK_SHADOW) == set()
+
+
+GUARD_NESTED_IF_INITIALIZER = (
+    "use std::process::Command;\n"
+    "fn configure(target: &mut Command) {\n"
+    '    target.arg("build").status().unwrap();\n'
+    "}\n"
+    "fn noop(_target: &mut Command) {}\n"
+    "fn run(ready: bool, other: bool) {\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    "    if let Some(configure) =\n"
+    "        if ready && other {\n"
+    "            Some(noop as fn(&mut Command))\n"
+    "        } else {\n"
+    "            None\n"
+    "        }\n"
+    "    {\n"
+    "        configure(&mut command);\n"
+    "    }\n"
+    "    command.status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_a_nested_if_guard_initializer_keeps_the_outer_body(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The consequent braces belong to the initializer, not the guard body."""
+    assert ids_for(tmp_path, GUARD_NESTED_IF_INITIALIZER) == set()
+
+
+def test_a_nested_if_initializer_is_not_the_guard_body() -> None:
+    """The outer block, after both branches, is the guard body."""
+    source = (
+        "if let Some(configure) = "
+        "if ready && other { Some(noop) } else { None } "
+        "{ configure(&mut command); }"
+    )
+    masked = mask_literals(source)
+    binder = masked.index("Some(configure) =") + len("Some(configure) =")
+    guard = _guard_body(masked, binder)
+    assert guard is not None
+    assert masked[guard + 1 :].lstrip().startswith("configure(&mut")
+
+
+PREFIX_BORROW_GUARD_INITIALIZER = (
+    "use std::process::Command;\n"
+    "fn configure(target: &mut Command) {\n"
+    '    target.arg("build").status().unwrap();\n'
+    "}\n"
+    "fn run() {\n"
+    '    let mut command = Command::new(env!("CARGO"));\n'
+    "    if let configure = &&configure(&mut command) {\n"
+    "        let _ = configure;\n"
+    "    }\n"
+    "    command.status().unwrap();\n"
+    "}\n"
+)
+
+
+def test_prefix_borrowing_in_a_guard_initializer_keeps_the_helper_call(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`&&` borrowing the initializer is not a let-chain separator."""
+    assert ids_for(tmp_path, PREFIX_BORROW_GUARD_INITIALIZER) == {"NC-004"}
+
+
+def test_prefix_borrowing_in_a_guard_initializer_leaves_the_call_before_scope() -> None:
+    """Later operands start after the whole borrowed initializer."""
+    source = "if let configure = &&configure(&mut command) { configure(&mut command); }"
+    masked = mask_literals(source)
+    binder = masked.index("configure =") + len("configure =")
+    guard = _guard_body(masked, binder)
+    assert guard is not None
+    assert _condition_operand_start(masked, binder) == guard
+    assert masked.index("configure(&mut") < guard
+
+
+def test_a_long_else_if_condition_chain_is_declined() -> None:
+    """Deeply nested conditions return -1 instead of recursing forever."""
+    chains = (
+        "else if " + "if b { true } else " * 2000 + "{ false } { work(); }",
+        "else if "
+        + "if " * 2000
+        + "b"
+        + " { true } else { false }" * 2000
+        + " { work(); }",
+    )
+    for source in chains:
+        after = source.index("else") + len("else")
+        assert _else_body_brace(source, after, is_if=True) == -1
 
 
 HELPER_INITIALIZER_WITH_LATER_CALL = (

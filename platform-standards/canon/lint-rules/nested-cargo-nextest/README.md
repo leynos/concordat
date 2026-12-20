@@ -171,14 +171,16 @@ configuration from a repository that needs none:
   `|_: (), configure: fn(&mut Command)|`, a name bound by a `match` arm's
   pattern such as `match callback { configure => configure(&mut command) }`,
   which hides it through the whole arm expression, including past a struct
-  literal in it (`Value { n: 0 }.n + configure(&mut command)`), while only the
-  first brace directly after `match` is a block scrutinee
-  (`match { hook() } { .. }`), and an earlier match's closed body
-  (`match flag { .. } if flag { .. }`) is not skipped as one, so a closure in
-  the later `if` is still deferred; a later arm's call is not hidden by an
-  earlier arm's binding while a call after an earlier call in the same arm has
-  closed (`configure => noop() + configure(..)`) still reaches the bound value,
-  and through the arm's guard as well, because the pattern is in scope there
+  literal in it (`Value { n: 0 }.n + configure(&mut command)`), while a first
+  brace directly after `match` is a block scrutinee
+  (`match { hook() } { .. }`), including a block introduced by `unsafe`,
+  `async`, `async move`, `const` or `loop` (`match unsafe { hook() } { .. }`),
+  and an earlier match's closed body (`match flag { .. } if flag { .. }`) is
+  not skipped as one, so a closure in the later `if` is still deferred; a later
+  arm's call is not hidden by an earlier arm's binding while a call after an
+  earlier call in the same arm has closed
+  (`configure => noop() + configure(..)`) still reaches the bound value, and
+  through the arm's guard as well, because the pattern is in scope there
   (`configure if { configure(&mut command); false } => ..`), a `const` or
   `static` item of that name, mutable or not, in the caller's block or a block
   enclosing it (an item is in scope for its whole block, even before its
@@ -202,22 +204,28 @@ configuration from a repository that needs none:
   initializer whose block expression is introduced by a keyword
   (`unsafe { .. }`, `async { .. }`, `async move { .. }`, `const { .. }` or
   `loop { .. }`) is skipped as the initializer rather than read as the guard
-  body, so the binding still governs the guarded block; a borrowed binding such
-  as `let ref configure = ..`), a call written as a path or method
-  (`support::configure(..)`, however it is spaced around the separator), a name
-  a `use` item could import, or a helper that reassigns the parameter (an
-  assignment reached through a separator, `holder.target = ..`, moves that
-  field rather than the parameter and ends nothing). The parameters read are
-  those of the innermost function whose body holds the call, so a function item
-  declared inside the caller is not mistaken for its scope. The scan does not
-  resolve imports, and a `use` may name an inline module in the same file
-  (`use self::support::configure`) as easily as a helper in another file, so an
-  imported name is declined either way; a glob import (`use support::*`,
-  `use support::{*}`) spells no name but could bring any in, so it declines
-  every handoff in the file. A helper whose body names the caller's binding is
-  declined too: rewriting its receiving parameter to that name would make the
-  helper's own uses of it read as the caller's. So is a helper whose receiving
-  parameter a closure rebinds in its own `|..|` list
+  body, so the binding still governs the guarded block; a nested `if`
+  initializer
+  (`if let Some(configure) = if ready { Some(hook) } else { None } { .. }`) is
+  read whole, including its branches, so its braces are not taken for the guard
+  body; a leading `&&` in an initializer
+  (`if let configure = &&configure(..) {}`) can be prefix borrowing rather than
+  a let-chain separator, so the borrowed call stays before the binding's scope;
+  a borrowed binding such as `let ref configure = ..`), a call written as a
+  path or method (`support::configure(..)`, however it is spaced around the
+  separator), a name a `use` item could import, or a helper that reassigns the
+  parameter (an assignment reached through a separator, `holder.target = ..`,
+  moves that field rather than the parameter and ends nothing). The parameters
+  read are those of the innermost function whose body holds the call, so a
+  function item declared inside the caller is not mistaken for its scope. The
+  scan does not resolve imports, and a `use` may name an inline module in the
+  same file (`use self::support::configure`) as easily as a helper in another
+  file, so an imported name is declined either way; a glob import
+  (`use support::*`, `use support::{*}`) spells no name but could bring any in,
+  so it declines every handoff in the file. A helper whose body names the
+  caller's binding is declined too: rewriting its receiving parameter to that
+  name would make the helper's own uses of it read as the caller's. So is a
+  helper whose receiving parameter a closure rebinds in its own `|..|` list
   (`|_: (), target: &mut Command| target.arg(..)`), because that `target` is
   the closure's argument, not the command the helper was given. A loop pattern
   that rebinds the receiving parameter (`for (target,) in [(other,)] { .. }`)
@@ -278,10 +286,12 @@ configuration from a repository that needs none:
   when the body brace follows without space) is not taken for the arm's body; a
   nested `if` expression in the condition
   (`else if if b { true } else { false } { .. }`) is read whole, including its
-  `else` branches, so its braces are not taken for the arm's body either. A `;`
-  inside a block argument of the command's own call does not end the statement,
-  so `command.arg({ let flag = "--quiet"; flag }).status()` keeps its launch,
-  and the same holds for a block argument to any builder method on the chain
+  `else` branches, so its braces are not taken for the arm's body either, and a
+  condition nested past the depth budget declines the read rather than
+  exhausting the interpreter's recursion limit. A `;` inside a block argument
+  of the command's own call does not end the statement, so
+  `command.arg({ let flag = "--quiet"; flag }).status()` keeps its launch, and
+  the same holds for a block argument to any builder method on the chain
   (`Command::new("cargo").current_dir({ let dir = "."; dir })`); a `;` inside
   square brackets is an array repeat (`[value; count]`) rather than a statement
   end. Every run of a `rustc` command that launches must be a probe, while any

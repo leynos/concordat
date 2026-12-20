@@ -289,6 +289,10 @@ def _arm_body_closes(mark: str, depth: int, *, in_body: bool, body_depth: int) -
 # `if` beside the call (`if flag {}`) would otherwise be read as an arm guard
 # whose condition is a pattern.
 _MATCH: typ.Final = re.compile(r"\bmatch\b")
+# Keywords that can prefix a block expression used directly as a scrutinee.
+_SCRUTINEE_BLOCK_PREFIX: typ.Final = re.compile(
+    r"^\s*(?:async(?:\s+move)?|unsafe|const|loop)\s*$"
+)
 
 
 def _opens_a_match(masked: str, base: int, brace: int) -> bool:
@@ -298,8 +302,9 @@ def _opens_a_match(masked: str, base: int, brace: int) -> bool:
     body brace is confirmed by reading the scrutinee from the keyword to it:
     `match (a, b) { .. }` holds brackets before its body, and each is matched
     rather than mistaken for the boundary. A scrutinee that is itself a block
-    (`match { hook() } { .. }`) is skipped whole, so the arm list is the brace
-    after it rather than the scrutinee's own brace.
+    (`match { hook() } { .. }`) or a keyword-prefixed block
+    (`match unsafe { hook() } { .. }`) is skipped whole, so the arm list is the
+    brace after it rather than the scrutinee's own brace.
 
     Returns
     -------
@@ -322,11 +327,12 @@ def _arm_brace_of(
 ) -> bool:
     """Report whether the match's first item opens the block at *brace*.
 
-    A scrutinee that is itself a block (`match { hook() } { .. }`) begins
-    directly after the `match` keyword, so that brace is skipped whole and the
-    arm list is the brace after it. Any other first brace is the arm list
-    itself: an earlier match's body (`match flag { .. } if flag { .. }`) must
-    not be skipped as though it were this match's scrutinee.
+    A scrutinee that is itself a block (`match { hook() } { .. }`) or a
+    keyword-prefixed block (`match unsafe { hook() } { .. }`) begins before
+    the arm list, so that brace is skipped whole and the arm list is the brace
+    after it. Any other first brace is the arm list itself: an earlier match's
+    body (`match flag { .. } if flag { .. }`) must not be skipped as though it
+    were this match's scrutinee.
 
     Returns
     -------
@@ -339,7 +345,8 @@ def _arm_brace_of(
     index, char = item
     if char != "{":
         return False
-    if not masked[after:index].strip():
+    prefix = masked[after:index]
+    if not prefix.strip() or _SCRUTINEE_BLOCK_PREFIX.match(prefix):
         close = scan_balanced(masked, index)
         if close is None:
             return False

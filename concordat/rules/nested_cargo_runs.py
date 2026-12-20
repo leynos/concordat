@@ -37,6 +37,10 @@ from .rust_source import blank_comments, scan_balanced
 if typ.TYPE_CHECKING:
     from .nested_cargo_window import Window
 
+# Nested `if` expressions are bounded so a long chain declines instead of
+# exhausting Python's recursion limit.
+_MAX_IF_DEPTH: typ.Final = 64
+
 
 def _depth_at(masked_statement: str, at: int, start_depth: int) -> int:
     """Return the block depth the text at *at* is reached at.
@@ -481,13 +485,16 @@ class _ConditionScan(typ.NamedTuple):
     expects_operand: bool
 
 
-def _if_body_brace(masked: str, index: int) -> int:
+def _if_body_brace(masked: str, index: int, *, depth: int = 0) -> int:
     """Return the body brace of an `if` condition scanned from *index*.
 
     A nested `if` expression is read whole, including its `else` branches, so
     its braces and `else` are not mistaken for the enclosing arm's body. A
     block written where an operand is expected is a condition expression; once
     an operand is complete, the next brace opens the body.
+
+    *depth* bounds nested `if` expressions; a nested one is scanned at the next
+    depth and declined when the shared budget is exhausted.
 
     Returns
     -------
@@ -496,14 +503,14 @@ def _if_body_brace(masked: str, index: int) -> int:
     """
     scan = _ConditionScan(index, expects_operand=True)
     while 0 <= scan.index < len(masked):
-        scan, body = _condition_scan_step(masked, scan)
+        scan, body = _condition_scan_step(masked, scan, depth=depth)
         if body >= 0:
             return body
     return -1
 
 
 def _condition_scan_step(
-    masked: str, scan: _ConditionScan
+    masked: str, scan: _ConditionScan, *, depth: int = 0
 ) -> tuple[_ConditionScan, int]:
     """Return the scan after one condition token and any body brace found.
 
@@ -522,7 +529,7 @@ def _condition_scan_step(
     if char == "{":
         return _condition_brace_step(masked, index, scan)
     if _keyword_at(masked, index, "if"):
-        return _nested_if_scan(masked, index), -1
+        return _nested_if_scan(masked, index, depth=depth + 1), -1
     if _is_word_char(char):
         return _ConditionScan(_identifier_end(masked, index), expects_operand=False), -1
     return _condition_symbol_step(masked, index, scan)
@@ -547,7 +554,7 @@ def _condition_brace_step(
     return scan, index
 
 
-def _nested_if_scan(masked: str, index: int) -> _ConditionScan:
+def _nested_if_scan(masked: str, index: int, *, depth: int = 0) -> _ConditionScan:
     """Return a completed-operand scan after the nested `if` at *index*.
 
     Returns
@@ -556,7 +563,7 @@ def _nested_if_scan(masked: str, index: int) -> _ConditionScan:
         The scan past the whole `if` expression, or an unclosed marker when a
         branch cannot be read.
     """
-    end = _nested_if_end(masked, index)
+    end = _nested_if_end(masked, index, depth=depth)
     return _ConditionScan(-1 if end is None else end, expects_operand=False)
 
 
@@ -647,8 +654,11 @@ def _condition_operator(masked: str, index: int) -> str:
     return char if char in "<>+-*/%^&|=!" else ""
 
 
-def _nested_if_end(masked: str, index: int) -> int | None:
+def _nested_if_end(masked: str, index: int, *, depth: int = 0) -> int | None:
     """Return the offset just past the `if` expression ending at *index*.
+
+    Nested condition `if`s and `else if` tails share *depth*; past the budget
+    this declines so a long chain cannot exhaust Python's recursion limit.
 
     Returns
     -------
@@ -656,16 +666,18 @@ def _nested_if_end(masked: str, index: int) -> int | None:
         The offset after the whole `if` expression and its `else` tail, or
         None when a branch cannot be read.
     """
-    body = _if_body_brace(masked, index + len("if"))
+    if depth > _MAX_IF_DEPTH:
+        return None
+    body = _if_body_brace(masked, index + len("if"), depth=depth)
     if body < 0:
         return None
     close = scan_balanced(masked, body)
     if close is None:
         return None
-    return _else_tail_end(masked, close)
+    return _else_tail_end(masked, close, depth=depth)
 
 
-def _else_tail_end(masked: str, after: int) -> int | None:
+def _else_tail_end(masked: str, after: int, *, depth: int = 0) -> int | None:
     """Return the offset after an `if` expression's optional `else` tail.
 
     Returns
@@ -679,7 +691,7 @@ def _else_tail_end(masked: str, after: int) -> int | None:
         return after
     start = _after_space(masked, following + len("else"))
     if _keyword_at(masked, start, "if"):
-        return _nested_if_end(masked, start)
+        return _nested_if_end(masked, start, depth=depth + 1)
     if start >= len(masked) or masked[start] != "{":
         return None
     return scan_balanced(masked, start)

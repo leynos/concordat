@@ -4,8 +4,9 @@ An `if let` or `while let` condition can hold blocks, brackets and chained
 `&& let` operands before the guard body opens. These helpers track bracket
 depth and whether an operand is expected, so a brace in operand position is a
 condition expression and a brace after a completed operand opens the guard
-itself. The scan also tells a binding's initializer apart from the operands
-that follow it in the same chain.
+itself. A nested `if` initializer is read whole, and a leading `&&` counts as
+borrowing rather than a chain separator. The scan also tells a binding's
+initializer apart from the operands that follow it in the same chain.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from __future__ import annotations
 import re
 import typing as typ
 
+from .nested_cargo_runs import _nested_if_end
 from .nested_cargo_syntax import initializer_equals
 from .rust_source import scan_balanced
 
@@ -135,7 +137,8 @@ def _guard_condition_step(
     """Return the next scan position or the offset of a condition boundary.
 
     A top-level `&&` or a brace that opens the guard body stops the scan. A
-    block in operand position is skipped as a condition expression.
+    block or nested `if` in operand position is skipped as a condition
+    expression.
 
     Returns
     -------
@@ -145,38 +148,69 @@ def _guard_condition_step(
     """
     if _at_chain(masked, index, scan):
         return index
-    prefix_end = _block_prefix_end(masked, index) if scan.depth == 0 else None
-    if prefix_end is not None:
-        return prefix_end, _GuardScan(expects_operand=True)
-    if masked[index] == "{" and scan.depth == 0:
-        return _brace_step(masked, index, scan)
+    if scan.depth == 0:
+        expression = _condition_expression(masked, index, scan)
+        if expression is not None:
+            return expression
+        if masked[index] == "{":
+            return _brace_step(masked, index, scan)
     return index + 1, _guard_bracket(masked[index], scan)
 
 
-def _block_prefix_end(masked: str, index: int) -> int | None:
-    """Return the end of a block-expression keyword starting at *index*.
+def _condition_expression(
+    masked: str, index: int, scan: _GuardScan
+) -> tuple[int, _GuardScan] | int | None:
+    """Skip a block prefix or nested `if` expression starting at *index*.
+
+    A block expression prefix leaves the scanner expecting the block operand;
+    a nested `if` expression is read whole so its branches and `&&` operators
+    stay inside the initializer.
 
     Returns
     -------
-    int | None
-        The offset just past the keyword, or None when no block prefix begins
-        at *index*.
+    tuple[int, _GuardScan] | int | None
+        The next scan state, the end of *masked* when a nested `if` is
+        unclosed, or None when no expression keyword starts at *index*.
     """
-    if index and masked[index - 1] == "#":
+    if _raw_prefixed(masked, index):
         return None
     keyword = _BLOCK_PREFIX.match(masked, index)
-    return None if keyword is None else keyword.end()
+    if keyword is not None:
+        return keyword.end(), _GuardScan(expects_operand=True)
+    if not scan.expects_operand or not _keyword_at(masked, index, "if"):
+        return None
+    end = _nested_if_end(masked, index)
+    if end is None:
+        return len(masked)
+    return end, _GuardScan(expects_operand=False)
+
+
+def _raw_prefixed(masked: str, index: int) -> bool:
+    """Report whether a raw identifier prefix `r#` precedes *index*.
+
+    Returns
+    -------
+    bool
+        True when *masked[index - 1]* is `#`.
+    """
+    return bool(index and masked[index - 1] == "#")
 
 
 def _at_chain(masked: str, index: int, scan: _GuardScan) -> bool:
     """Report whether a top-level `&&` separator starts at *index*.
 
+    The left operand must be complete: a leading `&&` can be two prefix
+    borrows in an initializer rather than a chain separator.
+
     Returns
     -------
     bool
-        True when *index* is outside brackets and begins `&&`.
+        True when *index* is outside brackets, follows a completed operand,
+        and begins `&&`.
     """
-    return scan.depth == 0 and masked.startswith("&&", index)
+    return (
+        scan.depth == 0 and not scan.expects_operand and masked.startswith("&&", index)
+    )
 
 
 def _after_space(masked: str, index: int) -> int:
