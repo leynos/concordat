@@ -326,13 +326,34 @@ narrow_keys(rel, update_type, entry) := {key |
 # not selected groups: a catch-all taking every member before a narrow family
 # group hides the narrow group from the selected matches even though it exists
 # and is shadowed. A job whose selected group is already one shared narrow
-# group is not shadowing.
-common_narrow(rel, update_type) := {key |
-	some entry in job_entries(rel, update_type)
-	not job_shared_narrow(rel, update_type, entry)
+# group is not shadowing each job separately: one shadowed job must not
+# suppress the missing-group finding for another job.
+job_common_narrow(rel, update_type, entry) := {key |
 	some key in narrow_keys(rel, update_type, entry)
 	job_narrow_matches(rel, update_type, entry, key)
 	job_has_other_match(rel, update_type, entry, key)
+}
+
+common_narrow(rel, update_type) := {key |
+	some entry in job_entries(rel, update_type)
+	not job_shared_narrow(rel, update_type, entry)
+	some key in job_common_narrow(rel, update_type, entry)
+}
+
+# A job that neither takes the family through one shared narrow group nor has
+# a shadowed narrow group for it needs a narrow group of its own.
+some_job_missing_narrow(rel, update_type) if {
+	some entry in job_entries(rel, update_type)
+	not job_shared_narrow(rel, update_type, entry)
+	count(job_common_narrow(rel, update_type, entry)) == 0
+}
+
+missing_narrow(rel, update_type) if {
+	some_job_missing_narrow(rel, update_type)
+}
+
+missing_narrow(rel, update_type) if {
+	count(job_entries(rel, update_type)) == 0
 }
 
 group_key_exists(keys, wanted) if {
@@ -477,7 +498,7 @@ deny contains finding("DF-001", "noncompliant", first_path(rel), msg) if {
 	not shared_narrow_group(rel, update_type)
 	not partially_held_back(rel, update_type)
 	not fully_held_back(rel, update_type)
-	count(common_narrow(rel, update_type)) == 0
+	missing_narrow(rel, update_type)
 	msg := sprintf(
 		"%s: the %s update class of %s is not taken together by one narrow Dependabot group ahead of the catch-all (taken by: %s); add a group for the family, or record a reviewed exception%s",
 		[

@@ -307,6 +307,20 @@ test_family_multi_group_entry_group_one_member if {
   }
 }
 
+# One shadowed job and one ungrouped job need separate repairs: the shadowed
+# member job is DF-003 (move its group ahead) and the root job with no family
+# group is DF-001 (add one), so neither finding hides the other.
+test_workspace_member_shadowed_root_ungrouped if {
+  findings := policy.deny with input as data.fixtures.workspace_member_shadowed_root_ungrouped
+  ids(findings) == {"DF-001", "DF-003"}
+  some added in findings
+  added.rule_id == "DF-001"
+  contains(added.msg, "add a group for the family")
+  some shadowed in findings
+  shadowed.rule_id == "DF-003"
+  contains(shadowed.msg, "move it ahead of the shadowing group")
+}
+
 # A shadowed narrow group in the workspace-root job is DF-003 even though the
 # member-directory job groups the family cleanly.
 test_workspace_member_grouped_root_shadowed if {

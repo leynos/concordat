@@ -476,7 +476,9 @@ A relationship applies only where the repository declares every member:
   class: each such job must take all members together in one narrow group ahead
   of the catch-all, so a grouped member job does not hide an ungrouped root
   job, and a shadowed narrow group is reported (DF-003) even when a catch-all
-  listed ahead of it takes the whole family first;
+  listed ahead of it takes the whole family first. Each relevant job is
+  classified separately, so a shadowed job does not hide a missing narrow group
+  in another job (DF-001);
 - independently versioned packages (for example maturin with PyO3) need an upper
   bound, a breaking-class `ignore` rule, or a documented `fixed_from` floor on
   a member (DF-002); an exact pin is not one. A relationship may record

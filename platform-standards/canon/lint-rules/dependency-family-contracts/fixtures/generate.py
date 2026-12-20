@@ -802,6 +802,19 @@ SCENARIOS: dict[str, dict[str, str]] = {
         )
         + entries_of(dependabot(CATCH_ALL)),
     },
+    # The member job shadows its narrow family group while the root job has no
+    # narrow family group at all. The shadowed job needs DF-003 (move it ahead)
+    # and the ungrouped root job needs DF-001 (add a group); one shadowed job
+    # must not suppress the other job's missing-group repair.
+    "workspace_member_shadowed_root_ungrouped": {
+        "Cargo.toml": ROOT_WORKSPACE,
+        "native/Cargo.toml": NESTED_MEMBER,
+        "Cargo.lock": LOCK,
+        ".github/dependabot.yml": dependabot(
+            SHADOWING + CATCH_ALL, Location(directory="/native")
+        )
+        + entries_of(dependabot(CATCH_ALL)),
+    },
     # The root job matches every family member with a narrow group, but an
     # earlier group takes pyo3 first. That shadowing in the root job is still
     # a DF-003 split even though the member job groups the family cleanly.

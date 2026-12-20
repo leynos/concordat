@@ -2331,8 +2331,10 @@ records each covering job's selected group and narrow matches per class, and
 every relevant job must take all members together in one narrow group ahead of
 the catch-all, with shadowing checked in that job from every matching narrow
 group, so a catch-all ahead of an existing narrow family group is shadowed
-rather than reported as a missing group. A grouped member job therefore cannot
-hide an ungrouped workspace root job that can split the family, nor a shadowed
+rather than reported as a missing group. Each relevant job is classified
+separately, so a shadowed job reports DF-003 while another job with no narrow
+family group still reports DF-001. A grouped member job therefore cannot hide
+an ungrouped workspace root job that can split the family, nor a shadowed
 narrow group in that job. Independently versioned packages such as maturin and
 PyO3 form a supported tuple that a group cannot select, so a member needs an
 upper bound, a breaking-class `ignore` rule or a recorded `fixed_from` release
