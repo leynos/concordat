@@ -1074,6 +1074,33 @@ SCENARIOS: dict[str, dict[str, str]] = {
         )
         + entries_of(dependabot(FAMILY_MINOR_PATCH, extra=PATCH_FAMILY_IGNORE)),
     },
+    # A multi-ecosystem entry whose entry-level group takes only pyo3 while
+    # its entry patterns miss the family, beside a plain job that ignores both
+    # members. The active multi-ecosystem job keeps pyo3 eligible, so holdback
+    # must use it too and report the partially held-back family instead of
+    # treating both members as held back and suppressing the finding.
+    "family_multi_group_entry_group_one_member": {
+        "Cargo.toml": CARGO,
+        "Cargo.lock": LOCK,
+        ".github/dependabot.yml": define_multi(
+            "version: 2\nupdates:\n"
+            "  - package-ecosystem: cargo\n    directory: /\n"
+            "    multi-ecosystem-group: maturin-pyo3\n"
+            "    patterns: ['serde']\n"
+            "    schedule:\n      interval: daily\n    groups:\n"
+            "      pyo3-only:\n        patterns: ['pyo3']\n"
+            + entries_of(dependabot(NARROW_FAMILY + CATCH_ALL, extra=IGNORE_FAMILY)),
+            MULTI_DEFINITION,
+        ),
+    },
+    # A catch-all listed ahead of an existing narrow family group takes both
+    # members first. The narrow group matches the whole family and is shadowed,
+    # so the repair is DF-003 (move it ahead), not DF-001 (add a group).
+    "catch_all_shadows_family": {
+        "Cargo.toml": CARGO,
+        "Cargo.lock": LOCK,
+        ".github/dependabot.yml": dependabot(CATCH_ALL + NARROW_FAMILY),
+    },
     # The only ceiling on maturin is in the nested manifest the repository has
     # reviewed out of the tuple. Honouring the exemption leaves the tuple
     # unprotected, which is DF-002; reading the exempted declaration would

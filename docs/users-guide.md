@@ -470,11 +470,13 @@ A relationship applies only where the repository declares every member:
   class is held back only when every job that reaches the member ignores it for
   that class. A workspace member is reached by jobs for both its own directory
   and its workspace root, so an ignoring member job does not hide a root job
-  that still updates the member. Grouping is also judged for every job that can
-  update a member in the class: each such job must take all members together in
-  one narrow group ahead of the catch-all, so a grouped member job does not
-  hide an ungrouped root job, and a shadowed narrow group in the root job is
-  still reported (DF-003);
+  that still updates the member. Holdback uses the same relevant jobs as
+  grouping, including a multi-ecosystem entry retained through an entry-level
+  group. Grouping is also judged for every job that can update a member in the
+  class: each such job must take all members together in one narrow group ahead
+  of the catch-all, so a grouped member job does not hide an ungrouped root
+  job, and a shadowed narrow group is reported (DF-003) even when a catch-all
+  listed ahead of it takes the whole family first;
 - independently versioned packages (for example maturin with PyO3) need an upper
   bound, a breaking-class `ignore` rule, or a documented `fixed_from` floor on
   a member (DF-002); an exact pin is not one. A relationship may record
@@ -492,17 +494,16 @@ A relationship applies only where the repository declares every member:
   entry-level narrow group: when the entries' own groups do not take the family
   together for an update class, Dependabot's selection is unverified and the
   family is indeterminate (DF-006) unless every job holds it back for that
-  class. Dependabot builds one job per entry, and an entry that joins a group
-  runs only that group, over the dependencies its `patterns` take, so each
-  declaration records every covering job that can reach it and the rule
-  evaluates grouping for each of them rather than one handling entry. An
-  ecosystem that needs the rest of its dependencies updated keeps a second,
-  plain entry beside the group entry, ignoring the group's members. An entry's
-  `target-branch` is compared with the branch the checkout is reading: an entry
-  targeting another branch covers nothing, one naming the audited branch
-  counts, and when the checkout is detached and its branch is unknown an entry
-  with `target-branch` makes the affected facts indeterminate rather than
-  reporting missing coverage;
+  class. Dependabot builds one job per entry, so each declaration records every
+  covering job that can reach it, through its `patterns`, its multi-ecosystem
+  group or an entry-level group, and the rule evaluates grouping and holdback
+  for each of them rather than one handling entry. An ecosystem that needs the
+  rest of its dependencies updated keeps a second, plain entry beside the group
+  entry, ignoring the group's members. An entry's `target-branch` is compared
+  with the branch the checkout is reading: an entry targeting another branch
+  covers nothing, one naming the audited branch counts, and when the checkout
+  is detached and its branch is unknown an entry with `target-branch` makes the
+  affected facts indeterminate rather than reporting missing coverage;
 - a type identity must resolve to one version in the lock, and to the version
   the declaration names (DF-007). The lock must also record an edge from one
   member to another: two packages that are only siblings under the same project

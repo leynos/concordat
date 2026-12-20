@@ -316,10 +316,21 @@ job_has_other_match(rel, update_type, entry, key) if {
 	[m.entry, m.group] != key
 }
 
+narrow_keys(rel, update_type, entry) := {key |
+	some d in checked_declarations(rel)
+	some key in some_narrow(d, update_type, entry)
+}
+
+# A narrow group is common when it matches every member in a job and another
+# group takes at least one of them first. Start from matching narrow groups,
+# not selected groups: a catch-all taking every member before a narrow family
+# group hides the narrow group from the selected matches even though it exists
+# and is shadowed. A job whose selected group is already one shared narrow
+# group is not shadowing.
 common_narrow(rel, update_type) := {key |
 	some entry in job_entries(rel, update_type)
-	some m in job_matches(rel, update_type, entry)
-	key := [m.entry, m.group]
+	not job_shared_narrow(rel, update_type, entry)
+	some key in narrow_keys(rel, update_type, entry)
 	job_narrow_matches(rel, update_type, entry, key)
 	job_has_other_match(rel, update_type, entry, key)
 }

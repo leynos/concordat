@@ -284,6 +284,29 @@ test_workspace_member_grouped_root_ungrouped if {
   finding.path == "native/Cargo.toml"
 }
 
+# A catch-all ahead of an existing narrow family group hides the narrow group
+# from the selected matches. The narrow group still matches every member and is
+# shadowed, so the repair is DF-003 (move it ahead), never DF-001 (add a group).
+test_catch_all_shadows_family if {
+  findings := policy.deny with input as data.fixtures.catch_all_shadows_family
+  profile(findings) == {["DF-003", "noncompliant"]}
+  every finding in findings {
+    contains(finding.msg, "move it ahead of the shadowing group")
+  }
+}
+
+# A multi-ecosystem job retained by its entry-level group for one member must
+# count in holdback just as it counts in grouping: the plain job's ignore does
+# not hold the whole family back while that active job can still update pyo3.
+test_family_multi_group_entry_group_one_member if {
+  findings := policy.deny with input as data.fixtures.family_multi_group_entry_group_one_member
+  profile(findings) == {["DF-001", "noncompliant"]}
+  every finding in findings {
+    contains(finding.msg, "pyo3-build-config is held back")
+    contains(finding.msg, "pyo3 can still update")
+  }
+}
+
 # A shadowed narrow group in the workspace-root job is DF-003 even though the
 # member-directory job groups the family cleanly.
 test_workspace_member_grouped_root_shadowed if {

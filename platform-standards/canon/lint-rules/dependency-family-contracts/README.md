@@ -34,13 +34,16 @@ indeterminate rather than reporting missing coverage.
   Dependabot runs one job per covering entry and each job applies its own
   `ignore` rules, so a class is held back only when every job that reaches a
   member ignores it for that class; a workspace member is reached by jobs for
-  both its own directory and its workspace root. Grouping is judged for every
-  job that can update a member in the class: each such job must take every
-  member together in one narrow group ahead of the catch-all, so a grouped
-  member job cannot hide an ungrouped workspace-root job that can split the
-  family. Holding every member back within a class on every job that reaches it
-  is not a finding. Every update class a member can receive is checked, not
-  only the one that breaks the current line. A family whose members join one
+  both its own directory and its workspace root. Holdback reads the same
+  relevant jobs as grouping, including a multi-ecosystem entry retained through
+  its entry-level group, so an active job cannot be excluded from holdback
+  while it is still recorded for grouping. Grouping is judged for every job
+  that can update a member in the class: each such job must take every member
+  together in one narrow group ahead of the catch-all, so a grouped member job
+  cannot hide an ungrouped workspace-root job that can split the family.
+  Holding every member back within a class on every job that reaches it is not
+  a finding. Every update class a member can receive is checked, not only the
+  one that breaks the current line. A family whose members join one
   multi-ecosystem group while their entry-level groups disagree is
   indeterminate (DF-006), because Dependabot does not document which selection
   wins. Repair: add a group for the family, or hold the whole family back
@@ -69,8 +72,10 @@ indeterminate rather than reporting missing coverage.
   mask another job that ignores only patch.
 - **DF-003** A narrow group matches every member of a family, but an earlier
   group takes one of them first. Shadowing is judged in each job that can
-  update a member, so a clean narrow group in another job does not excuse it.
-  Repair: move it ahead of the shadowing group.
+  update a member, so a clean narrow group in another job does not excuse it,
+  and it starts from every matching narrow group: a catch-all ahead of an
+  existing narrow family group is still reported as shadowing rather than as a
+  missing group. Repair: move it ahead of the shadowing group.
 - **DF-004** A derived input declared in `.concordat` no longer matches its
   canonical value: a copied Makefile variable, recipe, workflow environment
   value or action input has drifted. Repair: update the occurrence, or record
@@ -211,10 +216,12 @@ data carries no estate-wide version number.
   is DF-006. It never protects a tuple (DF-002), because it selects no
   compatible versions and proves no ABI compatibility. An entry that names an
   undefined group, or whose `patterns` miss the member, is left outside it.
-  Dependabot builds one job per entry and an entry that joins a group runs only
-  that group, so when several entries cover a directory the rule reads the
-  first one that processes the package: a group entry for what its `patterns`
-  take, otherwise one that does not ignore it.
+  Dependabot builds one job per entry, and each declaration records every
+  covering job that can reach it: a multi-ecosystem entry reaches a member
+  through its `patterns` or an entry-level group, and each job's selected and
+  narrow groups and ignore facts are judged separately. When reachability
+  cannot be established, the facts stay indeterminate instead of absorbing the
+  member.
 - Only the identities and edges the lock records are read; no registry is
   contacted and no updater is run.
 - Whether a failure would follow from an unprotected relationship (runtime

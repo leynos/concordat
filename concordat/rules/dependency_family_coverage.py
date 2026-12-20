@@ -232,9 +232,7 @@ def coverage(
         )
     query = _EntryQuery(ecosystem, directories, target, breaking, None)
     jobs = _job_facts(config, covering, query)
-    held_back = _held_back_by_update_type(
-        config, covering, target.package, python=python
-    )
+    held_back = _held_back_by_update_type(jobs)
     index, table = _handling_entry(config, covering, target.package, python=python)
     return {
         **_entry_coverage(config, index, table, query),
@@ -264,20 +262,15 @@ def _ignores_class(rules: list[IgnoreRule], update_type: str) -> bool:
     )
 
 
-def _held_back_by_update_type(
-    config: ConfigFile,
-    covering: list[tuple[int, dict[str, object]]],
-    package: str,
-    *,
-    python: bool,
-) -> dict[str, bool]:
+def _held_back_by_update_type(jobs: list[JobCoverage]) -> dict[str, bool]:
     """Return whether every job that reaches *package* ignores it per class.
 
     Dependabot builds one job per covering entry and each job applies its own
-    `ignore` rules. A member is therefore held back for a class only when
-    every job that can update it ignores it for that class: one ignoring
-    entry beside another that still takes the package leaves the member free
-    to move.
+    `ignore` rules. The relevant jobs are the same ones the grouping facts
+    record: a job that can update a member, including through an entry-level
+    group on a multi-ecosystem entry, prevents the member from being reported
+    held back. A member is held back for a class only when every relevant job
+    ignores it for that class.
 
     Returns
     -------
@@ -285,37 +278,12 @@ def _held_back_by_update_type(
         One answer per update class, false when the package is not in any
         job's scope.
     """
-    scoping = [
-        ignore_rules(entry, package, python=python)
-        for _, entry in covering
-        if _scopes(config, entry, package, python=python)
-    ]
-    if not scoping:
+    if not jobs:
         return dict.fromkeys(UPDATE_TYPES, False)
     return {
-        update_type: all(_ignores_class(rules, update_type) for rules in scoping)
+        update_type: all(job["ignored_by_update_type"][update_type] for job in jobs)
         for update_type in UPDATE_TYPES
     }
-
-
-def _scopes(
-    config: ConfigFile, entry: dict[str, object], package: str, *, python: bool
-) -> bool:
-    """Return whether *entry*'s job can update *package* at all.
-
-    A plain entry covers every dependency in its directories. An entry that
-    joins a multi-ecosystem group runs only that group, so it reaches the
-    package only when its `patterns` take it.
-
-    Returns
-    -------
-    bool
-        Whether the entry's job would consider the package before its
-        `ignore` rules are applied.
-    """
-    if entry.get("multi-ecosystem-group") is None:
-        return True
-    return _multi_group(config, entry, package, python=python) is not None
 
 
 def _is_held_back(

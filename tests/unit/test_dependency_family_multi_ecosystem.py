@@ -288,3 +288,52 @@ def test_a_package_another_entry_handles_does_not_read_as_ignored() -> None:
     fact = coverage(CoverageContext(_split_config()), "uv", ["/"], Target("maturin"))
 
     assert fact["ignored"] is False
+
+
+def test_an_entry_level_group_on_a_multi_ecosystem_entry_counts_for_holdback() -> None:
+    """A job retained through an entry-level group is not held back.
+
+    The multi-ecosystem entry's own `patterns` miss both family members, but
+    its entry-level `pyo3-only` group selects one. Holdback uses the same
+    relevant jobs as the grouping facts: the active job keeps pyo3 eligible,
+    while the plain job holds only pyo3-build-config back.
+    """
+    config = _config(
+        [
+            _entry(
+                "cargo",
+                patterns=["serde"],
+                groups={"pyo3-only": {"patterns": ["pyo3"]}},
+                **{"multi-ecosystem-group": "maturin-pyo3"},
+            ),
+            _entry(
+                "cargo",
+                ignore=[
+                    {"dependency-name": "pyo3"},
+                    {"dependency-name": "pyo3-build-config"},
+                ],
+            ),
+        ],
+        _DEFINED,
+    )
+
+    pyo3 = coverage(CoverageContext(config), "cargo", ["/"], Target("pyo3", "0.28.3"))
+    build_config = coverage(
+        CoverageContext(config),
+        "cargo",
+        ["/"],
+        Target("pyo3-build-config", "0.28.3"),
+    )
+
+    assert [job["entry"] for job in pyo3["jobs"]] == [0, 1]
+    assert [job["entry"] for job in build_config["jobs"]] == [1]
+    assert pyo3["held_back_by_update_type"] == {
+        "major": False,
+        "minor": False,
+        "patch": False,
+    }
+    assert build_config["held_back_by_update_type"] == {
+        "major": True,
+        "minor": True,
+        "patch": True,
+    }
