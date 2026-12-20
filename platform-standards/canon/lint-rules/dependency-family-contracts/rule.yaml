@@ -53,7 +53,7 @@ description: >-
   makes the package production throughout that project. A repository may
   record a reviewed exception in `.concordat`. Report-only: this rule
   declares no mutations and writes no configuration.
-version: 0.6.15
+version: 0.6.16
 sensor:
   type: conftest
   input: policy-input/dependency-family-contracts

@@ -13,6 +13,7 @@ import posixpath
 import typing as typ
 
 from .dependency_family_coverage import mapping, normalise, sequence
+from .dependency_family_markers import markers_equivalent
 from .dependency_family_resolution_facts import (
     Resolution,
     entries,
@@ -236,9 +237,9 @@ def _lane_edges(owner: dict[str, object], lane: Lane) -> list[object]:
     """Return the owner's edges for the lane the declaration sits in.
 
     A normal dependency reads `dependencies`; an extra or dependency group
-    reads only its own lane, so a normal edge never answers for an extra. A
-    marker-specific declaration considers the edges recorded for its marker,
-    falling back to untagged edges when the lock records no tagged ones.
+    reads only its own lane, so a normal edge never answers for an extra. The
+    marker is applied later, once the edges are narrowed to the package being
+    resolved, so an unrelated package's fork cannot steer the selection.
 
     Returns
     -------
@@ -248,14 +249,13 @@ def _lane_edges(owner: dict[str, object], lane: Lane) -> list[object]:
     match lane.section:
         case "optional-dependencies":
             table = mapping(owner.get("optional-dependencies")) or {}
-            edges = sequence(table.get(lane.name or "")) or []
+            return sequence(table.get(lane.name or "")) or []
         case "dependency-groups":
             # uv writes resolved group edges under `dev-dependencies`, and
             # accepts `dependency-groups` as an alias, so both are read.
-            edges = _group_edges(owner, lane.name or "")
+            return _group_edges(owner, lane.name or "")
         case _:
-            edges = sequence(owner.get("dependencies")) or []
-    return _for_marker(edges, lane.marker)
+            return sequence(owner.get("dependencies")) or []
 
 
 def _group_edges(owner: dict[str, object], name: str) -> list[object]:
@@ -273,19 +273,37 @@ def _marker(edge: object) -> str | None:
     return value if isinstance(value, str) else None
 
 
-def _for_marker(edges: list[object], marker: str | None) -> list[object]:
-    """Return the edges that apply to the declaration's marker context."""
-    tagged = [edge for edge in edges if _marker(edge) is not None]
-    if marker is not None:
-        matching = [edge for edge in tagged if _marker(edge) == marker]
-        if matching:
-            return matching
-    return [edge for edge in edges if edge not in tagged]
+def _marker_applies(
+    declaration: str | None, edge: object, requires_python: str | None
+) -> bool:
+    """Return whether *edge* applies to the declaration's marker context.
+
+    uv writes a lock edge's marker after simplifying it against the lock's
+    `requires-python` and expressing `python_version` tests over
+    `python_full_version`, so the two texts are compared by meaning rather
+    than spelling.
+
+    Returns
+    -------
+    bool
+        True when the edge's marker and the declaration's marker agree.
+    """
+    return markers_equivalent(declaration, _marker(edge), requires_python)
+
+
+class _PythonContext(typ.NamedTuple):
+    """The lock entries and owner facts one Python declaration resolves against."""
+
+    locked: list[dict[str, object]]
+    owner_entry: dict[str, object] | None
+    root_reason: str | None
+    members: set[str]
+    requirement_names: set[str]
+    requires_python: str | None
 
 
 def _uv_owner_targets(
-    owner: dict[str, object] | None,
-    locked: list[dict[str, object]],
+    context: _PythonContext,
     wanted: str,
     lane: Lane = _NO_LANE,
 ) -> list[dict[str, object]]:
@@ -296,12 +314,15 @@ def _uv_owner_targets(
     list[dict[str, object]]
         The lock entries those edges name, in dependency order.
     """
+    owner = context.owner_entry
     if owner is None:
         return []
     found: list[dict[str, object]] = []
     for value in _lane_edges(owner, lane):
-        entry = _uv_owner_entry(value, locked, wanted)
+        entry = _uv_owner_entry(value, context.locked, wanted)
         if entry is None:
+            continue
+        if not _marker_applies(lane.marker, value, context.requires_python):
             continue
         if entry not in found:
             found.append(entry)
@@ -390,16 +411,6 @@ def _python_candidates(
     ]
 
 
-class _PythonContext(typ.NamedTuple):
-    """The lock entries and owner facts one Python declaration resolves against."""
-
-    locked: list[dict[str, object]]
-    owner_entry: dict[str, object] | None
-    root_reason: str | None
-    members: set[str]
-    requirement_names: set[str]
-
-
 class PythonLookup(typ.NamedTuple):
     """One requirement's name, specifier, lock path and declaring lane."""
 
@@ -420,9 +431,7 @@ def _python_resolution(
     candidates = _python_candidates(context.locked, wanted)
     if not candidates:
         return unresolved(f"{name} is not in uv.lock", lock)
-    preferred = _uv_owner_targets(
-        context.owner_entry, context.locked, wanted, lookup.lane
-    )
+    preferred = _uv_owner_targets(context, wanted, lookup.lane)
     entry, reason = _unique_python(
         candidates,
         PythonPick(wanted, requirement, preferred, context.root_reason),
@@ -497,12 +506,15 @@ def resolve_python(
     """
     locked = entries(document)
     owner_entry, root_reason = _uv_owner(locked, scope.owner)
+    requires_value = document.get("requires-python")
+    requires_python = requires_value if isinstance(requires_value, str) else None
     context = _PythonContext(
         locked,
         owner_entry,
         root_reason,
         set(scope.members),
         set(requirements),
+        requires_python,
     )
     return {
         name: _python_resolution(

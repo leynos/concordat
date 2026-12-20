@@ -2410,16 +2410,24 @@ specifiers, such as a marker-specific requirement per Python version, resolves
 each specifier separately rather than lending one declaration's identity to
 another, and the resolution is keyed by declaration lane and marker as well,
 because uv resolves per lane: two `pkg>=1` rows with disjoint markers, or a
-normal and an optional declaration of one range, can lock different versions. A
-Cargo requirement is likewise resolved by package name, declared requirement
-and declared source: each declaration's requirement is validated independently
-against the lock, so a stale lock contradicts one specifier without lending its
-entry to another, while two requirements that both admit the same locked row
-may share that identity and two aliases from different sources stay apart. A
-`git` source selects the lock entry from that URL, while a named registry
-cannot be narrowed because its URL lives in the Cargo configuration this audit
-does not read, so it keeps the name distinct without rejecting an entry. The
-lock is the one beside the workspace that actually owns the manifest (honouring
+normal and an optional declaration of one range, can lock different versions.
+The lock edge is then selected by comparing the declaration's marker with the
+target package's own lock-edge markers by meaning, within the Python versions
+the lock's `requires-python` admits: uv simplifies a marker against
+`requires-python` and rewrites `python_version` tests over
+`python_full_version`, so literal text equality misses the edge it came from.
+An edge whose marker cannot be parsed or evaluated is never treated as
+matching, and a marker-free declaration that spans several marker-tagged edges
+stays indeterminate rather than taking one fork's identity. A Cargo requirement
+is likewise resolved by package name, declared requirement and declared source:
+each declaration's requirement is validated independently against the lock, so
+a stale lock contradicts one specifier without lending its entry to another,
+while two requirements that both admit the same locked row may share that
+identity and two aliases from different sources stay apart. A `git` source
+selects the lock entry from that URL, while a named registry cannot be narrowed
+because its URL lives in the Cargo configuration this audit does not read, so
+it keeps the name distinct without rejecting an entry. The lock is the one
+beside the workspace that actually owns the manifest (honouring
 `package.workspace`), not a stale lock closer to it. Ownership is read with
 Cargo's own membership rules, so a path dependency of a member that becomes an
 implicit member counts even when no `members` glob names it, and the same owner
@@ -2430,41 +2438,44 @@ declared range, and a single locked version the declaration contradicts is
 unresolved rather than resolved to a version the manifest does not build. A uv
 identity keeps its source, so two entries of one name and version from
 different URLs remain distinguishable. A marker-specific Python requirement is
-keyed by its specifier; when the lock records several versions that the
-specifiers cannot separate, the fact is indeterminate rather than assigned to
-one lane. A relationship applies only where the repository declares every
-member, and a Cargo manifest that no declared surface governs, including a root
-`Cargo.toml` that a surface list names only subdirectories under, is a problem
-fact, rather than an unread pass, when it declares a package a relationship
-names or cannot be decoded (a repository without `language.rust.surfaces` is
-read at its root only), except that the members of a governed workspace root
-are read through it, for these facts only. They are deliberately not Rust
-surfaces: the footprint and Makefile rules judge a surface as a project root,
-so declaring a member would make them ask for its governing workspace instead.
-Workspace inheritance is resolved by the shared workspace reader against the
-nearest workspace that defines it, honouring `package.workspace`; the nearest
-workspace owns the lookup even when it has no `[workspace.dependencies]` table,
-so a key defined only outside it stays unresolved, and a root the reader cannot
-reach safely inside the checkout is a problem fact. A Cargo declaration records
-the feature lanes that activate an optional dependency and whether its default
-features stay enabled: inherited `default-features` follows Cargo's merge,
-where a member's `true` turns defaults on against a workspace `false` while a
-member's `false` against an enabled workspace is rejected or ignored by edition
-and therefore unknown. A nested manifest that cannot be read is reported even
-when the surface declaration excludes it, because nothing can be said about
-what it declares; only a `dependencies.unmonitored_manifests` entry silences
-that diagnostic, and it silences only that one. A manifest a declared surface
-governs is audited whatever the list says, and Python projects have no
-equivalent exclusion, so the list cannot take a governed or Python manifest out
-of the audit. Unrelated duplicate crate versions and a copied wheel template in
-a pure-Python repository draw no finding. A repository may stay on an older
-generation by recording an exception in `.concordat` under
-`dependencies.family_exceptions`, naming the relationship, a rationale and a
-review trigger. A `dependencies` key that is not a mapping is a problem fact
-rather than an empty section, so its contracts and exceptions are not silently
-dropped, and an exception whose `manifest` is present but not text is dropped
-with a problem rather than widened to every manifest. Missing facts are DF-006
-indeterminate findings, never passes.
+keyed by its specifier and compared with the lock's edge marker semantically,
+so a declaration whose marker means the same as a simplified lock edge's marker
+resolves to that edge; when the lock records several versions that its
+specifiers and marker-equivalent edges cannot separate, the fact is
+indeterminate rather than assigned to one lane. A relationship applies only
+where the repository declares every member, and a Cargo manifest that no
+declared surface governs, including a root `Cargo.toml` that a surface list
+names only subdirectories under, is a problem fact, rather than an unread pass,
+when it declares a package a relationship names or cannot be decoded (a
+repository without `language.rust.surfaces` is read at its root only), except
+that the members of a governed workspace root are read through it, for these
+facts only. They are deliberately not Rust surfaces: the footprint and Makefile
+rules judge a surface as a project root, so declaring a member would make them
+ask for its governing workspace instead. Workspace inheritance is resolved by
+the shared workspace reader against the nearest workspace that defines it,
+honouring `package.workspace`; the nearest workspace owns the lookup even when
+it has no `[workspace.dependencies]` table, so a key defined only outside it
+stays unresolved, and a root the reader cannot reach safely inside the checkout
+is a problem fact. A Cargo declaration records the feature lanes that activate
+an optional dependency and whether its default features stay enabled: inherited
+`default-features` follows Cargo's merge, where a member's `true` turns
+defaults on against a workspace `false` while a member's `false` against an
+enabled workspace is rejected or ignored by edition and therefore unknown. A
+nested manifest that cannot be read is reported even when the surface
+declaration excludes it, because nothing can be said about what it declares;
+only a `dependencies.unmonitored_manifests` entry silences that diagnostic, and
+it silences only that one. A manifest a declared surface governs is audited
+whatever the list says, and Python projects have no equivalent exclusion, so
+the list cannot take a governed or Python manifest out of the audit. Unrelated
+duplicate crate versions and a copied wheel template in a pure-Python
+repository draw no finding. A repository may stay on an older generation by
+recording an exception in `.concordat` under `dependencies.family_exceptions`,
+naming the relationship, a rationale and a review trigger. A `dependencies` key
+that is not a mapping is a problem fact rather than an empty section, so its
+contracts and exceptions are not silently dropped, and an exception whose
+`manifest` is present but not text is dropped with a problem rather than
+widened to every manifest. Missing facts are DF-006 indeterminate findings,
+never passes.
 
 ##### Rust toolchain policy (RT-022 through RT-028)
 

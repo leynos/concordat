@@ -529,18 +529,22 @@ A relationship applies only where the repository declares every member:
   `pip`. `[build-system].requires` is read beside runtime, optional and group
   requirements, and a package declared more than once with different specifiers
   resolves each specifier separately, so an identity one declaration cannot
-  resolve stays indeterminate without making its siblings unknown. A repository
-  that has not declared `language.rust.surfaces` is read at its root only. The
-  members of a governed workspace root (its `members` globs, less `exclude`)
-  are read too, for these facts only: they are not Rust surfaces, which other
-  rules judge as project roots, so a workspace needs no member declared. Each
-  other nested `Cargo.toml` (hidden, `target`, `vendor`, `node_modules` and
-  similar trees excepted) is then read loosely, as is the checkout root when a
-  declared surface list does not govern it: one that declares a package a
-  recorded relationship names, or that cannot be read or decoded, is named and
-  makes the result indeterminate until the repository declares its surfaces. A
-  member that cannot be read is reported the same way, and a `members` glob
-  that is absolute or leaves the checkout is ignored. The workspace that owns a
+  resolve stays indeterminate without making its siblings unknown. A marker on
+  a uv declaration is compared with the target package's lock-edge markers by
+  meaning, within the lock's `requires-python`, so a marker uv has rewritten or
+  simplified still finds its edge; a declaration that spans several fork edges
+  stays indeterminate. A repository that has not declared
+  `language.rust.surfaces` is read at its root only. The members of a governed
+  workspace root (its `members` globs, less `exclude`) are read too, for these
+  facts only: they are not Rust surfaces, which other rules judge as project
+  roots, so a workspace needs no member declared. Each other nested
+  `Cargo.toml` (hidden, `target`, `vendor`, `node_modules` and similar trees
+  excepted) is then read loosely, as is the checkout root when a declared
+  surface list does not govern it: one that declares a package a recorded
+  relationship names, or that cannot be read or decoded, is named and makes the
+  result indeterminate until the repository declares its surfaces. A member
+  that cannot be read is reported the same way, and a `members` glob that is
+  absolute or leaves the checkout is ignored. The workspace that owns a
   manifest is read with Cargo's own membership rules, so an in-tree path
   dependency of a member counts even when no `members` glob names it; that
   owner decides both the lock the manifest resolves against and the Dependabot

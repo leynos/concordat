@@ -227,6 +227,12 @@ data carries no estate-wide version number.
   member.
 - Only the identities and edges the lock records are read; no registry is
   contacted and no updater is run.
+- A Python requirement's marker is matched to the target package's lock-edge
+  markers by meaning within the lock's `requires-python`, because uv rewrites
+  `python_version` tests over `python_full_version` and drops clauses the
+  specifier implies. An unrelated package's marker never steers the choice, and
+  a declaration that spans several locked identities stays indeterminate rather
+  than selecting one fork.
 - Whether a failure would follow from an unprotected relationship (runtime
   compatibility) is a matter for the consumer's canary, not this rule.
 

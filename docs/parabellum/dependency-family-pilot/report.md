@@ -6,7 +6,7 @@ Generated from `docs/parabellum/dependency-family-pilot/ledger.jsonl` by
 docs/parabellum/dependency-family-pilot/report.md`.
 Do not edit by hand.
 
-Rule package: `dependency-family-contracts` v0.6.15; makeutil `d33acd3ecb8d`.
+Rule package: `dependency-family-contracts` v0.6.16; makeutil `d33acd3ecb8d`.
 
 ## Summary
 
