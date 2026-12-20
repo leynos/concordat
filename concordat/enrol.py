@@ -14,6 +14,7 @@ from tempfile import TemporaryDirectory
 import pygit2
 from pygit2 import RemoteCallbacks, Repository, Signature
 from ruamel.yaml import YAML, YAMLError
+from ruamel.yaml.scalarbool import ScalarBoolean
 
 from .errors import ConcordatError
 from .gitutils import build_remote_callbacks
@@ -685,6 +686,9 @@ def _set_enrolled_value(location: Path, *, value: bool, specification: str) -> b
 
     mapping = typ.cast("dict[str, object]", document)
     current = mapping.get("enrolled")
+    # Anchored YAML booleans carry metadata on an int subclass.
+    if isinstance(current, ScalarBoolean):
+        current = bool(current)
     if not value and not isinstance(current, bool):
         raise _invalid_document_error(specification)
     if current is value:

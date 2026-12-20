@@ -533,3 +533,26 @@ def test_enrol_rejects_non_mapping(git_repo: GitRepo, source: str) -> None:
 
     assert path.read_text(encoding="utf-8") == source
     assert git_repo.repository.head.target == original_head
+
+
+def test_anchored_flag_is_boolean(git_repo: GitRepo) -> None:
+    """An anchored opt-in is idempotent and can be cleared independently."""
+    path = git_repo.path / CONCORDAT_FILENAME
+    source = "enrolled: &opt_in true\nother: *opt_in\n"
+    path.write_text(source, encoding="utf-8")
+
+    assert not enrol_repositories([str(git_repo.path)])[0].committed
+    assert path.read_text(encoding="utf-8") == source
+    assert disenrol_repositories([str(git_repo.path)])[0].updated
+    contents = _load_yaml(path)
+    assert contents["enrolled"] is False
+    assert contents["other"] is True
+
+
+def test_disenrol_rejects_integer_flag(git_repo: GitRepo) -> None:
+    """The numeric value one is distinct from a YAML boolean."""
+    path = git_repo.path / CONCORDAT_FILENAME
+    path.write_text("enrolled: 1\n", encoding="utf-8")
+
+    with pytest.raises(ConcordatError, match="invalid concordat document"):
+        disenrol_repositories([str(git_repo.path)])
