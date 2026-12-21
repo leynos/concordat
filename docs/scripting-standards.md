@@ -35,11 +35,45 @@ as a default.
   expectations travel with the file. Prefer the shebang
   `#!/usr/bin/env -S uv run python` followed by the metadata block shown in the
   example below.
-- External processes are invoked via [`plumbum`](https://plumbum.readthedocs.io)
-  to provide structured command execution rather than ad‑hoc shell strings.
+- Follow the
+  [process runner adoption sequence](#process-runner-adoption-sequence) when
+  invoking external programs.
 - File‑system interactions use `pathlib.Path`. Higher‑level operations (for
   example, copying or removing trees) go through the `shutil` standard library
   module.
+
+### Process runner adoption sequence
+
+The [shared decision of 14 December 2026][runner-policy] ties the switch to
+publication of [Cuprum v0.2.0][runner-releases]. Check the release list when
+choosing a runner. A beta or a closed milestone does not trigger the switch.
+
+- Before v0.2.0, use [plumbum](https://plumbum.readthedocs.io) for new scripts.
+  The plumbum examples below also apply when maintaining existing scripts.
+- Once v0.2.0 ships, pin new scripts to the released Cuprum version. Migrate
+  existing scripts in dedicated changes, starting with Concordat and
+  `shared-actions`, then internal tooling and continuous integration scripts.
+
+For compatibility checks against `cuprum==0.2.0b3`, use `ProgramCatalogue`.
+Older examples importing `Catalogue` fail. This example exercises the beta API
+so maintainers can check it before migrating.
+
+```python
+import sys
+
+from cuprum import Program, ProgramCatalogue, scoped, sh
+
+PYTHON = Program(sys.executable)
+CATALOGUE = ProgramCatalogue.from_programs(PYTHON, name="scope-check")
+
+with scoped(catalogue=CATALOGUE):
+    result = sh.make(PYTHON)("-c", "print('ok')").run_sync()
+    assert result.ok
+    assert result.stdout == "ok\n"
+```
+
+[runner-policy]: https://github.com/leynos/cuprum/blob/70a17c4670c82985ffd904a1803fed3210f21786/docs/scripting-standards.md#adoption-sequence
+[runner-releases]: https://github.com/leynos/cuprum/releases
 
 ### Minimal script (no CLI)
 
