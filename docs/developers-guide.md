@@ -2138,3 +2138,14 @@ module:
 The rule of thumb: if the code shells out via `subprocess.run`, reach for
 `cmd_mox`; if it calls a sibling concordat function, monkeypatch that function
 on the module that does the calling.
+
+## Verify OpenTofu policy assertions
+
+Run `make verify-tofu` with Conftest and jq on the path. The target runs
+`conftest verify --policy platform-standards/tofu/policies --output json` and
+checks that the branch, repository and team suites each report at least one
+passing assertion. A failing assertion or a missing suite fails the job.
+
+CI separately runs `conftest test` on the eight example plans. That invocation
+evaluates inputs and can report zero tests. Only the verification step
+establishes that the Rego assertions ran.
