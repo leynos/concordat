@@ -20,6 +20,7 @@ from .cargo_config import (
     inspect_cargo_config,
     profile_backend_error,
 )
+from .checkout_reader import is_file, load_workflows, resolved_root, within_checkout
 from .exception_docs import DocumentScan, find_exception_sections
 from .fs_probe import regular_file_exists
 from .makefile_facts import (
@@ -28,12 +29,6 @@ from .makefile_facts import (
     MakefileRefusedError,
     MakeutilReport,
     inspect_makefile,
-)
-from .markdown_envelope import (
-    is_file,
-    load_workflows,
-    resolved_root,
-    within_checkout,
 )
 from .rust_surfaces import (
     CargoManifest,

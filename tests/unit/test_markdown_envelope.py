@@ -16,19 +16,21 @@ import typing as typ
 import pytest
 
 from concordat.errors import OperationalRuleError
-from concordat.rules.markdown_envelope import (
-    ENVELOPE_KIND,
-    MarkdownlintConfig,
+from concordat.rules.checkout_reader import (
     WorkflowFile,
     _exists,
-    _has_markdown_files,
-    _is_dir,
-    build_markdown_envelope,
+    is_dir,
     is_file,
     is_symlink,
     load_workflows,
     resolved_root,
     within_checkout,
+)
+from concordat.rules.markdown_envelope import (
+    ENVELOPE_KIND,
+    MarkdownlintConfig,
+    _has_markdown_files,
+    build_markdown_envelope,
 )
 from tests.unit.rule_test_support import MINIMAL_REPORT
 
@@ -507,7 +509,7 @@ class TestPathProbes:
         [
             pytest.param(_exists, id="exists"),
             pytest.param(is_file, id="is_file"),
-            pytest.param(_is_dir, id="is_dir"),
+            pytest.param(is_dir, id="is_dir"),
             pytest.param(is_symlink, id="is_symlink"),
         ],
     )
@@ -557,20 +559,20 @@ class TestPathProbes:
         """An occupied path is a state to report, not an absent directory.
 
         `is_symlink` is a question about what kind of entry is there, so a
-        regular file answers it. `_is_dir` expects a directory: a file in its
+        regular file answers it. `is_dir` expects a directory: a file in its
         place would otherwise read as a repository with no workflows.
         """
         target = tmp_path / "plain.txt"
         target.write_text("x", encoding="utf-8")
         with pytest.raises(OperationalRuleError, match="where a directory is expected"):
-            _is_dir(target, "probe-path")
+            is_dir(target, "probe-path")
 
     @pytest.mark.parametrize(
         "probe",
         [
             pytest.param(_exists, id="exists"),
             pytest.param(is_file, id="is_file"),
-            pytest.param(_is_dir, id="is_dir"),
+            pytest.param(is_dir, id="is_dir"),
             pytest.param(is_symlink, id="is_symlink"),
         ],
     )
@@ -589,7 +591,7 @@ class TestPathProbes:
         [
             pytest.param(_exists, id="exists"),
             pytest.param(is_file, id="is_file"),
-            pytest.param(_is_dir, id="is_dir"),
+            pytest.param(is_dir, id="is_dir"),
         ],
     )
     def test_a_dangling_link_is_a_refusal_not_an_absence(

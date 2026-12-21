@@ -19,11 +19,7 @@ from __future__ import annotations
 
 import typing as typ
 
-from .lint_tables_config import ClippyConfig, DylintConfig, clippy_config, dylint_config
-from .lint_tables_gate import MiriFact, WhitakerRun, read_gate
-from .lint_tables_manifests import PackageFacts, read_packages
-from .makefile_facts import MakefileInspector, inspect_makefile
-from .markdown_envelope import (
+from .checkout_reader import (
     OPERATION_PROBE_PATH,
     OPERATION_READ_MAKEFILE,
     Repository,
@@ -31,6 +27,10 @@ from .markdown_envelope import (
     resolved_root,
     within_checkout,
 )
+from .lint_tables_config import ClippyConfig, DylintConfig, clippy_config, dylint_config
+from .lint_tables_gate import MiriFact, WhitakerRun, read_gate
+from .lint_tables_manifests import PackageFacts, read_packages
+from .makefile_facts import MakefileInspector, inspect_makefile
 from .nested_cargo import origin_slug
 from .test_environment_types import Reader
 

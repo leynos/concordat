@@ -12,13 +12,9 @@ from __future__ import annotations
 
 import typing as typ
 
-from concordat.rules import markdown_envelope
-from concordat.rules.markdown_envelope import (
-    WorkflowFile,
-    build_markdown_envelope,
-    load_workflows,
-    resolved_root,
-)
+from concordat.rules import checkout_reader
+from concordat.rules.checkout_reader import WorkflowFile, load_workflows, resolved_root
+from concordat.rules.markdown_envelope import build_markdown_envelope
 
 if typ.TYPE_CHECKING:
     import pathlib
@@ -85,7 +81,7 @@ def test_each_document_is_decoded_by_its_own_loader(
     (directory / "ci.yml").write_text("on: push\n", encoding="utf-8")
     (directory / "release.yml").write_text("on: push\n", encoding="utf-8")
     loaders: list[object] = []
-    yaml_type = markdown_envelope.YAML
+    yaml_type = checkout_reader.YAML
 
     def recording_yaml(*, typ: str | None = None) -> object:
         """Record the loader the envelope builds, then delegate to ruamel."""
@@ -93,7 +89,7 @@ def test_each_document_is_decoded_by_its_own_loader(
         loaders.append(loader)
         return loader
 
-    monkeypatch.setattr(markdown_envelope, "YAML", recording_yaml)
+    monkeypatch.setattr(checkout_reader, "YAML", recording_yaml)
     facts = load_workflows(tmp_path, resolved_root(tmp_path))
     assert len(facts) == 2, facts
     assert len(loaders) == 2, loaders

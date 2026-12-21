@@ -19,7 +19,7 @@ import dataclasses
 import re
 import typing as typ
 
-from .markdown_envelope import load_workflows, resolved_root
+from .checkout_reader import load_workflows, resolved_root
 from .toolchain_formatter import formatter_nightlies
 
 if typ.TYPE_CHECKING:

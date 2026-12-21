@@ -10,7 +10,7 @@ was found: a file that exists but cannot be decoded is carried with its
 `error`, so the policy reports an indeterminate verdict rather than reading the
 file as absent.
 
-The file readers are `markdown_envelope`'s, so every envelope shares one
+The file readers are `checkout_reader`'s, so every envelope shares one
 containment guard: no policy input is read from outside the checkout.
 """
 
@@ -24,14 +24,13 @@ import typing as typ
 
 from concordat.errors import OperationalRuleError
 
-from .makefile_facts import MakefileInspector, inspect_makefile
-from .markdown_envelope import (
+from .checkout_reader import (
     OPERATION_PROBE_PATH,
     OPERATION_READ_MAKEFILE,
     Repository,
     WorkflowFile,
-    _is_dir,
     _load_workflow,
+    is_dir,
     is_file,
     load_workflows,
     raise_walk_error,
@@ -39,6 +38,7 @@ from .markdown_envelope import (
     resolved_root,
     within_checkout,
 )
+from .makefile_facts import MakefileInspector, inspect_makefile
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -325,7 +325,7 @@ def load_actions(checkout: pathlib.Path, root: pathlib.Path) -> list[WorkflowFil
     directory = checkout / ACTIONS_DIRECTORY
     if not within_checkout(root, directory, OPERATION_LIST_ACTIONS):
         return []
-    if not _is_dir(directory, OPERATION_LIST_ACTIONS):
+    if not is_dir(directory, OPERATION_LIST_ACTIONS):
         return []
     return [
         _load_workflow(checkout, root, relative)

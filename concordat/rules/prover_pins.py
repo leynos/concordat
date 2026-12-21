@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import typing as typ
 
+from .checkout_reader import within_checkout
 from .fs_probe import regular_file_exists
-from .markdown_envelope import within_checkout
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc

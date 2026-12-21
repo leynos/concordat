@@ -29,9 +29,9 @@ import pathlib
 import tomllib
 import typing as typ
 
-from .markdown_envelope import (
+from .checkout_reader import (
     PRUNED_DIRECTORIES,
-    _is_dir,
+    is_dir,
     is_file,
     is_symlink,
     raise_walk_error,
@@ -225,7 +225,7 @@ def _rust_files(
         Each regular `.rs` file under the tree.
     """
     base = checkout / pathlib.PurePosixPath(root_relative).parent
-    if not within_checkout(root, base, OPERATION_SCAN_RUST) or not _is_dir(
+    if not within_checkout(root, base, OPERATION_SCAN_RUST) or not is_dir(
         base, OPERATION_SCAN_RUST
     ):
         return

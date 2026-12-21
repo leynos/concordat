@@ -15,7 +15,7 @@ This envelope records the facts the policy needs to hold a repository to that:
 - every file or line the audit could not read, which the policy reports as
   indeterminate rather than guessing.
 
-The file readers are `markdown_envelope`'s, so every envelope shares one
+The file readers are `checkout_reader`'s, so every envelope shares one
 containment guard: no policy input is read from outside the checkout.
 """
 
@@ -23,8 +23,7 @@ from __future__ import annotations
 
 import typing as typ
 
-from .makefile_facts import MakefileInspector, inspect_makefile
-from .markdown_envelope import (
+from .checkout_reader import (
     OPERATION_PROBE_PATH,
     OPERATION_READ_MAKEFILE,
     Repository,
@@ -33,6 +32,7 @@ from .markdown_envelope import (
     resolved_root,
     within_checkout,
 )
+from .makefile_facts import MakefileInspector, inspect_makefile
 from .nested_cargo import origin_slug
 from .test_parallelism_files import (
     NEXTEST_CONFIG,
