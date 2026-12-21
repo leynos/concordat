@@ -1,0 +1,17 @@
+# Linux linker settings adapted from leynos/netsuke tools/dev-fast/config.toml
+# at 924cb215d3841048dbf6649767a510d2a5dfb1b7.
+#
+# ADR-0004 retains the LLVM default pending review on 14 May 2027.
+# [unstable]
+# codegen-backend = true
+#
+# [profile.dev]
+# codegen-backend = "cranelift"
+
+# This condition matches the compilation target, not the host operating system.
+# Linux targets require a suitable mold installation and linker route, including
+# when cross-compiling. Other targets retain their own linker configuration.
+# Cargo rustflags sources replace one another; consumers must reconcile the
+# complete effective flags with their Make, CI, and environment configuration.
+[target.'cfg(target_os = "linux")']
+rustflags = ["-Clink-arg=-fuse-ld=mold"]

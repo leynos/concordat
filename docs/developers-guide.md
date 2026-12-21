@@ -1721,6 +1721,38 @@ still make the lint's warnings fail the build.
 
 [cargo-schema]: https://github.com/rust-lang/cargo/blob/344c4567c634a25837e3c3476aac08af84cf9203/crates/cargo-util-schemas/src/manifest/mod.rs
 
+### Explicit development acceleration reference
+
+The [canonical development fragment][dev-fast-canon] takes the Linux linker
+flags from [Netsuke's immutable source][dev-fast-source]. Select a merged
+immutable Concordat revision, copy the fragment to a consumer-owned path such as
+`tools/dev-fast/config.toml`, and explicitly select it with
+`cargo --config tools/dev-fast/config.toml <command>`.
+
+The fragment is a reference artefact distinct from the `rust-build-defaults`
+audit package. Copying or explicitly selecting it does not satisfy the
+auto-discovered defaults or Make and CI routing requirements. The existing
+audit contract and adopting repositories' requirements remain in force.
+
+[ADR-0004](adrs/adr-0004-cranelift-is-not-part-of-the-rust-build-standard.md)
+keeps LLVM as the development default until the 14 May 2027 review. The
+reference leaves the Cranelift settings commented out. Check the effective
+toolchain and profile settings on each consumer route.
+
+The `cfg(target_os = "linux")` table matches the compilation target, not the
+host. Consumers must provide and pin a suitable mold installation and linker
+route for Linux targets, including cross-compilation from a non-Linux host.
+Other targets retain their own linker configuration. The reference installs no
+toolchain, backend, linker, or Make targets and makes no universal platform
+compatibility claim.
+
+Cargo rustflags sources replace one another rather than automatically merging.
+Reconcile the complete effective flags with consumer Make, CI, environment, and
+target configuration before adoption, preserving other required flags.
+
+[dev-fast-canon]: ../platform-standards/canon/build/rust/dev-fast/config.toml
+[dev-fast-source]: https://github.com/leynos/netsuke/blob/924cb215d3841048dbf6649767a510d2a5dfb1b7/tools/dev-fast/config.toml
+
 ### The `OperationalRuleError` contract
 
 `OperationalRuleError` (`concordat/errors.py`) is raised whenever rule
