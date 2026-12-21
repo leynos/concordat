@@ -112,6 +112,24 @@ func TestRepositoryModuleDefaults(t *testing.T) {
 	assertBoolFalse(t, plannedRepo.AttributeValues, "allow_merge_commit", "merge commits must stay disabled")
 	assertBoolFalse(t, plannedRepo.AttributeValues, "allow_rebase_merge", "rebase merges must stay disabled")
 	assertBoolTrue(t, plannedRepo.AttributeValues, "delete_branch_on_merge", "delete_branch_on_merge should default to true")
+	assertBoolTrue(t, plannedRepo.AttributeValues, "allow_auto_merge", "auto-merge must be enabled")
+	assertBoolTrue(t, plannedRepo.AttributeValues, "allow_update_branch", "branch update suggestions must stay enabled")
+	if plannedRepo.AttributeValues["squash_merge_commit_title"] != "PR_TITLE" ||
+		plannedRepo.AttributeValues["squash_merge_commit_message"] != "PR_BODY" {
+		t.Fatalf("squash commits must take the pull request title and body, got %#v / %#v",
+			plannedRepo.AttributeValues["squash_merge_commit_title"],
+			plannedRepo.AttributeValues["squash_merge_commit_message"])
+	}
+
+	permissionsAddress := "module.repository.github_workflow_repository_permissions.this"
+	permissions, exists := planStruct.ResourcePlannedValuesMap[permissionsAddress]
+	if !exists {
+		t.Fatalf("expected workflow permissions resource %s to be planned", permissionsAddress)
+	}
+	if permissions.AttributeValues["default_workflow_permissions"] != "write" {
+		t.Fatalf("workflow permissions must default to write, got %#v", permissions.AttributeValues["default_workflow_permissions"])
+	}
+	assertBoolTrue(t, permissions.AttributeValues, "can_approve_pull_request_reviews", "Actions must be able to approve pull requests")
 }
 
 // TestRepositoryModuleRejectsMissingMergePaths ensures the validation guard blocks
@@ -317,7 +335,7 @@ func validateGitHubProvider(t *testing.T, requiredProviders *hclsyntax.Block) {
 		t.Fatalf("expected terraform.required_providers.github to declare a version constraint")
 	}
 
-	const expectedGitHubProviderVersion = "~> 6.3"
+	const expectedGitHubProviderVersion = ">= 6.12, < 6.13"
 	if versionVal.AsString() != expectedGitHubProviderVersion {
 		t.Fatalf("expected terraform.required_providers.github.version %q, got %q", expectedGitHubProviderVersion, versionVal.AsString())
 	}

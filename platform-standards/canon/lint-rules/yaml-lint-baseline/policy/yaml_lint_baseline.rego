@@ -119,6 +119,45 @@ rules_defining(target) := [rule |
 
 # -- Make variable expansion -------------------------------------------------
 
+# A doubled dollar is the shell's own dollar, not a Make reference. Make writes
+# it as `$$` in a recipe and the shell reads it back as `$`. Replacing it with
+# a sentinel before any Make-reference check keeps `$$(mktemp)` from looking
+# like a reference to `mktemp`. The sentinel deliberately stays in the expanded
+# text: collapsing it back to `$` here would recreate that false reference in
+# `unresolved_tokens` and the shape patterns below.
+shell_dollar := "\u0000"
+
+# The sentinel as a regex fragment, so patterns can require the shell spelling
+# without embedding a raw NUL in the source.
+shell_dollar_pattern := "\\x00"
+
+protect_shell_dollars(text) := replace(text, "$$", shell_dollar)
+
+# makeutil reports a continued recipe as one entry holding literal
+# backslash-newline pairs, and strips the single leading tab of the continued
+# line. GNU Make adds no separator of its own: the shell removes the pair, and
+# only a blank already on one side keeps the neighbouring words apart. Fold a
+# continuation only where that boundary is proven, by a blank or shell
+# separator before the backslash (`; \`) or by blanks after the newline. A
+# continuation inside a word is left as recorded, because the shell joins the
+# words on either side: `'*.yml'\<newline>'*.yaml'` is the one pathspec
+# `*.yml*.yaml`, not two, and no accepted pattern matches across the backslash.
+recipe_continuation_bounded_pattern := `([[:blank:];&|(])\\\n[[:blank:]]*`
+
+recipe_continuation_indented_pattern := `\\\n[[:blank:]]+`
+
+normalise_recipe_text(text) := regex.replace(
+	regex.replace(
+		protect_shell_dollars(text),
+		recipe_continuation_bounded_pattern,
+		"$1",
+	),
+	recipe_continuation_indented_pattern,
+	" ",
+)
+
+recipe_text(recipe) := normalise_recipe_text(recipe.text)
+
 # Recipes name their tools through variables (`$(YAMLLINT) --strict`), so the
 # flags a recipe passes are only visible after expansion. Makeutil records
 # every assignment; a variable with exactly one unconditional, non-`define`
@@ -147,7 +186,9 @@ variable_value[name] := value if {
 	some variable in input.makefile.variables
 	name := variable.name
 	single_valued(name)
-	value := variable.raw_value
+	# A value can itself carry `$$`; protect it here so all three replacement
+	# passes keep it as shell text rather than a Make reference.
+	value := protect_shell_dollars(variable.raw_value)
 }
 
 paren_replacements := {sprintf("$(%s)", [name]): value |
@@ -203,7 +244,7 @@ unresolved_references(text) := {name |
 # proves them for `lint`. A reference inside `echo`, or a recursive command
 # whose status can be masked, is not an edge.
 
-env_assignment_prefix := `[A-Za-z_][A-Za-z0-9_]*=("[^"]*"|'[^']*'|[^[:space:]]*)[[:space:]]+`
+env_assignment_prefix := `[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|[^[:space:]]*)[[:space:]]+`
 
 # Make options that only change how the sub-make reports, never which
 # Makefile or targets it reads. Anything else (`-C`, `-f`, `-j`, `-k`, `-o`,
@@ -389,6 +430,18 @@ closure_provable(root) if {
 	not unresolved_target_rule
 	not dynamic_make_delegation(root)
 	not unproven_make_delegation(root)
+	not oneshell_present
+}
+
+# Under `.ONESHELL` a target's recipe lines run in one shell, so the target's
+# status is the last line's. The policy judges each recipe entry alone, so a
+# guarded enumeration on one line could pass while a later line succeeds and
+# hides a failed Git or linter run. makeutil records the special target as a
+# rule with no prerequisites and no recipe, which is all that is needed to
+# recognise it and fail closed.
+oneshell_present if {
+	some rule in input.makefile.rules
+	".ONESHELL" in rule_names(rule)
 }
 
 
@@ -405,9 +458,61 @@ closure_provable(root) if {
 # expands to that probe in command position. The probe's fallback may name
 # one nested Make reference such as `$(HOME)`, so one level of parentheses
 # is allowed inside it before the closing parenthesis.
-tool_word(tool) := sprintf(
-	`%s(([^[:space:];|&()]*/)?%s|\$\(shell[[:space:]]+(command -v|which)[[:space:]]+%s([^()]|\([^()]*\))*\))`,
-	[xargs_wrapper, tool, tool],
+# The command word must end where the shell word ends. A blank ends it, and so
+# does the end of the text; any other character glued to the name, such as the
+# `+` in `yamllint+helper`, makes a different executable. A shell separator
+# (`;`, `|`, `&`) also ends it, but the caller captures the arguments from that
+# separator, so the argument-capturing patterns require the blank themselves and
+# the separator stays outside the capture: in `actionlint; echo done` the
+# arguments are empty and `echo done` is a different command.
+tool_word_boundary := `(?:[[:space:]]|$)`
+
+bare_tool_word(tool) := sprintf(
+	`(?:(?:[^[:space:];|&()]*/)?%s|\$\(shell[[:space:]]+(?:command -v|which)[[:space:]]+%s(?:[^()]|\([^()]*\))*\))`,
+	[tool, tool],
+)
+
+tool_word(tool) := sprintf("%s%s", [xargs_wrapper, bare_tool_word(tool)])
+
+# The guarded pattern writes its own separator after the tool, so its name must
+# end at a blank here: `yamllint-helper --strict --` is a different executable
+# and must not match.
+guarded_tool_word(tool) := sprintf("%s[[:space:]]", [bare_tool_word(tool)])
+
+# The tool word, the character that ends it, and the arguments the recipe
+# writes for it. The ending character is captured rather than consumed by the
+# name pattern, so the caller can require that it is a blank (or the end of the
+# segment): `actionlint; echo done` has no arguments, and a name glued to a
+# word character (`yamllint+helper`) is not this tool at all.
+tool_invocation_pattern(tool) := sprintf(
+	`%s([[:space:];|&]?)([^;|&]*)`,
+	[tool_word(tool)],
+)
+
+# Whether the invocation really is the tool's. The character just after the
+# name is captured, and it must be a blank or absent: a separator there means
+# the name ended the command word of a different command, so
+# `actionlint; echo done` has no actionlint arguments and `echo done` cannot
+# supply its status. A null-buffered match has the segment terminator there.
+tool_invocation_is_tool(match) if {
+	count(match) >= 3
+	boundary := match[count(match) - 2]
+	boundary in {" ", "\t"}
+}
+
+# An empty boundary is the end of the segment only when nothing follows the
+# name. Otherwise the name is glued to a word character, as `-helper` is in
+# `yamllint-helper`, and that is a different executable.
+tool_invocation_is_tool(match) if {
+	count(match) >= 3
+	match[count(match) - 2] == ""
+	match[count(match) - 1] == ""
+}
+
+# The binding shape, with the `&&` tail left outside the captured arguments.
+tool_binding_invocation_pattern(tool) := sprintf(
+	`%s([[:space:];|&]?)([^;|&]*)(?:&&[^;|&]*)*$`,
+	[tool_word(tool)],
 )
 
 # `git ls-files -z ... | xargs -0 -r yamllint --strict --` is the one shape
@@ -415,24 +520,23 @@ tool_word(tool) := sprintf(
 # is read through as a transparent wrapper: its own exit status (123 when any
 # invocation fails) is the pipeline's, and so reaches Make. Only xargs's
 # short options, with an optional numeric argument, are accepted.
-xargs_wrapper := `(xargs([[:space:]]+-[^[:space:]]+([[:space:]]+[0-9]+)?)*[[:space:]]+)?`
+xargs_wrapper := `(?:xargs(?:[[:space:]]+-[^[:space:]]+(?:[[:space:]]+[0-9]+)?)*[[:space:]]+)?`
 
-segment_start := `(^|[;&(]|[^|]\|)[[:space:]]*[-@+]*[[:space:]]*`
+segment_start := `(?:^|[;&(]|[^|]\|)[[:space:]]*[-@+]*[[:space:]]*`
 
 # Arguments run to the next separator; `&&` is the only separator after which
 # a failure still fails the recipe line, so a tail containing `;`, `|`, or a
 # bare `&` leaves the tool's status masked.
 tool_segment_pattern(tool) := sprintf(
-	`%s(%s)*%s([^;|&]*)`,
-	[segment_start, env_assignment_prefix, tool_word(tool)],
+	`%s(?:%s)*%s`,
+	[segment_start, env_assignment_prefix, tool_invocation_pattern(tool)],
 )
 
-# The same shape, with the argument list as the final capture and the `&&`
-# tail uncaptured, so the arguments of the invocation whose status reaches
-# Make can be read rather than inferred.
+# The same shape, with the `&&` tail outside the arguments, so the arguments of
+# the invocation whose status reaches Make can be read rather than inferred.
 tool_binding_segment_pattern(tool) := sprintf(
-	`%s(?:%s)*%s([^;|&]*)(?:&&[^;|&]*)*$`,
-	[segment_start, env_assignment_prefix, tool_word(tool)],
+	`%s(?:%s)*%s`,
+	[segment_start, env_assignment_prefix, tool_binding_invocation_pattern(tool)],
 )
 
 recipe_is_comment(recipe) if regex.match(`^[[:space:]]*[-@+]*[[:space:]]*#`, recipe.text)
@@ -442,8 +546,9 @@ recipe_is_comment(recipe) if regex.match(`^[[:space:]]*[-@+]*[[:space:]]*#`, rec
 tool_arguments(recipe, tool) := {tokens |
 	not recipe_is_comment(recipe)
 	some match in regex.find_all_string_submatch_n(
-		tool_segment_pattern(tool), expand(recipe.text), -1,
+		tool_segment_pattern(tool), expand(recipe_text(recipe)), -1,
 	)
+	tool_invocation_is_tool(match)
 	arguments := match[count(match) - 1]
 	tokens := [token |
 		some token in split(trim_space(arguments), " ")
@@ -463,8 +568,9 @@ binding_arguments(recipe, tool) := {tokens |
 	not recipe_is_comment(recipe)
 	recipe.ignore_errors == false
 	some match in regex.find_all_string_submatch_n(
-		tool_binding_segment_pattern(tool), expand(recipe.text), -1,
+		tool_binding_segment_pattern(tool), expand(recipe_text(recipe)), -1,
 	)
+	tool_invocation_is_tool(match)
 	arguments := match[count(match) - 1]
 	tokens := [token |
 		some token in split(trim_space(arguments), " ")
@@ -474,14 +580,44 @@ binding_arguments(recipe, tool) := {tokens |
 
 invocation_binds(recipe, tool, tokens) if tokens in binding_arguments(recipe, tool)
 
+# Collapse padding and empty fields so two spellings of the same argument list
+# compare as the same token list.
+argument_tokens(text) := [token |
+	some token in split(trim_space(text), " ")
+	token != ""
+]
+
+# A list's first position holding *value*, so a separator's meaning can be read
+# from where it sits rather than merely that it occurs.
+index_of(items, value) := index if {
+	some index, item in items
+	item == value
+}
+
+lists_contain(items, value) if {
+	some item in items
+	item == value
+}
+
 # A token such as `$(YAMLLINT_PATHS)` left in the argument list names a
 # variable the policy could not resolve; the flags behind it are unproven.
+# A `$$` reference reaches the shell as `$` and is protected as a sentinel, so
+# `-shellcheck="$${SHELLCHECK}"` carries no unresolved name; it is a runtime
+# expansion instead, and `shell_expansion_tokens` reports it separately.
 unresolved_tokens(tokens) := {name |
 	some token in tokens
 	some match in regex.find_all_string_submatch_n(
 		`\$[({]([A-Za-z_][A-Za-z0-9_]*)[)}]`, token, -1,
 	)
 	name := match[1]
+}
+
+# A token carrying the `$$` sentinel is a shell expansion the recipe evaluates
+# while it runs, so the flags behind it are no more proven than an unresolved
+# Make variable's. `$$` itself is shell syntax and is not reported.
+shell_expansion_tokens(tokens) := {token |
+	some token in tokens
+	contains(token, shell_dollar)
 }
 
 
@@ -565,8 +701,10 @@ actionlint_overrides(tokens) := union({
 })
 
 # Informational flags make a tool print and exit zero without linting anything.
+# `--list-files` lists the names it would lint and exits, so it proves no more
+# than `--version` does.
 informational_flags := {
-	"yamllint": {"-h", "--help", "--version"},
+	"yamllint": {"-h", "--help", "--version", "-v", "--list-files"},
 	"actionlint": {"-h", "-help", "--help", "-version", "--version"},
 }
 
@@ -575,33 +713,527 @@ informational(tool, tokens) if {
 	token in informational_flags[tool]
 }
 
+# The yamllint option spellings the policy understands. `argparse` accepts any
+# unambiguous prefix of a long option, so `--he` reaches `--help` and
+# `--vers` reaches `--version`; an unrecognized spelling is refused rather than
+# guessed at, which is what stops an abbreviation slipping past the
+# informational check above.
+yamllint_known_options := {
+	"-h", "--help", "-v", "--version", "--list-files",
+	"-s", "--strict", "--no-warnings", "-",
+	"-c", "--config-file", "-d", "--config-data", "-f", "--format",
+}
+
+# A long option may carry its value after `=`, and a short one may attach it,
+# as `--config-file=relaxed.yml` and `-drelaxed` do. Those spellings are judged
+# by the override checks, so this one skips them rather than re-reading them.
+long_option_head(token) := head if {
+	startswith(token, "--")
+	head := split(token, "=")[0]
+}
+
+long_option_head(token) := token if not startswith(token, "--")
+
+attached_short_option(token) if {
+	not startswith(token, "--")
+	count(token) > 2
+	substring(token, 0, 2) in {"-d", "-c", "-f"}
+}
+
+unknown_yamllint_options(tokens) := {token |
+	some token in tool_option_tokens(tokens)
+	startswith(token, "-")
+	token != "--"
+	not attached_short_option(token)
+	not long_option_head(token) in yamllint_known_options
+}
+
+# `git ls-files` options that leave the listing as the tracked files, with
+# plain NUL-terminated names. Selection modes such as `--others`, `--deleted`,
+# `-m` or `-i`, and annotation modes such as `-s`, `-t` or `--stage`, either
+# enumerate another set or prefix each name, so they cannot prove that the
+# tracked YAML was listed. `--` is not an option: it ends option parsing, so it
+# is handled by the split below rather than by this set.
+ls_files_safe_options := {"-z", "-c", "--cached", "--full-name"}
+
+# Arguments as shell words with exactly one matching outer quote pair removed,
+# so `'*.yml'`, `"*.yml"` and `*.yml` name the same pathspec. `trim` would
+# remove every quote character, letting `"'*.yml'"` compare equal to `*.yml`
+# even though the shell passes the inner apostrophes to Git. The pathspecs are
+# matched as whole words: a file named `*.yml.bak` is not a YAML pathspec.
+ls_files_arguments(text) := [argument |
+	some token in split(trim_space(text), " ")
+	argument := shell_unquote(token)
+	argument != ""
+]
+
+# Matching quotes keep the shell from expanding a glob before Git sees it.
+is_shell_quoted(token) if {
+	count(token) >= 2
+	quote := substring(token, 0, 1)
+	quote in {"'", `"`}
+	substring(token, count(token) - 1, 1) == quote
+}
+
+shell_unquote(token) := substring(token, 1, count(token) - 2) if is_shell_quoted(token)
+
+shell_unquote(token) := token if not is_shell_quoted(token)
+
+# An unquoted glob is expanded by the shell first, so the pathspec Git receives
+# is whatever the working directory happened to contain, not the glob.
+unquoted_glob(token) if {
+	not is_shell_quoted(token)
+	some glob in {"*", "?", "["}
+	contains(token, glob)
+}
+
+# A dash-prefixed word before `--` is an option; at and after `--` every word
+# is a pathspec, so a dash-prefixed glob there is still a glob the shell would
+# expand. The position decides, not the leading character alone.
+ls_files_has_unquoted_glob(text) if {
+	tokens := split(trim_space(text), " ")
+	some index, token in tokens
+	not ls_files_option_at(tokens, index, token)
+	unquoted_glob(token)
+}
+
+# Before `--`, a dash-prefixed word is an option and anything else is a
+# pathspec. At and after `--`, every word is a pathspec, so a `-z` written
+# there is a file name and must not count as the option. This keeps the check
+# in the order Git itself reads the words.
+word_follows_separator(arguments, index) if {
+	some position, word in arguments
+	word == "--"
+	position < index
+}
+
+ls_files_option_at(arguments, index, word) if {
+	startswith(word, "-")
+	not word_follows_separator(arguments, index)
+}
+
+ls_files_options(arguments) := [word |
+	some index, word in arguments
+	word != "--"
+	ls_files_option_at(arguments, index, word)
+]
+
+# Only the first `--` is the option separator; Git treats a later one as a
+# pathspec, so it is kept and counted.
+ls_files_pathspecs(arguments) := [word |
+	some index, word in arguments
+	not ls_files_option_at(arguments, index, word)
+]
+
+# True when the arguments select exactly the configured YAML pathspecs, with
+# no additional pathspec that could narrow the walk, and no option that
+# changes the selection.
+ls_files_covers_tracked_yaml(text) if {
+	not ls_files_has_unquoted_glob(text)
+	arguments := ls_files_arguments(text)
+	options := ls_files_options(arguments)
+	every option in options {
+		option in ls_files_safe_options
+	}
+	"-z" in options
+	pathspecs := ls_files_pathspecs(arguments)
+	count(pathspecs) == count(yaml_pathspecs)
+	every pathspec in yaml_pathspecs {
+		pathspec in pathspecs
+	}
+}
+
+# xargs options that leave the linter reading the enumerated names: none of
+# them selects another input source (`-a`/`--arg-file`), changes the delimiter
+# (`-d`/`--delimiter`), substitutes names into fixed arguments (`-I`/`-i`/
+# `--replace`), or prints and exits (`--help`, `--show-limits`, `--version`).
+# Only these exact spellings are accepted. GNU getopt_long accepts unambiguous
+# long-option prefixes, groups short options into one token (`-raother.list`),
+# and drops quotes the shell added (`--"help"`), so prefix or first-letter
+# checks can each be bypassed by a spelling that still reaches the refused
+# option. An unrecognized token is refused rather than decoded.
+xargs_safe_options := {
+	"-0", "-r", "-n", "-L", "-P", "-s", "-t", "-x",
+	"--null", "--no-run-if-empty", "--max-args", "--max-lines",
+	"--max-procs", "--max-chars", "--verbose", "--exit",
+}
+
+# Options whose value is a separate word. `xargs -P -0` reads `-0` as the
+# parallelism count rather than as the NUL delimiter, so the operand must be
+# consumed where it stands, not merely matched somewhere in the list.
+xargs_operand_options := {
+	"-n", "-L", "-P", "-s",
+	"--max-args", "--max-lines", "--max-procs", "--max-chars",
+}
+
+xargs_option_takes_operand(token) if token in xargs_operand_options
+
+xargs_operand_is_number(token) if regex.match(`^[0-9]+$`, token)
+
+# A bare number is the operand of the option immediately before it, and an
+# option that takes an operand must be followed by one. Checking only one
+# direction would let `-P -0` through: `-0` would be read as the operand of
+# `-P`, leaving the listing split on blanks.
+xargs_token_is_safe(tokens, index, token) if token in xargs_safe_options
+
+xargs_token_is_safe(tokens, index, token) if {
+	xargs_operand_is_number(token)
+	xargs_option_takes_operand(tokens[index - 1])
+}
+
+xargs_token_has_operand(tokens, index, token) if {
+	not xargs_option_takes_operand(token)
+}
+
+xargs_token_has_operand(tokens, index, token) if {
+	xargs_option_takes_operand(token)
+	xargs_operand_is_number(tokens[index + 1])
+}
+
+xargs_options_are_safe(text) if {
+	tokens := argument_tokens(text)
+	every index, token in tokens {
+		xargs_token_is_safe(tokens, index, token)
+		xargs_token_has_operand(tokens, index, token)
+	}
+}
+
+# The producer emits NUL-terminated names, so xargs must be told to split on
+# NUL. With the token checks above, `-0` and `--null` can only appear as
+# options, never as an operand.
+xargs_has_null_delimiter(text) if {
+	xargs_options_are_safe(text)
+	some token in argument_tokens(text)
+	token in {"-0", "--null"}
+}
+
 # `git ls-files` must feed yamllint through `xargs`, with every pathspec in the
 # producer's arguments, so the lint covers the tracked YAML and nothing from
 # vendored or ignored trees. Co-occurrence in one recipe is not enough: the
 # list could be discarded and one file linted by name.
-git_fed_yamllint_pattern := `git[[:space:]]+ls-files([^;|&]*)\|[[:space:]]*xargs([[:space:]]+-[^[:space:]]+([[:space:]]+[0-9]+)?)*[[:space:]]+([^[:space:];|&()]*/)?yamllint([[:space:]]|$)`
+# The final capture holds the arguments of the yamllint invocation that the
+# listing is piped to, so those flags are judged against that invocation alone.
+# The producer must start a command. `segment_start` already excludes the
+# second `|` of `||`, so `true || git ls-files ... | xargs ... yamllint` is not
+# read as enumeration: the shell skips that pipeline entirely. Its own groups
+# are non-capturing so the match indexes below keep their meaning.
+# A command may also begin a subshell, and it may carry leading environment
+# assignments (`LC_ALL=C git ls-files ...`); both are ordinary command
+# positions, like the recipe prefixes. The alternatives are non-capturing so
+# the match indexes below keep their meaning.
+# A producer is a command position when it begins the recipe, follows `;` or
+# `&`, or opens a subshell. It is deliberately not accepted directly after a
+# pipe: `||` skips what follows when the first command succeeds, and a single
+# `|` cannot be told from `||` without lookbehind, so only the proven
+# positions are listed. The alternatives are non-capturing so the match
+# indexes keep their meaning.
+# Only `LC_ALL` and `LANG` are accepted ahead of the producer. Any other
+# assignment, and `GIT_INDEX_FILE` in particular, could change which index or
+# configuration Git reads, so it is refused rather than guessed at.
+pipeline_env_assignment := sprintf(
+	`(?:LC_ALL|LANG)=%s[[:space:]]+`,
+	[`(?:"[^"]*"|'[^']*'|[^[:space:]]*)`],
+)
 
-recipe_selects_tracked_yaml(recipe) if {
+pipeline_start := sprintf(
+	`(?:^|[;&])[[:space:]]*(?:\([[:space:]]*)?[-@+]*[[:space:]]*(?:%s)*`,
+	[pipeline_env_assignment],
+)
+
+git_fed_pipeline_prefix := sprintf(
+	`%sgit[[:space:]]+ls-files([^;|&]*)\|[[:space:]]*xargs(([[:space:]]+-[^[:space:]]+([[:space:]]+[0-9]+)?)*)[[:space:]]+([^[:space:];|&()]*/)?yamllint[[:space:]]`,
+	[pipeline_start],
+)
+
+# A subshell's closing `)` follows the arguments, so it is trimmed from them
+# afterwards rather than excluded from the capture: `$(VAR)` also contains
+# `)`, and excluding the character would drop an unresolved reference the
+# indeterminate finding must still name.
+fed_argument_tail := `([^;|&]*)`
+
+# The arguments with a trailing subshell close, and the blank before it,
+# removed. A `)` inside an argument is kept.
+fed_arguments(match) := joined if {
+	tokens := [token |
+		some token in split(trim_space(match[count(match) - 1]), " ")
+		token != ""
+		# A subshell's closing `)` is a word of its own; the `)` inside
+		# `$(FLAGS)` is not, and dropping it would hide an unresolved
+		# reference the indeterminate finding must name.
+		token != ")"
+	]
+	joined := concat(" ", tokens)
+}
+
+git_fed_yamllint_pattern := sprintf("%s%s", [git_fed_pipeline_prefix, fed_argument_tail])
+
+# The same shape, anchored so that only `&&` tails may follow the fed
+# invocation: that invocation's status is then the one reaching Make. Matching
+# its argument tokens against another invocation's tokens is not enough,
+# because a later yamllint can repeat the same arguments and supply the status.
+git_fed_binding_pattern := sprintf(
+	"%s%s(?:&&[^;|&]*)*$",
+	[git_fed_pipeline_prefix, fed_argument_tail],
+)
+
+# The checks shared by the existence and binding matches. `-0`/`--null` is
+# required because the producer emits NUL-terminated names; without it xargs
+# splits on blanks and misreads any name with a space, quote or backslash.
+# The text before a match, so a quote opened earlier in the recipe can be
+# counted. A pipeline inside a quoted word is data the shell passes to another
+# command, not a command the shell runs.
+text_before(text, start) := substring(text, 0, start) if start > 0
+
+text_before(text, start) := "" if start <= 0
+
+quote_count(text, quote) := count([character |
+	some character in split(text, "")
+	character == quote
+])
+
+# An odd number of the same quote before the match means it is inside a quoted
+# word. Apostrophes and double quotes are counted separately, because either
+# kind can span the text.
+inside_quotes(text, start) if {
+	prefix := text_before(text, start)
+	count([1 | some quote in {"'", `"`}; quote_count(prefix, quote) % 2 == 1]) > 0
+}
+
+# RE2 exposes no match offsets through OPA, so the position of a match is
+# found by its own first occurrence in the text.
+index_of_match(text, matched) := index if {
+	parts := split(text, matched)
+	count(parts) > 1
+	index := count(parts[0])
+}
+
+pipeline_match_arguments(match) := tokens if {
+	ls_files_covers_tracked_yaml(match[1])
+	xargs_has_null_delimiter(match[2])
+	arguments := fed_arguments(match)
+	arguments_are_plain_with_separator(arguments)
+	tokens := argument_tokens(arguments)
+}
+
+pipeline_enumeration_arguments(recipe) := {tokens |
+	text := expand(recipe_text(recipe))
 	some match in regex.find_all_string_submatch_n(
-		git_fed_yamllint_pattern, expand(recipe.text), -1,
+		git_fed_yamllint_pattern, text, -1,
 	)
-	producer := match[1]
-	every pathspec in yaml_pathspecs {
-		contains(producer, pathspec)
+	start := index_of_match(text, match[0])
+	not inside_quotes(text, start)
+	tokens := pipeline_match_arguments(match)
+}
+
+recipe_selects_tracked_yaml(recipe) if count(pipeline_enumeration_arguments(recipe)) > 0
+
+# A flag counts only when it belongs to the fed invocation and that
+# invocation's status reaches Make.
+pipeline_evidence(recipe) := {tokens |
+	not recipe_is_comment(recipe)
+	recipe.ignore_errors == false
+	text := expand(recipe_text(recipe))
+	some match in regex.find_all_string_submatch_n(
+		git_fed_binding_pattern, text, -1,
+	)
+	start := index_of_match(text, match[0])
+	not inside_quotes(text, start)
+	tokens := pipeline_match_arguments(match)
+}
+
+# -- guarded enumeration ------------------------------------------------------
+#
+# A recipe can buffer the Git listing in a temporary file instead of piping it,
+# so the linter starts only after Git has enumerated the whole tree:
+#
+#   @tmp=$$(mktemp) || exit 1; \
+#   trap 'rm -f "$$tmp"' EXIT; \
+#   git ls-files -z '*.yml' '*.yaml' >"$$tmp" && \
+#   xargs -0 -r $(YAMLLINT) --strict -- <"$$tmp"
+#
+# The whole normalized recipe is matched in a fixed clause order, and the
+# captured variable names are compared here because RE2 has no
+# backreferences. A recipe outside this exact shape is left to the pipeline
+# checks above, which report it as a missing enumeration or a soft skip rather
+# than accepting it. The recognizer proves the wiring only; strictness,
+# overrides and unresolved variables are judged on its own tokens below.
+guarded_name := `([A-Za-z_][A-Za-z0-9_]*)`
+
+# Producer and tool arguments stop at any shell separator or redirection. A
+# backtick would start a second command substitution (`\x60` keeps it out of a
+# raw string), and a `#` at the start of a word begins a comment.
+guarded_argument_text := `([^;|&<>\x60#]*)`
+
+# `"$VAR"` and `"${VAR}"` are the two double-quoted spellings a redirection may
+# use; the captured name is compared with the assignment's by the caller.
+guarded_redirection := sprintf(
+	`"%s(?:%s|\{%s\})"`,
+	[shell_dollar_pattern, guarded_name, guarded_name],
+)
+
+# The substitution must be one `mktemp` invocation. Arguments such as
+# `-t yaml.XXXXXX` are fine, but a command separator or a redirection inside
+# the parentheses would leave the variable holding something other than the
+# temporary file's name, and the listing would be written elsewhere.
+#
+# The status must also actually fail. A shell keeps the low eight bits of an
+# exit status, so `exit 256` is `exit 0`; only 1 to 255 are non-zero. A leading
+# zero would make the literal octal, so the accepted spellings are exactly
+# 1-9, 10-99, 100-199, 200-249 and 250-255, followed by a non-digit or the end
+# so `256` cannot pass as `25`.
+#
+# A separator must follow the status. Without one, a status and a command on
+# the same line are a single `exit N CMD`, which in a non-interactive shell
+# reports an error, runs nothing and continues, so `xargs` would read the
+# temporary file whether or not it was ever written. Only `;` (or the end of
+# the recipe line, which is a newline) is accepted here; a later command joined
+# by `&&` would also require the `exit` to have failed.
+#
+# The command name must end where the word ends, as for the linter: without
+# that, `mktemp-helper` would match, and a helper that prints anything at all
+# would send the listing somewhere other than a temporary file. The arguments
+# are the file-creating forms only, because `mktemp -d` makes a directory and
+# the listing's redirection into it then fails.
+mktemp_file_arguments := `(?:-t[[:space:]]+[^[:space:];|&<>\x60]+|--tmpdir(?:=[^[:space:];|&<>\x60]+)?)?`
+
+guarded_assignment := sprintf(
+	`%s=%s\(mktemp(?:\)|(?:[[:space:]]+%s[[:space:]]*)\))[[:space:]]*\|\|[[:space:]]*exit[[:space:]]+(?:[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])[[:space:]]*;[[:space:]]*`,
+	[guarded_name, shell_dollar_pattern, mktemp_file_arguments],
+)
+
+# Only the ticket's cleanup trap is accepted. Another trap body could mask the
+# exit status the `&&` exists to propagate.
+guarded_cleanup := sprintf(
+	`(?:trap[[:space:]]+'rm[[:space:]]+-f[[:space:]]+"%s%s"'[[:space:]]+EXIT[[:space:]]*;[[:space:]]*)?`,
+	[shell_dollar_pattern, guarded_name],
+)
+
+guarded_xargs_options := `((?:[[:space:]]+-[^[:space:]]+(?:[[:space:]]+[0-9]+)?)*)`
+
+# The shell expands the arguments before the command runs, so a substitution,
+# arithmetic expansion or escape in them can change which file is read or which
+# flags are passed. A whole token naming one Make variable stays visible, so the
+# indeterminate finding can report the unresolved flag; every other expansion is
+# refused.
+unresolved_argument_reference(token) if {
+	regex.match(`^\$[({][A-Za-z_][A-Za-z0-9_]*[)}]$`, token)
+}
+
+expansion_character(token) if {
+	some character in {shell_dollar, "$", "`", "(", ")", "\\"}
+	contains(token, character)
+}
+
+guarded_unsafe_argument(token) if {
+	not unresolved_argument_reference(token)
+	expansion_character(token)
+}
+
+guarded_arguments_are_literal(text) if {
+	every token in argument_tokens(text) {
+		not guarded_unsafe_argument(token)
 	}
 }
 
-strict_flag(tokens) if "--strict" in tokens
+# A tool argument must be a plain word. The shell removes quotes, so
+# `--strict --"help"` reaches yamllint as `--help`; a `#` at the start of a
+# word begins a comment that can swallow the redirection feeding xargs; an
+# unquoted glob is expanded first, so with a file named `--help` in the working
+# directory `--*` becomes `--help`; and `<` is a redirection the shell applies
+# to xargs, so `</dev/null` leaves it with no names to lint and `-r` exits
+# zero. All of these pass an exact-spelling check that reads the recorded text,
+# so every one of their characters is refused.
+tool_argument_is_plain(token) if {
+	every character in {"#", "'", `"`, "*", "?", "[", "<", ">"} {
+		not contains(token, character)
+	}
+}
 
-strict_flag(tokens) if "-s" in tokens
+tool_arguments_are_plain(text) if {
+	every token in argument_tokens(text) {
+		not guarded_unsafe_argument(token)
+		tool_argument_is_plain(token)
+	}
+}
+
+# A tracked file can be named `-v/notes.yml`, and xargs appends the names after
+# the recipe's own arguments. Without a `--` the linter reads such a name as
+# its own option, so the strict run prints a version and exits zero without
+# linting. One separator anywhere in the arguments is enough: everything the
+# recipe writes comes before the appended names, so those names follow it.
+arguments_are_plain_with_separator(text) if {
+	tool_arguments_are_plain(text)
+	"--" in argument_tokens(text)
+}
+
+guarded_recipe_pattern(tool) := sprintf(
+	"^[[:space:]]*[@+]?[[:space:]]*%s%s%s%s>%s[[:space:]]*&&[[:space:]]*xargs%s[[:space:]]+%s%s%s<%s[[:space:]]*$",
+	[
+		guarded_assignment,
+		guarded_cleanup,
+		`git[[:space:]]+ls-files[[:space:]]+`,
+		guarded_argument_text,
+		guarded_redirection,
+		guarded_xargs_options,
+		bare_tool_word(tool),
+		`[[:space:]]`,
+		guarded_argument_text,
+		guarded_redirection,
+	],
+)
+
+# The arguments of a guarded yamllint invocation, but only when the same
+# temporary file receives the complete NUL-delimited listing and feeds xargs,
+# and both Git and the linter can fail the recipe.
+guarded_enumeration_arguments(recipe, tool) := {tokens |
+	not recipe_is_comment(recipe)
+	recipe.ignore_errors == false
+	some match in regex.find_all_string_submatch_n(
+		guarded_recipe_pattern(tool), expand(recipe_text(recipe)), -1,
+	)
+	names := [name |
+		some index in {1, 2, 4, 5, 8, 9}
+		name := match[index]
+		name != ""
+	]
+	count(names) > 0
+	count({name | some name in names; name != names[0]}) == 0
+	ls_files_covers_tracked_yaml(match[3])
+	guarded_arguments_are_literal(match[3])
+	options := trim_space(match[6])
+	xargs_has_null_delimiter(options)
+	arguments_are_plain_with_separator(match[7])
+	tokens := argument_tokens(match[7])
+}
+
+# The yamllint invocations carrying tracked-YAML evidence: a binding pipeline
+# invocation, or the guarded recognizer's own invocation. The tokens stay tied
+# to the invocation that supplied the evidence, so flags from one command
+# cannot be judged against another's enumeration.
+yamllint_evidence(recipe) := union({
+	pipeline_evidence(recipe),
+	guarded_enumeration_arguments(recipe, "yamllint"),
+})
+
+# The tokens after `--` are file names, not options, so `yamllint -- --strict`
+# names a file called `--strict` and does not enable strict mode.
+tool_option_tokens(tokens) := [token |
+	some position, token in tokens
+	not word_follows_separator(tokens, position)
+	token != "--"
+]
+
+strict_flag(tokens) if "--strict" in tool_option_tokens(tokens)
+
+strict_flag(tokens) if "-s" in tool_option_tokens(tokens)
 
 recipe_satisfies("YL-001", recipe) if {
-	some tokens in binding_arguments(recipe, "yamllint")
+	some tokens in yamllint_evidence(recipe)
 	strict_flag(tokens)
 	count(yamllint_overrides(tokens)) == 0
 	not informational("yamllint", tokens)
+	count(unknown_yamllint_options(tokens)) == 0
 	count(unresolved_tokens(tokens)) == 0
-	recipe_selects_tracked_yaml(recipe)
 }
 
 recipe_satisfies("YL-002", recipe) if {
@@ -609,6 +1241,7 @@ recipe_satisfies("YL-002", recipe) if {
 	count(actionlint_overrides(tokens)) == 0
 	not informational("actionlint", tokens)
 	count(unresolved_tokens(tokens)) == 0
+	count(shell_expansion_tokens(tokens)) == 0
 }
 
 check_satisfied(check_id) if {
@@ -650,6 +1283,8 @@ closure_indeterminate_reason(root) := "Makefile includes other files; the recipe
 	dynamic_make_delegation(root)
 } else := sprintf("the %q target reaches an unproven recursive Make invocation; its recipes cannot be proven", [root]) if {
 	unproven_make_delegation(root)
+} else := "the Makefile uses `.ONESHELL`, so a later recipe line can hide an earlier failure; the recipes cannot be proven" if {
+	oneshell_present
 }
 
 deny contains f if {
@@ -684,12 +1319,27 @@ deny contains f if {
 	closure_provable(lint_target)
 	some recipe in path_recipes(lint_target)
 	not recipe_satisfies("YL-001", recipe)
-	some tokens in binding_arguments(recipe, "yamllint")
+	some tokens in yamllint_evidence(recipe)
 	count(unresolved_tokens(tokens)) == 0
 	not strict_flag(tokens)
 	f := finding(
 		"YL-001", "noncompliant", makefile_path, recipe.location.start_line,
 		sprintf("%q-path recipe runs yamllint without --strict; warnings would not fail the target", [lint_target]),
+	)
+}
+
+# An option spelling the policy cannot read could be an abbreviation of a flag
+# that prints and exits, so the invocation proves nothing.
+deny contains f if {
+	closure_provable(lint_target)
+	some recipe in path_recipes(lint_target)
+	not recipe_satisfies("YL-001", recipe)
+	some tokens in yamllint_evidence(recipe)
+	unknown := unknown_yamllint_options(tokens)
+	count(unknown) > 0
+	f := finding(
+		"YL-001", "noncompliant", makefile_path, recipe.location.start_line,
+		sprintf("%q-path recipe runs yamllint with an unrecognized option: %s; its effect cannot be proven", [lint_target, concat(", ", sort(unknown))]),
 	)
 }
 
@@ -706,18 +1356,40 @@ deny contains f if {
 	)
 }
 
+# A binding invocation with no proven enumeration is reported regardless of the
+# other defects: the no-strict and unresolved findings above both require
+# enumeration evidence, so without this a recipe that runs an unfed linter and
+# also lacks `--strict` would be reported nowhere at all. Overrides are still
+# excluded because that finding does not require evidence and would otherwise
+# duplicate the report for the same invocation.
 deny contains f if {
 	closure_provable(lint_target)
 	some recipe in path_recipes(lint_target)
 	not recipe_satisfies("YL-001", recipe)
 	some tokens in binding_arguments(recipe, "yamllint")
-	count(unresolved_tokens(tokens)) == 0
-	strict_flag(tokens)
 	count(yamllint_overrides(tokens)) == 0
 	not recipe_selects_tracked_yaml(recipe)
+	count(guarded_enumeration_arguments(recipe, "yamllint")) == 0
 	f := finding(
 		"YL-001", "noncompliant", makefile_path, recipe.location.start_line,
 		sprintf("%q-path recipe runs yamllint without a `git ls-files` list covering %s; select tracked YAML only", [lint_target, concat(" and ", yaml_pathspecs)]),
+	)
+}
+
+# The listing is piped to yamllint, but that invocation is not the one whose
+# status reaches Make: a later command supplies the exit status. The later
+# invocation can repeat the fed one's arguments, so token equality alone does
+# not identify which invocation received the listing.
+deny contains f if {
+	closure_provable(lint_target)
+	some recipe in path_recipes(lint_target)
+	not recipe_satisfies("YL-001", recipe)
+	recipe.ignore_errors == false
+	count(pipeline_enumeration_arguments(recipe)) > 0
+	count(pipeline_evidence(recipe)) == 0
+	f := finding(
+		"YL-001", "noncompliant", makefile_path, recipe.location.start_line,
+		sprintf("%q-path recipe soft-skips yamllint; its exit status cannot fail the target", [lint_target]),
 	)
 }
 
@@ -725,7 +1397,7 @@ deny contains f if {
 	closure_provable(lint_target)
 	some recipe in path_recipes(lint_target)
 	not recipe_satisfies("YL-001", recipe)
-	some tokens in binding_arguments(recipe, "yamllint")
+	some tokens in yamllint_evidence(recipe)
 	unresolved := unresolved_tokens(tokens)
 	count(unresolved) > 0
 	f := finding(
@@ -744,6 +1416,23 @@ deny contains f if {
 	f := finding(
 		"YL-002", "indeterminate", makefile_path, recipe.location.start_line,
 		sprintf("%q-path recipe runs actionlint with unresolved Make variables: %s; its flags cannot be proven", [lint_target, concat(", ", sort(unresolved))]),
+	)
+}
+
+# A `$$` reference is evaluated by the shell at run time, so an empty value can
+# switch off an integration exactly as an empty literal would. The token is
+# shown with the sentinel restored to the `$` the shell reads.
+deny contains f if {
+	closure_provable(lint_target)
+	some recipe in path_recipes(lint_target)
+	not recipe_satisfies("YL-002", recipe)
+	some tokens in binding_arguments(recipe, "actionlint")
+	expansions := shell_expansion_tokens(tokens)
+	count(expansions) > 0
+	shown := {replace(token, shell_dollar, "$") | some token in expansions}
+	f := finding(
+		"YL-002", "indeterminate", makefile_path, recipe.location.start_line,
+		sprintf("%q-path recipe runs actionlint with shell expansions: %s; its flags cannot be proven", [lint_target, concat(", ", sort(shown))]),
 	)
 }
 
@@ -783,7 +1472,7 @@ tool_invoked_on_path(root, tool) if {
 # policy could not resolve: the tool may be hidden behind it.
 unresolved_on_path(root) := {name |
 	some recipe in path_recipes(root)
-	some name in unresolved_references(recipe.text)
+	some name in unresolved_references(recipe_text(recipe))
 }
 
 deny contains f if {

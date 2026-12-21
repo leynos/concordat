@@ -1,4 +1,4 @@
-"""Specify the toolchain facts evaluated by the RT-022 to RT-027 policy."""
+"""Specify the toolchain facts evaluated by the RT-022 to RT-028 policy."""
 
 from __future__ import annotations
 
@@ -234,17 +234,52 @@ jobs:
 
 
 def test_the_workflows_toolchains_are_read_as_data(tmp_path: pathlib.Path) -> None:
-    """Toolchains come from steps and env references, and an MSRV job is spotted."""
+    """Inline toolchains are read, an env-declared one is separately pinned."""
     _write(tmp_path, "Cargo.toml", _MANIFEST)
     _write(tmp_path, ".github/workflows/ci.yml", _WORKFLOW)
 
     ci = _build(tmp_path)["ci"]
 
     assert ci["errors"] == [], ci
-    assert ci["dated_nightlies"] == ["nightly-2026-03-26", "nightly-2026-09-20"], ci
+    assert ci["dated_nightlies"] == ["nightly-2026-03-26"], ci
     assert ci["numeric_minors"] == ["1.85", "1.93"], ci
     assert ci["msrv_job"] is True, ci
     assert ci["reads_manifest_msrv"] is False, ci
+
+
+def test_the_dated_literal_facts_carry_both_files(tmp_path: pathlib.Path) -> None:
+    """RT-028 reads the workflow literal and the Makefile literal alike."""
+    _write(tmp_path, "Cargo.toml", _MANIFEST)
+    _write(tmp_path, "rust-toolchain.toml", _PIN)
+    _write(
+        tmp_path,
+        ".github/workflows/ci.yml",
+        "jobs:\n  b:\n    steps:\n      - run: cargo +nightly-2026-10-30 test\n",
+    )
+    _write(tmp_path, "Makefile", "test:\n\tcargo +nightly-2026-10-30 test\n")
+
+    literals = _build(tmp_path)["literals"]
+
+    assert literals["reads_pin"] is True, literals
+    assert literals["errors"] == [], literals
+    assert [(f["kind"], f["path"], f["text"]) for f in literals["literals"]] == [
+        ("workflow", ".github/workflows/ci.yml", "nightly-2026-10-30"),
+        ("makefile", "Makefile", "nightly-2026-10-30"),
+    ], literals
+
+
+def test_an_unpinned_repository_reads_no_literals(tmp_path: pathlib.Path) -> None:
+    """Without a pin the envelope says so rather than reporting literals."""
+    _write(tmp_path, "Cargo.toml", _MANIFEST)
+    _write(
+        tmp_path,
+        ".github/workflows/ci.yml",
+        "jobs:\n  b:\n    steps:\n      - run: cargo +nightly-2026-10-30 test\n",
+    )
+
+    literals = _build(tmp_path)["literals"]
+
+    assert literals == {"reads_pin": False, "literals": [], "errors": []}, literals
 
 
 def test_a_toolchain_in_a_comment_is_not_ci_using_it(tmp_path: pathlib.Path) -> None:
@@ -719,104 +754,6 @@ def test_the_root_pin_wins_over_one_beside_a_surface(tmp_path: pathlib.Path) -> 
     assert toolchain["path"] == "rust-toolchain.toml", toolchain
 
 
-_FMT_MAKEFILE = """\
-FMT_TOOLCHAIN ?= nightly-2026-08-07
-CARGO_FMT ?= cargo +$(FMT_TOOLCHAIN) fmt
-fmt:
-\t$(CARGO_FMT) --all
-"""
-
-
-def test_a_formatter_only_nightly_is_reported_as_such(tmp_path: pathlib.Path) -> None:
-    """A nightly used only as the `cargo fmt` override is the formatter's."""
-    _write(tmp_path, "Cargo.toml", _MANIFEST)
-    _write(tmp_path, "Makefile", _FMT_MAKEFILE)
-
-    ci = _build(tmp_path)["ci"]
-
-    assert ci["formatter_nightlies"] == ["nightly-2026-08-07"], ci
-
-
-def test_a_nightly_also_used_to_build_is_not_a_formatter_nightly(
-    tmp_path: pathlib.Path,
-) -> None:
-    """Any other use of the variable disqualifies it."""
-    _write(tmp_path, "Cargo.toml", _MANIFEST)
-    _write(
-        tmp_path,
-        "Makefile",
-        _FMT_MAKEFILE + "build:\n\tcargo +$(FMT_TOOLCHAIN) build\n",
-    )
-
-    ci = _build(tmp_path)["ci"]
-
-    assert ci["formatter_nightlies"] == [], ci
-
-
-def test_a_formatter_nightly_may_pass_through_one_alias(
-    tmp_path: pathlib.Path,
-) -> None:
-    """`FMT_CARGO = cargo +$(NAME)` used as `$(FMT_CARGO) fmt` is formatting."""
-    _write(tmp_path, "Cargo.toml", _MANIFEST)
-    _write(
-        tmp_path,
-        "Makefile",
-        "FMT_TOOLCHAIN ?= nightly-2026-05-28\n"
-        "FMT_CARGO ?= $(CARGO) +$(FMT_TOOLCHAIN)\n"
-        "fmt:\n\t$(FMT_CARGO) fmt --all\n",
-    )
-
-    ci = _build(tmp_path)["ci"]
-
-    assert ci["formatter_nightlies"] == ["nightly-2026-05-28"], ci
-
-
-@pytest.mark.parametrize(
-    "extra",
-    [
-        "check:\n\t$(FMT_CARGO) fmt --all && $(FMT_CARGO) test\n",
-        "x:\n\tcargo +$(FMT_TOOLCHAIN) --version\n",
-        "x:\n\tcargo +$(FMT_TOOLCHAIN) fmt-check\n",
-        "x:\n\techo +$(FMT_TOOLCHAIN) fmt\n",
-        "x:\n\techo cargo +$(FMT_TOOLCHAIN) fmt\n",
-        "x:\n\techo $(FMT_CARGO) fmt\n",
-    ],
-)
-def test_only_an_exact_cargo_fmt_use_makes_a_formatter_nightly(
-    tmp_path: pathlib.Path, extra: str
-) -> None:
-    """Any use that is not `cargo fmt` itself disqualifies the nightly."""
-    _write(tmp_path, "Cargo.toml", _MANIFEST)
-    _write(
-        tmp_path,
-        "Makefile",
-        "FMT_TOOLCHAIN ?= nightly-2026-08-07\nFMT_CARGO ?= cargo +$(FMT_TOOLCHAIN)\n"
-        + extra,
-    )
-
-    ci = _build(tmp_path)["ci"]
-
-    assert ci["formatter_nightlies"] == [], ci
-
-
-def test_a_workflow_that_builds_with_the_formatter_nightly_competes(
-    tmp_path: pathlib.Path,
-) -> None:
-    """The exemption ends when CI tests with the nightly the Makefile reserves."""
-    _write(tmp_path, "Cargo.toml", _MANIFEST)
-    _write(tmp_path, "Makefile", _FMT_MAKEFILE)
-    _write(
-        tmp_path,
-        ".github/workflows/ci.yml",
-        "jobs:\n  b:\n    steps:\n      - run: cargo +nightly-2026-08-07 test\n",
-    )
-
-    ci = _build(tmp_path)["ci"]
-
-    assert ci["dated_nightlies"] == ["nightly-2026-08-07"], ci
-    assert ci["formatter_nightlies"] == [], ci
-
-
 def test_a_legacy_pin_beside_a_surface_is_not_a_canonical_pin(
     tmp_path: pathlib.Path,
 ) -> None:
@@ -826,31 +763,3 @@ def test_a_legacy_pin_beside_a_surface_is_not_a_canonical_pin(
     _write(tmp_path, "rust/rust-toolchain", "1.87.0\n")
 
     assert _build(tmp_path)["toolchain"] is None
-
-
-@pytest.mark.parametrize(
-    ("command", "formatter_kept"),
-    [
-        ("cargo +nightly-2026-08-07 fmt", True),
-        ("cargo +nightly-2026-08-07  fmt", True),
-        ("rustup toolchain install nightly-2026-08-07 --profile minimal", True),
-        ("rustup default nightly-2026-08-07", False),
-        ("cargo +nightly-2026-08-07 test", False),
-    ],
-)
-def test_only_building_or_selecting_ends_the_formatter_exemption(
-    tmp_path: pathlib.Path, command: str, *, formatter_kept: bool
-) -> None:
-    """Installing the nightly or formatting with it keeps the exemption."""
-    _write(tmp_path, "Cargo.toml", _MANIFEST)
-    _write(tmp_path, "Makefile", _FMT_MAKEFILE)
-    _write(
-        tmp_path,
-        ".github/workflows/ci.yml",
-        f"jobs:\n  b:\n    steps:\n      - run: {command}\n",
-    )
-
-    ci = _build(tmp_path)["ci"]
-
-    expected = ["nightly-2026-08-07"] if formatter_kept else []
-    assert ci["formatter_nightlies"] == expected, ci

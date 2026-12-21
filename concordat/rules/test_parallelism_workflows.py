@@ -1,0 +1,187 @@
+"""Read the test and lint commands the workflows and composite actions run.
+
+Each `run` step is read once per matrix combination, with `${{ matrix.name }}`
+filled in. A step's environment is the workflow's, then the job's, then the
+step's own: `PYTEST_ADDOPTS` there reaches every pytest command in the step,
+and `NEXTEST_TEST_THREADS: 1` pins the step's tests to one thread.
+
+A job whose matrix is computed by an expression cannot be filled in; if it
+looks like it runs tests it is a problem fact rather than a silent skip.
+"""
+
+from __future__ import annotations
+
+import re
+import typing as typ
+
+from .gate_scope_matrix import fill
+from .gate_scope_workflow_model import Place, StepRun, places, step_runs
+from .interrogate_invocation import lex_segments
+from .make_commands import blank_references
+from .makefile_expansion import joined
+from .test_parallelism_commands import (
+    KIND_SERIAL_LANE,
+    RUNS_TESTS,
+    SERIAL,
+    Config,
+    Use,
+    Where,
+    uses_in,
+)
+from .test_parallelism_make import distinct
+
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+
+    from .markdown_envelope import WorkflowFile
+
+_STEP_NUMBER: typ.Final = re.compile(r"step (\d+)\)$")
+_SERIAL_ENVIRONMENT: typ.Final = ("NEXTEST_TEST_THREADS", "RUST_TEST_THREADS")
+
+
+def _environment(*scopes: object, combination: dict[str, object]) -> dict[str, str]:
+    """Return the merged `env` of the scopes given, outermost first."""
+    merged: dict[str, str] = {}
+    for scope in scopes:
+        env = scope.get("env") if isinstance(scope, dict) else None
+        if isinstance(env, dict):
+            merged.update({
+                str(name): fill(str(value), combination) for name, value in env.items()
+            })
+    return merged
+
+
+def _site(path: str, place: Place) -> str:
+    """Return the name a policy exemption uses for a job or action."""
+    return (
+        f"{path}:{place.label.removeprefix('job ')}"
+        if place.label != "action"
+        else path
+    )
+
+
+def _raw_step(place: Place, run: StepRun) -> object:
+    """Return the step mapping a `StepRun` was read from."""
+    matched = _STEP_NUMBER.search(run.source)
+    steps = place.steps if isinstance(place.steps, list) else []
+    if matched is None or not 0 < int(matched.group(1)) <= len(steps):
+        return None
+    return steps[int(matched.group(1)) - 1]
+
+
+class _Context(typ.NamedTuple):
+    """One workflow job or action in one matrix combination."""
+
+    workflow: WorkflowFile
+    place: Place
+    combination: dict[str, object]
+    config: Config
+    problems: list[str]
+
+
+def _segments(run: StepRun, source: str, problems: list[str]) -> list[list[str]]:
+    """Return the simple commands of *run*, recording each line it cannot read."""
+    segments: list[list[str]] = []
+    for line in run.lines:
+        read = lex_segments(blank_references(joined(line)))
+        if read is not None:
+            segments.extend(read)
+        elif RUNS_TESTS.search(line):
+            problems.append(f"{source}: cannot read the command line {line.strip()!r}")
+    return segments
+
+
+def _overridden(segments: list[list[str]], name: str) -> bool:
+    """Return whether a command sets *name* to something other than one."""
+    return any(
+        word.startswith(f"{name}=") and word != f"{name}=1"
+        for words in segments
+        for word in words
+    )
+
+
+def _serial_environment(
+    env: dict[str, str], where: Where, segments: list[list[str]]
+) -> list[Use]:
+    """Return a serial lane for each thread-count variable pinned to one.
+
+    A command-level assignment replaces the inherited value for that command,
+    so a variable some command overrides is not reported as pinned.
+
+    Returns
+    -------
+    list[Use]
+        One serial lane per variable pinned to one and not overridden.
+    """
+    return [
+        {
+            "kind": KIND_SERIAL_LANE,
+            "site": where.site,
+            "source": where.source,
+            "command": f"env {name}=1",
+            "state": SERIAL,
+            "detail": f"{name}=1",
+        }
+        for name in _SERIAL_ENVIRONMENT
+        if env.get(name) == "1" and not _overridden(segments, name)
+    ]
+
+
+def _step_uses(context: _Context, run: StepRun) -> list[Use]:
+    """Return the uses in one `run` step, with its environment applied."""
+    workflow, place = context.workflow, context.place
+    parsed = workflow["parsed"]
+    jobs = parsed.get("jobs") if isinstance(parsed, dict) else None
+    job = jobs.get(place.label.removeprefix("job ")) if isinstance(jobs, dict) else None
+    env = _environment(
+        parsed, job, _raw_step(place, run), combination=context.combination
+    )
+    where = Where(_site(workflow["path"], place), f"{workflow['path']} {run.source}")
+    segments = _segments(run, where.source, context.problems)
+    addopts = env.get("PYTEST_ADDOPTS", "")
+    return [
+        *uses_in(segments, where, context.config, addopts),
+        *_serial_environment(env, where, segments),
+    ]
+
+
+def _place_uses(
+    workflow: WorkflowFile, place: Place, config: Config, problems: list[str]
+) -> list[Use]:
+    """Return the uses in one job or action, once per matrix combination."""
+    if place.combinations is None:
+        if RUNS_TESTS.search(repr(place.steps)):
+            problems.append(
+                f"{workflow['path']} ({place.label}): the matrix is computed by an "
+                "expression, so its commands cannot be filled in"
+            )
+        return []
+    found: list[Use] = []
+    for combination in place.combinations:
+        context = _Context(workflow, place, combination, config, problems)
+        found.extend(
+            use
+            for run in step_runs(place, combination)
+            for use in _step_uses(context, run)
+        )
+    return found
+
+
+def workflow_uses(
+    files: cabc.Iterable[WorkflowFile], config: Config, problems: list[str]
+) -> list[Use]:
+    """Return the test and lint commands in every workflow and action given.
+
+    Returns
+    -------
+    list[Use]
+        One entry per recognised command, deduplicated.
+    """
+    found: list[Use] = []
+    for workflow in files:
+        if workflow["error"] is not None:
+            problems.append(f"{workflow['path']}: {workflow['error']}")
+            continue
+        for place in places(workflow["parsed"]):
+            found.extend(_place_uses(workflow, place, config, problems))
+    return distinct(found)

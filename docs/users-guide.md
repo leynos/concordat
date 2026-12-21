@@ -71,6 +71,10 @@ raised to the caller rather than being mistaken for a missing extension.
   whose GitHub slug does not start with the recorded owner and fails fast when
   it cannot determine the slug from the repository or `origin` remote.
 
+- Enrolment adds or updates the top-level `enrolled` flag and preserves other
+  settings and comments. If the file contains a list or scalar, the CLI stops
+  without changing it. Convert the document to a YAML mapping before retrying.
+
 - When the repository already contains a `.concordat` file with
   `enrolled: true`, the CLI prints `already enrolled` and makes no changes
   unless `--force` is supplied. With `--force`, concordat still opens (or
@@ -269,12 +273,14 @@ Use the Dependabot file as a seed, then enumerate the repository's actual
 ecosystems and directories. Add every Cargo root, every local action directory
 holding an action manifest, and other ecosystems such as `uv`, `gomod`, or
 `opentofu` where present. Remove inapplicable entries. Preserve the DB-005
-daily cadence and final minor-and-patch catch-all on every entry; add a narrow
-earlier group only for a dependency family that must update together. Create
-the dependency and ecosystem labels before using them in Dependabot. Reconcile
-label names, descriptions, and colours idempotently against the selected label
-snapshot, preserving unrelated repository labels. The separate priority model
-and its future Projects synchronization remain under roadmap section 3.
+cadence and final minor-and-patch catch-all on every entry; a public repository
+keeps the daily cadence, while a registered private repository may use the
+weekly cadence described below. Add a narrow earlier group only for a
+dependency family that must update together. Create the dependency and
+ecosystem labels before using them in Dependabot. Reconcile label names,
+descriptions, and colours idempotently against the selected label snapshot,
+preserving unrelated repository labels. The separate priority model and its
+future Projects synchronization remain under roadmap section 3.
 
 Use `scripts/canon_artifacts.py` to compare a published platform-standards
 checkout against the template and optionally copy missing/outdated artefacts.
@@ -349,7 +355,7 @@ A Makefile with a gate that 0.3.2 could not prove can now be compliant, or
 noncompliant where the proof shows no recipe runs the gate.
 
 `rust-toolchain-policy` audits the Rust toolchain a repository builds with
-(RT-022 to RT-027; see [Migrating to 0.2](migrating-to-0.2.md) for adopting it):
+(RT-022 to RT-028; see [Migrating to 0.2](migrating-to-0.2.md) for adopting it):
 
 ```shell
 concordat artefact rule run rust-toolchain-policy --repo /path/to/checkout
@@ -358,9 +364,9 @@ concordat artefact rule run rust-toolchain-policy --repo /path/to/checkout
 It requires that:
 
 - `rust-toolchain.toml` (at the root, or beside a governed Rust surface such as
-  `rust/` when the root has none) pins the channel exactly, as a release such as
-  `1.93.1` or a dated nightly such as `nightly-2026-09-20`, never `stable` or
-  `nightly` (RT-022);
+  `rust/` when the root file is absent) pins the channel exactly, as a release
+  such as `1.93.1` or a dated nightly such as `nightly-2026-09-20`, never
+  `stable` or `nightly` (RT-022);
 - a pinned nightly is at most `window_days` old, 56 by default (RT-023);
 - `.github/dependabot.yml` has a `rust-toolchain` entry on the pin's directory
   with a daily or weekly interval (RT-024);
@@ -371,12 +377,29 @@ It requires that:
 - no workflow names a dated nightly other than the pinned one (RT-027), except
   one the root Makefile reserves for `cargo fmt` (a variable ending in
   `TOOLCHAIN` assigned the exact nightly and used only as the `+toolchain`
-  override of `fmt`).
+  override of `fmt`);
+- where the repository pins its channel (the root `rust-toolchain.toml`, or
+  one beside a governed Rust surface when the root file is absent), no workflow
+  or root `Makefile` restates a dated nightly literal instead of reading the
+  pin (RT-028, a warning by default); with no pin the clause is silent and
+  RT-022 reports it.
+
+RT-028 exists because a restated date drifts as soon as Dependabot moves the
+pin: `ci.yml` adding a component to `nightly-2026-10-30` while the pin is
+`nightly-2026-11-05` installs the component on a toolchain the build never
+uses. Read the channel from `rust-toolchain.toml` instead, as a step output or
+a parsed variable. A pin that is deliberately separate is declared by binding
+the date to a name: a Makefile variable assigned the date itself and used as
+`$(NAME)`, or a workflow `env` entry a step reaches as
+`${{ env.DEV_FAST_TOOLCHAIN }}`. RT-027 treats that reference the same way, so
+a declared fast toolchain does not compete with the pin. A date reached through
+one variable from another, or written inline, is still reported. Severity is the
+`literal_severity` parameter; promote it to `error` once the estate is clear.
 
 A repository whose nightly cannot move records that in
 `docs/developers-guide.md` under a heading containing "Toolchain policy",
-naming the pinned channel in the section. That exempts RT-023, RT-024 and
-RT-025 while the section names the current pin. A repository with no Cargo
+naming the pinned channel in the section. That exempts RT-023, RT-024, RT-025
+and RT-028 while the section names the current pin. A repository with no Cargo
 manifest is outside the rule. Workspace members are judged where `.concordat`
 declares them as Rust surfaces.
 
@@ -389,7 +412,9 @@ concordat artefact rule run dependabot-update-shape --repo /path/to/checkout
 
 It requires that every `updates` entry:
 
-- runs daily (`schedule.interval: daily`);
+- runs daily (`schedule.interval: daily`), unless the repository is registered
+  as private, where `weekly` is also accepted and a named `schedule.day` must
+  be the configured weekday (Monday by default);
 - ends with one catch-all group, `patterns: ["*"]` and
   `update-types: [minor, patch]`, with no other key but the default
   `applies-to: version-updates`, so a major update arrives in its own pull
@@ -406,6 +431,25 @@ for example with `directories: ["/", "/.github/actions/*"]`. `*` matches one
 path segment and `**` any number, as in Dependabot. A repository without a
 Dependabot configuration passes, and a configuration that cannot be decoded is
 reported as indeterminate.
+
+The private cadence is opt-in per repository. The rule manifest's
+`private_repositories` parameter lists each accepted repository by `owner/name`
+slug, with a rationale and a review trigger. The checkout's Git `origin` remote
+supplies the slug, and the match is case-insensitive. The `origin` remote is
+unauthenticated, so a match is the registry's assertion about the repository,
+not proof of identity or current visibility. A checkout with no `origin`, a
+name the registry does not list, a record with a blank rationale or review
+trigger, or absent or malformed parameters all keep the daily rule; the
+accepted set falls back to `["daily"]`. The audit does not observe repository
+visibility, so the registry is the only evidence it has.
+
+To onboard a private repository, add a `private_repositories` record with its
+rationale and review trigger, bump the package version so a sweep re-audits
+previously covered commits, and update the canon digest. The private cadence
+itself is configured by `private_cadence.accepted_intervals` (shipped as
+`[daily, weekly]`) and `private_cadence.weekly_day` (shipped as `monday`). The
+catch-all, narrow-group, local-action and Cargo clauses do not relax for a
+private repository.
 
 `dependency-family-contracts` reports whether the dependency relationships the
 estate has recorded are protected by the Dependabot configuration (report-only):
@@ -1238,6 +1282,48 @@ a rationale and a review trigger; a blank field suppresses nothing, and an
 exemption never suppresses indeterminate evidence. See the
 [rule reference](../platform-standards/canon/lint-rules/pr-run-cancellation/README.md).
 
+### Auditing tool acquisition
+
+The `tool-acquisition` rule keeps CI from compiling a tool it merely consumes.
+Run it with `concordat artefact rule run tool-acquisition --repo <checkout>`.
+
+**TA-001** reports a command whose command word is `cargo install` and that
+names a tool to consume, in a workflow or composite-action `run:` body, a
+Makefile recipe or a script. A source build costs a compile on every run (two
+to four paid runner minutes for `merman-cli`), and `--locked`, `--version` and
+`--git` neither raise nor suppress the finding: an exactly versioned build
+still compiles. The finding names the location, the tool and the shared-actions
+action that replaces the command: `install-nixie` for `merman-cli`, `merman` and
+`nixie`; `install-mdtablefix`; `install-makeutil`; `install-nfpm`; and
+`install-tool` or `cargo binstall --no-confirm --locked <tool>` for any other
+tool. A handwritten `cargo binstall` of a tool that has its own action is
+reported too, because the action carries the pin, the verification and the
+cache; a generic `cargo binstall` is the sanctioned route. Whitaker's tools
+(QG-002) and the Kani and Verus installers (PT-002) belong to their own rules
+and are not reported again here. The sensor anchors on the command word, so an
+indented, chained, `if`-guarded or recipe-prefixed install is reported and an
+`echo`, a quoted argument or a comment that merely mentions it is not.
+`cargo install --path <dir>` builds the repository's own crate from the
+checkout and is exempt, as is the `.github/actions` directory of
+`leynos/shared-actions`, which implements the routes. A file that installs the
+repository's own published crate by name needs an `exemptions` entry naming the
+repository and the exact path, with a rationale and a review trigger; a blank
+field suppresses nothing, and an exemption never suppresses a surface the
+reader cannot decode, which is indeterminate, not a pass. A `--path` outside
+the checkout (absolute, home-relative or climbing out with `..`) is a consumed
+tool, not the repository's own crate. TA-001 and TA-004 ship at `warning`
+severity; `severity: error` promotes them.
+
+**TA-005** reports, as an error, a workflow or composite-action step that
+installs Mermaid CLI (`mmdc`), directly or on demand through `npx`, `bun x` or
+`pnpm dlx`. Delete the step; do not repair its browser download. Diagram checks
+need only the shared-actions `install-nixie` action and
+`nixie --renderer merman`, so the finding stands even when the job already uses
+that action. A job that needs behaviour Merman cannot provide takes a
+`mermaid_cli_exceptions` entry, which covers one named step and states the
+missing behaviour, the reason for the browser and a review trigger. See the
+[rule reference](../platform-standards/canon/lint-rules/tool-acquisition/README.md).
+
 ### Auditing prover tooling
 
 The `rust-prover-tooling` rule holds a repository that uses Kani or Verus to
@@ -1513,8 +1599,9 @@ It applies when the checkout has any YAML file, and reports:
 - **YL-001**: a recipe reachable from `lint` runs `yamllint --strict` over a
   `git ls-files` list that names `*.yml` and `*.yaml`, and its exit status
   reaches Make. Write it as
-  `git ls-files -z '*.yml' '*.yaml' | xargs -0 -r $(YAMLLINT) --strict --`.
-  `-d`, `--config-data` and `--no-warnings` are reported.
+  `git ls-files -z '*.yml' '*.yaml' | xargs -0 -r $(YAMLLINT) --strict --`, or
+  buffer the listing in a temporary file (see below). `-d`, `--config-data` and
+  `--no-warnings` are reported.
 - **YL-002**: a recipe reachable from `lint` runs actionlint with a binding
   exit status, and does not switch off its shellcheck integration with an empty
   `-shellcheck=`.
@@ -1530,6 +1617,89 @@ It applies when the checkout has any YAML file, and reports:
   commit SHA, and no step installs yamllint, actionlint or shellcheck by hand
   or lints through a third-party action. A job that calls a reusable workflow
   makes the absence of a lint job indeterminate.
+
+A recipe may instead buffer the listing in a temporary file, so the linter runs
+only after Git has enumerated the whole tree:
+
+```make
+yamllint:
+	@tmp=$$(mktemp) || exit 1; \
+	trap 'rm -f "$$tmp"' EXIT; \
+	git ls-files -z '*.yml' '*.yaml' >"$$tmp" && \
+	xargs -0 -r $(YAMLLINT) --strict -- <"$$tmp"
+```
+
+The guarded form is accepted only with one `mktemp` invocation under
+`|| exit N` where `N` makes the recipe fail (plain arguments such as
+`-t yaml.XXXXXX` are allowed, but a separator, redirection or expansion inside
+the substitution is not), the same shell variable on both redirections, `-z` and
+`-0` keeping the listing NUL-delimited, `&&` so a failed enumeration cannot
+reach the linter, and no trap other than the `rm -f` cleanup (which may be
+omitted). `N` must be 1 to 255, because a shell keeps the low eight bits of an
+exit status and `exit 256` succeeds, and a `;` must follow it: with
+`mktemp || exit 1 git ls-files ...`, Git is part of the `exit` argument list,
+so a successful `mktemp` skips the whole list and a failed one makes the shell
+refuse the extra arguments and continue; either way the target can succeed
+without enumerating anything. The `mktemp` arguments are the file-creating
+forms only, because `mktemp -d` makes a directory the listing cannot be written
+through. A Makefile that sets `.ONESHELL` is indeterminate, because the
+target's status is then its last line's and a later line can hide a failed
+enumeration or lint. The pathspecs must be whole arguments after one matching
+outer quote pair is removed, so `*.yml.bak` does not count as `*.yml`, nested
+quoting such as `"'*.yml'"` is refused, and a wildcard must be quoted so the
+shell does not expand it first. `git ls-files` may use only `-z`,
+`-c`/`--cached` and `--full-name`, and `-z` must come before `--`, since after
+it every word is a pathspec and Git writes newline-delimited names. The command
+word must end at the tool name, at a blank or a shell metacharacter, so
+`yamllint-helper` and `yamllint+helper` are different executables; the same
+rule applies to the `mktemp` in the guard, so `mktemp-helper` cannot stand in
+for it. `xargs` may use only `-0`/`--null`, `-r`/`--no-run-if-empty`, `-n`,
+`-L`, `-P` or `-s` with a numeric operand, `-t`/`--verbose` and `-x`/`--exit`;
+anything else is refused, because `-a`/`--arg-file` reads another list,
+`-d`/`--delimiter` replaces the NUL delimiter, `-I`/`-i`/`--replace` stops the
+names being appended, and `--help`, `--show-limits` and `--version` exit
+without running the linter. An option's operand is read where it stands, so
+`xargs -P -0` takes `-0` as the parallelism count and is refused. `xargs`
+options must be spelled in full, since `getopt` accepts abbreviations and
+grouped short options such as `-raother.list`, and the shell removes quotes from
+`--"help"`. The piped form also needs `-0` or `--null`. A `--` must appear
+among the linter's arguments in both forms, because a tracked file can be named
+`-v/notes.yml` and yamllint would read it as its own option and print a version
+instead of linting. A `<` is refused for the same reason: `</dev/null` applies
+to `xargs`, which then reads no names and lets `-r` exit zero. The producer
+must start a command, so `true || git ls-files ... | xargs ...` describes a
+pipeline the shell never runs, and neither does one shown inside a quoted
+argument. A leading `LC_ALL` or `LANG` assignment, a subshell opened at the
+recipe start or after `;` or `&`, and the usual recipe prefixes are command
+positions too, and remain valid; a subshell directly after any pipe is not,
+because a skipped subshell must not count, and another assignment such as
+`GIT_INDEX_FILE` is refused because it changes which index Git reads. The
+`--strict` flag is read from the fed invocation, and that invocation must be
+the one whose exit status reaches Make, so a second
+`yamllint --strict good.yml` does not make an unfed invocation compliant; a
+`--strict` written after `--` is a file name, not an option. An actionlint
+argument with a `$$` expansion, such as `-shellcheck="$${SHELLCHECK}"`, is
+reported as indeterminate, because an empty value switches the integration off
+exactly as an empty literal would. Tool arguments in both forms must be plain
+words. The shell expands them before the command runs, so `$((tmp=0))` can
+point the redirection at another file and `$${YAMLLINT_FLAGS}` can add `--help`
+to the fed invocation. A whole `$(VAR)` the policy cannot resolve stays visible
+and is reported as indeterminate. Quotes are refused because the shell removes
+them, turning `--strict --"help"` into `--help`; `#` is refused because it
+starts a comment that can swallow the redirection; glob characters are refused
+because an unquoted `--*` expands to a file name such as `--help`; and a tool
+name must end at a blank, so `actionlint; echo done` has no actionlint
+arguments and `yamllint+helper` is a different program. A backslash-newline
+continuation is read as the one shell line Make passes it as: it separates
+words only when a blank or separator already precedes the backslash or blanks
+follow the newline. A continuation inside a word joins its neighbours, so
+`'*.yml'` and `'*.yaml'` separated only by a backslash-newline form the one word
+`*.yml*.yaml`, and such a recipe is refused. A recipe that only prints
+`--version`, `--help` or `--list-files` lints nothing, and an option spelling
+outside the set the policy reads is refused, because `argparse` accepts any
+unambiguous prefix: `--he` and `--vers` reach those informational flags. `$$`
+is shell syntax rather than a Make variable, so `$$(mktemp)` is not reported as
+unresolved.
 
 yamllint must run from the repository root, because it resolves `extends:`
 against the current directory.
@@ -1695,6 +1865,34 @@ The audit does not read `dylint.toml` files under `fixtures`, `vendor`,
 report does not cover exclusions kept there. The rule ships at `warning`
 severity. See the
 [rule reference](../platform-standards/canon/lint-rules/whitaker-exclusions/README.md).
+
+### Auditing test parallelism
+
+The `test-parallelism` package audits that tests and linters run in parallel:
+
+```shell
+concordat artefact rule run test-parallelism --repo /path/to/checkout
+```
+
+- **TP-001**: a `pytest` run has no xdist workers. Add `-n auto` (or the
+  repository's `PYTEST_XDIST_ARGS`), or set `addopts = "-n auto"`.
+- **TP-002**: a Rust test run is pinned to one thread (`--test-threads=1`,
+  `NEXTEST_TEST_THREADS=1`, a nextest test group with `max-threads = 1`).
+  Remove the cap, or name an exemption with the shared resource.
+- **TP-003**: `#[serial]` has no key, or a keyed `#[serial(name)]` has no
+  `stays serial because ...` comment within three lines above it. An unkeyed
+  attribute cannot be exempted.
+- **TP-004**: a `pylint` run has no `--jobs`. Pass `--jobs 0` or set `jobs = 0`.
+- **TP-005** (indeterminate): a file, include or matrix the audit could not
+  read. A command with a word the audit could not resolve is indeterminate
+  under its own id.
+
+Name an exemption in the `exemptions` parameter with the `repository`, the
+`site` (`Makefile:<target>`, `<workflow path>:<job>`,
+`.config/nextest.toml:<group>`, or for TP-003 the source path or
+`serial(<key>)`) and a `reason` naming what the run shares. A blank reason
+voids the entry. The rule ships at `warning` severity. See the
+[rule reference](../platform-standards/canon/lint-rules/test-parallelism/README.md).
 
 ### Auditing Rust lint tables
 
@@ -2393,6 +2591,23 @@ enforces the squash-only merge strategy (RS-002). The stack consumes
 `platform-standards/tofu/inventory/repositories.yaml`, which now includes the
 non-production `test-case/squash-only-standard` record, so operators can
 rehearse changes without touching production.
+
+Besides squash-only merging, the repository module fixes the squash commit
+title and message to the pull request title and body as defaults. They are not
+a safeguard against CI-skip directives, because a pull request body or an
+edited merge message can still carry one. It also enables auto-merge and the
+suggestion to update pull request branches, and sets the repository's Actions
+workflow permissions to read and write with Actions allowed to approve pull
+request reviews. The Auditor reports drift from the first group as RS-002 and
+from the Actions permissions as RS-004; RS-004 needs a token with repository
+administration read, and a refused read is one warning, not a failed audit.
+
+Read and write workflow permissions plus Actions approvals are the repository
+owner's trade-off, and workflows should still declare narrow `permissions:`
+blocks. GitHub has no setting that makes rebase the default way to update a
+branch, so rebase is the recommended method and only the suggestion to update
+is enforced. The module and the root stack require OpenTofu GitHub provider
+`>= 6.12, < 6.13`; the lock files hold 6.12.1.
 
 1. Set a placeholder GitHub token so the provider schema loads without reaching
    the API:

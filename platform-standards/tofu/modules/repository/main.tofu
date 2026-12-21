@@ -3,8 +3,15 @@ locals {
     allow_merge_commit = false
     allow_rebase_merge = false
     allow_squash_merge = true
-    allow_auto_merge   = false
+    allow_auto_merge   = true
   }
+
+  # The squash commit text defaults to the pull request title and body, not the
+  # commit messages on its branch. It is a default, not a guard: the body or an
+  # edited merge message can still carry any text. Fixed by the platform
+  # standard, so there is no variable to override them.
+  squash_merge_commit_title   = "PR_TITLE"
+  squash_merge_commit_message = "PR_BODY"
 
   sanitized_merge_preferences = {
     for key, value in var.merge_strategies :
@@ -33,11 +40,16 @@ resource "github_repository" "this" {
   allow_rebase_merge     = local.merge_preferences.allow_rebase_merge
   allow_squash_merge     = local.merge_preferences.allow_squash_merge
   allow_auto_merge       = local.merge_preferences.allow_auto_merge
-  auto_init              = var.auto_init
-  is_template            = var.is_template
-  vulnerability_alerts   = var.vulnerability_alerts
-  archive_on_destroy     = false
-  default_branch         = var.default_branch != "" ? var.default_branch : null
+  # GitHub has no setting that makes rebase the default way to update a pull
+  # request branch; the suggestion to update is all that can be enforced.
+  allow_update_branch         = true
+  squash_merge_commit_title   = local.squash_merge_commit_title
+  squash_merge_commit_message = local.squash_merge_commit_message
+  auto_init                   = var.auto_init
+  is_template                 = var.is_template
+  vulnerability_alerts        = var.vulnerability_alerts
+  archive_on_destroy          = false
+  default_branch              = var.default_branch != "" ? var.default_branch : null
 
   lifecycle {
     prevent_destroy = true
@@ -61,7 +73,21 @@ resource "github_repository" "this" {
       condition     = local.merge_preferences.allow_rebase_merge == false
       error_message = "Rebase merges are disallowed by the Concordat platform standard."
     }
+
+    precondition {
+      condition     = local.merge_preferences.allow_auto_merge == true
+      error_message = "Auto-merge must stay enabled by the Concordat platform standard."
+    }
   }
+}
+
+# Default workflow permissions of read and write, and Actions approving pull
+# requests, are the repository owner's deliberate choice. Workflows should still
+# declare narrow `permissions:` blocks.
+resource "github_workflow_repository_permissions" "this" {
+  repository                       = github_repository.this.name
+  default_workflow_permissions     = "write"
+  can_approve_pull_request_reviews = true
 }
 
 output "repository_name" {

@@ -42,6 +42,11 @@ _INSTALLER: typ.Final = (
     "0123456789abcdef0123456789abcdef01234567"
 )
 _PIPE: typ.Final = "git ls-files -z '*.yml' '*.yaml' | xargs -0 -r"
+# Every form the generated yamllint recipe may feed the tool with. `unfed` is
+# the control: the tool runs, but nothing proves the tracked YAML reaches it.
+# `guarded-semicolon` has the guarded clauses but separates enumeration from
+# linting with `;`, so a failed Git still lets the linter run on partial output.
+_FEEDERS: typ.Final = ("pipeline", "guarded", "guarded-semicolon", "unfed")
 
 # (text appended to the yamllint arguments, whether it overrides the config)
 _YAMLLINT_FLAGS: typ.Final = (
@@ -55,8 +60,31 @@ _YAMLLINT_FLAGS: typ.Final = (
     (" -crelaxed.yml", True),
     (" --config-file=relaxed.yml", True),
     (" --no-warnings", True),
+    # The shell hides these from a Make-reference check but still applies them:
+    # `$${YAMLLINT_FLAGS}` can supply `--help`, the shell removes the quotes in
+    # `--"help"`, and `#` starts a comment that swallows what follows.
+    (" $${YAMLLINT_FLAGS}", True),
+    (' --"help"', True),
+    (" -- #", True),
+    (" --*", True),
 )
 _STRICT_SPELLINGS: typ.Final = ("--strict", "-s", "")
+
+# (text placed after the mandatory `--`, whether it overrides the config)
+# A `--strict` after the separator is a file name, but the invocation's own
+# `--strict` before the separator still enables strict mode, so this only
+# matters for the oracle in the same way the flags above do.
+_POST_SEPARATOR: typ.Final = (
+    ("", False),
+    (" --strict", False),
+    (" --help", True),
+)
+# xargs option tails that look like a null-delimited read but are not: `-0`
+# consumed as the operand of `-P`, and `-z` after `--` in the producer.
+_XARGS_TAILS: typ.Final = (
+    ("-0 -r", True),
+    ("-P -0 -r", False),
+)
 _INVOCATIONS: typ.Final = (
     # (shell prefix of the make command, runs the gate)
     ("make lint", True),
@@ -78,19 +106,39 @@ class GateChoice:
     depth: int
     on_path: bool
     strict: str
-    git_fed: bool
+    feeder: str
     flags: tuple[str, bool]
     soft: bool
+    xargs_tail: tuple[str, bool]
+    post_separator: tuple[str, bool]
 
     def provides_yamllint(self) -> bool:
         """Return whether the policy should accept this yamllint recipe."""
         return (
             self.on_path
             and self.strict != ""
-            and self.git_fed
+            and self.feeder in {"pipeline", "guarded"}
             and not self.flags[1]
             and not self.soft
+            and self.xargs_tail[1]
+            and not self.post_separator[1]
         )
+
+    def _recipe_lines(self, arguments: str) -> list[str]:
+        """Render the recipe body for the chosen feeder form."""
+        prefix = "-" if self.soft else ""
+        tail = self.xargs_tail[0]
+        if self.feeder == "pipeline":
+            return [f"\t{prefix}{_PIPE.replace('-0 -r', tail)} $(YAMLLINT) {arguments}"]
+        if self.feeder == "unfed":
+            return [f"\t{prefix}true && $(YAMLLINT) {arguments}"]
+        separator = "&&" if self.feeder == "guarded" else ";"
+        return [
+            f"\t{prefix}@tmp=$$(mktemp) || exit 1; \\",
+            "\ttrap 'rm -f \"$$tmp\"' EXIT; \\",
+            f"\tgit ls-files -z '*.yml' '*.yaml' >\"$$tmp\" {separator} \\",
+            f'\txargs {tail} $(YAMLLINT) {arguments} <"$$tmp"',
+        ]
 
     def makefile(self) -> str:
         """Render a Makefile whose `lint` closure holds this recipe."""
@@ -108,14 +156,19 @@ class GateChoice:
         for index, name in enumerate(chain):
             following = names[index + 1]
             lines += [f"{name}: {following}", ""]
-        feeder = _PIPE if self.git_fed else "true &&"
         arguments = " ".join(
-            part for part in (self.strict, self.flags[0].strip(), "--") if part
+            part
+            for part in (
+                self.strict,
+                self.flags[0].strip(),
+                "--",
+                self.post_separator[0].strip(),
+            )
+            if part
         )
-        prefix = "-" if self.soft else ""
         lines += [
             "yamllint:",
-            f"\t{prefix}{feeder} $(YAMLLINT) {arguments}",
+            *self._recipe_lines(arguments),
             "",
             "actionlint:",
             "\t$(ACTIONLINT)",
@@ -161,9 +214,11 @@ _GATES = st.builds(
     depth=st.integers(min_value=0, max_value=3),
     on_path=st.booleans(),
     strict=st.sampled_from(_STRICT_SPELLINGS),
-    git_fed=st.booleans(),
+    feeder=st.sampled_from(_FEEDERS),
     flags=st.sampled_from(_YAMLLINT_FLAGS),
     soft=st.booleans(),
+    xargs_tail=st.sampled_from(_XARGS_TAILS),
+    post_separator=st.sampled_from(_POST_SEPARATOR),
 )
 _CI = st.builds(
     CiChoice,
@@ -211,9 +266,11 @@ _COMPLIANT_GATE: typ.Final = GateChoice(
     depth=0,
     on_path=True,
     strict="--strict",
-    git_fed=True,
+    feeder="pipeline",
     flags=("", False),
     soft=False,
+    xargs_tail=("-0 -r", True),
+    post_separator=("", False),
 )
 
 

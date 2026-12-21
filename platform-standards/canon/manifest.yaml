@@ -381,6 +381,20 @@ artifacts:
     description: >-
       Rule package manifest for the whitaker-exclusions audit.
     sha256: e267f1b2c5c1e9824ac718540c0369cceab080d66f364e33c08b5427a87cf1b1
+  - id: lint-rule-test-parallelism
+    type: opa-policy
+    path: platform-standards/canon/lint-rules/test-parallelism/policy/test_parallelism.rego
+    description: >-
+      Audit-only TP-001 to TP-005 policy holding pytest to xdist workers, Rust
+      tests to more than one thread, `#[serial]` to a key and a reason, and
+      pylint to `--jobs`, unless a named exemption says what the run shares.
+    sha256: d909b8d95dd8a0a006f075e7a8655ce31b1c26ae0f3a3342d25ca8c715807795
+  - id: lint-rule-test-parallelism-manifest
+    type: lint-config
+    path: platform-standards/canon/lint-rules/test-parallelism/rule.yaml
+    description: >-
+      Rule package manifest for the test-parallelism audit.
+    sha256: 1b7627a7c4781299bf849c9270950818b7b3f0f1f15e9b557fc8edc839272237
   - id: lint-rule-rust-lint-tables
     type: opa-policy
     path: platform-standards/canon/lint-rules/rust-lint-tables/policy/rust_lint_tables.rego
@@ -438,35 +452,55 @@ artifacts:
     description: >-
       Rule package manifest for the pull-request run cancellation audit.
     sha256: 35b08ac71017d3151617e6008e64b8b2166da08ba25f543e88cb046a47f95f35
+  - id: lint-rule-tool-acquisition
+    type: opa-policy
+    path: >-
+      platform-standards/canon/lint-rules/tool-acquisition/policy/tool_acquisition.rego
+    description: >-
+      Audit-only TA-001, TA-004 and TA-005 policy reporting a `cargo install` command
+      that compiles a consumed tool, in a workflow, composite action, Makefile
+      or script, and naming the shared-actions action that replaces it,
+      cargo-binstall installed by a route other than setup-rust or
+      install-binstall, and a step that installs Mermaid CLI, with the repository's own crate exempt and unreadable
+      surfaces indeterminate.
+    sha256: baecf6273a4b88efc37fd3dc37d0e909628e76dac3bcb7dbb050e46ee945b97d
+  - id: lint-rule-tool-acquisition-manifest
+    type: lint-config
+    path: platform-standards/canon/lint-rules/tool-acquisition/rule.yaml
+    description: >-
+      Rule package manifest for the tool-acquisition audit.
+    sha256: 2f5c1beb3fb0e0e6437ec53680203a46a0a1c70e39bdea2740bb4b82abed180f
   - id: lint-rule-dependabot-update-shape
     type: opa-policy
     path: >-
       platform-standards/canon/lint-rules/dependabot-update-shape/policy/dependabot_update_shape.rego
     description: >
       Audit-only DB-005 policy holding Dependabot to daily updates, one
-      minor-and-patch catch-all per entry, and covered local actions.
-    sha256: a4402d54029b7e9a7728feed2165bba4dcc31145585d64b3ef896d94b3464622
+      minor-and-patch catch-all per entry, and covered local actions. A
+      registered private repository may run weekly on Monday instead.
+    sha256: cbb9e779df1606ed851d4b42c9fcd9de8077c63776fef68ac38db97dc7a913d8
   - id: lint-rule-dependabot-update-shape-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/dependabot-update-shape/rule.yaml
     description: >
-      Rule package manifest for the Dependabot update-shape policy.
-    sha256: e1a41a66ef0bd795c9e701aa51a7d7f0cabe3b4d972d55017016d87aa42efb27
+      Rule package manifest for the Dependabot update-shape policy, including
+      the private-cadence and private-repository registry parameters.
+    sha256: daa78b564463ea7b6a1152a76b376d4925aad61d7f55a9c70049d87d1a643c47
   - id: lint-rule-rust-toolchain-policy
     type: opa-policy
     path: >-
       platform-standards/canon/lint-rules/rust-toolchain-policy/policy/rust_toolchain_policy.rego
     description: >
-      Audit-only RT-022 to RT-027 policy holding the Rust toolchain to an exact
-      pin, a fresh nightly, a Dependabot entry that moves it, and a declared
-      MSRV that CI exercises.
-    sha256: 0f3daff04d861f3bdcb5beb7f315cebb2ae606e03513423a465cfe439e8441c3
+      Audit-only RT-022 to RT-028 policy holding the Rust toolchain to an exact
+      pin, a fresh nightly, a Dependabot entry that moves it, a declared MSRV
+      that CI exercises, and no restated dated literal in CI or the Makefile.
+    sha256: 4936ed823f0203d445738e18f7aa125e1de90975121357f5882fe8bb73c249d7
   - id: lint-rule-rust-toolchain-policy-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/rust-toolchain-policy/rule.yaml
     description: >
       Rule package manifest for the Rust toolchain policy.
-    sha256: 77545aef6911c6fefc09b872f4a50c8e479f02ab6fd3133a55bce914669a6e3a
+    sha256: 25e372bfb40a9af3205adefb5311e48706dacc6f415876cb498b37e4e40efc0e
   - id: lint-rule-spelling-config-baseline
     type: opa-policy
     path: >-
@@ -488,7 +522,7 @@ artifacts:
       platform-standards/canon/lint-rules/yaml-lint-baseline/policy/yaml_lint_baseline.rego
     description: >
       Audit-only YL-001 to YL-005 policy holding the lint gate to strict yamllint over tracked YAML and actionlint, the estate base and thin local yamllint configuration, the actionlint runner labels, and the pinned CI installer.
-    sha256: 1006bb353cf256b8274f6adbf009a75d51ead235ab9e14e155540825b74e27e8
+    sha256: 2d9e216c0662261cec27dd20c184867ac6fcc72d35cf66f66d0f2afe9da46774
   - id: lint-rule-yaml-lint-baseline-manifest
     type: lint-config
     path: >-

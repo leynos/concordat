@@ -12,7 +12,6 @@ from ruamel.yaml import YAML
 
 from concordat.enrol import (
     COMMIT_MESSAGE,
-    CONCORDAT_DOCUMENT,
     CONCORDAT_FILENAME,
     DISENROL_COMMIT_MESSAGE,
     ConcordatError,
@@ -96,7 +95,7 @@ def test_enrol_creates_document_and_commit(git_repo: GitRepo) -> None:
 
     document_path = git_repo.path / CONCORDAT_FILENAME
     assert document_path.exists()
-    assert _load_yaml(document_path) == CONCORDAT_DOCUMENT
+    assert _load_yaml(document_path) == {"enrolled": True}
 
     commit = git_repo.repository[git_repo.repository.head.target]
     assert isinstance(commit, pygit2.Commit)
@@ -500,3 +499,60 @@ def test_disenrollment_outcome_render_normal_disenrolment_with_platform_pr() -> 
     assert expected_pr.pr_url in rendered
     assert "committed" in rendered
     assert "pushed" in rendered
+
+
+@pytest.mark.parametrize("flag", ["", "enrolled: false\n", 'enrolled: "true"\n'])
+def test_enrol_preserves_settings(git_repo: GitRepo, flag: str) -> None:
+    """Retain repository policy and comments when setting the boolean flag."""
+    path = git_repo.path / CONCORDAT_FILENAME
+    path.write_text(
+        f"{flag}# Only govern the shim\n"
+        "language:\n  rust:\n    surfaces: [shim/Cargo.toml]\n",
+        encoding="utf-8",
+    )
+
+    outcome = enrol_repositories([str(git_repo.path)])[0]
+
+    assert outcome.committed
+    assert _load_yaml(path) == {
+        "language": {"rust": {"surfaces": ["shim/Cargo.toml"]}},
+        "enrolled": True,
+    }
+    assert "# Only govern the shim" in path.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("source", ["[]", "false", "0", "invalid", "null"])
+def test_enrol_rejects_non_mapping(git_repo: GitRepo, source: str) -> None:
+    """Avoid replacing an invalid document with an enrolment flag."""
+    path = git_repo.path / CONCORDAT_FILENAME
+    path.write_text(source, encoding="utf-8")
+    original_head = git_repo.repository.head.target
+
+    with pytest.raises(ConcordatError, match="invalid concordat document"):
+        enrol_repositories([str(git_repo.path)])
+
+    assert path.read_text(encoding="utf-8") == source
+    assert git_repo.repository.head.target == original_head
+
+
+def test_anchored_flag_is_boolean(git_repo: GitRepo) -> None:
+    """An anchored opt-in is idempotent and can be cleared independently."""
+    path = git_repo.path / CONCORDAT_FILENAME
+    source = "enrolled: &opt_in true\nother: *opt_in\n"
+    path.write_text(source, encoding="utf-8")
+
+    assert not enrol_repositories([str(git_repo.path)])[0].committed
+    assert path.read_text(encoding="utf-8") == source
+    assert disenrol_repositories([str(git_repo.path)])[0].updated
+    contents = _load_yaml(path)
+    assert contents["enrolled"] is False
+    assert contents["other"] is True
+
+
+def test_disenrol_rejects_integer_flag(git_repo: GitRepo) -> None:
+    """The numeric value one is distinct from a YAML boolean."""
+    path = git_repo.path / CONCORDAT_FILENAME
+    path.write_text("enrolled: 1\n", encoding="utf-8")
+
+    with pytest.raises(ConcordatError, match="invalid concordat document"):
+        disenrol_repositories([str(git_repo.path)])
