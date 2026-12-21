@@ -378,6 +378,20 @@ def installed_tool_names(command: cabc.Sequence[str]) -> frozenset[str]:
         The executable names the command installs, which is empty for any
         command that is not an installation.
     """
+    match command:
+        case (
+            "python3",
+            "scripts/uv_gate.py",
+            "tool",
+            "--from",
+            spec,
+            "--",
+            "python",
+            "scripts/install_release_binary.py",
+            "install",
+            tool,
+        ) if spec.startswith("cyclopts=="):
+            return frozenset({tool})
     if installer_program(command) not in _INSTALLERS or "install" not in command:
         return frozenset()
     operands = command[command.index("install") + 1 :]

@@ -28,8 +28,13 @@ _MAKEUTIL_ENVIRONMENT: typ.Final = {
 }
 _COVERAGE_BASELINE_PYTHON_FILE: typ.Final = ".coverage-baseline.python-v2"
 _MAKEUTIL_INSTALL_TOKENS: typ.Final = (
-    "uv",
-    "run",
+    "python3",
+    "scripts/uv_gate.py",
+    "tool",
+    "--from",
+    "cyclopts==4.25.2",
+    "--",
+    "python",
     "scripts/install_release_binary.py",
     "install",
     "makeutil",
