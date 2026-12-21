@@ -4,9 +4,9 @@ name: Rust Makefile baseline
 description: >-
   Audits one root Makefile for canonical build, test, and lint targets
   (FP-003), plus a binding Whitaker lint gate qualified for every governed
-  Rust Cargo surface (QG-001).
+  Rust Cargo surface (QG-001). MK-010 checks .ONESHELL failure propagation.
   Audit-only: this rule declares no mutations.
-version: 0.3.4
+version: 0.4.0
 sensor:
   type: conftest
   input: policy-input/rust-makefile-baseline

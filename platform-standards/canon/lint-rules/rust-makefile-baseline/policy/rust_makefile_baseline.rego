@@ -834,3 +834,44 @@ command_probe_hard_fail_pattern := `command -v[^|;]*\|\|[[:space:]\\]*(\{([^{}]*
 # `printf '... which writes ...'` or `printf 'note; which tool'`, is not a
 # guard.
 which_command_pattern := "(^|[;&|({`]|\\$\\(|(^|[[:space:];&|({])(if|then|else|do|!))[[:space:]]*[-@+]*[[:space:]]*((if|!)[[:space:]]+)?which[[:space:]]"
+
+# MK-010: one shell can hide a failed command behind a later success.
+shell_flags := variable_value_definitions(".SHELLFLAGS")
+
+static_shell_flags if {
+    count(shell_flags) == 1
+    definition := shell_flags[0]
+    definition.operator in {"=", ":=", "::="}
+    count(definition.conditions) == 0
+    not contains(definition.raw_value, "$")
+}
+
+guarded_shell if {
+    static_shell_flags
+    regex.match(`^\s*(?:-e\s+-o\s+pipefail\s+-c|-eo\s+pipefail\s+-c|-o\s+pipefail\s+-(?:ec|e\s+-c))\s*$`, shell_flags[0].raw_value)
+}
+
+shell_unknown(rule) if count(rule.conditions) > 0
+
+shell_unknown(_) if {
+    count(shell_flags) > 0
+    not static_shell_flags
+}
+
+deny contains f if {
+    has_makefile
+    some rule in rules_defining(".ONESHELL")
+    not guarded_shell
+    not shell_unknown(rule)
+    f := finding("MK-010", "noncompliant", rule.location.start_line,
+        "move multi-line recipes into tested scripts and remove .ONESHELL; meanwhile use .SHELLFLAGS := -eo pipefail -c with a supporting shell")
+}
+
+deny contains f if {
+    has_makefile
+    some rule in rules_defining(".ONESHELL")
+    not guarded_shell
+    shell_unknown(rule)
+    f := finding("MK-010", "indeterminate", rule.location.start_line,
+        "cannot establish .ONESHELL and .SHELLFLAGS from unconditional literal assignments")
+}

@@ -324,6 +324,10 @@ every governed Rust Cargo surface and the root `Makefile` for canonical `build`,
 concordat artefact rule run rust-makefile-baseline --repo /path/to/checkout
 ```
 
+MK-010 checks `.ONESHELL` recipes. Move complex recipes into tested scripts.
+While migrating, use a shell that supports `.SHELLFLAGS := -eo pipefail -c` so
+a later success cannot mask a failed command or pipeline.
+
 From rule version 0.3.2, QG-001 reads three common recipe shapes as the shell
 runs them, so correct Makefiles no longer draw false findings:
 
