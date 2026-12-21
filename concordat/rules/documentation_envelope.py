@@ -329,7 +329,7 @@ def _python_files(checkout: pathlib.Path) -> list[str]:
         found.extend(
             (base / name).relative_to(checkout).as_posix()
             for name in files
-            if name.endswith(".py")
+            if name.endswith((".py", ".pyi"))
             and not is_symlink(base / name, OPERATION_SCAN_PYTHON)
         )
     return sorted(found)

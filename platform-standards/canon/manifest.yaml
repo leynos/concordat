@@ -574,7 +574,7 @@ artifacts:
       Audit-only DG-001 and DG-002 policy holding a Python checkout to an exact
       interrogate docstring-coverage gate that `make lint` reaches, at a
       threshold of 100, over every file the repository owns.
-    sha256: 529692d088f9227437dfbc2ac281280643b7bba2515e035f208ae097d1bf9297
+    sha256: 75bfc1a0a8eb83b5cf040e7f4facc6d912481f9630e3283ef0f65129fbce3ec5
   - id: lint-rule-documentation-presence-rust
     type: opa-policy
     path: >-
@@ -589,7 +589,7 @@ artifacts:
     path: platform-standards/canon/lint-rules/documentation-presence/rule.yaml
     description: >
       Rule package manifest for the documentation presence policy.
-    sha256: 17058c73c11d68c6ba20ec7474dd61ac14df6aff97eea7b3919f82dec82ed376
+    sha256: a38c9079e192957bea97f00317bf1d58813aec8fba7ffcc9630d21723dd49aa9
   - id: lint-rule-whitaker-provisioning
     type: opa-policy
     path: platform-standards/canon/lint-rules/whitaker-provisioning/policy/whitaker_provisioning.rego

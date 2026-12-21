@@ -1972,7 +1972,8 @@ and cached trees) and reports:
   relaxing flag (`--ignore-nested-functions` and the like, or the same switches
   in `[tool.interrogate]`), no exclusion beyond test data and vendored trees,
   and every owned Python file, including `.github/**` scripts, under one run's
-  paths.
+  paths. A run covering `*.pyi` stubs must include `--ext pyi` or set
+  `ext = ["pyi"]` in `[tool.interrogate]`.
 - **DG-002**: the run is exact. It prints every definition (`-vv`, or
   `verbose = 2` in the configuration) and its recipe fails on any `MISSED` row,
   because interrogate rounds its percentage to one decimal and so passes a lone

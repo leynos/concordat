@@ -122,6 +122,7 @@ class InterrogateRun(typ.TypedDict):
     command: str
     resolved: bool
     paths: list[str]
+    includes_stubs: typ.NotRequired[bool]
     fail_under: str | None
     verbose: int
     config: str | None
@@ -236,6 +237,7 @@ class Options:
     """What an invocation's options say."""
 
     paths: list[str] = dataclasses.field(default_factory=list)
+    includes_stubs: bool = False
     fail_under: str | None = None
     verbose: int = 0
     config: str | None = None
@@ -246,6 +248,8 @@ class Options:
 def _record_long(options: Options, flag: str, value: str) -> None:
     """Record one long option, whether it is read, counted or a relaxing flag."""
     match flag:
+        case "--ext" if value == "pyi":
+            options.includes_stubs = True
         case "--fail-under":
             options.fail_under = value
         case "--verbose":
@@ -372,7 +376,7 @@ def _is_tool_word(words: list[str], index: int) -> bool:
 def _build_run(line: RecipeLine, words: list[str]) -> InterrogateRun:
     """Return the run for *words*, which start at the `interrogate` word."""
     options = scan_options(words[1:])
-    return {
+    run: InterrogateRun = {
         "target": line.target,
         "line": line.number,
         "command": shown(" ".join(words)),
@@ -385,6 +389,9 @@ def _build_run(line: RecipeLine, words: list[str]) -> InterrogateRun:
         "ignores": options.ignores,
         "guarded": line.is_guarded,
     }
+    if options.includes_stubs:
+        run["includes_stubs"] = True
+    return run
 
 
 def unresolved_run(line: RecipeLine, text: str) -> InterrogateRun:

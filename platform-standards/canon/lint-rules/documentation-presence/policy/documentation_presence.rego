@@ -168,7 +168,18 @@ excluded_by(run, path) if {
 	under(path, trim_suffix(entry, "/"))
 }
 
+measures_extension(_, path) if not endswith(path, ".pyi")
+
+measures_extension(run, _) if run.includes_stubs
+
+measures_extension(run, _) if {
+	extensions := config_table(run).ext
+	is_array(extensions)
+	"pyi" in extensions
+}
+
 covered_by(run, path) if {
+	measures_extension(run, path)
 	some root in run.paths
 	under(path, root)
 	not excluded_by(run, path)

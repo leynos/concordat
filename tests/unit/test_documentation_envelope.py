@@ -11,7 +11,7 @@ import pytest
 
 from concordat.errors import OperationalRuleError
 from concordat.rules import documentation_envelope as module
-from concordat.rules import packages
+from concordat.rules import packages, runner
 from concordat.rules.documentation_envelope import (
     ENVELOPE_KIND,
     ENVELOPE_SCHEMA_VERSION,
@@ -798,3 +798,26 @@ def test_plain_python_helper_records_the_complete_interrogate_run(
             "guarded": False,
         }
     ]
+
+
+@pytest.mark.parametrize(
+    ("args", "config", "covered"),
+    [
+        ("", "", False),
+        ("--ext pyi", "", True),
+        ("--ext=pyi", "", True),
+        ("", 'ext = ["pyi"]', True),
+        ("", 'ext = "pyi"', False),
+        ("--ext pyi src", "", False),
+    ],
+)
+def test_stub_coverage_requires_a_matching_run(
+    tmp_path: pathlib.Path, args: str, config: str, *, covered: bool
+) -> None:
+    """Only a run covering the stub's path and extension measures it."""
+    _write(tmp_path, "api/module.pyi", "def run() -> None: ...\n")
+    _write(tmp_path, "pyproject.toml", f"[tool.interrogate]\n{config}\n")
+    _write(tmp_path, "Makefile", f"lint:\n\tinterrogate -vv --fail-under 100 {args}\n")
+    result = runner.run_rule(RULE_ID, tmp_path)
+    assert build_documentation_envelope(tmp_path)["python_files"] == ["api/module.pyi"]
+    assert all(f.rule_id != "DG-001" for f in result.findings) is covered
