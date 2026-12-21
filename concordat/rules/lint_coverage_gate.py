@@ -28,7 +28,7 @@ import re
 import typing as typ
 
 from .cargo_config import inspect_cargo_config
-from .gate_scope_shell import FRESH_SHELL, runnable
+from .gate_scope_shell import FRESH_SHELL, Kept, runnable
 from .gate_scope_workflow_model import places, step_runs
 from .interrogate_invocation import lex_segments
 from .lint_coverage_commands import (
@@ -216,7 +216,7 @@ def _line_runs(
 
 def _read_kept(
     reader: _Reader,
-    command: tuple[list[str], tuple[int, ...]],
+    command: Kept,
     source: str,
     directory: str | None,
 ) -> str | None:

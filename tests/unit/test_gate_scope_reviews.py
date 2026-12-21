@@ -33,10 +33,10 @@ if typ.TYPE_CHECKING:
 class TestFourthReview:
     """Behaviours a fourth review showed to be missing."""
 
-    def test_probe_tools_that_exclude_each_other_are_left_to_the_probe(
+    def test_equal_runner_selections_cover_the_same_members(
         self, tmp_path: pathlib.Path
     ) -> None:
-        """One run takes `test -p b` or `nextest run -p b`, never both."""
+        """Either runner selects b in addition to the unconditional app commands."""
         makefile = (
             ".PHONY: test\ntest:\n\tcargo test -p app\n\tcargo nextest run -p app\n"
             "\tcargo $(if $(shell cargo nextest --version 2>/dev/null),"
@@ -44,7 +44,7 @@ class TestFourthReview:
         )
         found = _makefile_invocations(tmp_path, makefile)
         assert {i["tool"] for i in found} == {"test", "nextest"}
-        assert not any(i["resolved"] for i in found)
+        assert all(i["resolved"] for i in found)
 
     def test_a_multiline_if_false_in_one_step_skips_its_body(
         self, tmp_path: pathlib.Path
@@ -87,10 +87,10 @@ class TestFourthReview:
 class TestFifthReview:
     """Behaviours a fifth review showed to be missing."""
 
-    def test_a_whole_workspace_probe_is_not_safe_beside_a_narrow_ci_command(
+    def test_a_whole_workspace_probe_is_safe_beside_a_narrow_ci_command(
         self, tmp_path: pathlib.Path
     ) -> None:
-        """CI's narrow `cargo test` may be all that runs if the probe picks nextest."""
+        """Both runners cover the workspace regardless of the separate CI command."""
         makefile = (
             ".PHONY: test\ntest:\n\tcargo $(if $(shell cargo nextest --version "
             "2>/dev/null),test --workspace,nextest run --workspace)\n"
@@ -101,7 +101,7 @@ class TestFifthReview:
         found = _build(tmp_path, files)["invocations"]
         probe_branch = [i for i in found if i["tool"] == "test" and i["workspace_flag"]]
         assert probe_branch
-        assert not any(i["resolved"] for i in probe_branch)
+        assert all(i["resolved"] for i in probe_branch)
 
     def test_the_else_of_an_if_true_does_not_run(self, tmp_path: pathlib.Path) -> None:
         """Only the `then` of a constant-true condition runs."""
