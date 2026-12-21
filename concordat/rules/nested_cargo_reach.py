@@ -195,13 +195,22 @@ def literal_test_includes(source: RustSource) -> dict[int, str]:
         if not source.masked.startswith("include!", call.start()):
             continue
         literal = _LITERAL.fullmatch(call["argument"].strip().removesuffix(",").strip())
-        if (
-            literal
-            and (value := literal["raw"] or literal["text"])
-            and value.endswith(".rs")
-        ):
+        if literal is None:
+            continue
+        value = literal["raw"] or literal["text"] or ""
+        if value.endswith(".rs"):
             paths[call.start()] = value
     return paths
+
+
+def _unseen_include_paths(source: RustSource) -> cabc.Iterator[str]:
+    """Yield only literals that the test module walk cannot attribute."""
+    known = literal_test_includes(source)
+    for call in _INCLUDE.finditer(source.text):
+        if call.start() in known:
+            continue
+        for literal in _LITERAL.finditer(call["argument"]):
+            yield literal["raw"] or literal["text"]
 
 
 def _library_path_tails(sources: cabc.Iterable[RustSource]) -> frozenset[str]:
@@ -228,12 +237,7 @@ def _library_path_tails(sources: cabc.Iterable[RustSource]) -> frozenset[str]:
         for match in _PATH_ATTRIBUTE.finditer(source.text)
     )
     includes = (
-        (source, literal["raw"] or literal["text"])
-        for source in sources
-        for known in [literal_test_includes(source)]
-        for call in _INCLUDE.finditer(source.text)
-        if call.start() not in known
-        for literal in _LITERAL.finditer(call["argument"])
+        (source, value) for source in sources for value in _unseen_include_paths(source)
     )
     # Each value is read both as written and resolved against the directory of
     # the source that names it, which is what Rust does: a bare `build.rs` or a
