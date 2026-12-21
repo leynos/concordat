@@ -633,19 +633,15 @@ def _is_alternative(
         False when it is outside every fork, or when every branch of each fork
         around it runs a command that selects exactly what it does.
     """
-    fork_uids = {uid for uid, _ in forks}
-    around = [frame for frame in frames if frame[0] in fork_uids]
+    around = {uid for uid, _ in frames} & {uid for uid, _ in forks}
     if not around:
         return False
     if not invocation["resolved"] or invocation["changes_directory"]:
         return True
     signature = selection_signature(invocation)
+    # An unknown arm is deliberately absent from the map of proven selections.
     return any(
-        (uid, UNKNOWN_ARM) in forks
-        or any(
-            signature not in sigs for (other, _), sigs in arms.items() if other == uid
-        )
-        for uid, _ in around
+        signature not in arms.get(frame, set()) for frame in forks if frame[0] in around
     )
 
 
