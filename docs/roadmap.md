@@ -15,23 +15,27 @@ visibility without altering production behaviour.
 Define the single source of truth for desired organization state and reusable
 automation assets.
 
-- [x] Author repository, branch, and team modules in `platform-standards/tofu`
+- [x] 1.1.1. Author repository, branch, and team modules in
+      `platform-standards/tofu`
   with merge strategy flags, branch deletion, and default permission maps.
   Acceptance: `tofu validate` and `tofu test` succeed in continuous integration
   using mocked providers.
-- [x] Populate canonical workflow, policy, and template directories referenced
+- [x] 1.1.2. Populate canonical workflow, policy, and template directories
+      referenced
   by the Auditor. Acceptance: repository consumers can fetch pinned artefacts
   via the documented manifest path.
-- [ ] Check in an initial organization inventory dataset to seed drift reports.
+- [ ] 1.1.3. Check in an initial organization inventory dataset to seed drift
+      reports.
   Acceptance: nightly Auditor dry runs can enumerate the full repository
   catalogue without missing entries.
-- [x] Extend `concordat enrol` so that, in addition to writing `.concordat`, it
+- [x] 1.1.4. Extend `concordat enrol` so that, in addition to writing
+      `.concordat`, it
   opens a pull request in `platform-standards` adding the repository to the
   OpenTofu inventory. Acceptance: when the platform-standards URL (or its
   environment-variable equivalent) is configured, enrolling a repository
   produces both the `.concordat` commit (optional push) and a passing IaC PR
   that runs `tofu fmt`, `tflint`, and `tofu validate`.
-- [x] Teach estates about the GitHub namespace they govern by persisting
+- [x] 1.1.5. Teach estates about the GitHub namespace they govern by persisting
   `github_owner` in the concordat config file and rejecting enrolments that
   target other owners. Acceptance: `concordat estate init` records the owner and
   `concordat enrol` refuses to add repositories whose slug does not begin with
@@ -43,29 +47,34 @@ Provide a first-class workflow for comparing and deploying canonical
 platform-standards artefacts (including lint rule packages) from the Concordat
 template tree into published platform-standards repositories.
 
-- [x] Ship a manifest-driven artefact status and sync tool with both table and
+- [x] 1.2.1. Ship a manifest-driven artefact status and sync tool with both
+      table and
   interactive user interfaces. Acceptance:
   `python -m scripts.canon_artifacts status <published-root>` prints a stable
   table; `python -m scripts.canon_artifacts tui <published-root>` launches a
   Textual menu when dev dependencies are installed; unit tests cover
   missing/out-of-date cases.
-- [x] Document the canonical artefact synchronization workflow in the users'
+- [x] 1.2.2. Document the canonical artefact synchronization workflow in the
+      users'
   guide and design documentation. Acceptance: operators can follow the docs to
   identify drift and deploy updates into a local platform-standards checkout.
-- [ ] Integrate the artefact tooling into the main CLI as `concordat artefact`
+- [ ] 1.2.3. Integrate the artefact tooling into the main CLI as
+      `concordat artefact`
   with `catalogue`, `estate`, and `rule` command groups. Acceptance:
   `concordat artefact catalogue list` and `concordat artefact estate status`
   behave consistently with the spike tooling and support `--format json` for
   automation.
-- [ ] Define a semantically versioned canonical manifest schema (for example
+- [ ] 1.2.4. Define a semantically versioned canonical manifest schema (for
+      example
   `schema_version: 2`) that adds `version` while retaining integrity metadata
   (sha256). Acceptance: concordat can read both schema versions and reports
   “template vs published version” in `concordat artefact estate status`.
-- [ ] Introduce a lockfile for published estates (for example
+- [ ] 1.2.5. Introduce a lockfile for published estates (for example
   `canon/artefacts.lock.yaml`) that records deployed versions and estate-owned
   configuration overrides. Acceptance: status commands rely on the lockfile for
   version reporting; sync operations update the lockfile deterministically.
-- [ ] Define a lint rule package format under `canon/lint-rules/<rule-id>/`
+- [ ] 1.2.6. Define a lint rule package format under
+      `canon/lint-rules/<rule-id>/`
   with a `rule.yaml` entrypoint describing sensor inputs, parameters, and
   mutations. Acceptance: `concordat artefact rule validate <rule-id>` validates
   the rule schema, runs policy tests where present, and surfaces parameter
@@ -82,17 +91,20 @@ template tree into published platform-standards repositories.
 Connect the estate configuration template to OpenTofu execution to let
 operators preview and apply changes from concordat.
 
-- [x] Cache estate repositories under the concordat X Desktop Group (XDG) cache
+- [x] 1.3.1. Cache estate repositories under the concordat X Desktop Group
+      (XDG) cache
   directory (for example, `~/.cache/concordat/estates/<alias>`) and clone the
   cached state into a temporary execution directory for each run. Acceptance:
   repeated executions of the same command reuse the cache, but leave no residue
   in `/tmp` unless `--keep-workdir` is passed.
-- [x] Implement `concordat plan`, using tofupy to run `tofu plan` inside the
+- [x] 1.3.2. Implement `concordat plan`, using tofupy to run `tofu plan` inside
+      the
   execution directory after synthesizing `terraform.tfvars` from the estate
   metadata. Acceptance: the command clones the active estate, writes a tfvars
   file containing the `github_owner` (GitHub owner) value, requires
   `GITHUB_TOKEN`, and exits with the same status code as OpenTofu.
-- [x] Implement `concordat apply` with the same workspace preparation but using
+- [x] 1.3.3. Implement `concordat apply` with the same workspace preparation
+      but using
   tofupy's apply entrypoint (and support for `--auto-approve`). Acceptance: the
   command reconciles the estate against the cached repository and reports
   success/failure without leaving temporary files behind.
@@ -103,22 +115,26 @@ Move OpenTofu state into a shared, versioned backend so operators and
 Continuous Integration (CI) jobs never diverge. Remote persistence also unlocks
 locking and rollbacks without adding DynamoDB or other AWS-only dependencies.
 
-- [x] Add `platform-standards/tofu/backend.tf` and the accompanying backend
+- [x] 1.4.1. Add `platform-standards/tofu/backend.tf` and the accompanying
+      backend
   directory, declaring the `s3` backend with no inline credentials. Acceptance:
   running `tofu init -backend-config backend/scaleway.tfbackend` succeeds
   locally and in CI, and the required OpenTofu version is pinned to `>= 1.12.0`.
-- [x] Implement `concordat estate persist` as an interactive workflow that
+- [x] 1.4.2. Implement `concordat estate persist` as an interactive workflow
+      that
   prompts for bucket, region, endpoint, and key suffix, validates that the
   Scaleway bucket has versioning enabled, writes `backend/<alias>.tfbackend`
   plus `backend/persistence.yaml`, and opens a pull request with the change.
   Acceptance: pytest-bdd coverage exercises success, validation failure, and
   `--force` replacement flows without leaking credentials to disk.
-- [x] Teach `concordat plan`/`concordat apply` to read `persistence.yaml`, pass
+- [x] 1.4.3. Teach `concordat plan`/`concordat apply` to read
+      `persistence.yaml`, pass
   `-backend-config` to `tofu init`, and refuse to run when the expected
   AWS/Scaleway environment variables are missing. Acceptance: integration tests
   confirm remote state is used when configured, local state remains untouched
   otherwise, and logs expose bucket/key details but no secrets.
-- [x] Extend `docs/users-guide.md` with operator guidance (sourced from Section
+- [x] 1.4.4. Extend `docs/users-guide.md` with operator guidance (sourced from
+      Section
   2.8.4 of the design doc) that explicitly documents: (1) how to set required
   environment variables for AWS (`AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY`,
   plus optional `AWS_SESSION_TOKEN` for temporary credentials) and for Scaleway
@@ -134,17 +150,21 @@ locking and rollbacks without adding DynamoDB or other AWS-only dependencies.
 Surface configuration drift and compliance gaps while keeping enforcement in
 evaluate mode.
 
-- [x] Package the Auditor GitHub Action with Static Analysis Results Interchange
+- [x] 1.5.1. Package the Auditor GitHub Action with Static Analysis Results
+      Interchange
   Format (SARIF) output, covering merge mode, branch protection, permission,
   and label checks. Acceptance: scheduled runs populate the Code Scanning
   dashboard with classified findings.
-- [ ] Schedule OpenTofu plans against a sandbox organization identity using the
+- [ ] 1.5.2. Schedule OpenTofu plans against a sandbox organization identity
+      using the
   GitHub provider. Acceptance: nightly plans complete under one hour with drift
   deltas archived.
-- [ ] Wire compliance telemetry into the reporting stack, producing a baseline
+- [ ] 1.5.3. Wire compliance telemetry into the reporting stack, producing a
+      baseline
   scorecard for repository posture. Acceptance: the platform team can rank
   repositories by configuration risk within the dashboard.
-- [ ] Publish the `concordat/file` OpenTofu provider data source that evaluates
+- [ ] 1.5.4. Publish the `concordat/file` OpenTofu provider data source that
+      evaluates
   Rego planner rules and emits RFC 6902 patches for TOML manifests (e.g.,
   `Cargo.toml`). Acceptance: nightly `tofu plan` consumes the data source and
   fails with a descriptive summary when `patch_count > 0`.
@@ -158,14 +178,17 @@ raising the quality bar while providing remediation tooling.
 
 Enable merge gating based on Auditor status and standardized repository flags.
 
-- [ ] Convert the organization ruleset module to `enforcement = "active"` once
+- [ ] 2.1.1. Convert the organization ruleset module to
+      `enforcement = "active"` once
   Phase 1 telemetry shows false positive rates under 5 per cent. Acceptance:
   protected branches require the Auditor check and block merges on
   `error`-level findings.
-- [ ] Apply `delete_branch_on_merge = true` across managed repositories via
+- [ ] 2.1.2. Apply `delete_branch_on_merge = true` across managed repositories
+      via
   OpenTofu. Acceptance: drift reports show zero repositories with the flag
   disabled after `tofu apply`.
-- [ ] Restrict merge strategies to the approved set (squash only unless the
+- [ ] 2.1.3. Restrict merge strategies to the approved set (squash only unless
+      the
   manifest opts into rebase). Acceptance: Auditor reports no repositories
   exposing disallowed merge modes.
 
@@ -173,18 +196,22 @@ Enable merge gating based on Auditor status and standardized repository flags.
 
 Codify consistent branch rules with measurable compliance.
 
-- [ ] Enforce required status checks, dismissal of stale reviews, and linear
+- [ ] 2.2.1. Enforce required status checks, dismissal of stale reviews, and
+      linear
   history on default branches through OpenTofu-managed rulesets. Acceptance:
   GitHub API inspection returns the prescribed configuration for 100 per cent
   of governed repositories.
-- [ ] Integrate change control exemptions via `standards-exemptions.yaml`,
+- [ ] 2.2.2. Integrate change control exemptions via
+      `standards-exemptions.yaml`,
   ensuring expiry dates exist for all branch rule relaxations. Acceptance:
   Auditor downgrades exempted findings to `note` while flagging missing or
   expired exemptions.
-- [ ] Deliver runbooks for resolving merge gate failures, validated with three
+- [ ] 2.2.3. Deliver runbooks for resolving merge gate failures, validated with
+      three
   pilot repository teams. Acceptance: post-pilot feedback scores the guidance
   at least 4/5 for clarity.
-- [ ] Add the `concordat_file_toml_remediation_pr` resource that applies the
+- [ ] 2.2.4. Add the `concordat_file_toml_remediation_pr` resource that applies
+      the
   planned patches with comment-preserving edits, commits to a branch, and opens
   a remediation PR. Acceptance: an operator-triggered `tofu apply` run creates
   a PR touching `Cargo.toml` without altering comments or the default branch
@@ -200,14 +227,16 @@ it, and enforces the standard via automated sync and audit pipelines.
 Create the single source of truth for priority semantics and expose it to all
 downstream automation.
 
-- [ ] Author `canon/priorities/priority-model.yaml` in `platform-standards` with
+- [ ] 3.1.1. Author `canon/priorities/priority-model.yaml` in
+      `platform-standards` with
   the `P0`–`P3` label metadata, Projects v2 field schema, and alias mappings.
   Acceptance: the file ships with unit tests that load and validate its
   structure.
-- [ ] Version the model with a Git tag (for example, `priorities/v1`) and
+- [ ] 3.1.2. Version the model with a Git tag (for example, `priorities/v1`) and
   document the change control process. Acceptance: both OpenTofu modules and
   the Auditor pin to the tag in their configs.
-- [ ] Announce the model and migration plan to repository owners, providing a
+- [ ] 3.1.3. Announce the model and migration plan to repository owners,
+      providing a
   playbook for interpreting the new priority names. Acceptance: feedback survey
   records >80 per cent comprehension among pilot teams.
 
@@ -215,15 +244,17 @@ downstream automation.
 
 Roll out the canonical state across the estate using OpenTofu.
 
-- [ ] Deliver `modules/repo-priority-labels` and
+- [ ] 3.2.1. Deliver `modules/repo-priority-labels` and
   `modules/projects-v2-priority-field` under `platform-standards/tofu`,
   including documentation and examples. Acceptance: `tofu test` succeeds for
   both modules with fixtures representing real repositories and projects.
-- [ ] Update the top-level OpenTofu configuration to iterate over the managed
+- [ ] 3.2.2. Update the top-level OpenTofu configuration to iterate over the
+      managed
   repository list and relevant Projects v2 boards. Acceptance: a dry run
   `tofu plan` enumerates intended label and field changes without attempting
   out-of-scope mutations.
-- [ ] Run a pilot `tofu apply` against 10 per cent of repositories and two
+- [ ] 3.2.3. Run a pilot `tofu apply` against 10 per cent of repositories and
+      two
   Projects boards. Acceptance: Auditor drift reports confirm no unexpected
   changes, and affected teams sign off on the new labels.
 
@@ -232,14 +263,17 @@ Roll out the canonical state across the estate using OpenTofu.
 Keep labels and project fields consistent and make the configuration
 non-optional.
 
-- [ ] Publish `canon/.github/workflows/priority-sync.yml`, the reusable GitHub
+- [ ] 3.3.1. Publish `canon/.github/workflows/priority-sync.yml`, the reusable
+      GitHub
   workflow that keeps Projects Priority fields and issue labels in sync.
   Acceptance: two pilot repositories consume the workflow and report no sync
   drift over a two-week trial.
-- [ ] Extend the Auditor with PR-001 through PR-004 priority checks (as defined
+- [ ] 3.3.2. Extend the Auditor with PR-001 through PR-004 priority checks (as
+      defined
   in the design doc) and ship them initially as warnings. Acceptance: Auditor
   SARIF output shows the new rule IDs with actionable guidance.
-- [ ] Open organization-wide PRs (via `multi-gitter`) to adopt the sync workflow
+- [ ] 3.3.3. Open organization-wide PRs (via `multi-gitter`) to adopt the sync
+      workflow
   and raise the Auditor checks to `error` once false positive rates drop under
   five per cent. Acceptance: Code Scanning gates block merges that violate the
   canonical model after the enforcement switch.
@@ -252,14 +286,17 @@ Phase 4 reduces manual effort and broadens coverage once governance is stable.
 
 Scale Concordat with self-service and targeted automation.
 
-- [ ] Identify configuration drifts suitable for automatic correction (for
+- [ ] 4.1.1. Identify configuration drifts suitable for automatic correction
+      (for
   example, reenabling branch protection settings) and gate them behind guarded
   `tofu apply` jobs. Acceptance: automated remediations resolve at least 80 per
   cent of recurring drift categories without manual follow-up.
-- [ ] Ship a self-service onboarding CLI that provisions manifests, applies the
+- [ ] 4.1.2. Ship a self-service onboarding CLI that provisions manifests,
+      applies the
   required labels, and scaffolds workflows. Acceptance: three pilot teams
   onboard new repositories end-to-end without platform intervention.
-- [ ] Implement periodic policy retrospectives using compliance metrics to
+- [ ] 4.1.3. Implement periodic policy retrospectives using compliance metrics
+      to
   retire redundant checks and capture new governance requirements. Acceptance:
   each quarter concludes with an action list approved by the platform steering
   group.
@@ -271,7 +308,8 @@ Deliver the Quality-Gate Integrity audit domain (design document Section
 actuators that remediate them. Each check ships as a lint rule package under
 `canon/lint-rules/` per the Section 2.1.2 format.
 
-- [ ] Add the `github-api` sensor and actuator types to the lint rule package
+- [ ] 4.2.1. Add the `github-api` sensor and actuator types to the lint rule
+      package
   contract (Section 2.1.2) before shipping any API-backed check, including the
   observability requirements of Section 3.2.2. The `conftest` sensor over a
   static input tree cannot express checks that read live repository state, and
@@ -305,7 +343,8 @@ actuators that remediate them. Each check ships as a lint rule package under
   Fixtures cover each prohibited source, a broad-scope token, preflight
   rejection, and CV-003's dual-store secret provisioning. This item is a
   prerequisite for CV-003, AM-001, AM-002, DP-001, and DP-002.
-- [ ] Implement the atomic concurrency boundary for `github-api` actuators
+- [ ] 4.2.2. Implement the atomic concurrency boundary for `github-api`
+      actuators
   (design document Section 2.1.2): server-side idempotency where the operation
   provides it (secret `PUT` upserts, remediation-branch ref creation) and the
   single-flight git-ref lease elsewhere (comments, issues), with the
@@ -375,7 +414,7 @@ actuators that remediate them. Each check ships as a lint rule package under
   - Sequential repeat-sweep tests are retained, but do not stand alone as the
     idempotency proof: a sequential pass cannot observe the interleaving that
     check-before-create fails to exclude.
-- [ ] Add the required `github-api` actuator state-machine property test
+- [ ] 4.2.3. Add the required `github-api` actuator state-machine property test
   (design document Section 3.1.4), in addition to the named fixtures above.
   Hypothesis (or an equivalent property framework) generates interleavings of
   at least two workers for one key across comments, tracking issues, and branch
@@ -399,7 +438,7 @@ actuators that remediate them. Each check ships as a lint rule package under
   `PUT`, and asserts exactly one terminal outcome per attempt plus secret-safe
   logs, metrics, alerts, trace attributes, structured error payloads, and
   recorded snapshots.
-- [x] Ship the QG-002 audit as `whitaker-provisioning`: Whitaker is
+- [x] 4.2.4. Ship the QG-002 audit as `whitaker-provisioning`: Whitaker is
   provisioned only through shared-actions `install-whitaker`, pinned to a
   certified revision (a descendant of a `certified/install-whitaker/<version>`
   tag with unchanged runtime content); every other install, download or direct
@@ -410,16 +449,18 @@ actuators that remediate them. Each check ships as a lint rule package under
   #492's release-asset script, raise QG-002, while the action at a certified
   revision, an installer cache, a lint run, a named developer-environment
   exemption, the owning repository and the producer stay compliant.
-- [ ] Ship the QG-002 mutation: a file patch replacing a bespoke install step
+- [ ] 4.2.5. Ship the QG-002 mutation: a file patch replacing a bespoke install
+      step
   with the `install-whitaker` step at a certified revision. Acceptance: the
   mutated fixture checkouts evaluate compliant.
-- [ ] Ship the test-runner completeness rule package (QG-004): sensors for
+- [ ] 4.2.6. Ship the test-runner completeness rule package (QG-004): sensors
+      for
   nextest-only suites lacking a doctest target, unlocked test-tool installs,
   and missing `TEST_CMD` fallback; mutations patch the Makefile with
   `TEST_CMD`, a `test-doc` target, and aggregate wiring. Acceptance: a fixture
   whose doctests are never executed is detected, and the mutated Makefile runs
   doctests under `make test`.
-- [ ] Ship the duplicate-gate-work rule packages (QG-005 to QG-007), per
+- [ ] 4.2.7. Ship the duplicate-gate-work rule packages (QG-005 to QG-007), per
   [RFC 0003](rfcs/rfc-0003-no-duplicate-test-and-coverage-work.md): a test-only
   lane must not duplicate a coverage lane on the same trigger at the same
   scope, platform, nextest profile, resolved feature set, and test selection;
@@ -447,7 +488,7 @@ actuators that remediate them. Each check ships as a lint rule package under
   equivalence relation, and the metamorphic relations that a feature outside
   the default set always destroys equality and that disjoint selections never
   compare equal), written from the RFC rather than the implementation.
-- [ ] Ship the remaining coverage-pipeline rule packages (CV-002, CV-004;
+- [ ] 4.2.8. Ship the remaining coverage-pipeline rule packages (CV-002, CV-004;
   CV-001 is superseded by the shipped CV-005, which states its requirement
   alongside the publisher clauses it depends on): pull-request jobs must keep
   coverage local, enforce the ratchet against the baseline written on `main`,
@@ -457,7 +498,8 @@ actuators that remediate them. Each check ships as a lint rule package under
   PR-scoped baselines each raise findings; compliant fixtures keep the PR
   ratchet and main-only upload; mutations emit the canonical coverage-main
   workflow and job patches.
-- [x] Ship the main-owned CodeScene coverage publication rule (CV-005; rule
+- [x] 4.2.9. Ship the main-owned CodeScene coverage publication rule (CV-005;
+      rule
   0.4.0 later dropped the upload-guard, environment and digest-variable clauses
   described below, per the user rulings of 6 and 28 November): pull-request
   workflows generate coverage with the main-derived local ratchet, set
@@ -474,7 +516,7 @@ actuators that remediate them. Each check ships as a lint rule package under
   YAML-boolean trigger key, which is what the dual reading needs; and a
   Hypothesis suite that generates topologies across both trigger-key spellings
   and compares them with the real policy.
-- [ ] Implement the dual-store secret sensor (CV-003) in the Auditor:
+- [ ] 4.2.10. Implement the dual-store secret sensor (CV-003) in the Auditor:
   enumerate secret names in the Actions and Dependabot stores via the GitHub
   API and cross-reference every `if: env.X != ''` workflow guard. Acceptance: a
   repository whose guard secret exists in only one store is reported with the
@@ -485,7 +527,7 @@ actuators that remediate them. Each check ships as a lint rule package under
   Actions and Dependabot stores, converging each to the intended state, and
   retrying or recovering only the missing or failed store. The acceptance test
   asserts the token appears in no log line, process argument, or temporary file.
-- [ ] Implement the automerge-jam and workflow-health sensors (AM-001,
+- [ ] 4.2.11. Implement the automerge-jam and workflow-health sensors (AM-001,
   AM-002) as scheduled Auditor sweeps: Dependabot pull requests `BLOCKED`
   specifically by a stale or timed-out required status check (with all other
   merge requirements satisfied), and workflows whose recent runs uniformly
@@ -498,7 +540,8 @@ actuators that remediate them. Each check ships as a lint rule package under
   concurrent sweeps over the same fixture also yield exactly one comment and
   one issue, the losers reporting `duplicate_suppressed`, via the single-flight
   lease keyed on the pull-request head and the workflow ID.
-- [ ] Implement the dependency-pin actionability sensors (DP-001, DP-002):
+- [ ] 4.2.12. Implement the dependency-pin actionability sensors (DP-001,
+      DP-002):
   cross-reference open Dependabot alerts' first patched versions against
   manifest requirements, and detect git-revision pins lacking a
   `TODO(<issue-url>)` resolving to an open issue. Acceptance: a fixture
@@ -516,7 +559,8 @@ actuators that remediate them. Each check ships as a lint rule package under
   `TODO` annotation per git revision. Migration issues remain protected by the
   alert-keyed lease, and `TODO` annotations remain deduplicated by the
   git-revision remediation-branch ref.
-- [x] Ship the Dependabot update-shape rule (DB-005): every `updates` entry
+- [x] 4.2.13. Ship the Dependabot update-shape rule (DB-005): every `updates`
+      entry
   runs daily and ends with one catch-all group taking minor and patch updates
   alone, any group before it is narrower than `*`, `github-actions` entries
   cover `/` and every local action under `.github/actions`, and cargo
@@ -528,7 +572,8 @@ actuators that remediate them. Each check ships as a lint rule package under
   compares the real policy with independent expectations; and an estate run
   over every repository's default branch agrees with the rollout's own
   validator on the clauses they share.
-- [x] Ship the report-only dependency-family rule (DF-001 to DF-003 and DF-006,
+- [x] 4.2.14. Ship the report-only dependency-family rule (DF-001 to DF-003 and
+      DF-006,
   leynos/concordat#270): relationships the estate has recorded, such as PyO3
   and its build config, maturin and PyO3, and ortho_config with fluent-bundle,
   are checked against the Dependabot configuration from facts collected outside
@@ -538,7 +583,8 @@ actuators that remediate them. Each check ships as a lint rule package under
   fixtures for unrelated duplicate versions and a pure-Python template; and a
   pilot over cuprum, femtologging, tei-rapporteur and netsuke. Derived-input
   equality (DF-004) and bound relaxation (DF-005) are follow-on work.
-- [ ] Ship the nested-cargo guard rails (DF12-109): checks that keep nested and
+- [ ] 4.2.15. Ship the nested-cargo guard rails (DF12-109): checks that keep
+      nested and
   fixture `cargo` builds on a warm, shared cache. The first, fixture lockfile
   alignment (NC-001, NC-002, `nested-cargo-fixture-lockfiles`), is shipped: a
   fixture lock resolves only registry packages the workspace lock resolves, and
@@ -575,7 +621,7 @@ actuators that remediate them. Each check ships as a lint rule package under
   them), the ortho-config per-scenario target before its fix (reported as
   indeterminate, because the value comes from another file), netsuke after #913
   and #939 and a clean repository give the expected result for every case.
-- [x] Ship the test-builds check (NC-011, NC-012, NC-013,
+- [x] 4.2.16. Ship the test-builds check (NC-011, NC-012, NC-013,
   `nested-cargo-test-builds`, DF12-109) at `warning` severity: every function
   in test scope that owns a real compile is declared in
   `.concordat-nested-builds.toml` with what the build is the test of and the
@@ -586,7 +632,7 @@ actuators that remediate them. Each check ships as a lint rule package under
   reader's unit tests cover a declared builder, an undeclared spawn, a
   harness-only builder, a scratch crate that uses the harness, a trybuild
   suite, an unreadable spawn and a stale declaration.
-- [x] Ship the pull-request run cancellation rule (RC-001, RC-002,
+- [x] 4.2.17. Ship the pull-request run cancellation rule (RC-001, RC-002,
   `pr-run-cancellation`, leynos/concordat#388): every workflow triggered by
   `pull_request` or `pull_request_target` has a cancelling `concurrency` block,
   at workflow level or on every job not disabled with `if: false`, and each
@@ -603,7 +649,7 @@ actuators that remediate them. Each check ships as a lint rule package under
   policy through `concordat artefact rule run`; and an estate survey populates
   the Ubicloud subset before promotion. Shipped at `warning` severity, with the
   `severity` parameter raising it to `error`.
-- [x] Require a per-run group for non-pull-request runs (RC-002, amends
+- [x] 4.2.18. Require a per-run group for non-pull-request runs (RC-002, amends
   leynos/concordat#388): a workflow that also runs on `push`, a schedule or a
   dispatch carries `github.run_id` in its cancelling group. A shared
   `github.ref` fallback lets GitHub replace a pending run for an earlier push to
@@ -612,7 +658,7 @@ actuators that remediate them. Each check ships as a lint rule package under
   Rego tests cover the run-id fallback, a bare ref fallback, no fallback, a
   quoted literal, a pull-request-only workflow, a job-level group and an
   exemption.
-- [ ] Ship the Dependabot governance rule packages (DB-001 to DB-004):
+- [ ] 4.2.19. Ship the Dependabot governance rule packages (DB-001 to DB-004):
   manifest-scan sensor diffing package roots against `dependabot.yml` entries,
   cooldown policy checks (tiered for semver ecosystems, `default-days` for
   non-semver), pinned shared auto-merge workflow verification, and detection of
@@ -625,7 +671,7 @@ actuators that remediate them. Each check ships as a lint rule package under
   flagged non-compliant; a commit SHA passes, and a tag passes only when an
   immutable-tag mechanism is explicitly verified. Semantic-version and
   major-version tags do not pass automatically.
-- [ ] Ship the mutation-testing rule package (MT-001): sensors for the
+- [ ] 4.2.20. Ship the mutation-testing rule package (MT-001): sensors for the
   scheduled workflow calling the pinned shared mutation-testing workflow
   without being merge-blocking; the mutation deploys the canonical workflow.
   Acceptance: a repository without mutation testing raises the finding and the
@@ -645,7 +691,7 @@ templates, and the language-independent question of how a consumed tool arrives
 at all. Each check ships as a lint rule package under `canon/lint-rules/` per
 the Section 2.1.2 format.
 
-- [ ] Ship the licensing rule packages (LC-001 to LC-003): root `LICENSE`
+- [ ] 4.3.1. Ship the licensing rule packages (LC-001 to LC-003): root `LICENSE`
   presence, copyright year matched against the latest commit's committer year,
   and SPDX identity of each `LICENSE` cross-referenced against manifest and
   README declarations under the nearest-ancestor rule. Acceptance: fixtures for
@@ -656,7 +702,7 @@ the Section 2.1.2 format.
   LC-003 nearest-ancestor resolver carry Hypothesis property tests for the
   invariants in Section 3.1.4 (totality and monotonicity of resolution, LC-002
   mutation idempotence), with mutmut confirming the properties bite.
-- [ ] Build the Python applicability sensor and vendor the
+- [ ] 4.3.2. Build the Python applicability sensor and vendor the
   `agent-template-python` baseline: enumerate `*.py` files, `pyproject.toml`
   manifests, Python-invoking workflow steps, and Ansible plugin directories;
   extract the template's ruff and pylint baselines at a pinned tag into
@@ -664,14 +710,15 @@ the Section 2.1.2 format.
   repository with helper scripts, a Python-implemented GitHub Action, an
   Ansible collection) are all detected as in scope, and the vendored baseline
   regenerates deterministically from the pinned tag.
-- [ ] Ship the Python formatting and linting rule packages (PY-001 to
+- [ ] 4.3.3. Ship the Python formatting and linting rule packages (PY-001 to
   PY-005): ruff format and check wiring bound into the format and lint gates,
   pylint present in the lint gate, and both configurations matching or
   exceeding the vendored template baseline. Acceptance: fixtures with a missing
   format target, a soft-skipped lint step, a disabled template rule, and an
   over-broad ignore list each raise findings; mutations patch the configuration
   without disturbing comments.
-- [ ] Ship the Python documentation, version-floor, and tooling rule packages
+- [ ] 4.3.4. Ship the Python documentation, version-floor, and tooling rule
+      packages
   (PY-006 to PY-010): interrogate at `fail-under = 100`, a `requires-python`
   floor of at least 3.12, version declarations reconciled against that floor
   (scalar declarations equal the floor; every matrix entry sits at or above the
@@ -684,7 +731,7 @@ the Section 2.1.2 format.
   carries Hypothesis property tests for the floor and matrix invariants of
   Section 3.1.4 (including the metamorphic relations: a version above the floor
   never becomes a finding, a version below it always does).
-- [x] Ship the Markdown formatting rule package (PD-002 to PD-006): `fmt`
+- [x] 4.3.5. Ship the Markdown formatting rule package (PD-002 to PD-006): `fmt`
   and `check-fmt` call `mdtablefix` and `markdownlint-cli2` directly over the
   Git-selected Markdown set, `.markdownlint-cli2.jsonc` carries the estate
   baseline, and CI lints Markdown through the pinned
@@ -695,7 +742,8 @@ the Section 2.1.2 format.
   Progress: shipped audit-only as `markdown-formatting-baseline` with a Rego
   sensor, generated fixtures, policy tests, and envelope selection by the
   manifest's declared `sensor.input` kind; mutations remain open.
-- [x] Ship the spelling configuration rule package (PD-007 to PD-013), from
+- [x] 4.3.6. Ship the spelling configuration rule package (PD-007 to PD-013),
+      from
   issue #118 as revised by typos-config-builder 0.1.x: the spelling target runs
   the pinned `gate` at or above the floor release, bindingly; no legacy pins,
   helper targets, or vendored machinery remain; CI neither runs Typos directly
@@ -705,7 +753,8 @@ the Section 2.1.2 format.
   fixtures for every check, each clause mutation-proved in both directions, and
   live runs over `leynos/cuprum` (compliant), a `v0.1.1` repository, and a
   pre-release drift-check repository.
-- [x] Ship the uv gate rule package (UV-001 to UV-007), from the uv hardening
+- [x] 4.3.7. Ship the uv gate rule package (UV-001 to UV-007), from the uv
+      hardening
   programme: the vendored `uv_gate.py` is a canonical copy; nothing overrides
   its cache; recipes reach uv only through it; `uv.lock` is committed; no
   recipe refreshes, upgrades, locks, purges, or retries outside a maintenance
@@ -714,21 +763,24 @@ the Section 2.1.2 format.
   Acceptance: compliant and noncompliant generated fixtures for every check,
   each clause mutation-proved, and the behavioural tests running the real
   policy over a checkout that vendors the canonical helper.
-- [x] Ship the documentation-presence rule package (DG-001, DG-002), from the
+- [x] 4.3.8. Ship the documentation-presence rule package (DG-001, DG-002),
+      from the
   interrogate roll-out (DF12-104): a command `make lint` reaches runs
   interrogate at 100 over every owned Python file, with no relaxing flag or
   exclusion beyond test data and vendored trees, and the run is exact (verbose
   level 2 and a failure on any `MISSED` row). Acceptance: compliant and
   noncompliant generated fixtures for every check, and behavioural tests
   running the real policy over generated checkouts.
-- [x] Extend the documentation-presence package to Rust (DG-003, DG-004), from
+- [x] 4.3.9. Extend the documentation-presence package to Rust (DG-003,
+      DG-004), from
   the `missing_docs` roll-out (DF12-103): every owned library crate denies
   `missing_docs` (own table, inherited workspace table or crate-root attribute,
   with a reasoned crate-root `expect` accepted for generated items), and a
   clippy run is reachable from `make lint`. Acceptance: compliant and
   noncompliant generated fixtures for every check, and unit tests for the Rust
   facts the envelope records.
-- [x] Ship the YAML lint rule package (YL-001 to YL-005), from DF12-101: the
+- [x] 4.3.10. Ship the YAML lint rule package (YL-001 to YL-005), from
+      DF12-101: the
   `lint` gate runs `yamllint --strict` over the Git-tracked YAML and actionlint
   bindingly; the estate yamllint base is present verbatim and the local
   configuration only extends it; `.github/actionlint.yaml` declares the estate
@@ -737,13 +789,14 @@ the Section 2.1.2 format.
   and noncompliant generated fixtures for every check, and the estate survey
   recorded with the rollout. Progress: shipped audit-only as
   `yaml-lint-baseline`; mutations remain open.
-- [ ] Ship the Rust formatting and linting rule packages (RT-001 to RT-005):
+- [ ] 4.3.11. Ship the Rust formatting and linting rule packages (RT-001 to
+      RT-005):
   rustfmt wiring and template-matched configuration, clippy presence with
   `[lints]` entries at the template level or stricter, and Whitaker presence
   delegating gate bindingness to `rust-makefile-baseline`. Acceptance: fixtures
   with drifted `rustfmt.toml` keys and a downgraded `[lints]` entry each raise
   findings; mutations restore the canonical values comment-preservingly.
-- [x] Ship the Rust build-defaults rule package (RT-008, RT-009, RT-017,
+- [x] 4.3.12. Ship the Rust build-defaults rule package (RT-008, RT-009, RT-017,
   RT-018) as `rust-build-defaults`, audit-only: the parallel `rustc` frontend
   and the mold linker as defaults, the `rustflags` sources held equal because
   Cargo replaces one with another rather than merging them, and the Cranelift
@@ -752,23 +805,26 @@ the Section 2.1.2 format.
   only the files Cargo and rustup auto-discover, because a repository whose
   flags live behind an opt-in Make target has no `.cargo/config.toml` and fails
   on that alone.
-- [x] Extend `rust-build-defaults` to the builds that replace its defaults
+- [x] 4.3.13. Extend `rust-build-defaults` to the builds that replace its
+      defaults
   (RT-019 to RT-021, BD-007 to BD-009): coverage paths and dev-profile release
   builds select LLVM where Cranelift is the default, and Makefile gate recipes
   and direct cargo workflow steps that assign `RUSTFLAGS` restate the fast
   flags. The envelope now carries the `makeutil` report and decoded workflows
   (ADR-003).
-- [x] Ship the Rust toolchain policy rule (RT-022 to RT-027, DF12-102): the
+- [x] 4.3.14. Ship the Rust toolchain policy rule (RT-022 to RT-027, DF12-102):
+      the
   `rust-toolchain-policy` package pins the channel exactly, keeps a nightly
   within a 56-day window, requires a Dependabot `rust-toolchain` entry, and
   requires a declared MSRV to be exercised by CI. RT-006 stays until RT-023 is
   live estate-wide, then a separate change retires it.
-- [x] Flag dated toolchain literals that bypass the pin (RT-028, #356): no
+- [x] 4.3.15. Flag dated toolchain literals that bypass the pin (RT-028, #356):
+      no
   workflow or root `Makefile` restates a dated nightly instead of reading
   `rust-toolchain.toml`, unless the date is bound to a named variable or
   workflow `env` entry to declare the pin deliberately separate. The clause
   ships at `warning` severity so the estate can be surveyed first.
-- [x] Ship the prover tooling rule (PT-001 to PT-005, DF12-102): the
+- [x] 4.3.16. Ship the prover tooling rule (PT-001 to PT-005, DF12-102): the
   `rust-prover-tooling` package holds a repository that uses Kani or Verus to
   one `rust-prover-tools` pin, installation in CI only through the shared
   `install-prover-tools` action pinned by SHA, no local installer scripts and
@@ -779,14 +835,15 @@ the Section 2.1.2 format.
   code is run in CI (version 0.2.0), found by parsing Rust sources; over the
   estate's main branches it reads netsuke's Verus proofs as unrun and every
   other repository with proof code as run.
-- [x] Ship the duplication gate scope rule (NS-001 to NS-004, DF12-104): the
+- [x] 4.3.17. Ship the duplication gate scope rule (NS-001 to NS-004,
+      DF12-104): the
   `python-duplication-gate` package holds a repository that configures
   `df12-duplication` to an uncapped scan (`top = 0`), no selected test tree and
   roots that each select Python files, with none of it waivable. Acceptance:
   over the estate's main branches it reads the repositories with `top = 0` and
   excluded test trees as compliant and those with a positive `top` as
   noncompliant.
-- [x] Ship the Rust test environment rule (TE-001 to TE-004): the
+- [x] 4.3.18. Ship the Rust test environment rule (TE-001 to TE-004): the
   `rust-test-environment` package holds each workspace member's Clippy
   configuration to disallowing `std::env::set_var`, `remove_var` and
   `set_current_dir` and the wrapper crates' entry points, allows only a
@@ -795,7 +852,7 @@ the Section 2.1.2 format.
   audit reads a guarded workspace with sanctioned sites as compliant, and a
   missing entry, an `allow`, a crate-level `expect` and a lints-table `allow`
   as noncompliant.
-- [x] Ship the gate workspace coverage rule (GC-001): the
+- [x] 4.3.19. Ship the gate workspace coverage rule (GC-001): the
   `gate-workspace-coverage` package holds the commands a Rust gate runs for
   `cargo clippy`, `cargo nextest run`, `cargo test` (and its doctests) and
   Whitaker to selecting every workspace member, naming the narrowing commands
@@ -806,14 +863,15 @@ the Section 2.1.2 format.
   command in a root-package workspace, a `-p` list that misses a member,
   `default-members` narrowing, Whitaker's own `--all` and a CI matrix whose
   every entry narrows as noncompliant.
-- [x] Ship the Whitaker exclusions rule (WX-001 to WX-003; DF12-121): the
+- [x] 4.3.20. Ship the Whitaker exclusions rule (WX-001 to WX-003; DF12-121):
+      the
   `whitaker-exclusions` package holds every `excluded_*` key in a `dylint.toml`
   to carrying a reason, keeps a whole-crate exclusion of a governed crate to a
   named decision with a reason and a review trigger, and reports an exclusion
   that names nothing as stale. It ships at `warning` severity. Acceptance: the
   audit reads a path exclusion with a comment as compliant, and an uncommented
   one, femtologging's three whole-crate exclusions and a stale crate name as
-- [x] Ship the Rust lint tables rule (LT-001 to LT-004; DF12-121): the
+- [x] 4.3.21. Ship the Rust lint tables rule (LT-001 to LT-004; DF12-121): the
   `rust-lint-tables` package holds every Cargo package a repository owns,
   whether a workspace designed as one, one grown from a single crate, or a
   standalone PyO3 extension, to the canon baseline in `data/baseline.toml`,
@@ -823,7 +881,7 @@ the Section 2.1.2 format.
   without `[lints] workspace = true`, a root package that does not opt in,
   femtologging's four-lint extension table and a boundary crate without Miri as
   noncompliant.
-- [x] Ship the gate lint coverage rule (LC-001 to LC-004; DF12-121): the
+- [x] 4.3.22. Ship the gate lint coverage rule (LC-001 to LC-004; DF12-121): the
   `gate-lint-coverage` package holds a Rust repository's lint gate, per Cargo
   surface, to Clippy and Whitaker checking all targets and every feature, every
   lint command denying warnings, and `make lint` reaching `cargo doc --no-deps`
@@ -833,7 +891,8 @@ the Section 2.1.2 format.
   Clippy without `--all-targets`, a missing feature lane, a command that does
   not deny warnings and a gate with no `cargo doc` as noncompliant, for a
   designed workspace, a grown one and a Python extension.
-- [ ] Ship the remaining Rust toolchain and acceleration rule packages (RT-006,
+- [ ] 4.3.23. Ship the remaining Rust toolchain and acceleration rule packages
+      (RT-006,
   RT-007, RT-010, RT-011): nightly pins no older than one year, required
   toolchain components, Polonius-next for application-only repositories, and
   nextest via the canonical `TEST_CMD` fallback. Acceptance: fixtures for a
@@ -842,12 +901,13 @@ the Section 2.1.2 format.
   rather than patching the pin, and the RT-011 mutation reuses the QG-004
   Makefile patch. The RT-006 nightly-age comparator carries a Hypothesis
   property test asserting the one-year boundary of Section 3.1.4.
-- [ ] Ship the `rust-build-defaults` mutations (actuators). The package is
+- [ ] 4.3.24. Ship the `rust-build-defaults` mutations (actuators). The package
+      is
   audit-only today: comment-preserving TOML patches adding the flags, the
   Linux-only linker table, and the backend configuration are a separate change,
   and the exception clause has no mutation at all because recording one
   requires a measurement rather than an edit.
-- [ ] Ship the compiler-cache rule packages (RT-012 to RT-016), per
+- [ ] 4.3.25. Ship the compiler-cache rule packages (RT-012 to RT-016), per
   [RFC 0002](rfcs/rfc-0002-sccache-configuration-ruleset.md): every compiling
   Rust job carries a configured backend and an action-exported wrapper; the
   `setup-rust` pin is one SHA across same-tree references and not one of a
@@ -875,7 +935,7 @@ the Section 2.1.2 format.
   tests for the invariants in Section 6 of RFC 0002: both verdicts are
   invariant under permutation, one distinct SHA never yields divergence, and
   the three RT-013 classes are total and disjoint.
-- [x] Ship the TA-001 audit as `tool-acquisition` (DF12-124), the first
+- [x] 4.3.26. Ship the TA-001 audit as `tool-acquisition` (DF12-124), the first
   package of the tool-acquisition family in
   [RFC 0001](rfcs/rfc-0001-binary-only-tool-installation-in-ci.md): a command
   whose command word is `cargo install` and that names a tool to consume, in a
@@ -888,18 +948,18 @@ the Section 2.1.2 format.
   raises, an `echo` of the text and `cargo install --path .` raise nothing, and
   re-anchoring the sensor at column zero or dropping quote masking fails the
   Rego suite. TA-002 and TA-003 remain open in the item below.
-- [x] Ship TA-004 in `tool-acquisition` (DF12-124): a step that installs
+- [x] 4.3.27. Ship TA-004 in `tool-acquisition` (DF12-124): a step that installs
   `cargo-binstall` by `cargo-bins/cargo-binstall`, `taiki-e/install-action`,
   `cargo binstall cargo-binstall` or a fetched installer is reported, naming
   `setup-rust` and `install-binstall` as the routes. Acceptance: the shared
   actions raise nothing, and the Rego suite covers each reported route.
-- [x] Ship TA-005 in `tool-acquisition`
+- [x] 4.3.28. Ship TA-005 in `tool-acquisition`
   ([#487](https://github.com/leynos/concordat/issues/487)): a workflow or
   composite-action step that installs Mermaid CLI, directly or on demand, is an
   error that names `install-nixie` and `nixie --renderer merman`. Acceptance:
   an install beside `install-nixie` still raises; unrelated Puppeteer tests do
   not; and a justified exception covers its own step and no second one.
-- [ ] Ship the tool-acquisition rule packages (TA-001 to TA-003), per
+- [ ] 4.3.29. Ship the tool-acquisition rule packages (TA-001 to TA-003), per
   [RFC 0001](rfcs/rfc-0001-binary-only-tool-installation-in-ci.md): a
   continuous integration job never builds a tool it merely consumes; a release
   archive is verified by a digest computed from the downloaded bytes and
