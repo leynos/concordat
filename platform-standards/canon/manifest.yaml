@@ -596,13 +596,13 @@ artifacts:
     description: >
       QG-002 policy refusing every route to Whitaker other than the
       shared-actions install-whitaker action pinned to a certified revision.
-    sha256: 6ade382f8079cb05033fe2e7ca603d2fde4f0a0f13a4cb8307584084c2e3e24a
+    sha256: fdcb1e5e357046f23f50a7525ecc70390369de4e5c43c8c5f31d10a36b577b5e
   - id: lint-rule-whitaker-provisioning-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/whitaker-provisioning/rule.yaml
     description: >
       Rule package manifest for the Whitaker provisioning policy.
-    sha256: 1313fb29f087bb9df70d88286489914f9b8623fbf7080f61391e1030cec38ba9
+    sha256: b49edba141f60d975610ca1804a4b0349ca402bebd9e394b345dcb63dd8077e4
   - id: lint-rule-dependency-family-contracts
     type: opa-policy
     path: >-

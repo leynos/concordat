@@ -303,3 +303,11 @@ test_without_the_exemption_the_workflow_is_a_route if {
 		["QG-002", ".github/workflows/release.yml"],
 	}
 }
+
+test_offline_python_probe_is_not_a_download if {
+	count(findings(data.fixtures.offline_probe)) == 0
+}
+
+test_real_download_beside_a_denial_list_is_refused if {
+	profile(data.fixtures.downloading_probe) == {["QG-002", "noncompliant", "scripts/probe.py"]}
+}

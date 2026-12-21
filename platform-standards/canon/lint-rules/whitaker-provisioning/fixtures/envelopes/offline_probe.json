@@ -1,0 +1,18 @@
+{
+  "actions": [],
+  "install_certifications": {},
+  "kind": "policy-input/whitaker-provisioning",
+  "repository": {
+    "name": "leynos/consumer",
+    "path": "offline-probe"
+  },
+  "schema_version": 1,
+  "scripts": [
+    {
+      "error": null,
+      "path": "scripts/probe.py",
+      "text": "\"\"\"Exercise an offline installer guard.\"\"\"\n\nDENIED = (\"curl\", \"wget\", \"git\", \"cargo\", \"rustup\", \"python\", \"python3\", \"node\", \"uv\")\nINSTALLER = \"cargo-home/bin/whitaker-installer\"\n"
+    }
+  ],
+  "workflows": []
+}
