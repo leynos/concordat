@@ -509,13 +509,13 @@ artifacts:
       Audit-only PD-007 to PD-014 policy holding the spelling gate to one
       pinned typos-config-builder gate with no legacy machinery, and
       AGENTS.md to the builder's published spelling block.
-    sha256: bacbc17b067010d580af9582cb14cec244cff9c883e19f75c1c376be5754251b
+    sha256: 991a2cefc6b414b4162788c52d64745def7bf89ba0a42c8e2ce50a91777d104e
   - id: lint-rule-spelling-config-baseline-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/spelling-config-baseline/rule.yaml
     description: >
       Rule package manifest for the spelling configuration baseline policy.
-    sha256: 8d1720e35230e863390f37c10b27fada8076dbe5ce975d9db29a86b5423b74db
+    sha256: 4be92aff25afafda4186c394645506dcf1b9945411050fd6fe42a37512ab6d27
   - id: lint-rule-yaml-lint-baseline
     type: opa-policy
     path: >-

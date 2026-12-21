@@ -1,0 +1,3 @@
+*.toml
+.typos-oxendict-base.json
+!typos.toml
