@@ -3,7 +3,8 @@ id: dependabot-update-shape
 name: Dependabot update shape
 description: >-
   Audits `.github/dependabot.yml` against the estate's update shape (DB-005):
-  every entry runs daily and ends with one catch-all group taking minor and
+  a rust-toolchain entry can run on Thursday at 09:00 UTC without a cooldown;
+  entries normally run daily and end with one catch-all group taking minor and
   patch updates alone, so a major outside any lockstep group arrives in its
   own pull request; any group before it is narrower than `*`; github-actions
   updates cover the root and
@@ -12,7 +13,7 @@ description: >-
   private repository may run weekly instead, naming Monday when it names a
   day. A repository with no configuration is compliant. Audit-only: this rule
   declares no mutations.
-version: 0.2.0
+version: 0.2.1
 sensor:
   type: conftest
   input: policy-input/dependabot-update-shape

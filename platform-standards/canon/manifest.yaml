@@ -478,14 +478,14 @@ artifacts:
       Audit-only DB-005 policy holding Dependabot to daily updates, one
       minor-and-patch catch-all per entry, and covered local actions. A
       registered private repository may run weekly on Monday instead.
-    sha256: cbb9e779df1606ed851d4b42c9fcd9de8077c63776fef68ac38db97dc7a913d8
+    sha256: cb439ac80303ea951dea19fcf973dcd87e9560f4d886e5e9d5c6da50058259fd
   - id: lint-rule-dependabot-update-shape-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/dependabot-update-shape/rule.yaml
     description: >
       Rule package manifest for the Dependabot update-shape policy, including
       the private-cadence and private-repository registry parameters.
-    sha256: daa78b564463ea7b6a1152a76b376d4925aad61d7f55a9c70049d87d1a643c47
+    sha256: ce03b01adc0a9cc10aa7af170754ac3e76136c6a8b811c40d86c756420c089c0
   - id: lint-rule-rust-toolchain-policy
     type: opa-policy
     path: >-
@@ -494,13 +494,13 @@ artifacts:
       Audit-only RT-022 to RT-028 policy holding the Rust toolchain to an exact
       pin, a fresh nightly, a Dependabot entry that moves it, a declared MSRV
       that CI exercises, and no restated dated literal in CI or the Makefile.
-    sha256: 4936ed823f0203d445738e18f7aa125e1de90975121357f5882fe8bb73c249d7
+    sha256: 7f4a1181eff8c311e45e72048cc42334ac1411ad81aa343049f2364d4a05803d
   - id: lint-rule-rust-toolchain-policy-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/rust-toolchain-policy/rule.yaml
     description: >
       Rule package manifest for the Rust toolchain policy.
-    sha256: 25e372bfb40a9af3205adefb5311e48706dacc6f415876cb498b37e4e40efc0e
+    sha256: 5851b41d9c49db48b0ba4f007aabb8ec31a2221558fdb4aad192c0f1d8f5349b
   - id: lint-rule-spelling-config-baseline
     type: opa-policy
     path: >-
