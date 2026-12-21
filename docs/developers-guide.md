@@ -581,6 +581,18 @@ reverse:
   the test suite monkeypatches (see
   [Module-level monkeypatch seams](#module-level-monkeypatch-seams)).
 
+## Observing estate operations
+
+Enable debug logging for `concordat.operations` to collect the `event` mapping
+on each log record. The mapping reports the category, operation, tool, elapsed
+seconds, verdict and error class for rule evaluation, Git commands, sweep
+ledger writes, cache refreshes and execution environment preparation. The
+repository field holds the first 16 hexadecimal characters of the SHA-256
+digest of the supplied identifier, or null when none applies. Use it to
+correlate repeated operations without logging repository URLs. The events omit
+arguments, environment values, subprocess output, exception messages and
+tracebacks. Normal CLI output is unchanged.
+
 ## `concordat artefact rule run`
 
 `concordat/rules/runner.py`, `concordat/rules/packages.py`,

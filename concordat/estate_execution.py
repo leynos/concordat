@@ -12,6 +12,7 @@ from tofupy import (
     Tofu,  # ruff: ignore[typing-only-third-party-import] - Used at runtime
 )
 
+from concordat.operations import Operation, observe
 from concordat.persistence import backend as persistence_backend
 from concordat.persistence import models as persistence_models
 
@@ -261,17 +262,18 @@ def _initialize_tofu(workdir: Path, env: typ.Mapping[str, str]) -> Tofu:
 
 def _prepare_execution_environment(options: ExecutionOptions) -> dict[str, str]:
     """Compose the OpenTofu environment with credential fallbacks and plugin cache."""
-    env_source = _credentials.credential_environment(
-        owner=options.github_owner or None,
-    )
-    if options.environment is not None:
-        env_source.update(options.environment)
-    if "TF_PLUGIN_CACHE_DIR" not in env_source:
-        plugin_cache = xdg.tofu_plugin_cache_dir()
-        plugin_cache.mkdir(parents=True, exist_ok=True)
-        env_source["TF_PLUGIN_CACHE_DIR"] = str(plugin_cache)
-    persistence_backend.remove_blank_session_token(env_source)
-    return env_source
+    with observe(Operation.ENVIRONMENT):
+        env_source = _credentials.credential_environment(
+            owner=options.github_owner or None,
+        )
+        if options.environment is not None:
+            env_source.update(options.environment)
+        if "TF_PLUGIN_CACHE_DIR" not in env_source:
+            plugin_cache = xdg.tofu_plugin_cache_dir()
+            plugin_cache.mkdir(parents=True, exist_ok=True)
+            env_source["TF_PLUGIN_CACHE_DIR"] = str(plugin_cache)
+        persistence_backend.remove_blank_session_token(env_source)
+        return env_source
 
 
 def _setup_tofu_workspace(
