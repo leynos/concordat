@@ -381,6 +381,18 @@ artifacts:
     description: >-
       Rule package manifest for the whitaker-exclusions audit.
     sha256: e267f1b2c5c1e9824ac718540c0369cceab080d66f364e33c08b5427a87cf1b1
+  - id: lint-rule-transient-scope-lifecycle
+    type: opa-policy
+    path: platform-standards/canon/lint-rules/transient-scope-lifecycle/policy/transient_scope.rego
+    description: >-
+      Report-only transient scope lifecycle and evidence checks.
+    sha256: 27e119792c42589467e4442989c70c0ad0e05812b58263f45f3f3f0ee903ee88
+  - id: lint-rule-transient-scope-lifecycle-manifest
+    type: lint-config
+    path: platform-standards/canon/lint-rules/transient-scope-lifecycle/rule.yaml
+    description: >-
+      Report-only transient scope lifecycle and evidence checks.
+    sha256: f5f9e35b5f6f983f77852f63cd3c55ba8f8ae77c1128c5572c88a7204080f2b4
   - id: lint-rule-test-parallelism
     type: opa-policy
     path: platform-standards/canon/lint-rules/test-parallelism/policy/test_parallelism.rego

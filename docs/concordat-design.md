@@ -4346,3 +4346,12 @@ accessed on 26 October 2025,
 [https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows)
 [^14]: Open Source Security Foundation Scorecard, accessed on 26 October 2025,
 [https://scorecard.dev/](https://scorecard.dev/)
+
+## Transient scope survey (TS-001)
+
+The checkout adapter reads Bash syntax through tree-sitter and reuses the Make
+and Actions readers. The versioned envelope carries launch sites, option facts
+and script hashes. Rego reserves a clean lifetime verdict for reviewed wrappers
+with durable evidence and explicit status handling. This warning survey has no
+actuator. A later adapter for Python subprocess calls or Rust command builders
+must also describe teardown across exceptional exits.
