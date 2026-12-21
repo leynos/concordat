@@ -1736,6 +1736,10 @@ it, a `uv.lock`, or the helper) and reports:
   directly with `uvx`, because the spelling baseline requires that form and the
   helper refuses a Git spec that is not a commit.
 - **UV-007**: Git dependencies in `pyproject.toml` are pinned to a full commit.
+- **UV-008**: check a committed `uv.lock` on pull requests. Run
+  `uv lock --check`, use `--locked` on `uv sync` or `uv run`, or run
+  `python3 scripts/uv_gate.py prepare` directly or through a Make target. A
+  frozen install alone does not verify freshness.
 
 An `include`, a recovered Makefile parse, an unresolvable variable, or a file
 that cannot be decoded makes the affected check indeterminate rather than

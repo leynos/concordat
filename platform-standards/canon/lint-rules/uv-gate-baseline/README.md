@@ -57,10 +57,10 @@ below.
   A workflow that cannot be decoded is indeterminate too.
 - **UV-004** (error): `uv.lock` exists whenever `pyproject.toml` does.
 - **UV-005** (error): no recipe that reaches uv passes `--refresh`,
-  `--upgrade` or `-U`, runs `uv lock`, runs `uv cache clean` or `prune`, or
-  retries (`retry`, `retries`, `until`). Targets in the `maintenance_targets`
-  parameter (`lock` by default) may lock and upgrade; nothing may purge the
-  cache or retry.
+  `--upgrade` or `-U`, runs `uv lock` without `--check`, runs `uv cache clean`
+  or `prune`, or retries (`retry`, `retries`, `until`). Targets in the
+  `maintenance_targets` parameter (`lock` by default) may lock and upgrade;
+  nothing may purge the cache or retry.
 - **UV-006** (error): every tool spec the repository runs is pinned: a name
   with `==` or `@` and an exact version (not `latest`), or `git+URL@` with a
   full 40-digit commit, or the same Git URL as a PEP 508 direct reference with
@@ -89,6 +89,12 @@ below.
   `git+`, or a `[tool.uv.sources]` Git entry) is pinned to a full commit. A tag
   or a branch can move. A published wheel (any non-Git requirement) needs no
   pin here. An undecodable `pyproject.toml` is indeterminate.
+- **UV-008** (error): a root `uv.lock` requires a pull-request workflow
+  checking its freshness with `uv lock --check`, `uv sync --locked`,
+  `uv run --locked` or the helper's `prepare` command. The reader follows
+  literal Make goals through unconditional prerequisites. Conditional jobs,
+  non-blocking steps and dynamic commands cannot establish coverage. A check on
+  push alone leaves pull requests unchecked.
 - **EN-001** (error, indeterminate): the envelope is not a
   `policy-input/uv-gate-baseline` document at schema version 1.
 

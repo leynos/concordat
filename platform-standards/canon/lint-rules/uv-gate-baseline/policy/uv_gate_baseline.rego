@@ -1,4 +1,4 @@
-# uv-gate-baseline: UV-001 to UV-007.
+# uv-gate-baseline: UV-001 to UV-008.
 #
 # Input is a policy-input/uv-gate-baseline envelope. Makefile facts come from
 # the pinned `makeutil parse` report, workflows and composite actions from a YAML
@@ -398,6 +398,91 @@ deny contains f if {
 	)
 }
 
+# -- UV-008: check the committed lock on pull requests ----------------------------
+
+pr_event(events) if events == "pull_request"
+
+pr_event(events) if {
+	is_array(events)
+	"pull_request" in events
+}
+
+pr_event(events) if "pull_request" in object.keys(as_object(events))
+
+# Keep options before the program in uv run. A flag passed to pytest has no
+# effect on uv's lock handling. Ignore output examples and masked failures.
+checks_lock(command) if regex.match(`^uv\s+lock\s+--check$`, command)
+
+checks_lock(command) if regex.match(`^uv\s+(sync|run)\s+(?:(?:--(?:group|python|extra)\s+\S+|--[\w-]+)\s+)*--locked(\s|$)`, command)
+
+checks_lock(command) if regex.match(`^python3?\s+(?:\./)?scripts/uv_gate\.py\s+prepare(\s|$)`, command)
+
+plain_command(text) := command if {
+	command := trim_space(text)
+	not regex.match(`[;&|#]`, command)
+	not regex.match(`\s--(no-project|project|directory|script|frozen)(=|\s|$)`, command)
+}
+
+# Only follow literal target names and unconditional prerequisites.
+prerequisites := {target: children |
+	some rule in input.makefile.rules
+	some target in rule.targets
+	children := {child |
+		some entry in input.makefile.rules
+		target in entry.targets
+		count(entry.conditions) == 0
+		some child in entry.prerequisites
+	}
+}
+
+checks_via_make(command) if {
+	regex.match(`^make\s+[a-zA-Z0-9_.-]+(?:\s+[a-zA-Z0-9_.-]+)*$`, command)
+	names := regex.split(`\s+`, command)
+	targets := {name | some i, name in names; i > 0}
+	reached := graph.reachable(prerequisites, targets)
+	some rule in input.makefile.rules
+	count(rule.conditions) == 0
+	some name in rule.targets
+	name in reached
+	some recipe in rule.recipes
+	not recipe.ignore_errors
+	checks_lock(plain_command(expanded(recipe.text)))
+}
+
+freshness_command(command) if checks_lock(command)
+
+freshness_command(command) if checks_via_make(command)
+
+checks_on_pr if {
+	some file in input.workflows
+	file.error == null
+	pr_event(file.parsed.on)
+	some _, job in file.parsed.jobs
+	object.get(job, "if", true) == true
+	object.get(job, "continue-on-error", false) == false
+	some step in job.steps
+	object.get(step, "if", true) == true
+	object.get(step, "continue-on-error", false) == false
+	object.get(step, "working-directory", ".") in {".", "./"}
+	object.get(job, ["defaults", "run", "working-directory"], ".") in {".", "./"}
+	object.get(file.parsed, ["defaults", "run", "working-directory"], ".") in {".", "./"}
+	freshness_command(plain_command(step.run))
+}
+
+inspected_workflows := concat(", ", sort([file.path | some file in input.workflows])) if count(input.workflows) > 0
+
+default inspected_workflows := "no workflow files"
+
+deny contains f if {
+	applicable
+	input.applicability.uv_lock
+	not checks_on_pr
+	f := finding(
+		"UV-008", "noncompliant", "uv.lock", 0,
+		sprintf("no pull-request lock freshness check found in %s; run uv lock --check, uv sync --locked, uv run --locked or uv_gate.py prepare", [inspected_workflows]),
+	)
+}
+
 # -- UV-005: no refresh, upgrade, purge, lock or retry in the gates --------------
 
 maintenance_line(line) if {
@@ -437,6 +522,7 @@ deny contains f if {
 	not maintenance_line(line)
 	some name, check in unsafe_checks
 	check.exempt == true
+	not regex.match(`^uv\s+lock\s+--check$`, trim_space(line.text))
 	regex.match(check.pattern, line.text)
 	f := finding(
 		"UV-005", "noncompliant", makefile_path, line.line,

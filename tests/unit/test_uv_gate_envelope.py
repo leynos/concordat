@@ -9,7 +9,7 @@ import typing as typ
 import pytest
 
 from concordat.errors import OperationalRuleError
-from concordat.rules import packages
+from concordat.rules import packages, runner
 from concordat.rules.uv_gate_envelope import (
     ENVELOPE_KIND,
     ENVELOPE_SCHEMA_VERSION,
@@ -266,3 +266,58 @@ def test_the_package_resolves_to_this_envelope(tmp_path: pathlib.Path) -> None:
 
     assert builder is packages.INPUT_KIND_ENVELOPE_BUILDERS[ENVELOPE_KIND]
     assert builder(tmp_path)["kind"] == ENVELOPE_KIND
+
+
+@pytest.mark.parametrize(
+    ("event", "command", "checked"),
+    [
+        ("pull_request", "uv lock --check", True),
+        ("[push, pull_request]", "uv sync --group dev --locked", True),
+        ("{pull_request: {}}", "uv run --locked pytest", True),
+        ("pull_request", "python3 scripts/uv_gate.py prepare --group dev", True),
+        ("pull_request", "make lint", True),
+        ("pull_request", "make unrelated", False),
+        ("pull_request", "uv run --no-project --locked pytest", False),
+        ("pull_request", "uv sync --locked --project elsewhere", False),
+        ("push", "uv lock --check", False),
+        ("pull_request", "echo uv sync --locked", False),
+        ("pull_request", "uv run pytest --locked", False),
+        ("pull_request", "uv sync --frozen", False),
+        ("pull_request", "uv lock --check || true", False),
+    ],
+)
+def test_pr_lock_freshness(
+    tmp_path: pathlib.Path, event: str, command: str, *, checked: bool
+) -> None:
+    """Credit only a check on the pull-request execution path."""
+    _write(tmp_path, "uv.lock", "version = 1\n")
+    _write(
+        tmp_path,
+        "Makefile",
+        "UV_GATE = python3 scripts/uv_gate.py\n"
+        "lint: build\nbuild:\n\t$(UV_GATE) prepare\n",
+    )
+    workflow = ".github/workflows/check.yml"
+    _write(
+        tmp_path,
+        workflow,
+        f"on: {event}\njobs:\n  lint:\n    steps:\n      - run: {command}\n",
+    )
+    result = runner.run_rule(RULE_ID, tmp_path)
+    findings = [f for f in result.findings if f.rule_id == "UV-008"]
+    assert (not findings) is checked
+    if not checked:
+        assert workflow in findings[0].message
+
+
+def test_read_only_lock_recipe_is_not_a_lock_rewrite(tmp_path: pathlib.Path) -> None:
+    """UV-005 permits the read-only lock check required by UV-008."""
+    _write(tmp_path, "uv.lock", "version = 1\n")
+    _write(tmp_path, "Makefile", "check:\n\tuv lock --check\n")
+    _write(
+        tmp_path,
+        ".github/workflows/ci.yml",
+        "on: pull_request\njobs:\n  check:\n    steps:\n      - run: make check\n",
+    )
+    result = runner.run_rule(RULE_ID, tmp_path)
+    assert not {f.rule_id for f in result.findings} & {"UV-005", "UV-008"}

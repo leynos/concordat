@@ -332,3 +332,5 @@ test_a_foreign_kind_is_indeterminate if {
 	foreign := object.union(data.fixtures.compliant, {"kind": "policy-input/other"})
 	reported(foreign) == {"EN-001/indeterminate"}
 }
+
+test_unchecked_lock if reported(data.fixtures.unchecked_lock) == {"UV-008/noncompliant"}
