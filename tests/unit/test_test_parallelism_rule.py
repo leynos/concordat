@@ -526,3 +526,37 @@ class TestDispatch:
         )
         assert envelope["kind"] == ENVELOPE_KIND, envelope
         assert [use["kind"] for use in envelope["uses"]] == ["pytest"], envelope
+
+
+@pytest.mark.parametrize(
+    ("operator", "state"), [(":=", "parallel"), ("::=", "parallel"), ("=", "serial")]
+)
+def test_worker_assignment_timing(
+    tmp_path: pathlib.Path, operator: str, state: str
+) -> None:
+    """A later reassignment affects only recursively expanded worker flags."""
+    source = f"N = auto\nFLAGS {operator} -n $(N)\nN = 0\ntest:\n\tpytest $(FLAGS)\n"
+    (use,) = _uses(tmp_path, {"Makefile": source})
+    assert use["state"] == state
+
+
+def test_step_uses_child_config(tmp_path: pathlib.Path) -> None:
+    """The child configuration shadows the parallel root configuration."""
+    files = _workflow(
+        "pytest", "    defaults:\n      run:\n        working-directory: child\n"
+    )
+    files["pytest.ini"] = "[pytest]\naddopts = -n auto\n"
+    files["child/pytest.ini"] = "[pytest]\n"
+    (use,) = _uses(tmp_path, files)
+    assert use["state"] == "serial"
+
+
+def test_rust_examples_are_not_serial_lanes(tmp_path: pathlib.Path) -> None:
+    """Ignore nested block comments and raw strings without losing line numbers."""
+    source = (
+        '/* /* nested */ #[serial] */\nconst S: &str = r#"#[serial]"#;\n#[serial(db)]\n'
+    )
+    _lay_out(tmp_path, {"src/lib.rs": source})
+    (file,) = build_test_parallelism_envelope(tmp_path)["serial_files"]
+    assert file["unkeyed"] == 0
+    assert file["keyed"][0]["line"] == 3

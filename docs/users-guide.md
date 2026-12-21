@@ -1868,6 +1868,10 @@ severity. See the
 
 ### Auditing test parallelism
 
+Make assignments with `:=` or `::=` capture the worker flags at assignment
+time. Workflow steps look for pytest settings from their working directory.
+Rust examples inside comments and strings do not count as serial attributes.
+
 The `test-parallelism` package audits that tests and linters run in parallel:
 
 ```shell
