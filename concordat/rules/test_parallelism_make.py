@@ -190,6 +190,18 @@ def _is_conditional(variable: MakeVariable) -> bool:
     return bool(conditions) or bool(variable.get("define_block", False))
 
 
+def _assign_immediate(
+    values: dict[str, str], unknown: set[str], name: str, raw: str
+) -> None:
+    """Freeze the value before any following assignment can affect it."""
+    known = {key: value for key, value in values.items() if key not in unknown}
+    frozen = expand(raw, known)
+    if frozen.is_resolved:
+        values[name] = frozen.text
+    else:
+        unknown.add(name)
+
+
 def _assign(values: dict[str, str], unknown: set[str], variable: MakeVariable) -> None:
     """Fold one assignment into *values*, or mark its name as having no value."""
     name = str(variable.get("name", ""))
@@ -198,12 +210,7 @@ def _assign(values: dict[str, str], unknown: set[str], variable: MakeVariable) -
     if _is_conditional(variable) or operator_ == "!=":
         unknown.add(name)
     elif operator_ in {":=", "::="}:
-        # Never let a later definition supply a value missing at assignment.
-        frozen = expand(raw, {k: v for k, v in values.items() if k not in unknown})
-        if frozen.is_resolved:
-            values[name] = frozen.text
-        else:
-            unknown.add(name)
+        _assign_immediate(values, unknown, name, raw)
     elif operator_ == "?=":
         values.setdefault(name, raw)
     elif operator_ == "+=":
