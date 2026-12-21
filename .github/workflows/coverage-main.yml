@@ -79,7 +79,7 @@ jobs:
         # coverage compared against it are measured by one interpreter.
         env:
           UV_PYTHON: '3.13'
-        uses: leynos/shared-actions/.github/actions/generate-coverage@ff1dd759dfffc0db3459e30e833f52437ee62b57
+        uses: leynos/shared-actions/.github/actions/generate-coverage@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
         with:
           output-path: coverage.xml
           format: cobertura
