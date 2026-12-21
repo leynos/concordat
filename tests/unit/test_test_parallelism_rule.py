@@ -560,3 +560,64 @@ def test_rust_examples_are_not_serial_lanes(tmp_path: pathlib.Path) -> None:
     (file,) = build_test_parallelism_envelope(tmp_path)["serial_files"]
     assert file["unkeyed"] == 0
     assert file["keyed"][0]["line"] == 3
+
+
+@pytest.mark.parametrize(
+    ("workers", "state"),
+    [
+        ("''", "serial"),
+        ("0", "serial"),
+        ("'1'", "serial"),
+        ("'-n 1'", "serial"),
+        ("'-n 0'", "serial"),
+        ("auto", "parallel"),
+        ("4", "parallel"),
+        ("'${{ matrix.workers }}'", "unresolved"),
+    ],
+)
+def test_coverage_action_workers(
+    tmp_path: pathlib.Path, workers: str, state: str
+) -> None:
+    """The action input controls xdist independently of local pytest settings."""
+    workflow = (
+        "on: push\njobs:\n  coverage:\n    steps:\n"
+        "      - uses: leynos/shared-actions/.github/actions/generate-coverage@abc\n"
+        f"        with:\n          pytest-workers: {workers}\n"
+        "      - uses: other/action@abc\n        with:\n          pytest-workers: ''\n"
+        "      - uses: leynos/shared-actions/.github/actions/generate-coverage@abc\n"
+    )
+    found = _uses(tmp_path, {".github/workflows/ci.yml": workflow})
+    assert [(use["site"], use["state"]) for use in found] == [
+        (".github/workflows/ci.yml:coverage", state)
+    ]
+
+
+def test_static_run_in_a_computed_matrix(tmp_path: pathlib.Path) -> None:
+    """An opaque matrix leaves a literal pytest command readable."""
+    workflow = _workflow(
+        "pytest tests",
+        "    strategy:\n      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}\n",
+    )
+    found = _uses(tmp_path, workflow)
+    assert [use["state"] for use in found] == ["serial"]
+    assert not build_test_parallelism_envelope(tmp_path)["problems"]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python -m pytest tests --rootdir=. " + chr(92) + "\n",
+        (
+            '@export PATH="$$PATH"; command -v cargo-nextest || '
+            '{ echo "Install (nextest)"; exit 1; }; pytest'
+        ),
+        '@set -eu; cleanup() { echo "done (nextest)"; }; file=$$(mktemp); pytest',
+    ],
+)
+def test_serial_command_survives_shell_preamble(
+    tmp_path: pathlib.Path, command: str
+) -> None:
+    """A quoted closing parenthesis or final continuation cannot hide pytest."""
+    found = _uses(tmp_path, {"Makefile": f"test:\n\t{command}\n"})
+    assert [use["state"] for use in found] == ["serial"]
+    assert not build_test_parallelism_envelope(tmp_path)["problems"]

@@ -249,8 +249,13 @@ class _Reading(typ.NamedTuple):
 def _line_uses(text: str, where: Where, reading: _Reading) -> list[Use]:
     """Return the uses in one recipe line, in each reading its variables allow."""
     found: list[Use] = []
+    # makeutil omits the final newline on a continuation into a blank line.
+    if text.endswith((" \\", "\t\\")):
+        text = text[:-1]
     for expanded in expand_readings(text, reading.values):
-        segments = lex_segments(blank_references(joined(expanded.text)))
+        segments = lex_segments(
+            blank_references(joined(expanded.text)), paired_quotes=True
+        )
         if segments is None:
             message = f"{where.source}: cannot read the recipe line {text.strip()!r}"
             if RUNS_TESTS.search(text) and message not in reading.problems:
