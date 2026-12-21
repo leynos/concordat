@@ -13,7 +13,7 @@ import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 from ruamel.yaml import YAML
 
-from concordat.enrol import CONCORDAT_DOCUMENT, CONCORDAT_FILENAME
+from concordat.enrol import CONCORDAT_FILENAME
 from concordat.estate import EstateRecord, register_estate
 
 from .conftest import RunResult
@@ -144,7 +144,7 @@ def then_document_exists(repository_path: pathlib.Path) -> None:
 def then_document_enrolled_true(repository_path: pathlib.Path) -> None:
     """Verify the concordat document contents."""
     contents = _load_document(repository_path)
-    assert contents == CONCORDAT_DOCUMENT
+    assert contents == {"enrolled": True}
 
 
 @then("the concordat document declares enrolled false")
@@ -172,3 +172,19 @@ def _load_document(repository_path: pathlib.Path) -> dict[str, object]:
     with document_path.open("r", encoding="utf-8") as handle:
         contents = parser.load(handle) or {}
     return dict(contents)
+
+
+@given("the repository declares a Rust surface")
+def given_rust_surface(repository_path: pathlib.Path) -> None:
+    """Declare a governed manifest before opting in."""
+    (repository_path / CONCORDAT_FILENAME).write_text(
+        "language:\n  rust:\n    surfaces: [shim/Cargo.toml]\n", encoding="utf-8"
+    )
+
+
+@then("the repository retains its Rust surface and opts in")
+def then_enrolled_with_surface(repository_path: pathlib.Path) -> None:
+    """Check both the existing policy and the new flag."""
+    contents = _load_document(repository_path)
+    assert contents["enrolled"] is True
+    assert contents["language"] == {"rust": {"surfaces": ["shim/Cargo.toml"]}}

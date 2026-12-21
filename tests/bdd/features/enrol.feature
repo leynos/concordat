@@ -19,3 +19,9 @@ Feature: Enrolling repositories with concordat
     And the repository remote targets owner "other-owner"
     When I attempt to enrol that repository
     Then concordat reports the owner mismatch
+
+  Scenario: Enrolling a repository with existing Rust settings
+    Given a git repository
+    And the repository declares a Rust surface
+    When I run concordat enrol for that repository
+    Then the repository retains its Rust surface and opts in

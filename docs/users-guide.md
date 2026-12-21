@@ -71,6 +71,10 @@ raised to the caller rather than being mistaken for a missing extension.
   whose GitHub slug does not start with the recorded owner and fails fast when
   it cannot determine the slug from the repository or `origin` remote.
 
+- Enrolment adds or updates the top-level `enrolled` flag and preserves other
+  settings and comments. If the file contains a list or scalar, the CLI stops
+  without changing it. Convert the document to a YAML mapping before retrying.
+
 - When the repository already contains a `.concordat` file with
   `enrolled: true`, the CLI prints `already enrolled` and makes no changes
   unless `--force` is supplied. With `--force`, concordat still opens (or
