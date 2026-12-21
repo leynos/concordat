@@ -1412,7 +1412,10 @@ workflows whose builds replace them, so it needs `conftest` and `makeutil` on
   line is no selection. A repository that still configures Cranelift is held to
   BD-005, BD-007 and BD-008. The value `forbidden` makes any Cranelift
   selection a BD-004 finding (use it to find selectors), and `required`
-  restores the earlier clause described next.
+  restores the earlier clause described next. BD-004 includes checkout-local
+  TOML files passed with `cargo --config` in Make gate recipes and their
+  prerequisites. A fragment on an unrelated target does not establish a
+  development default.
 
 Under `required` the backend clause accepts two states. Configure the backend
 where the repository's own suite passes under it:

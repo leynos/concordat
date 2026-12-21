@@ -13,6 +13,7 @@ import logging
 import typing as typ
 
 from .build_defaults_exceptions import StandardException, inspect_standard_exceptions
+from .build_fragments import ConfigSite, config_sites
 from .cargo_config import (
     CargoConfigFacts,
     CodegenBackendSelection,
@@ -209,6 +210,7 @@ class BuildDefaultsEnvelope(typ.TypedDict):
     cargo: CargoPayload
     toolchain: ToolchainFacts | None
     cargo_config: CargoConfigFacts | None
+    make_configs: typ.NotRequired[list[ConfigSite]]
     cargo_manifest_backends: typ.NotRequired[list[CodegenBackendSelection]]
     cargo_manifest_backend_error: typ.NotRequired[str]
     exceptions: list[DocumentScan]
@@ -397,6 +399,8 @@ def build_build_defaults_envelope(
         "workflows": workflows,
     }
     _populate_manifest_backend_facts(envelope, cargo_parsed)
+    if makefile and (sites := config_sites(checkout, root, makefile)):
+        envelope["make_configs"] = sites
     # Omitted when none is declared, so unrelated fixture envelopes keep their
     # exact bytes.
     standard_exceptions = inspect_standard_exceptions(checkout, resolved)
