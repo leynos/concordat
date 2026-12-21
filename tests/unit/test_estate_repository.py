@@ -1,8 +1,8 @@
 """Unit tests for the estate repository-provisioning decision layer.
 
 This covers `estate_repository` itself: owner resolution, the remote-state
-dispatch behind `_prepare_repository`, the ordering contract of
-`_ensure_repository_exists`, and the re-export seams the rest of the suite
+dispatch behind `prepare_repository`, the ordering contract of
+`ensure_repository_exists`, and the re-export seams the rest of the suite
 patches. The git and GitHub implementations it delegates to are tested in
 `test_estate_git` and `test_estate_github`.
 """
@@ -17,7 +17,7 @@ from github3 import exceptions as github3_exceptions
 
 from concordat import estate, estate_repository
 from concordat.estate import GitHubOwnerConfirmationAbortedError
-from concordat.estate_repository import _resolve_and_confirm_owner
+from concordat.estate_repository import resolve_and_confirm_owner
 
 if typ.TYPE_CHECKING:
     import github3
@@ -91,9 +91,9 @@ def test_resolve_and_confirm_owner_behavior(
 
     if scenario.should_raise is not None:
         with pytest.raises(scenario.should_raise):
-            _resolve_and_confirm_owner(scenario.slug, scenario.github_owner, confirmer)
+            resolve_and_confirm_owner(scenario.slug, scenario.github_owner, confirmer)
     else:
-        resolved = _resolve_and_confirm_owner(
+        resolved = resolve_and_confirm_owner(
             scenario.slug,
             scenario.github_owner,
             confirmer,
@@ -110,7 +110,7 @@ def test_resolve_and_confirm_owner_behavior(
 
 
 class TestRepositoryPlanHelpers:
-    """State distinctions behind `_prepare_repository`'s remote-state dispatch.
+    """State distinctions behind `prepare_repository`'s remote-state dispatch.
 
     The public `init_estate` flow already covers each outcome; these pin the
     contracts the dispatcher relies on — chiefly which paths may build a
@@ -255,7 +255,7 @@ class TestRepositoryPlanHelpers:
         """A slug that cannot be split costs neither a credential nor a call.
 
         Splitting is a local check, so it belongs ahead of `_build_client`,
-        matching the identity-first order `_ensure_repository_exists` keeps.
+        matching the identity-first order `ensure_repository_exists` keeps.
         """
         build_client = mocker.patch.object(estate_repository, "_build_client")
 
@@ -312,7 +312,7 @@ class TestEnsureRepositoryExists:
         confirmer: typ.Callable[[str], bool],
     ) -> None:
         """Run the ensure step for *plan* with a fixed token and *confirmer*."""
-        estate_repository._ensure_repository_exists(
+        estate_repository.ensure_repository_exists(
             plan,
             "token",
             None,
@@ -420,8 +420,8 @@ class TestEstateRepositoryReexport:
 
         for name, module in (
             ("_probe_remote", estate_git),
-            ("_bootstrap_template", estate_git),
-            ("_collect_inventory", estate_git),
+            ("bootstrap_template", estate_git),
+            ("collect_inventory", estate_git),
             ("default_template_root", estate_git),
             ("TemplateBootstrap", estate_git),
             ("_build_client", estate_github),
