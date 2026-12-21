@@ -2722,3 +2722,11 @@ real repository settings change.
   require a parent revision.
 - When pushing fails for an SSH repository, verify that the SSH agent knows the
   key and that the remote accepts the configured credentials.
+
+## Survey transient scopes
+
+Run `concordat artefact rule run transient-scope-lifecycle --repo PATH`. TS-001
+surveys Bash and shell files, root Make recipes, workflow steps and composite
+actions. It reports warnings only. Check the
+[collection examples](../platform-standards/canon/lint-rules/transient-scope-lifecycle/README.md)
+before changing a timeout test or adding `--collect`.

@@ -99,6 +99,8 @@ from .rule_package import _rule_packages_dir as _rule_packages_dir
 from .rule_package import _validated_rule_id as _validated_rule_id
 from .rule_package import rule_manifest, rule_package_dir, rule_parameters
 from .rust_sources import has_rust_sources
+from .scope_envelope import ENVELOPE_KIND as SCOPE_KIND
+from .scope_envelope import ScopeEnvelope, build_scope_envelope
 from .spelling_envelope import (
     DEFAULT_VENDORED_PATTERNS,
     SpellingEnvelope,
@@ -177,6 +179,7 @@ type RuleEnvelope = (
     | LintCoverageEnvelope
     | WhitakerExclusionsEnvelope
     | ParallelismEnvelope
+    | ScopeEnvelope
 )
 type EnvelopeResolver = cabc.Callable[[str, pathlib.Path], RuleEnvelope]
 
@@ -413,6 +416,7 @@ _gate_scope_envelope = _observed(build_gate_scope_envelope)
 _lint_tables_envelope = _observed(build_lint_tables_envelope)
 _lint_coverage_envelope = _observed(build_lint_coverage_envelope)
 _test_parallelism_envelope = _observed(build_test_parallelism_envelope)
+_scope_envelope = _observed(build_scope_envelope)
 
 
 # The mapping is the complete list rather than the exceptions to a default: a
@@ -446,6 +450,7 @@ PACKAGE_ENVELOPE_BUILDERS: typ.Final = types.MappingProxyType({
     "gate-lint-coverage": _lint_coverage_envelope,
     "whitaker-exclusions": build_whitaker_exclusions_envelope,
     "test-parallelism": _test_parallelism_envelope,
+    "transient-scope-lifecycle": _scope_envelope,
 })
 
 # The same builders by the envelope kind they produce, so a package whose input
@@ -475,6 +480,7 @@ INPUT_KIND_ENVELOPE_BUILDERS: typ.Final = types.MappingProxyType({
     LINT_COVERAGE_ENVELOPE_KIND: _lint_coverage_envelope,
     WHITAKER_EXCLUSIONS_ENVELOPE_KIND: build_whitaker_exclusions_envelope,
     TEST_PARALLELISM_ENVELOPE_KIND: _test_parallelism_envelope,
+    SCOPE_KIND: _scope_envelope,
 })
 
 
