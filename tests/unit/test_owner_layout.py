@@ -417,12 +417,8 @@ def _update_settings(action: str, owner: str, barrier: Barrier) -> None:
         )
 
 
-@pytest.mark.parametrize("action", ["migrate", "owner", "register"])
-def test_concurrent_settings_writers(xdg_env: dict[str, str], action: str) -> None:
-    """Concurrent commands retain all estate aliases and unrelated keys."""
-    path = xdg.headline_config_path()
-    path.parent.mkdir(parents=True)
-    path.write_text("custom: retained\n" + LEGACY_CONFIG, encoding="utf-8")
+def _race_writers(action: str) -> None:
+    """Synchronize two independent processes and reap both on failure."""
     context = multiprocessing.get_context("spawn")
     barrier = context.Barrier(2)
     writers = [
@@ -440,6 +436,15 @@ def test_concurrent_settings_writers(xdg_env: dict[str, str], action: str) -> No
             if writer.is_alive():
                 writer.kill()
                 writer.join()
+
+
+@pytest.mark.parametrize("action", ["migrate", "owner", "register"])
+def test_concurrent_settings_writers(xdg_env: dict[str, str], action: str) -> None:
+    """Concurrent commands retain all estate aliases and unrelated keys."""
+    path = xdg.headline_config_path()
+    path.parent.mkdir(parents=True)
+    path.write_text("custom: retained\n" + LEGACY_CONFIG, encoding="utf-8")
+    _race_writers(action)
     assert "custom: retained" in path.read_text(encoding="utf-8")
     if action == "migrate":
         assert xdg.get_active_owner() == "leynos"
