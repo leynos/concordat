@@ -303,9 +303,9 @@ class _Walk:
         if name in self.active:
             return []
         self._note_implicit_rules(name, rules, reader)
-        if not rules and name in reader.phony and self.unreported_runner:
-            self.uncertain = True
         if not rules:
+            if name in reader.phony and self.unreported_runner:
+                self.uncertain = True
             return []
         self.active.add(name)
         try:
