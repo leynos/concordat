@@ -206,7 +206,7 @@ def test_a_substituted_resolver_is_the_one_used() -> None:
 
 
 @pytest.mark.parametrize(
-    ("policy", "target", "fragment", "expected"),
+    "case",
     [
         ("forbidden", "compile", '[profile.dev]\ncodegen-backend = "cranelift"', True),
         ("required", "compile", '[profile.dev]\ncodegen-backend = "cranelift"', False),
@@ -224,13 +224,10 @@ def test_a_substituted_resolver_is_the_one_used() -> None:
 def test_make_config_backend(
     tmp_path: pathlib.Path,
     monkeypatch: pytest.MonkeyPatch,
-    policy: str,
-    target: str,
-    fragment: str,
-    *,
-    expected: bool,
+    case: tuple[str, str, str, bool],
 ) -> None:
     """Read backend selections only from fragments the gate reaches."""
+    policy, target, fragment, expected = case
     original = runner._rule_parameters
 
     def with_policy(rule_dir: pathlib.Path) -> dict[str, object]:

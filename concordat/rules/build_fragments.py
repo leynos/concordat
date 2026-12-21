@@ -30,14 +30,19 @@ def _operands(text: str) -> cabc.Iterator[str]:
         start = command_start(words)
         if words[start : start + 1] != ["cargo"]:
             continue
-        arguments = iter(words[start + 1 :])
-        for word in arguments:
-            if word == "--":
-                break
-            if word == "--config":
-                yield next(arguments, "")
-            elif word.startswith("--config="):
-                yield word.removeprefix("--config=")
+        yield from _config_values(words[start + 1 :])
+
+
+def _config_values(words: list[str]) -> cabc.Iterator[str]:
+    """Stop reading Cargo options at the test program argument delimiter."""
+    arguments = iter(words)
+    for word in arguments:
+        if word == "--":
+            break
+        if word == "--config":
+            yield next(arguments, "")
+        elif word.startswith("--config="):
+            yield word.removeprefix("--config=")
 
 
 def _references(report: MakeutilReport) -> cabc.Iterator[tuple[int, str]]:
@@ -47,7 +52,7 @@ def _references(report: MakeutilReport) -> cabc.Iterator[tuple[int, str]]:
     for recipe in recipes:
         reading = expand(recipe["text"], values)
         for operand in _operands(reading.text):
-            if operand and "=" not in operand and "$" not in operand:
+            if operand and not {"=", "$"}.intersection(operand):
                 yield recipe["location"]["start_line"], operand
 
 
