@@ -10,6 +10,7 @@ import pytest
 from concordat import credentials, estate_execution
 from concordat.errors import OperationalRuleError
 from concordat.rules import run_rule
+from scripts import parabellum_checkout
 from scripts import parabellum_sweep as sweep
 
 if typ.TYPE_CHECKING:
@@ -28,9 +29,11 @@ def test_operation_fields_exclude_secrets(
         github_owner="org", github_token=marker, environment=environment
     )
     estate_execution._prepare_execution_environment(options)
-    sweep._git(["--version"], operation="resolve-git-head", resource=marker)
+    parabellum_checkout._git(
+        ["--version"], operation="resolve-git-head", resource=marker
+    )
     with pytest.raises(OperationalRuleError):
-        sweep._git([marker], operation=marker, resource=marker)
+        parabellum_checkout._git([marker], operation=marker, resource=marker)
     run_rule("documentation-presence", tmp_path)
     row = sweep._excluded_record(marker, marker, version="1")
     sweep._append_record(tmp_path / "ledger.jsonl", [], row)
