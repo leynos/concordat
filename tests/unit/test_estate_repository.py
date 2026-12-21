@@ -15,12 +15,11 @@ import typing as typ
 import pytest
 from github3 import exceptions as github3_exceptions
 
-from concordat import estate, estate_repository
+from concordat import estate, estate_github, estate_repository
 from concordat.estate import GitHubOwnerConfirmationAbortedError
 from concordat.estate_repository import resolve_and_confirm_owner
 
 if typ.TYPE_CHECKING:
-    import github3
     import pytest_mock
 
 
@@ -124,13 +123,13 @@ class TestRepositoryPlanHelpers:
         mocker: pytest_mock.MockFixture,
     ) -> None:
         """A confirmed-absent remote is planned without contacting GitHub."""
-        build_client = mocker.patch.object(estate_repository, "_build_client")
+        build_client = mocker.patch.object(estate_github, "_build_client")
 
         plan = estate_repository._plan_missing_repository("example/core")
 
         assert plan.needs_creation is True, plan
         assert (plan.owner, plan.name) == ("example", "core"), plan
-        assert plan.client is None, "a missing remote needs no client, got a client"
+        assert not hasattr(plan, "client")
         build_client.assert_not_called()
 
     def test_missing_remote_plan_requires_a_slug(
@@ -138,7 +137,7 @@ class TestRepositoryPlanHelpers:
         mocker: pytest_mock.MockFixture,
     ) -> None:
         """Without a slug there is nothing to create, and no client is built."""
-        build_client = mocker.patch.object(estate_repository, "_build_client")
+        build_client = mocker.patch.object(estate_github, "_build_client")
 
         with pytest.raises(estate.UnsupportedRepositoryCreationError):
             estate_repository._plan_missing_repository(None)
@@ -158,15 +157,12 @@ class TestRepositoryPlanHelpers:
         fake_client.repository.side_effect = github3_exceptions.NotFoundError(
             mocker.Mock(status_code=404)
         )
-        mocker.patch.object(
-            estate_repository, "_build_client", return_value=fake_client
-        )
+        mocker.patch.object(estate_github, "_build_client", return_value=fake_client)
 
         plan = estate_repository._plan_unreachable_repository(
             self.REPO_URL,
             "example/core",
-            "token",
-            None,
+            estate_github.RepositoryGateway("token"),
         )
 
         assert plan.needs_creation is True, plan
@@ -201,42 +197,36 @@ class TestRepositoryPlanHelpers:
         """A lookup that fails leaves the remote unknown, so it is translated."""
         fake_client = mocker.Mock()
         fake_client.repository.side_effect = raised(mocker.Mock(status_code=500))
-        mocker.patch.object(
-            estate_repository, "_build_client", return_value=fake_client
-        )
+        mocker.patch.object(estate_github, "_build_client", return_value=fake_client)
 
         with pytest.raises(expected):
             estate_repository._plan_unreachable_repository(
                 self.REPO_URL,
                 "example/core",
-                "token",
-                None,
+                estate_github.RepositoryGateway("token"),
             )
 
-    def test_unreachable_remote_plan_preserves_the_built_client(
+    def test_unreachable_remote_plan_contains_only_decisions(
         self,
         mocker: pytest_mock.MockFixture,
     ) -> None:
-        """The client built to query GitHub is carried into the plan."""
+        """Authentication stays in the gateway."""
         fake_client = mocker.Mock()
         fake_client.repository.return_value = None
         build_client = mocker.patch.object(
-            estate_repository, "_build_client", return_value=fake_client
+            estate_github, "_build_client", return_value=fake_client
         )
 
         plan = estate_repository._plan_unreachable_repository(
             self.REPO_URL,
             "example/core",
-            "token",
-            None,
+            estate_github.RepositoryGateway("token"),
         )
 
         build_client.assert_called_once_with("token", None)
         assert plan.needs_creation is True, plan
         assert (plan.owner, plan.name) == ("example", "core"), plan
-        assert plan.client is fake_client, (
-            "the plan should reuse the client built for the GitHub lookup"
-        )
+        assert not hasattr(plan, "client")
 
     @pytest.mark.parametrize(
         "slug",
@@ -257,11 +247,11 @@ class TestRepositoryPlanHelpers:
         Splitting is a local check, so it belongs ahead of `_build_client`,
         matching the identity-first order `ensure_repository_exists` keeps.
         """
-        build_client = mocker.patch.object(estate_repository, "_build_client")
+        build_client = mocker.patch.object(estate_github, "_build_client")
 
         with pytest.raises(estate.RepositoryIdentityError):
             estate_repository._plan_unreachable_repository(
-                self.REPO_URL, slug, "token", None
+                self.REPO_URL, slug, estate_github.RepositoryGateway("token")
             )
 
         build_client.assert_not_called()
@@ -271,11 +261,11 @@ class TestRepositoryPlanHelpers:
         mocker: pytest_mock.MockFixture,
     ) -> None:
         """An unreachable remote without a slug fails before authenticating."""
-        build_client = mocker.patch.object(estate_repository, "_build_client")
+        build_client = mocker.patch.object(estate_github, "_build_client")
 
         with pytest.raises(estate.RepositoryUnreachableError):
             estate_repository._plan_unreachable_repository(
-                self.REPO_URL, None, "token", None
+                self.REPO_URL, None, estate_github.RepositoryGateway("token")
             )
 
         build_client.assert_not_called()
@@ -295,15 +285,13 @@ class TestEnsureRepositoryExists:
         slug: str | None = "example/core",
         owner: str | None = "example",
         name: str | None = "core",
-        client: github3.GitHub | None = None,
     ) -> estate_repository.RepositoryPlan:
-        """Build a plan that needs creation, with the given identity and client."""
+        """Build a plan that needs creation, with the given identity."""
         return estate_repository.RepositoryPlan(
             needs_creation=True,
             slug=slug,
             owner=owner,
             name=name,
-            client=client,
         )
 
     @staticmethod
@@ -314,8 +302,7 @@ class TestEnsureRepositoryExists:
         """Run the ensure step for *plan* with a fixed token and *confirmer*."""
         estate_repository.ensure_repository_exists(
             plan,
-            "token",
-            None,
+            estate_github.RepositoryGateway("token"),
             confirmer,
         )
 
@@ -324,8 +311,8 @@ class TestEnsureRepositoryExists:
         mocker: pytest_mock.MockFixture,
     ) -> None:
         """Without a slug the flow fails before authenticating or prompting."""
-        build_client = mocker.patch.object(estate_repository, "_build_client")
-        create = mocker.patch.object(estate_repository, "_create_repository")
+        build_client = mocker.patch.object(estate_github, "_build_client")
+        create = mocker.patch.object(estate_github, "_create_repository")
         confirmer = mocker.Mock(return_value=True)
 
         with pytest.raises(estate.RepositorySlugUnknownError):
@@ -340,11 +327,11 @@ class TestEnsureRepositoryExists:
         mocker: pytest_mock.MockFixture,
     ) -> None:
         """A declined prompt aborts before any repository is created."""
-        create = mocker.patch.object(estate_repository, "_create_repository")
+        create = mocker.patch.object(estate_github, "_create_repository")
         confirmer = mocker.Mock(return_value=False)
 
         with pytest.raises(estate.EstateCreationAbortedError):
-            self._ensure(self._plan(client=mocker.Mock()), confirmer)
+            self._ensure(self._plan(), confirmer)
 
         confirmer.assert_called_once_with(
             "Create GitHub repository example/core? [y/N]: "
@@ -355,14 +342,17 @@ class TestEnsureRepositoryExists:
         self,
         mocker: pytest_mock.MockFixture,
     ) -> None:
-        """A plan carrying a client reuses it instead of authenticating again."""
-        build_client = mocker.patch.object(estate_repository, "_build_client")
-        create = mocker.patch.object(estate_repository, "_create_repository")
+        """Lookup and creation share one authenticated gateway."""
         prepared = mocker.Mock()
-
-        self._ensure(self._plan(client=prepared), lambda _prompt: True)
-
-        build_client.assert_not_called()
+        prepared.repository.return_value = None
+        factory = mocker.Mock(return_value=prepared)
+        gateway = estate_github.RepositoryGateway("token", factory)
+        create = mocker.patch.object(estate_github, "_create_repository")
+        plan = estate_repository._plan_unreachable_repository(
+            "https://github.com/example/core", "example/core", gateway
+        )
+        estate_repository.ensure_repository_exists(plan, gateway, lambda _prompt: True)
+        factory.assert_called_once_with("token")
         create.assert_called_once_with(prepared, "example", "core")
 
     @pytest.mark.parametrize(
@@ -379,12 +369,12 @@ class TestEnsureRepositoryExists:
         name: str | None,
     ) -> None:
         """The owner/name pair is validated only once the prompt is accepted."""
-        create = mocker.patch.object(estate_repository, "_create_repository")
+        create = mocker.patch.object(estate_github, "_create_repository")
         confirmer = mocker.Mock(return_value=True)
 
         with pytest.raises(estate.RepositoryIdentityError):
             self._ensure(
-                self._plan(owner=owner, name=name, client=mocker.Mock()),
+                self._plan(owner=owner, name=name),
                 confirmer,
             )
 
@@ -414,9 +404,9 @@ class TestEstateRepositoryReexport:
         """The patch seams alias the implementations, so monkeypatches bite.
 
         Tests patch ``estate_repository`` attributes; those must be the very
-        objects ``estate_git``/``estate_github`` define, not wrappers.
+        objects ``estate_git`` define, not wrappers.
         """
-        from concordat import estate_git, estate_github
+        from concordat import estate_git
 
         for name, module in (
             ("_probe_remote", estate_git),
@@ -424,8 +414,6 @@ class TestEstateRepositoryReexport:
             ("collect_inventory", estate_git),
             ("default_template_root", estate_git),
             ("TemplateBootstrap", estate_git),
-            ("_build_client", estate_github),
-            ("_create_repository", estate_github),
         ):
             assert getattr(estate_repository, name) is getattr(module, name), (
                 f"estate_repository.{name} should be {module.__name__}.{name}"
