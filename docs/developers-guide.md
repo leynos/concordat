@@ -1870,6 +1870,13 @@ registration in `build_registry`, and a snapshot section parsed in `cli.py`.
 
 ## Parabellum boundaries
 
+`scripts/parabellum_policy.py` selects entries and accounts for audit slots. Its
+`SweepPorts` supplies head resolution, a checkout audit and a ledger scoped to
+one campaign version. Pass in-memory implementations to `sweep_estate` to test
+the policy in isolation. `run_sweep` validates the package and manifest before
+connecting the Git and JSONL adapters. Each record reaches the ledger before
+the next repository starts.
+
 `scripts/parabellum_sweep.py` is the campaign driver for auditing the Rust
 estate under `rust-makefile-baseline`. Its boundaries with the rest of the
 codebase are:
@@ -2140,12 +2147,10 @@ module:
   `estate_repository._probe_remote` (along with `._build_client` and
   `._create_repository`) — the name as it appears in `estate_repository`'s own
   namespace.
-- **`scripts.parabellum_sweep.resolve_head`** — `resolve_head` is defined
-  directly in `parabellum_sweep.py`, so there is no import indirection to worry
-  about: tests import the module (commonly aliased `sweep`) and monkeypatch
-  `sweep.resolve_head` directly, replacing the network-touching `git ls-remote`
-  call with a fixed SHA or a function that raises `OperationalRuleError`,
-  without needing `cmd_mox` at all.
+- **`scripts.parabellum_sweep.resolve_head`** — the CLI binds the default Git
+  transport from `scripts/parabellum_checkout.py`. Adapter tests exercise
+  subprocess failures there. Policy tests pass an in-memory `SweepPorts`
+  instance directly to `sweep_estate`.
 
 The rule of thumb: if the code shells out via `subprocess.run`, reach for
 `cmd_mox`; if it calls a sibling concordat function, monkeypatch that function

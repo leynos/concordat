@@ -764,3 +764,18 @@ class TestLedgerDecoding:
         ledger_path.write_text(json.dumps(record) + "\n", encoding="utf-8")
 
         assert sweep._load_ledger(ledger_path) == [record], "record should round-trip"
+
+
+def test_ledger_adapter_resumes_the_written_version(ledger_path: pathlib.Path) -> None:
+    """A persisted commit is reusable only by the campaign version that ran."""
+    ledger = sweep._JsonLedger(ledger_path, SURVEY_PACKAGE, "1")
+    record = sweep._base_record("org/app", package=SURVEY_PACKAGE, version="1")
+    head = "a" * 40
+    record["commit_sha"] = head
+    record["verdict"] = "compliant"
+    ledger.append(record)
+    assert ledger.contains("org/app", head)
+    persisted = sweep._load_ledger(ledger_path)
+    assert persisted == [record]
+    newer = sweep._JsonLedger(ledger_path, SURVEY_PACKAGE, "2")
+    assert not newer.contains("org/app", head)
