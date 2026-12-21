@@ -777,3 +777,29 @@ test_quoted_separator_is_indeterminate if {
 	findings := policy.deny with input as gate_position_input(`echo "a; $(WHITAKER)"`)
 	profile(findings) == {["QG-001", "indeterminate"]}
 }
+
+held_prefix_input(value) := result if {
+	base := gate_position_input("$(CLEAN_ENV) $(WHITAKER) --all")
+	definitions := [
+		{"name": "E", "operator": "=", "raw_value": value},
+		{"name": "CLEAN_ENV", "operator": "=", "raw_value": `env -u A X="$(E)"`},
+	]
+	result := object.union(base, {"makefile": {"variables": array.concat(base.makefile.variables, definitions)}})
+}
+
+test_unsafe_held_reference if {
+	every value in [`" true ; : "`, "$(UNKNOWN)", "x|true", "x\\"] {
+		findings := policy.deny with input as held_prefix_input(value)
+		profile(findings) == {["QG-001", "indeterminate"]}
+	}
+}
+
+test_plain_held_reference if {
+	findings := policy.deny with input as held_prefix_input("-D warnings")
+	profile(findings) == set()
+}
+
+test_escaped_shell_dollars_are_not_make_references if {
+	findings := policy.deny with input as gate_position_input(`RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }-D warnings" $(WHITAKER)`)
+	profile(findings) == set()
+}

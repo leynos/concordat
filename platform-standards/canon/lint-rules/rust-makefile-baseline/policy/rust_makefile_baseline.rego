@@ -333,7 +333,31 @@ gate_variable_is_simple if regex.match(`^[A-Za-z_][A-Za-z0-9_]*$`, gate_variable
 # expansion or a backslash: `X=1;true` runs `true`, and `X=$T` splits on spaces
 # when `env` receives it. The prefix keeps one
 # capture group (the assignment value), as the target extraction counts groups.
-gate_assignment_prefix := `(?:env[[:space:]]+(?:-u[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]+)*|[A-Za-z_][A-Za-z0-9_]*=("[^"\\]*"|'[^']*'|[^[:space:];&|<>()\x60$\\]*)[[:space:]]+)`
+# Make expands references before shell quoting. Only simple references
+# whose definitions cannot terminate the quoted word are safe. Doubled
+# dollars belong to the shell.
+safe_reference_names contains "MAKE" if count(variable_value_definitions("MAKE")) == 0
+
+safe_reference_names contains name if {
+	some variable in input.makefile.variables
+	name := variable.name
+	regex.match(`^[A-Za-z_][A-Za-z0-9_]*$`, name)
+	definitions := variable_value_definitions(name)
+	count(definitions) > 0
+	every definition in definitions {
+		definition.operator in {"=", ":=", "::=", "?="}
+		not regex.match(`["';&|<>()\x60$\\\r\n]`, definition.raw_value)
+	}
+}
+
+safe_dollar := concat("|", array.concat(
+	[`\$\$`],
+	[sprintf(`\$(?:\(%s\)|\{%s\})`, [name, name]) | some name in safe_reference_names],
+))
+
+quoted_assignment := sprintf(`"(?:[^"$\\]|%[1]s)*"|'(?:[^'$]|%[1]s)*'`, [safe_dollar])
+
+gate_assignment_prefix := sprintf(`(?:env[[:space:]]+(?:-u[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]+)*|[A-Za-z_][A-Za-z0-9_]*=(%s|[^[:space:];&|<>()\x60$\\]*)[[:space:]]+)`, [quoted_assignment])
 
 # Running the gate is not enough: its exit status has to reach make, or a
 # failing gate does not fail the build. Make checks the status of the whole
@@ -730,7 +754,7 @@ deny contains f if {
 # (`A\ -u true` is one word), which can change the command word.
 env_value_separator := `(?:[[:space:]]|\\\n)`
 
-env_value_assignment := `[A-Za-z_][A-Za-z0-9_]*=(?:"[^"\\]*"|'[^']*'|[^[:space:];&|<>()\x60$\\]*)`
+env_value_assignment := sprintf(`[A-Za-z_][A-Za-z0-9_]*=(?:%s|[^[:space:];&|<>()\x60$\\]*)`, [quoted_assignment])
 
 env_assignment_value_pattern := sprintf(`^%[1]s*(?:%[2]s%[1]s*)+$`, [env_value_separator, env_value_assignment])
 

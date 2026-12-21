@@ -134,16 +134,17 @@ test_a_which_guard_in_an_if_is_still_reported if {
 # -- environment prefixes held in Make variables ---------------------------
 
 gate_rustflags := variable_fact("GATE_RUSTFLAGS", "=", `RUSTFLAGS="-D warnings $(STANDARD_RUSTFLAGS)"`)
+standard_flags := variable_fact("STANDARD_RUSTFLAGS", "=", "-C debuginfo=1")
 
 test_a_variable_of_env_assignments_is_seen_through if {
 	lint := [recipe_at(`DYLINT_TOML="$$(cat dylint.toml)" $(GATE_RUSTFLAGS) $(WHITAKER) --all`, 1)]
-	findings := policy.deny with input as lint_input(lint, [gate_rustflags])
+	findings := policy.deny with input as lint_input(lint, [standard_flags, gate_rustflags])
 	profile(findings) == set()
 }
 
 test_the_brace_form_is_seen_through_too if {
 	lint := [recipe_at(`${GATE_RUSTFLAGS} $(WHITAKER) --all`, 1)]
-	findings := policy.deny with input as lint_input(lint, [gate_rustflags])
+	findings := policy.deny with input as lint_input(lint, [standard_flags, gate_rustflags])
 	profile(findings) == set()
 }
 
@@ -152,7 +153,7 @@ test_the_brace_form_is_seen_through_too if {
 test_an_export_directive_does_not_disqualify_the_variable if {
 	lint := [recipe_at(`$(GATE_RUSTFLAGS) $(WHITAKER) --all`, 1)]
 	directive := object.union(variable_fact("GATE_RUSTFLAGS", "", ""), {"exported": true})
-	findings := policy.deny with input as lint_input(lint, [gate_rustflags, directive])
+	findings := policy.deny with input as lint_input(lint, [standard_flags, gate_rustflags, directive])
 	profile(findings) == set()
 }
 
@@ -167,7 +168,7 @@ test_a_variable_holding_a_command_hides_the_gate if {
 test_a_variable_with_a_command_definition_hides_the_gate if {
 	lint := [recipe_at(`$(GATE_RUSTFLAGS) $(WHITAKER) --all`, 1)]
 	other := variable_fact("GATE_RUSTFLAGS", "=", "echo")
-	findings := policy.deny with input as lint_input(lint, [gate_rustflags, other])
+	findings := policy.deny with input as lint_input(lint, [standard_flags, gate_rustflags, other])
 	profile(findings) == {["QG-001", "indeterminate"]}
 }
 
@@ -280,13 +281,13 @@ nested_input(path, recipe, variables) := object.union(
 )
 
 test_a_prefixed_gate_after_cd_qualifies_a_nested_surface if {
-	input_doc := nested_input("rust/Cargo.toml", `cd rust && $(GATE_RUSTFLAGS) $(WHITAKER) --all`, [gate_rustflags])
+	input_doc := nested_input("rust/Cargo.toml", `cd rust && $(GATE_RUSTFLAGS) $(WHITAKER) --all`, [standard_flags, gate_rustflags])
 	findings := policy.deny with input as input_doc
 	profile(findings) == set()
 }
 
 test_a_prefixed_gate_with_manifest_path_qualifies_a_nested_surface if {
-	input_doc := nested_input("rust/Cargo.toml", `$(GATE_RUSTFLAGS) $(WHITAKER) --manifest-path rust/Cargo.toml`, [gate_rustflags])
+	input_doc := nested_input("rust/Cargo.toml", `$(GATE_RUSTFLAGS) $(WHITAKER) --manifest-path rust/Cargo.toml`, [standard_flags, gate_rustflags])
 	findings := policy.deny with input as input_doc
 	profile(findings) == set()
 }
@@ -298,7 +299,7 @@ test_a_command_prefix_after_cd_does_not_qualify_a_nested_surface if {
 }
 
 test_a_prefixed_manifest_path_for_another_surface_does_not_qualify if {
-	input_doc := nested_input("rust/Cargo.toml", `$(GATE_RUSTFLAGS) $(WHITAKER) --manifest-path other/Cargo.toml`, [gate_rustflags])
+	input_doc := nested_input("rust/Cargo.toml", `$(GATE_RUSTFLAGS) $(WHITAKER) --manifest-path other/Cargo.toml`, [standard_flags, gate_rustflags])
 	findings := policy.deny with input as input_doc
 	profile(findings) != set()
 }
