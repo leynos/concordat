@@ -6,13 +6,12 @@ workspace with a root package selects only that package. `gate-lint-coverage`
 credits a lint run with the features of the packages it selects, so a bare run
 at a grown workspace's root does not stand for its members.
 
-A `default-members` entry may be a glob. The audit does not expand it, so the
-selection is reported as unknown and the policy treats a bare run there as
-indeterminate.
+Expand globs over the member directories already collected for this surface.
 """
 
 from __future__ import annotations
 
+import pathlib
 import posixpath
 import typing as typ
 
@@ -24,8 +23,6 @@ if typ.TYPE_CHECKING:
 
 __all__ = ["default_selection", "resolver_of"]
 
-_GLOB_CHARACTERS: typ.Final = frozenset("*?[]")
-
 
 def default_selection(
     reader: Reader, key: str, packages: list[PackageFacts]
@@ -36,7 +33,7 @@ def default_selection(
     -------
     tuple[list[str], bool]
         The selected package names, and whether the selection is known (it is
-        not when `default-members` holds a glob).
+        not when a pattern has no matching member).
     """
     root = reader.toml(reader.checkout / key) or {}
     default_members = table(root.get("workspace")).get("default-members")
@@ -86,13 +83,22 @@ def _listed_members(
     Returns
     -------
     tuple[list[str], bool]
-        The named packages, and False when an entry is a glob (every package is
-        then returned, for the caller to treat as unknown).
+        Matching packages or every package with an unknown selection when
+        an entry cannot be placed in this workspace.
     """
-    entries = [m for m in default_members if isinstance(m, str)]
-    if any(_GLOB_CHARACTERS & set(entry) for entry in entries):
-        return sorted(p["name"] for p in packages), False
+    all_names = sorted(package["name"] for package in packages)
     base = posixpath.dirname(key)
-    joined = (posixpath.normpath(posixpath.join(base, entry)) for entry in entries)
-    wanted = {"" if path == "." else path for path in joined}
-    return sorted(p["name"] for p in packages if p["directory"] in wanted), True
+    selected: set[str] = set()
+    for entry in default_members:
+        if not isinstance(entry, str) or not entry:
+            return all_names, False
+        pattern = posixpath.normpath(posixpath.join(base, entry))
+        matches = {
+            package["name"]
+            for package in packages
+            if pathlib.PurePosixPath(package["directory"]).full_match(pattern)
+        }
+        if not matches:
+            return all_names, False
+        selected.update(matches)
+    return sorted(selected), True
