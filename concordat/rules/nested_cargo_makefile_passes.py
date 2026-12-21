@@ -239,6 +239,24 @@ def _shown(text: str) -> str:
     return flat[: _SHOWN_COMMAND_LENGTH - 3] + "..."
 
 
+def _dependencies(
+    rules: list[MakeRule], reader: MakefileReader
+) -> dict[str, bool] | None:
+    """Merge plain prerequisites, giving normal edges priority over order-only."""
+    result: dict[str, bool] = {}
+    for rule in rules:
+        names = reader.plain_prerequisites(rule)
+        if names is None or names.count("|") > 1:
+            return None
+        normal = True
+        for name in names:
+            if name == "|":
+                normal = False
+            else:
+                result[name] = normal or result.get(name, False)
+    return result
+
+
 class _Walk:
     """Walk the `test` target in Make's order, collecting the passes it finds."""
 
@@ -368,20 +386,22 @@ class _Walk:
         reader: MakefileReader,
     ) -> list[Prepared]:
         """Walk the one plain rule of a target, or report that it is not read."""
-        if len(rules) != 1 or not is_plain_rule(rules[0]):
+        recipes = [rule for rule in rules if rule["recipes"]]
+        if len(recipes) > 1 or not all(map(is_plain_rule, rules)):
             reason = f"target {name} has several or conditional rules"
             return self._unreadable(name, rules, reason, reader)
-        rule = rules[0]
-        names = reader.plain_prerequisites(rule)
-        if names is None:
+        dependencies = _dependencies(rules, reader)
+        if dependencies is None:
             reason = f"a prerequisite of {name} is not a plain name"
             return self._unreadable(name, rules, reason, reader)
-        # Siblings are unordered: each prerequisite sees only what ran before
-        # the rule, and the recipe sees all of them.
         produced: list[Prepared] = []
-        for needed in names:
-            produced.extend(self.target(needed, visible, reader))
-        for recipe in rule["recipes"]:
+        for needed, normal in dependencies.items():
+            # Walk order-only targets for their own passes, without using
+            # them as evidence that this target has been warmed.
+            preparations = self.target(needed, visible, reader)
+            if normal:
+                produced.extend(preparations)
+        for recipe in recipes[0]["recipes"] if recipes else []:
             produced.extend(self._line(recipe, (*visible, *produced), reader))
         return produced
 
