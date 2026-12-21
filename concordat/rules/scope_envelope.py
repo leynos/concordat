@@ -19,8 +19,8 @@ from .markdown_envelope import (
     within_checkout,
 )
 from .nested_cargo import origin_slug
-from .nested_cargo_spawn import MAX_BYTES, SKIPPED_DIRECTORIES
 from .scope_commands import Scope, shell_scopes
+from .scope_scripts import script_scopes
 from .uv_gate_envelope import load_actions
 
 if typ.TYPE_CHECKING:
@@ -61,12 +61,17 @@ def _run_steps(document: CommentedMap) -> cabc.Iterator[CommentedMap]:
     blocks = list(jobs.values()) if isinstance(jobs, dict) else []
     blocks.append(document.get("runs"))
     for block in blocks:
-        steps = block.get("steps") if isinstance(block, dict) else None
-        if not isinstance(steps, list):
-            continue
-        for step in steps:
-            if isinstance(step, CommentedMap) and isinstance(step.get("run"), str):
-                yield step
+        yield from _block_steps(block)
+
+
+def _block_steps(block: object) -> cabc.Iterator[CommentedMap]:
+    """Keep literal run steps with source locations from one job or action."""
+    steps = block.get("steps") if isinstance(block, dict) else None
+    if not isinstance(steps, list):
+        return
+    for step in steps:
+        if isinstance(step, CommentedMap) and isinstance(step.get("run"), str):
+            yield step
 
 
 def _workflow_scopes(checkout: Path, file: WorkflowFile) -> cabc.Iterator[Scope]:
@@ -84,48 +89,13 @@ def _workflow_scopes(checkout: Path, file: WorkflowFile) -> cabc.Iterator[Scope]
             yield fact
 
 
-def _scripts(checkout: Path) -> cabc.Iterator[Path]:
-    """Skip build outputs, hidden caches and symlinks during script discovery."""
-    for directory, children, files in checkout.walk():
-        children[:] = [
-            name
-            for name in children
-            if name not in SKIPPED_DIRECTORIES
-            and (name == ".github" or not name.startswith("."))
-        ]
-        for name in files:
-            path = directory / name
-            if (
-                path.suffix in {".bash", ".sh"}
-                and not path.is_symlink()
-                and path.is_file()
-            ):
-                yield path
-
-
-def _script_scopes(checkout: Path, unreadable: list[str]) -> cabc.Iterator[Scope]:
-    """Keep unreadable and oversized shell files visible to policy."""
-    for path in _scripts(checkout):
-        relative = path.relative_to(checkout).as_posix()
-        try:
-            if path.stat().st_size > MAX_BYTES:
-                unreadable.append(relative)
-                continue
-            text = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            unreadable.append(relative)
-            continue
-        if "systemd-run" in text:
-            yield from shell_scopes(text, relative, 1, script=True)
-
-
 def build_scope_envelope(
     checkout: Path, *, inspect: MakefileInspector = inspect_makefile
 ) -> ScopeEnvelope:
     """Build the read-only lifecycle survey for a repository."""
     root = resolved_root(checkout)
     unreadable: list[str] = []
-    scopes = list(_script_scopes(checkout, unreadable))
+    scopes = list(script_scopes(checkout, unreadable))
     path = checkout / "Makefile"
     if within_checkout(root, path, OPERATION_READ_MAKEFILE) and path.is_file():
         scopes.extend(_make_scopes(path, inspect))

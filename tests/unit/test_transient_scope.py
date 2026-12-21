@@ -139,3 +139,28 @@ def test_live_timeout_evidence_is_not_collection(tmp_path: pathlib.Path) -> None
         text.replace("--scope ", "--scope --collect "), encoding="utf-8"
     )
     assert runner.run_rule(RULE, tmp_path).findings
+
+
+def test_script_discovery(tmp_path: pathlib.Path) -> None:
+    """Inspect GitHub scripts and skip caches, links and unrelated files."""
+    for relative in (".github/ci.sh", ".cache/ci.sh", "test.txt", "check.bash"):
+        target = tmp_path / relative
+        target.parent.mkdir(exist_ok=True)
+        target.write_text("systemd-run --scope true", encoding="utf-8")
+    (tmp_path / "link.sh").symlink_to(tmp_path / "check.bash")
+    result = runner.run_rule(RULE, tmp_path)
+    assert {f.path for f in result.findings} == {".github/ci.sh", "check.bash"}
+
+
+def test_composite_run_steps(tmp_path: pathlib.Path) -> None:
+    """Inspect a composite shell step and ignore uses steps and descriptions."""
+    folder = tmp_path / ".github/actions/example"
+    folder.mkdir(parents=True)
+    (folder / "action.yml").write_text(
+        "description: systemd-run --scope skip\nruns:\n  using: composite\n"
+        "  steps:\n    - uses: actions/checkout@v4\n"
+        "    - run: systemd-run --scope check\n      shell: bash\n",
+        encoding="utf-8",
+    )
+    result = runner.run_rule(RULE, tmp_path)
+    assert [f.line for f in result.findings] == [6]
