@@ -186,6 +186,24 @@ def _tail(path: str) -> str:
     return "/".join(parts[-2:])
 
 
+def literal_test_includes(source: RustSource) -> dict[int, str]:
+    """Map literal includes in test targets to paths relative to their source."""
+    if not whole_file_scope(source.relative) or not is_target_root(source.relative):
+        return {}
+    paths: dict[int, str] = {}
+    for call in _INCLUDE.finditer(source.text):
+        if not source.masked.startswith("include!", call.start()):
+            continue
+        literal = _LITERAL.fullmatch(call["argument"].strip().removesuffix(",").strip())
+        if (
+            literal
+            and (value := literal["raw"] or literal["text"])
+            and value.endswith(".rs")
+        ):
+            paths[call.start()] = value
+    return paths
+
+
 def _library_path_tails(sources: cabc.Iterable[RustSource]) -> frozenset[str]:
     """Return the tails of the files library code names with `#[path]`.
 
@@ -194,17 +212,14 @@ def _library_path_tails(sources: cabc.Iterable[RustSource]) -> frozenset[str]:
     tail match is deliberately loose: it can only make a file count as reached
     by an owner no setup rule covers, which is the safe error.
 
-    An `include!("file.rs")` pastes a file into whichever source names it,
-    in any package, and the resolver does not record that either. It is read
-    from every source, test code included: the importer's coverage is unknown,
-    and a file pasted into a covered binary reads as an unseen owner too. That
-    is the fail-closed price of not modelling `include!`.
+    Literal Rust includes in test targets follow the module walk. Other
+    includes retain an unseen owner because the importer cannot be placed.
 
     Returns
     -------
     frozenset[str]
         The two-component tails of every `#[path = "..."]` value in code that
-        is not whole-file test code, and of every `include!` literal.
+        is not whole-file test code, and of each unresolved `include!` literal.
     """
     paths = (
         (source, match["value"])
@@ -215,7 +230,9 @@ def _library_path_tails(sources: cabc.Iterable[RustSource]) -> frozenset[str]:
     includes = (
         (source, literal["raw"] or literal["text"])
         for source in sources
+        for known in [literal_test_includes(source)]
         for call in _INCLUDE.finditer(source.text)
+        if call.start() not in known
         for literal in _LITERAL.finditer(call["argument"])
     )
     # Each value is read both as written and resolved against the directory of

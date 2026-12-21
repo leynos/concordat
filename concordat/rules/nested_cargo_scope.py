@@ -11,7 +11,7 @@ from __future__ import annotations
 import typing as typ
 
 from .nested_cargo_modules import is_crate_root, resolve_declarations, scan_scope
-from .nested_cargo_reach import Reach
+from .nested_cargo_reach import UNSEEN, Reach
 from .nested_cargo_source import (
     RustSource,
     TestScope,
@@ -144,8 +144,17 @@ def discover_scope(
         The scope of every source read, keyed by its root-relative path, and
         how each declared file was reached, including the targets that reach it.
     """
+    # A manifest test target has a named owner even outside tests/.
+    # Library and ordinary binary seeds instead carry an unseen owner.
+    test_targets = {
+        path
+        for path, reach in seeds.items()
+        if any(not owner.startswith(UNSEEN) for owner in reach.roots)
+    }
     scopes = {
-        source.relative: TestScope(whole_file_scope(source.relative))
+        source.relative: TestScope(
+            whole_file_scope(source.relative) or source.relative in test_targets
+        )
         for source in sources
     }
     reaches = dict(seeds)
