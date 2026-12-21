@@ -508,6 +508,8 @@ def _unresolved_direct_launcher(raw_words: list[str]) -> bool:
     words = command_words(raw_words)
     if not words:
         return False
+    if UNRESOLVED_MARK in words[0]:
+        return True
     routes = _DIRECT_LAUNCHER_ROUTES.get(pathlib.PurePosixPath(words[0]).name, ())
     arguments = tuple(words[1:])
     if not any(arguments[: len(route)] == route for route in routes):
