@@ -102,7 +102,7 @@ test_a_current_exception_exempts_the_msrv_of_a_library if {
 }
 
 test_a_stale_exception_exempts_nothing if {
-  rules(data.fixtures.stale_exception) == {"RT-023", "RT-024"}
+  rules(data.fixtures.stale_exception) == {"RT-023", "RT-024", "RT-029"}
 }
 
 # -- RT-024 ---------------------------------------------------------------------
@@ -222,7 +222,7 @@ test_an_unreadable_workflow_makes_rt026_indeterminate if {
 test_a_competing_nightly if {
   audit(data.fixtures.ci_competing_nightly) == {[
     "RT-027", "error", "noncompliant", ".github/workflows",
-    "a workflow names nightly-2026-03-26 but rust-toolchain.toml pins nightly-2026-09-20: CI and the file must not disagree about the toolchain",
+    "a workflow names nightly-2026-03-26 but rust-toolchain.toml pins nightly-2026-09-17: CI and the file must not disagree about the toolchain",
   ]}
 }
 
@@ -250,14 +250,14 @@ test_dependabot_must_move_the_pin_where_it_lives if {
 test_a_workflow_that_restates_the_pin if {
   audit(data.fixtures.literal_restates_the_pin) == {[
     "RT-028", "warning", "noncompliant", ".github/workflows/release.yml",
-    ".github/workflows/release.yml selects nightly-2026-09-20, but the toolchain is pinned in rust-toolchain.toml (nightly-2026-09-20): read the channel from that file, or declare the literal in a named variable to say the pin is deliberately separate",
+    ".github/workflows/release.yml selects nightly-2026-09-17, but the toolchain is pinned in rust-toolchain.toml (nightly-2026-09-17): read the channel from that file, or declare the literal in a named variable to say the pin is deliberately separate",
   ]}
 }
 
 test_a_makefile_literal_is_reported if {
   audit(data.fixtures.literal_in_a_makefile) == {[
     "RT-028", "warning", "noncompliant", "Makefile",
-    "Makefile selects nightly-2026-10-30, but the toolchain is pinned in rust-toolchain.toml (nightly-2026-09-20): read the channel from that file, or declare the literal in a named variable to say the pin is deliberately separate",
+    "Makefile selects nightly-2026-10-30, but the toolchain is pinned in rust-toolchain.toml (nightly-2026-09-17): read the channel from that file, or declare the literal in a named variable to say the pin is deliberately separate",
   ]}
 }
 
@@ -304,4 +304,11 @@ test_rt028_ignores_the_toolchains_ci_resolves if {
   some finding in audit(data.fixtures.literal_in_a_makefile)
   finding[0] == "RT-028"
   count({f | some f in audit(data.fixtures.literal_in_a_makefile); f[0] == "RT-027"}) == 0
+}
+
+test_non_thursday_nightly_warns if {
+  sample := object.union(data.fixtures.compliant, {"toolchain": {"channel": "nightly-2026-09-20"}})
+  some finding in audit(sample)
+  finding[0] == "RT-029"
+  finding[1] == "warning"
 }

@@ -315,6 +315,7 @@ deny contains finding("noncompliant", config_path, msg) if {
   not group_entry(index)
   value := effective_interval(index)
   not interval_is_accepted(value)
+  not thursday_toolchain(index)
   msg := cadence_message(index, value)
 }
 
@@ -326,6 +327,7 @@ deny contains finding("noncompliant", config_path, msg) if {
   group_entry(index)
   value := effective_interval(index)
   not interval_is_accepted(value)
+  not thursday_toolchain(index)
   msg := group_cadence_message(index, value)
 }
 
@@ -373,6 +375,7 @@ deny contains finding("noncompliant", config_path, msg) if {
   some index in entries
   is_private_repository
   effective_interval(index) == "weekly"
+  not thursday_toolchain(index)
   schedule_day_declared(index)
   value := schedule_day(index)
   weekly_day
@@ -564,4 +567,16 @@ deny contains finding("noncompliant", config_path, msg) if {
   strategy != null
   not strategy in allowed_cargo_strategies
   msg := sprintf("%s versioning-strategy is %v; cargo allows only auto or lockfile-only", [entry_label(index), strategy])
+}
+
+# A same-day update must not be delayed by a cooldown or a group schedule.
+thursday_toolchain(index) if {
+  entry := updates[index]
+  entry["package-ecosystem"] == "rust-toolchain"
+  not group_entry(index)
+  not "cooldown" in object.keys(entry)
+  entry.schedule.interval == "weekly"
+  lower(entry.schedule.day) == "thursday"
+  entry.schedule.time == "09:00"
+  entry.schedule.timezone == "Etc/UTC"
 }

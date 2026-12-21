@@ -4,7 +4,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -48,7 +48,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
@@ -60,7 +60,7 @@
       "ci": {
         "dated_nightlies": [
           "nightly-2026-03-26",
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -106,7 +106,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
@@ -118,7 +118,7 @@
       "ci": {
         "dated_nightlies": [
           "nightly-2026-03-26",
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "formatter_nightlies": [
@@ -162,7 +162,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
@@ -173,7 +173,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -219,7 +219,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
@@ -230,7 +230,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -276,7 +276,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
@@ -287,7 +287,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -326,7 +326,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
@@ -337,7 +337,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -383,7 +383,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
@@ -394,7 +394,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -440,7 +440,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
@@ -691,7 +691,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -737,7 +737,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
@@ -748,7 +748,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -792,7 +792,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
@@ -858,7 +858,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -903,7 +903,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
@@ -914,7 +914,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -958,7 +958,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
@@ -969,7 +969,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -1015,7 +1015,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
@@ -1098,7 +1098,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -1139,7 +1139,7 @@
             {
               "body_lines": 4,
               "channels_named": [
-                "nightly-2026-09-20"
+                "nightly-2026-09-17"
               ],
               "heading": "Toolchain policy exception",
               "level": 2,
@@ -1167,7 +1167,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
@@ -1228,7 +1228,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
@@ -1239,7 +1239,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -1290,7 +1290,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
@@ -1301,7 +1301,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -1341,7 +1341,7 @@
           {
             "kind": "workflow",
             "path": ".github/workflows/release.yml",
-            "text": "nightly-2026-09-20"
+            "text": "nightly-2026-09-17"
           }
         ],
         "reads_pin": true
@@ -1353,7 +1353,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
@@ -1417,7 +1417,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": true,
@@ -1461,7 +1461,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
@@ -1472,7 +1472,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -1518,7 +1518,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
@@ -1529,7 +1529,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -1575,7 +1575,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
@@ -1586,7 +1586,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -1630,7 +1630,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
@@ -1641,7 +1641,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -1698,7 +1698,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -1737,7 +1737,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
@@ -1748,7 +1748,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -1787,7 +1787,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
@@ -1798,7 +1798,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -1850,7 +1850,7 @@
       "applicable": false,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -2178,7 +2178,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -2222,7 +2222,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
@@ -2233,7 +2233,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -2290,7 +2290,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [
           ".github/workflows/ci.yml: invalid YAML: boom"
@@ -2341,7 +2341,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
@@ -2352,7 +2352,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -2398,7 +2398,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"
@@ -2409,7 +2409,7 @@
       "applicable": true,
       "ci": {
         "dated_nightlies": [
-          "nightly-2026-09-20"
+          "nightly-2026-09-17"
         ],
         "errors": [],
         "msrv_job": false,
@@ -2455,7 +2455,7 @@
       },
       "schema_version": 1,
       "toolchain": {
-        "channel": "nightly-2026-09-20",
+        "channel": "nightly-2026-09-17",
         "channel_kind": "nightly-dated",
         "parse_error": null,
         "path": "rust-toolchain.toml"

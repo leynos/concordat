@@ -576,3 +576,23 @@ test_malformed_registry_entry_keeps_the_daily_rule if {
     ["noncompliant", ".github/dependabot.yml", "updates[0] (cargo) schedule.interval is weekly, not daily"],
   }
 }
+
+nightly_schedule := {"interval": "weekly", "day": "thursday", "time": "09:00", "timezone": "Etc/UTC"}
+
+nightly_fixture(overrides) := result if {
+  fixture := data.fixtures.compliant
+  entry := object.union(fixture.config.parsed.updates[2], {"package-ecosystem": "rust-toolchain", "schedule": nightly_schedule})
+  result := json.patch(fixture, [{"op": "replace", "path": "/config/parsed/updates/2", "value": object.union(entry, overrides)}])
+}
+
+test_nightly_update if {
+  findings := policy.deny with input as nightly_fixture({})
+  count(findings) == 0
+}
+
+test_cooldown_or_wrong_day_keeps_the_cadence_finding if {
+  every change in [{"cooldown": {"default-days": 3}}, {"schedule": {"day": "friday"}}, {"package-ecosystem": "uv"}] {
+    findings := policy.deny with input as nightly_fixture(change)
+    count(findings) > 0
+  }
+}

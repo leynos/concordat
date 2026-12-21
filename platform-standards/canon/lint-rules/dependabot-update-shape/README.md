@@ -12,7 +12,9 @@ Every `updates` entry must satisfy all of the following.
 
 - **Daily cadence.** `schedule.interval` is `daily`, except in a registered
   private repository, which may also run `weekly` (see
-  [Private cadence](#private-cadence)).
+  [Private cadence](#private-cadence)). A `rust-toolchain` entry may instead
+  run every Thursday at 09:00 in `Etc/UTC` without a cooldown. Other clauses
+  still apply.
 - **One catch-all, last.** The entry's last group has `patterns: ["*"]` and
   `update-types: [minor, patch]`, and no other key except the default
   `applies-to: version-updates`. The catch-all therefore groups no major: a

@@ -355,11 +355,15 @@ A Makefile with a gate that 0.3.2 could not prove can now be compliant, or
 noncompliant where the proof shows no recipe runs the gate.
 
 `rust-toolchain-policy` audits the Rust toolchain a repository builds with
-(RT-022 to RT-028; see [Migrating to 0.2](migrating-to-0.2.md) for adopting it):
+(RT-022 to RT-029; see [Migrating to 0.2](migrating-to-0.2.md) for adopting it):
 
 ```shell
 concordat artefact rule run rust-toolchain-policy --repo /path/to/checkout
 ```
+
+RT-029 warns when a dated nightly falls outside Thursday. A `rust-toolchain`
+Dependabot entry may use a weekly Thursday schedule at 09:00 in `Etc/UTC`
+without a cooldown. This DB-005 exception leaves other ecosystems unchanged.
 
 It requires that:
 

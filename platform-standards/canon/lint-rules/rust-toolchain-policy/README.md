@@ -63,6 +63,12 @@ a workflow reaches through a `${{ env.NAME }}` entry is deliberately separate,
 as RT-028 treats it, so it is not compared with the pin; a date written inline
 still is.
 
+## RT-029
+
+A dated nightly pin outside Thursday produces a warning. The estate uses a
+single Thursday nightly each week to share CI caches. Freshness and explicit
+workflow literals remain separate checks.
+
 ## RT-028
 
 Where the repository pins its channel — the root `rust-toolchain.toml`, or one

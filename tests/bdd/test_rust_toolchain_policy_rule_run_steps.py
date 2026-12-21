@@ -34,9 +34,11 @@ _DEPENDABOT: typ.Final = (
 
 
 def _nightly(days_old: int) -> str:
-    """Return the dated nightly channel `days_old` days before today (UTC)."""
+    """Return a Thursday nightly at least the requested age in days."""
     today = dt.datetime.now(dt.UTC).date()
-    return f"nightly-{today - dt.timedelta(days=days_old):%Y-%m-%d}"
+    candidate = today - dt.timedelta(days=days_old)
+    thursday = candidate - dt.timedelta(days=(candidate.weekday() - 3) % 7)
+    return f"nightly-{thursday:%Y-%m-%d}"
 
 
 def _pin(channel: str) -> str:
