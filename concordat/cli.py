@@ -39,6 +39,9 @@ from .listing import list_namespace_repositories
 from .persistence import PersistenceOptions, persist_estate
 from .platform_standards import PlatformStandardsConfig
 
+if typ.TYPE_CHECKING:
+    from .rules.packages import EnvelopeResolver
+
 _logger = logging.getLogger(__name__)
 
 app = App()
@@ -82,6 +85,7 @@ def _github_token_fallback() -> str | None:
 
 
 def _env_flag(name: str) -> bool:
+    """Return True when the environment variable *name* is set to a true value."""
     value = os.getenv(name)
     if value is None:
         return False
@@ -352,11 +356,16 @@ def rule_run(
 ) -> int:
     """Audit a local checkout against a canon lint rule package.
 
-    Exit codes: 0 compliant; 1 at least one finding (including
-    indeterminate verdicts, which fail closed); 2 operational failure.
+    Exit codes: 0 compliant, or every finding advisory (`warning` severity);
+    1 at least one non-advisory finding (including indeterminate verdicts,
+    which fail closed); 2 operational failure. The verdict and JSON document
+    report what was found either way; only the status is advisory-aware.
 
     The Markdown package asks the GitHub API at *github_api_url* what each
     pinned action SHA names; the client is built only if a pin needs it.
+    The Whitaker provisioning package asks the same API whether each pinned
+    `install-whitaker` revision is certified (see its README); those answers
+    are not cached on disk, because a new certification tag changes them.
     Definite answers are kept on disk, so the next run asks nothing about a
     pin it has seen: in *pin_cache_dir*, else `CONCORDAT_PIN_CACHE_DIR`, else
     the user cache directory. *no_pin_cache* neither reads nor writes it.
@@ -381,11 +390,31 @@ def rule_run(
             PinCache(pin_cache_dir or default_directory(os.environ), github_api_url),
         )
     )
-    builder = resolving_pins(default_envelope_builder, resolver)
+    builder = _certifying(
+        resolving_pins(default_envelope_builder, resolver), github_api_url
+    )
     result = run_rule(rule_id, repo, envelope_builder=builder)
     rendered = render_json(result) if output_format == "json" else render_table(result)
     print(rendered)
     return result.exit_code
+
+
+def _certifying(builder: EnvelopeResolver, api_url: str) -> EnvelopeResolver:
+    """Return *builder* with provisioning pins certified through GitHub at *api_url*.
+
+    Returns
+    -------
+    EnvelopeResolver
+        A resolver that also records whether each pinned `install-whitaker`
+        revision is certified; the client is built only if a pin needs it.
+    """
+    from .rules.github_whitaker_certification import github_certifier
+    from .rules.provisioning_certification import certifying
+
+    return certifying(
+        builder,
+        functools.partial(github_certifier, functools.partial(_pin_client, api_url)),
+    )
 
 
 def _pin_client(api_url: str) -> GithubClient:
@@ -532,14 +561,17 @@ def _ensure_github_owner_if_required(
 
 
 def _require_active_estate() -> EstateRecord:
+    """Return the active estate, requiring it to have a github_owner."""
     return _resolve_estate_or_active(require_owner=True)
 
 
 def _resolve_estate_record(alias: str | None) -> EstateRecord:
+    """Return the estate named by *alias*, or the active one, without an owner check."""
     return _resolve_estate_or_active(alias, require_owner=False)
 
 
 def _resolve_github_token(explicit: str | None = None) -> str:
+    """Return the explicit GitHub token, or the fallback token, raising if neither."""
     if not (token := explicit or _github_token_fallback()):
         raise ConcordatError(ERROR_MISSING_GITHUB_TOKEN)
     return token

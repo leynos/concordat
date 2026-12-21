@@ -7,7 +7,7 @@ import tempfile
 import typing as typ
 
 import pytest
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from concordat.errors import OperationalRuleError
@@ -27,12 +27,14 @@ LINT_MAKEFILE: typ.Final = ".PHONY: lint\nlint:\n\tsh scripts/lanes.sh\n"
 
 
 def _write(root: pathlib.Path, relative: str, text: str) -> None:
+    """Write *text* to *relative* under *root*, creating parent directories."""
     path = root / relative
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
 
 def _exceptions(root: pathlib.Path) -> list[dict[str, typ.Any]]:
+    """Return the clippy-exception records from the documentation envelope."""
     return typ.cast(
         "list[dict[str, typ.Any]]",
         build_documentation_envelope(root)["clippy_exceptions"]["records"],
@@ -272,6 +274,7 @@ def test_a_script_the_filesystem_refuses_to_describe_carries_an_error(
     real = module.probe_file
 
     def refuse_scripts(path: pathlib.Path) -> FileProbe:
+        """Report lanes.sh as unreadable and delegate every other probe."""
         if path.name == "lanes.sh":
             return FileProbe(present=False, read_error="permission denied")
         return real(path)
@@ -369,6 +372,11 @@ def test_a_non_executing_command_never_runs_the_script(
     )
 
 
+# Each example writes a Makefile to a temporary directory and builds the
+# envelope from it, so one example can take longer than Hypothesis's 200 ms
+# default under `pytest -n auto` on a loaded host. That is a property of the
+# host, not of the walk, and it surfaced as a `FlakyFailure` on several runs.
+@settings(deadline=None)
 @given(
     st.lists(st.sampled_from(["a", "b", "c", "d"]), min_size=1, max_size=4, unique=True)
 )

@@ -1,20 +1,12 @@
-# Explicitly selected Cargo configuration for accelerated development builds.
-# Adapted from leynos/netsuke tools/dev-fast/config.toml at commit
-# 924cb215d3841048dbf6649767a510d2a5dfb1b7; only comments are adapted.
+# Linux linker settings adapted from leynos/netsuke tools/dev-fast/config.toml
+# at 924cb215d3841048dbf6649767a510d2a5dfb1b7.
 #
-# Copy to a consumer-owned path and select with cargo --config <path>.
-# This reference installs no toolchain, backend, linker, or Make targets.
-# Qualify the consumer's toolchain and command routes before adoption.
+# ADR-0004 retains the LLVM default pending review on 14 May 2027.
+# [unstable]
+# codegen-backend = true
 #
-# Only the dev profile is declared. Cargo's test profile inherits dev, so
-# consumers must explicitly configure any required backend overrides.
-# Keep release, coverage, verification, and Whitaker routes appropriately
-# isolated; merely omitting this fragment does not prove their effective state.
-[unstable]
-codegen-backend = true
-
-[profile.dev]
-codegen-backend = "cranelift"
+# [profile.dev]
+# codegen-backend = "cranelift"
 
 # This condition matches the compilation target, not the host operating system.
 # Linux targets require a suitable mold installation and linker route, including

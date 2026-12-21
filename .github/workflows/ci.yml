@@ -6,6 +6,10 @@ on:  # yamllint disable-line rule:truthy
     branches: [main]
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   lint-test:
     runs-on: ubuntu-latest
@@ -19,11 +23,11 @@ jobs:
       # `make check-fmt` runs `mdtablefix --check --git`; 0.6.0 is the first
       # release with `--check` and `--git`.
       MDTABLEFIX_VERSION: "0.6.1"
-      # makeutil v0.1.0's x86_64 musl release asset and its SHA-256 digest.
+      # makeutil v0.1.2's x86_64 musl release asset and its SHA-256 digest.
       # Bump the version and the digest together.
-      MAKEUTIL_VERSION: "0.1.0"
+      MAKEUTIL_VERSION: "0.1.2"
       MAKEUTIL_ASSET: "makeutil-x86_64-unknown-linux-musl"
-      MAKEUTIL_SHA256: "99dd28a138dbe07e88e4dc5dd3954e6b29b46cc959635311d326cb537253115d"
+      MAKEUTIL_SHA256: "688c3385ac2f5cb630e8a0ffe640815f366793195d35e89821b918b09531adf8"
       MAKEUTIL_RELEASES: "https://github.com/leynos/makeutil/releases/download"
     steps:
       - name: Check out repository
@@ -34,7 +38,7 @@ jobs:
 
       - name: Set up Go
         # v7.0.0
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
           go-version: '1.26.9'
           # Terratest owns this repository's Go dependency manifest.
@@ -42,13 +46,13 @@ jobs:
 
       - name: Set up Python
         # v5
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.13'
 
       - name: Install uv
         # v5
-        uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
 
       - name: Install CLI tools
         run: |
@@ -123,6 +127,9 @@ jobs:
 
       - name: Run lint and dead-code detection
         run: make lint
+
+      - name: Dead-code gate
+        uses: leynos/shared-actions/.github/actions/df12-skylos@a0519a1476ab769ca7b8badfa794f3751213f1ea
 
       - name: Run typechecker
         run: make typecheck

@@ -15,37 +15,35 @@ from __future__ import annotations
 
 import datetime as dt
 import functools
-import importlib.resources
 import pathlib
-import re
 import types
 import typing as typ
-
-from ruamel.yaml import YAML
-from ruamel.yaml.error import YAMLError
 
 from concordat.errors import OperationalRuleError
 
 from .codescene_coverage_envelope import (
     ENVELOPE_KIND as COVERAGE_ENVELOPE_KIND,
 )
-from .codescene_coverage_envelope import (
-    CoverageEnvelope,
-    build_codescene_coverage_envelope,
-)
+from .codescene_coverage_envelope import CoverageEnvelope
 from .dependabot_envelope import ENVELOPE_KIND as DEPENDABOT_ENVELOPE_KIND
-from .dependabot_envelope import DependabotEnvelope, build_dependabot_envelope
+from .dependabot_envelope import DependabotEnvelope
 from .dependency_family_envelope import ENVELOPE_KIND as FAMILY_ENVELOPE_KIND
-from .dependency_family_envelope import (
-    DependencyFamilyEnvelope,
-    build_dependency_family_envelope,
-)
+from .dependency_family_envelope import DependencyFamilyEnvelope
+from .dev_build_envelope import ENVELOPE_KIND as DEV_BUILD_ENVELOPE_KIND
+from .dev_build_envelope import DevBuildEnvelope, build_dev_build_envelope
 from .documentation_envelope import (
     ENVELOPE_KIND as DOCUMENTATION_ENVELOPE_KIND,
 )
 from .documentation_envelope import (
     DocumentationEnvelope,
     build_documentation_envelope,
+)
+from .duplication_gate_envelope import (
+    ENVELOPE_KIND as DUPLICATION_GATE_ENVELOPE_KIND,
+)
+from .duplication_gate_envelope import (
+    DuplicationGateEnvelope,
+    build_duplication_gate_envelope,
 )
 from .envelope import (
     BUILD_DEFAULTS_ENVELOPE_KIND,
@@ -56,7 +54,15 @@ from .envelope import (
     build_envelope,
     log_undecodable_workflow,
 )
-from .fs_probe import probe_file
+from .gate_scope_envelope import ENVELOPE_KIND as GATE_SCOPE_ENVELOPE_KIND
+from .gate_scope_envelope import build_gate_scope_envelope
+from .lint_coverage_envelope import ENVELOPE_KIND as LINT_COVERAGE_ENVELOPE_KIND
+from .lint_coverage_envelope import (
+    LintCoverageEnvelope,
+    build_lint_coverage_envelope,
+)
+from .lint_tables_envelope import ENVELOPE_KIND as LINT_TABLES_ENVELOPE_KIND
+from .lint_tables_envelope import LintTablesEnvelope, build_lint_tables_envelope
 from .makefile_observed import inspect_makefile_observed
 from .markdown_envelope import (
     DEFAULT_MARKDOWNLINT_ACTION,
@@ -65,12 +71,52 @@ from .markdown_envelope import (
     with_action_pins,
 )
 from .markdown_envelope import ENVELOPE_KIND as MARKDOWN_ENVELOPE_KIND
+from .nested_cargo_registry import BY_KIND as NESTED_CARGO_BY_KIND
+from .nested_cargo_registry import BY_PACKAGE as NESTED_CARGO_BY_PACKAGE
+from .nested_cargo_registry import NestedCargoEnvelope
+from .parameter_blind_envelopes import (
+    coverage_envelope,
+    dependabot_envelope,
+    dependency_family_envelope,
+)
+from .pr_run_cancellation_envelope import (
+    ENVELOPE_KIND as PR_RUN_CANCELLATION_ENVELOPE_KIND,
+)
+from .pr_run_cancellation_envelope import (
+    build_rule_envelope as _pr_run_cancellation_envelope,
+)
+from .prover_tooling_envelope import (
+    ENVELOPE_KIND as PROVER_TOOLING_ENVELOPE_KIND,
+)
+from .prover_tooling_envelope import (
+    build_prover_tooling_envelope,
+)
+from .prover_tooling_types import ProverToolingEnvelope
+from .rule_package import (
+    _resolve_rule_packages_dir as _resolve_rule_packages_dir,
+)
+from .rule_package import _rule_packages_dir as _rule_packages_dir
+from .rule_package import _validated_rule_id as _validated_rule_id
+from .rule_package import rule_manifest, rule_package_dir, rule_parameters
+from .rust_sources import has_rust_sources
 from .spelling_envelope import (
     DEFAULT_VENDORED_PATTERNS,
     SpellingEnvelope,
     build_spelling_envelope,
 )
 from .spelling_envelope import ENVELOPE_KIND as SPELLING_ENVELOPE_KIND
+from .test_environment_envelope import (
+    ENVELOPE_KIND as TEST_ENVIRONMENT_ENVELOPE_KIND,
+)
+from .test_environment_envelope import (
+    TestEnvironmentEnvelope,
+    build_test_environment_envelope,
+)
+from .test_parallelism_envelope import ENVELOPE_KIND as TEST_PARALLELISM_ENVELOPE_KIND
+from .test_parallelism_envelope import (
+    ParallelismEnvelope,
+    build_test_parallelism_envelope,
+)
 from .toolchain_policy_envelope import (
     ENVELOPE_KIND as TOOLCHAIN_POLICY_ENVELOPE_KIND,
 )
@@ -83,6 +129,13 @@ from .uv_gate_envelope import (
 )
 from .uv_gate_envelope import (
     build_uv_gate_envelope,
+)
+from .whitaker_exclusions_envelope import (
+    ENVELOPE_KIND as WHITAKER_EXCLUSIONS_ENVELOPE_KIND,
+)
+from .whitaker_exclusions_envelope import (
+    WhitakerExclusionsEnvelope,
+    build_whitaker_exclusions_envelope,
 )
 from .whitaker_provisioning_envelope import (
     ENVELOPE_KIND as PROVISIONING_ENVELOPE_KIND,
@@ -98,10 +151,14 @@ if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
     from .action_pins import PinResolver
+    from .gate_scope_envelope import GateScopeEnvelope
+    from .pr_run_cancellation_envelope import PrRunCancellationEnvelope
 
 type RuleEnvelope = (
     PolicyEnvelope
     | BuildDefaultsEnvelope
+    | DevBuildEnvelope
+    | NestedCargoEnvelope
     | MarkdownEnvelope
     | CoverageEnvelope
     | DependabotEnvelope
@@ -109,190 +166,19 @@ type RuleEnvelope = (
     | SpellingEnvelope
     | ProvisioningEnvelope
     | DocumentationEnvelope
+    | DuplicationGateEnvelope
+    | TestEnvironmentEnvelope
     | ToolchainPolicyEnvelope
     | YamlLintEnvelope
+    | ProverToolingEnvelope
+    | PrRunCancellationEnvelope
+    | GateScopeEnvelope
+    | LintTablesEnvelope
+    | LintCoverageEnvelope
+    | WhitakerExclusionsEnvelope
+    | ParallelismEnvelope
 )
 type EnvelopeResolver = cabc.Callable[[str, pathlib.Path], RuleEnvelope]
-
-_yaml = YAML(typ="safe")
-
-
-def _resolve_rule_packages_dir() -> pathlib.Path:
-    """Return the canon lint-rule tree, whether installed or run from source.
-
-    A wheel ships the policies inside the package at ``concordat/canon/
-    lint-rules`` (see the ``concordat.canon`` package-data mapping in
-    ``pyproject.toml``), reachable via ``importlib.resources``. A source
-    checkout keeps them in the sibling ``platform-standards`` tree, so that
-    layout is used as a fallback.
-
-    Returns
-    -------
-    pathlib.Path
-        Directory containing the canon lint-rule packages.
-    """
-    packaged = importlib.resources.files("concordat") / "canon" / "lint-rules"
-    if isinstance(packaged, pathlib.Path) and packaged.is_dir():
-        return packaged
-    source = (
-        pathlib.Path(__file__).resolve().parents[2]
-        / "platform-standards"
-        / "canon"
-        / "lint-rules"
-    )
-    if source.is_dir():
-        return source
-    return pathlib.Path(str(packaged))
-
-
-@functools.lru_cache(maxsize=1)
-def _rule_packages_dir() -> pathlib.Path:
-    """Return the cached canon lint-rule tree."""
-    return _resolve_rule_packages_dir()
-
-
-# A rule package is one canonical name: lower-case ASCII words joined by
-# single hyphens. Anything else — a separator, a dot segment, punctuation — is
-# refused before it can be joined to a path.
-_RULE_ID_PATTERN: typ.Final = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-
-
-def _validated_rule_id(rule_id: str) -> str:
-    """Return *rule_id* if it is a canonical package name, else raise."""
-    if not _RULE_ID_PATTERN.fullmatch(rule_id):
-        message = (
-            f"invalid rule package {rule_id!r}; expected lower-case words "
-            "joined by single hyphens"
-        )
-        raise OperationalRuleError(
-            message,
-            operation="load-rule-package",
-            resource=rule_id,
-        )
-    return rule_id
-
-
-def rule_package_dir(rule_id: str) -> pathlib.Path:
-    """Return the rule package directory for *rule_id*, or raise if unknown.
-
-    The identifier is validated before it is joined to a path, and the joined
-    path is then confirmed to stay under the packages root. The pattern alone
-    already excludes traversal, but the containment check means a future
-    loosening of the pattern cannot silently reach outside the root.
-
-    The packages root is resolved here rather than at import, so a missing or
-    unreadable rule tree fails when a rule is run rather than when the module
-    is imported — importing the CLI should not depend on the policy tree.
-
-    Returns
-    -------
-    pathlib.Path
-        Directory containing the requested rule package.
-
-    Raises
-    ------
-    OperationalRuleError
-        If *rule_id* is invalid or its package directory is unavailable.
-    """
-    # Validation first: a malformed identifier is a local error, and must not
-    # cost the packages-root lookup (which touches the filesystem) to reject.
-    validated = _validated_rule_id(rule_id)
-    packages_root = _rule_packages_dir()
-    rule_dir = packages_root / validated
-    root = packages_root.resolve()
-    candidate = rule_dir.resolve()
-    if not candidate.is_relative_to(root):
-        message = f"rule package {rule_id!r} resolves outside {root}"
-        raise OperationalRuleError(
-            message,
-            operation="load-rule-package",
-            resource=rule_id,
-        )
-    if not (rule_dir / "policy").is_dir():
-        message = f"unknown rule package {rule_id!r}; expected {rule_dir}/policy"
-        raise OperationalRuleError(
-            message,
-            operation="load-rule-package",
-            resource=rule_id,
-        )
-    return rule_dir
-
-
-def rule_manifest(rule_dir: pathlib.Path) -> dict[str, object]:
-    """Return the rule package's parsed manifest, or an empty mapping.
-
-    Returns
-    -------
-    dict[str, object]
-        The parsed `rule.yaml`, or `{}` when the package ships none. Values
-        are narrowed by each caller after its own shape check rather than
-        handed out as `Any`, which would let a malformed manifest reach the
-        policy as if it were valid.
-
-    Raises
-    ------
-    OperationalRuleError
-        If the rule manifest cannot be read or is not a mapping.
-    """
-    manifest_path = rule_dir / "rule.yaml"
-    # Not `is_file()`. It answers False for a manifest that is absent, for one
-    # that is a directory, for a dangling link, and for a path the filesystem
-    # refused to describe. Returning `{}` for the last three hands the policy
-    # its own baked-in defaults in place of the ones the package declares, and
-    # silently loses the `sensor.input` declaration that decides which envelope
-    # the package is audited over. That is this change's own subject, one level
-    # down. Reported by jm-concordat-176, who fixed it separately on #176.
-    probe = probe_file(manifest_path)
-    if probe.read_error is not None:
-        message = f"cannot read rule manifest {probe.read_error}"
-        raise OperationalRuleError(
-            message,
-            operation="load-rule-manifest",
-            resource=manifest_path,
-        )
-    if not probe.present:
-        return {}
-    try:
-        manifest = _yaml.load(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, YAMLError) as error:
-        message = f"cannot read rule manifest {manifest_path}: {error}"
-        raise OperationalRuleError(
-            message,
-            operation="load-rule-manifest",
-            resource=manifest_path,
-        ) from error
-    if not isinstance(manifest, dict):
-        message = f"rule manifest {manifest_path} is not a mapping"
-        raise OperationalRuleError(
-            message,
-            operation="load-rule-manifest",
-            resource=manifest_path,
-        )
-    return typ.cast("dict[str, object]", manifest)
-
-
-def rule_parameters(rule_dir: pathlib.Path) -> dict[str, object]:
-    """Return the rule manifest's parameter defaults.
-
-    The policies read their tunables from ``data.parameters``; without this
-    the manifest's declared defaults would be inert and only the ``default``
-    rules baked into the Rego would ever apply.
-
-    A manifest that cannot be read propagates `_rule_manifest`'s operational
-    error unchanged; a manifest that declares no defaults yields none.
-
-    Returns
-    -------
-    dict[str, object]
-        Parameter defaults declared by the rule manifest.
-    """
-    parameters = rule_manifest(rule_dir).get("parameters")
-    if not isinstance(parameters, dict):
-        return {}
-    defaults = typ.cast("dict[str, object]", parameters).get("defaults")
-    if not isinstance(defaults, dict):
-        return {}
-    return dict(typ.cast("dict[str, object]", defaults))
 
 
 def _makefile_envelope(
@@ -311,7 +197,40 @@ def _makefile_envelope(
     PolicyEnvelope
         The `policy-input/rust-makefile-baseline` document for *checkout*.
     """
-    return build_envelope(checkout, inspect=inspect_makefile_observed)
+    envelope = build_envelope(checkout, inspect=inspect_makefile_observed)
+    if not has_rust_sources(checkout):
+        _mark_no_rust_sources(envelope)
+    return envelope
+
+
+def _mark_no_rust_sources(envelope: PolicyEnvelope | BuildDefaultsEnvelope) -> None:
+    """Make a Cargo-only checkout read as not applicable to the Rust build rules.
+
+    A `Cargo.toml` with no `.rs` source has no Rust build to judge. The builders
+    stay pure queries about the manifests; this command boundary decides the
+    repository is not Rust and empties the surfaces the policies iterate.
+    """
+    document = typ.cast("dict[str, typ.Any]", envelope)
+    document["cargo"]["surfaces"] = []
+    document.pop("cargo_manifest_backends", None)
+    document["applicability"]["rust_sources"] = False
+
+
+def _dev_build_envelope(
+    checkout: pathlib.Path,
+    parameters: cabc.Mapping[str, object] | None = None,
+) -> DevBuildEnvelope:
+    """Build the development-build envelope, empty for a checkout with no Rust.
+
+    Returns
+    -------
+    DevBuildEnvelope
+        The `policy-input/rust-dev-build-footprint` document for *checkout*.
+    """
+    envelope = build_dev_build_envelope(checkout, parameters)
+    if not has_rust_sources(checkout):
+        envelope["surfaces"] = []
+    return envelope
 
 
 def _build_defaults_envelope(
@@ -328,12 +247,18 @@ def _build_defaults_envelope(
     BuildDefaultsEnvelope
         The `policy-input/rust-build-defaults` document for *checkout*.
     """
-    return build_build_defaults_envelope(
+    envelope = build_build_defaults_envelope(
         checkout,
         parameters,
         inspect=inspect_makefile_observed,
         report_undecodable=log_undecodable_workflow,
     )
+    # The builder never reads a clock; BD-006 ages a recorded measurement
+    # against the date the audit ran, so this boundary supplies it.
+    envelope["evaluated_on"] = today_provider().isoformat()
+    if not has_rust_sources(checkout):
+        _mark_no_rust_sources(envelope)
+    return envelope
 
 
 def _markdown_envelope(
@@ -353,59 +278,6 @@ def _markdown_envelope(
         *checkout*.
     """
     return build_markdown_envelope(checkout, inspect=inspect_makefile_observed)
-
-
-def _coverage_envelope(
-    checkout: pathlib.Path,
-    _parameters: cabc.Mapping[str, object] | None = None,
-) -> CoverageEnvelope:
-    """Build the CV-005 workflow envelope, ignoring the manifest parameters.
-
-    CV-005 declares no tunables: every clause it states is a property of the
-    estate's topology rather than something a repository may configure, so
-    there is nothing for the second argument to change.
-
-    Returns
-    -------
-    CoverageEnvelope
-        The `policy-input/main-owned-codescene-coverage` document for
-        *checkout*.
-    """
-    return build_codescene_coverage_envelope(checkout)
-
-
-def _dependabot_envelope(
-    checkout: pathlib.Path,
-    _parameters: cabc.Mapping[str, object] | None = None,
-) -> DependabotEnvelope:
-    """Build the DB-005 Dependabot envelope, ignoring the manifest parameters.
-
-    DB-005 declares no tunables: the update shape is estate policy rather
-    than something a repository may configure.
-
-    Returns
-    -------
-    DependabotEnvelope
-        The `policy-input/dependabot-update-shape` document for *checkout*.
-    """
-    return build_dependabot_envelope(checkout)
-
-
-def _dependency_family_envelope(
-    checkout: pathlib.Path,
-    _parameters: cabc.Mapping[str, object] | None = None,
-) -> DependencyFamilyEnvelope:
-    """Build the dependency-family envelope, ignoring the manifest parameters.
-
-    The relationships come from the estate's versioned data and the exceptions
-    from the repository's `.concordat`, so the rule has no tunables.
-
-    Returns
-    -------
-    DependencyFamilyEnvelope
-        The `policy-input/dependency-family-contracts` document for *checkout*.
-    """
-    return build_dependency_family_envelope(checkout)
 
 
 def utc_today() -> dt.date:
@@ -475,8 +347,9 @@ def _provisioning_envelope(
 ) -> ProvisioningEnvelope:
     """Build the Whitaker provisioning envelope, ignoring the parameters.
 
-    `whitaker-provisioning` reads its listed revisions, producers and
-    exemptions through `data.parameters` in the policy, so the second
+    `whitaker-provisioning` reads its producers and exemptions through
+    `data.parameters` in the policy; whether a pinned revision is certified is
+    recorded afterwards by `certifying`, at the command boundary. The second
     argument exists only to give every builder one callable type.
 
     Returns
@@ -526,6 +399,7 @@ def _observed[E](
         _parameters: cabc.Mapping[str, object] | None = None,
         /,
     ) -> E:
+        """Run the wrapped builder with the observed Makefile inspector."""
         return build(checkout, inspect=inspect_makefile_observed)
 
     return typ.cast("_ParameterBlindBuilder[E]", resolve)
@@ -534,29 +408,44 @@ def _observed[E](
 _uv_gate_envelope = _observed(build_uv_gate_envelope)
 _documentation_envelope = _observed(build_documentation_envelope)
 _yaml_lint_envelope = _observed(build_yaml_lint_envelope)
+_prover_tooling_envelope = _observed(build_prover_tooling_envelope)
+_gate_scope_envelope = _observed(build_gate_scope_envelope)
+_lint_tables_envelope = _observed(build_lint_tables_envelope)
+_lint_coverage_envelope = _observed(build_lint_coverage_envelope)
+_test_parallelism_envelope = _observed(build_test_parallelism_envelope)
 
 
-# Every rule package's envelope builder, keyed by package identifier. The
-# mapping is the complete list rather than the exceptions to a default: a
+# The mapping is the complete list rather than the exceptions to a default: a
 # package that reads facts of one shape and a policy that expects another
-# produce a confident verdict about the wrong document, which is the failure a
-# fail-closed audit exists to avoid. An identifier that is not here, and
-# declares no input kind of its own, is refused.
+# produces a confident verdict about the wrong document, the failure a
+# fail-closed audit exists to avoid; an identifier absent here that declares
+# no input kind of its own is refused.
 #
 # The view is read-only. Package selection is a composition decision, not state
 # a caller may reach in and change.
 PACKAGE_ENVELOPE_BUILDERS: typ.Final = types.MappingProxyType({
     "rust-makefile-baseline": _makefile_envelope,
     "rust-build-defaults": _build_defaults_envelope,
-    "main-owned-codescene-coverage": _coverage_envelope,
-    "dependabot-update-shape": _dependabot_envelope,
-    "dependency-family-contracts": _dependency_family_envelope,
+    "rust-dev-build-footprint": _dev_build_envelope,
+    **NESTED_CARGO_BY_PACKAGE,
+    "main-owned-codescene-coverage": coverage_envelope,
+    "pr-run-cancellation": _pr_run_cancellation_envelope,
+    "dependabot-update-shape": dependabot_envelope,
+    "dependency-family-contracts": dependency_family_envelope,
     "rust-toolchain-policy": _toolchain_policy_envelope,
     "spelling-config-baseline": _spelling_envelope,
     "uv-gate-baseline": _uv_gate_envelope,
     "documentation-presence": _documentation_envelope,
     "whitaker-provisioning": _provisioning_envelope,
     "yaml-lint-baseline": _yaml_lint_envelope,
+    "rust-prover-tooling": _prover_tooling_envelope,
+    "python-duplication-gate": build_duplication_gate_envelope,
+    "rust-test-environment": build_test_environment_envelope,
+    "gate-workspace-coverage": _gate_scope_envelope,
+    "rust-lint-tables": _lint_tables_envelope,
+    "gate-lint-coverage": _lint_coverage_envelope,
+    "whitaker-exclusions": build_whitaker_exclusions_envelope,
+    "test-parallelism": _test_parallelism_envelope,
 })
 
 # The same builders by the envelope kind they produce, so a package whose input
@@ -565,16 +454,27 @@ PACKAGE_ENVELOPE_BUILDERS: typ.Final = types.MappingProxyType({
 INPUT_KIND_ENVELOPE_BUILDERS: typ.Final = types.MappingProxyType({
     ENVELOPE_KIND: _makefile_envelope,
     BUILD_DEFAULTS_ENVELOPE_KIND: _build_defaults_envelope,
+    DEV_BUILD_ENVELOPE_KIND: _dev_build_envelope,
+    **NESTED_CARGO_BY_KIND,
     MARKDOWN_ENVELOPE_KIND: _markdown_envelope,
-    COVERAGE_ENVELOPE_KIND: _coverage_envelope,
-    DEPENDABOT_ENVELOPE_KIND: _dependabot_envelope,
-    FAMILY_ENVELOPE_KIND: _dependency_family_envelope,
+    COVERAGE_ENVELOPE_KIND: coverage_envelope,
+    PR_RUN_CANCELLATION_ENVELOPE_KIND: _pr_run_cancellation_envelope,
+    DEPENDABOT_ENVELOPE_KIND: dependabot_envelope,
+    FAMILY_ENVELOPE_KIND: dependency_family_envelope,
     TOOLCHAIN_POLICY_ENVELOPE_KIND: _toolchain_policy_envelope,
     SPELLING_ENVELOPE_KIND: _spelling_envelope,
     UV_GATE_ENVELOPE_KIND: _uv_gate_envelope,
     DOCUMENTATION_ENVELOPE_KIND: _documentation_envelope,
     PROVISIONING_ENVELOPE_KIND: _provisioning_envelope,
     YAML_LINT_ENVELOPE_KIND: _yaml_lint_envelope,
+    PROVER_TOOLING_ENVELOPE_KIND: _prover_tooling_envelope,
+    DUPLICATION_GATE_ENVELOPE_KIND: build_duplication_gate_envelope,
+    TEST_ENVIRONMENT_ENVELOPE_KIND: build_test_environment_envelope,
+    GATE_SCOPE_ENVELOPE_KIND: _gate_scope_envelope,
+    LINT_TABLES_ENVELOPE_KIND: _lint_tables_envelope,
+    LINT_COVERAGE_ENVELOPE_KIND: _lint_coverage_envelope,
+    WHITAKER_EXCLUSIONS_ENVELOPE_KIND: build_whitaker_exclusions_envelope,
+    TEST_PARALLELISM_ENVELOPE_KIND: _test_parallelism_envelope,
 })
 
 

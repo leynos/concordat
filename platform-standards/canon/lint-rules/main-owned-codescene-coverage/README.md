@@ -11,48 +11,37 @@ The rule requires all of the following.
 
 Pull-request lanes keep coverage local:
 
-- Every `generate-coverage` step in a pull-request workflow uses
-  `with-ratchet: true`, and its effective Rust and Python baseline paths match
-  a ratcheting generator in the main publisher.
+- Every pull-request job that generates coverage has one `generate-coverage`
+  step with `with-ratchet: true`, and that step's effective Rust and Python
+  baseline paths match a ratcheting generator in the main publisher. The shared
+  action keeps one baseline per job, so the job's other coverage steps need not
+  ratchet. A step disabled by `if: false` (or `${{ false }}`) never runs, so
+  neither its literal ratchet nor a matrix-switched one counts. A ratchet
+  switched by the matrix (`with-ratchet: ${{ matrix.key }}`) counts when at
+  least one `include` leg sets that key true; the platform that must also run
+  on the trunk is then the one those legs name, read from `matrix.<key>`
+  references in `runs-on`.
 - Every `generate-coverage` step in a pull-request workflow sets
   `publish-artefact: 'false'`. The action defaults that input to `"true"`, so a
   lane that omits it publishes the report; the rule reads the effective value.
 - Pull-request workflows do not invoke a CodeScene action or a direct
-  `cs-coverage check`/`upload` command, and do not receive `CS_ACCESS_TOKEN`.
+  `cs-coverage check`/`upload` command, and do not receive `CS_ACCESS_TOKEN`:
+  the rule reads the token in `env` at workflow, job or step level, as an
+  action input, and in a `run` body. The token-placement clause below applies
+  as well when the same workflow has an explicit upload.
 
 One main-owned publisher writes the baseline and uploads:
 
 - Exactly one workflow with a `push` trigger restricted to `main`, optionally
   alongside `workflow_dispatch`, generates ratcheted coverage and invokes the
-  CodeScene action in upload mode. The action is the only route: a direct
-  `cs-coverage upload` command is noncompliant (see the token clause below).
-  The action defaults `mode` to `upload`, so a step that omits the input
-  uploads and satisfies this clause; `mode: check` and `mode: install` do not.
-  The rule reads the effective mode rather than the spelling, because reporting
-  correct wiring as broken only teaches people to edit a working workflow to
-  satisfy the audit.
-- That workflow's upload step is guarded on `github.ref == 'refs/heads/main'`
-  as well as on the credential. A `workflow_dispatch` selects a ref, and the
-  push filter says nothing about it, so a dispatch from a feature branch would
-  otherwise publish that branch's coverage as the trunk's. A push filter of
-  `branches: [main]` is therefore no substitute: it restricts pushes and says
-  nothing about dispatches. The comparison must be one whole `&&` conjunct of
-  the condition, and a condition carrying an unquoted `||` guards nothing:
-  `… && github.ref == 'refs/heads/main' ||
-  github.event_name == 'workflow_dispatch'`
-  contains the comparison while making it optional, which is exactly the
-  dispatch this clause exists to stop.
-- The credential guard is a check step's output. An earlier step in the same
-  job, with an `id`, no `if:` and no `env`, runs exactly
-  `echo "available=${{ secrets.CS_ACCESS_TOKEN != '' }}" >> "$GITHUB_OUTPUT"`
-  as its sole command. GitHub evaluates the expression before the shell starts,
-  so the token enters no process. The upload tests that step's
-  `outputs.available == 'true'` as a whole `&&` conjunct and passes
-  `${{ secrets.CS_ACCESS_TOKEN }}` directly to its `access-token` input. A
-  condition naming the token itself no longer counts: it needs the token bound
-  in `env`, and the composite upload action hands its step's `env` to every
-  nested step. This deliberately does not infer credential provenance through
-  other output keys, shell commands, job outputs, or reusable workflows.
+  CodeScene action in upload mode (or runs a direct `cs-coverage upload`
+  command, which the policy also recognizes as an upload). The action is the
+  intended route; a direct command is reported by the token clause below when
+  it names the token. The action defaults `mode` to `upload`, so a step that
+  omits the input uploads and satisfies this clause; `mode: check` and
+  `mode: install` do not. The rule reads the effective mode rather than the
+  spelling, because reporting correct wiring as broken only teaches people to
+  edit a working workflow to satisfy the audit.
 - The publisher declares a `concurrency` block, so two overlapping pushes to
   `main` cannot race to write the baseline every pull request is then measured
   against, and the block queues rather than cancels: `cancel-in-progress` is
@@ -61,40 +50,31 @@ One main-owned publisher writes the baseline and uploads:
   baseline wins. An expression is refused too, because it may evaluate true on
   the very push it matters for.
 
-Every uploader names the token in exactly two places:
+An uploader names the token only in two kinds of place:
 
 - A workflow that uploads to CodeScene may name `CS_ACCESS_TOKEN` only in the
-  check step's command and in the upload action's `access-token` input. Every
-  key and scalar of the document is read, case-folded, and each other reference
-  is reported by its document path. That covers `env` at workflow, job or step
+  check step's command and in the `access-token` input of a CodeScene action
+  step (any mode is accepted, as the policy does not read the mode, when the
+  value is exactly the secret; an upload step may itself be the workflow's
+  explicit upload). Secret names are read without regard to case. Every key and
+  scalar of the document is read, case-folded, and each other reference is
+  reported by its document path. That covers `env` at workflow, job or step
   level, any other `run` body, another action's input, and a condition. A `run`
   body interpolating the secret puts it in a shell process that checked-out
   code can read. An `env` binding reaches every step beneath it, and another
   action's input hands the secret across a boundary nobody approved.
   Static-analysis tools flagged the token in `env` repeatedly, which is what
-  this clause settles. A direct `cs-coverage upload` command cannot meet it,
-  because the command line reads the token from its environment: upload through
-  the action.
+  this clause settles. A direct `cs-coverage upload` command that names the
+  token fails it, because the command line reads the token from its
+  environment; upload through the action.
 
-The token lives in a main-only environment:
-
-- The job holding the upload step declares `environment: codescene`, either
-  as that exact string or as a mapping whose `name` is `codescene`. No other
-  job declares it, and no job in a pull-request workflow does. An expression is
-  not a declaration, since it may resolve to anything.
-- `CS_ACCESS_TOKEN` is a secret of the `codescene` environment, not a
-  repository secret, and the environment's deployment branch policy admits
-  `main` alone. Anyone who can push can dispatch a branch copy of the
-  publisher, and a repository secret is readable from any branch; an
-  environment secret behind a main-only policy is not. The ref guard on the
-  upload step stays as defence in depth. The repository settings are outside a
-  checkout, so this rule cannot read them: the Concordat Auditor checks them as
-  CV-006.
-
-  A `workflow_dispatch` of the publisher from any branch but `main` is
-  therefore refused for the whole job, matrix legs that do not upload included,
-  rather than skipped at the upload step. That is intended: a branch proof of a
-  coverage change runs through the pull-request lane's coverage run instead.
+The token's environment is outside this rule. The `codescene` environment and
+its branch policy are repository settings, which a checkout cannot show; the
+Concordat Auditor checks them as CV-006. This rule does not judge whether the
+upload step carries a ref or credential guard, or whether its job declares
+`environment: codescene`: publisher shape is out of scope (user rulings of 6
+and 28 November), and the rule keeps the off-pull-request-CI and
+secret-handling clauses.
 
 The removed installer digest is gone:
 
@@ -102,9 +82,8 @@ The removed installer digest is gone:
   wherever it appears, whatever its value: the uploader rejects a non-empty
   value from shared-actions f68e8e2e onwards, which is why the input is being
   removed, and an empty one is a reader waiting to be filled in again.
-- No workflow references the `CODESCENE_CLI_SHA256` variable, and no workflow
-  refreshes the CodeScene installer digest. The uploader pins `cs-coverage`
-  through its own manifest; the variable has no remaining reader.
+- No workflow refreshes the CodeScene installer digest. The uploader pins
+  `cs-coverage` through its own manifest.
 
 Every ratcheting platform runs on the trunk:
 
@@ -112,8 +91,9 @@ Every ratcheting platform runs on the trunk:
   only on a push to `main`. A Windows or macOS lane that ratchets on pull
   requests therefore needs the same platform running with the ratchet on the
   trunk push, or its baseline is never written and the pull-request ratchet
-  compares against an empty file. There are no unratcheted platform exceptions;
-  the fix is the trunk leg.
+  compares against an empty file. A platform that does not ratchet on pull
+  requests owes the trunk nothing (a matrix leg whose switch is false is one);
+  every platform that does ratchet needs the trunk leg.
 
 ## What the rule declines to judge
 
@@ -123,20 +103,49 @@ reports what it could not see rather than a verdict.
 - Malformed workflow YAML and unsupported job shapes are `indeterminate` when
   they could carry pull-request coverage, a main publisher, or decoded
   CodeScene or coverage facts.
-- A job that delegates to a reusable workflow is reported by name. The
-  indeterminacy is scoped to that job: a reusable job hides its own steps, not
-  the document, so the workflow's other jobs are still evaluated. Treating the
-  whole file as unreadable would make the rule silent about a pull-request lane
-  it can see perfectly well, which is what happens in a repository whose matrix
-  delegates one platform leg. A scheduled support workflow that calls a shared
-  automation workflow cannot affect this contract and is left alone.
+- A job that calls a workflow of the same repository
+  (`uses: ./.github/workflows/<file>`, no `@ref`) is read as that workflow's
+  jobs, under the caller's triggers (a `workflow_call` document has none of its
+  own), to three levels. Findings name the caller, which is the document that
+  runs. A call that cannot be resolved stays reported by name: another
+  repository's workflow, a file the checkout does not hold, a loop, or a chain
+  deeper than three levels. The indeterminacy is scoped to that job, so the
+  workflow's other jobs are still evaluated. A scheduled support workflow that
+  calls a shared automation workflow cannot affect this contract and is left
+  alone.
 - A coverage job's `runs-on` is classified from its literal labels; a label
   list is a conjunction and is read as one runner's description. A label
-  written as an expression is classified only when every literal it could
-  select classifies, and all of them agree, which is the case for the common
-  fork fallback between two Linux labels. A mixed expression, or one naming a
-  label this rule does not recognize, stays `indeterminate` rather than being
-  guessed.
+  written as an expression is classified from the literals in value position,
+  those that directly follow `&&`, `||` or the opening `${{`; a literal beside
+  a comparison, such as `'dependabot[bot]'`, is an operand and not a runner. It
+  classifies only when every such literal classifies and all of them agree,
+  which is the case for the common fork fallback between two Linux labels.
+  Every arm of its `||` chain must also select a literal or a matrix value,
+  alone or behind a condition: a bare variable arm such as
+  `${{ vars.RUNNER || 'ubuntu-latest' }}` may select any runner, so its literal
+  default concludes nothing. A mixed expression, one naming a label this rule
+  does not recognize, or a `matrix.<key>` reference that no `include` leg
+  defines, stays `indeterminate` rather than being guessed. A `matrix.<key>`
+  reference is read from the `include` legs of a matrix made of `include`
+  entries alone (an axis or an `exclude` is not expanded, so it stays
+  `indeterminate`). Only the ratcheting legs count: every leg when a coverage
+  step ratchets unconditionally, otherwise each leg that sets some ratchet
+  switch true. A relevant leg whose value cannot be resolved, or legs that
+  disagree, stay `indeterminate`.
+
+### Named exemptions
+
+`exemptions` in the rule's parameters list workflows that test the CodeScene
+actions themselves, each with its `repository` (`owner/name`, read from the
+`origin` remote), the exact `path`, a `rationale` and a `review_trigger`. Both
+text fields must be non-blank. An exemption suppresses only "pull-request
+workflow invokes CodeScene" and "CodeScene publication is not restricted to a
+main-only workflow"; token placement, the installer digest and every other
+clause stay audited, and an exempt workflow must not receive the real
+`CS_ACCESS_TOKEN` on pull requests. Two workflows of `leynos/shared-actions`
+are exempt today: the offline action tests on pull requests, and the parser
+proof, which a hand dispatch runs from `main` only.
+
 - A repository that generates no coverage anywhere is not a subject of this
   rule: it has nothing for a publisher to publish.
 

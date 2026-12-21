@@ -71,6 +71,10 @@ raised to the caller rather than being mistaken for a missing extension.
   whose GitHub slug does not start with the recorded owner and fails fast when
   it cannot determine the slug from the repository or `origin` remote.
 
+- Enrolment adds or updates the top-level `enrolled` flag and preserves other
+  settings and comments. If the file contains a list or scalar, the CLI stops
+  without changing it. Convert the document to a YAML mapping before retrying.
+
 - When the repository already contains a `.concordat` file with
   `enrolled: true`, the CLI prints `already enrolled` and makes no changes
   unless `--force` is supplied. With `--force`, concordat still opens (or
@@ -250,17 +254,18 @@ The Rust policy seeds include `lint/rust/clippy.toml`,
 `build/rust/dev-fast/config.toml` (manifest ID `rust-dev-fast-config`). Follow
 the
 [explicit-selection guidance](developers-guide.md#explicit-development-acceleration-reference)
-for the development reference. Copying it does not satisfy the auto-discovered
-defaults audit or existing consumer Make and CI requirements. Select a merged
-Concordat commit when adopting these seeds; a source repository or an open pull
-request is not a version. The Clippy method list and initial Dependabot shape
-were derived from Netsuke commit `924cb215d3841048dbf6649767a510d2a5dfb1b7`, as
-approved in Concordat issue #157. The Dependabot seed uses the current DB-005
-daily and minor-and-patch grouping contract, so it deliberately differs from
-that older Netsuke file's weekly entries. The label file separates an approved
-34-label policy projection from a historical 31-label API attestation at
-`2026-09-08T10:47:29Z`. Labels are API state, independent of a Git revision.
-The attested raw JSON SHA-256 is
+for Linux mold flags. The reference preserves the LLVM default. Copying it
+does not satisfy the auto-discovered defaults audit or existing consumer Make
+and CI requirements. Select a merged Concordat commit when adopting these
+seeds; a source repository or an open pull request is not a version. The Clippy
+method list and initial Dependabot shape were derived from Netsuke commit
+`924cb215d3841048dbf6649767a510d2a5dfb1b7`, as approved in
+[issue #157](https://github.com/leynos/concordat/issues/157). The Dependabot
+seed uses the current DB-005 daily and minor-and-patch grouping contract, so it
+deliberately differs from that older Netsuke file's weekly entries. The label
+file separates an approved 34-label policy projection from a historical
+31-label API attestation at `2026-09-08T10:47:29Z`. Labels are API state,
+independent of a Git revision. The attested raw JSON SHA-256 is
 `bdd8fa7d9da6e7ef6d2c46a1db2cddff0e803b95797bcae55cad26c18d513133`; the raw
 response is unavailable, so this hash cannot be verified from the YAML
 projection. The later `security`, `macos`, and `infra` additions are approved
@@ -287,12 +292,14 @@ Use the Dependabot file as a seed, then enumerate the repository's actual
 ecosystems and directories. Add every Cargo root, every local action directory
 holding an action manifest, and other ecosystems such as `uv`, `gomod`, or
 `opentofu` where present. Remove inapplicable entries. Preserve the DB-005
-daily cadence and final minor-and-patch catch-all on every entry; add a narrow
-earlier group only for a dependency family that must update together. Create
-the dependency and ecosystem labels before using them in Dependabot. Reconcile
-label names, descriptions, and colours idempotently against the selected label
-snapshot, preserving unrelated repository labels. The separate priority model
-and its future Projects synchronization remain under roadmap section 3.
+cadence and final minor-and-patch catch-all on every entry; a public repository
+keeps the daily cadence, while a registered private repository may use the
+weekly cadence described below. Add a narrow earlier group only for a
+dependency family that must update together. Create the dependency and
+ecosystem labels before using them in Dependabot. Reconcile label names,
+descriptions, and colours idempotently against the selected label snapshot,
+preserving unrelated repository labels. The separate priority model and its
+future Projects synchronization remain under roadmap section 3.
 
 Use `scripts/canon_artifacts.py` to compare a published platform-standards
 checkout against the template and optionally copy missing/outdated artefacts.
@@ -353,8 +360,21 @@ runs them, so correct Makefiles no longer draw false findings:
 A Makefile that 0.3.1 reported as noncompliant or indeterminate only because of
 one of these shapes can now be compliant. Nothing needs migrating.
 
+From rule version 0.3.3, QG-001 also reads two more shapes the estate uses:
+
+- `env -u NAME ...` before the gate, written inline or held in a Make variable
+  (`WHITAKER_CLEAN_ENV = env -u A \ -u B`), is an environment prefix, like a
+  run of `NAME=value` assignments. Any other `env` option is not read.
+- Output options before the target of a recursive call
+  (`$(MAKE) --no-print-directory target`, `-s`, `--silent`) change what Make
+  prints, not what it runs, so the call is still a literal recursive edge.
+  Options such as `-C` and `-f` are not read.
+
+A Makefile with a gate that 0.3.2 could not prove can now be compliant, or
+noncompliant where the proof shows no recipe runs the gate.
+
 `rust-toolchain-policy` audits the Rust toolchain a repository builds with
-(RT-022 to RT-027; see [Migrating to 0.2](migrating-to-0.2.md) for adopting it):
+(RT-022 to RT-028; see [Migrating to 0.2](migrating-to-0.2.md) for adopting it):
 
 ```shell
 concordat artefact rule run rust-toolchain-policy --repo /path/to/checkout
@@ -362,9 +382,10 @@ concordat artefact rule run rust-toolchain-policy --repo /path/to/checkout
 
 It requires that:
 
-- `rust-toolchain.toml` pins the channel exactly, as a release such as `1.93.1`
-  or a dated nightly such as `nightly-2026-09-20`, never `stable` or `nightly`
-  (RT-022);
+- `rust-toolchain.toml` (at the root, or beside a governed Rust surface such as
+  `rust/` when the root file is absent) pins the channel exactly, as a release
+  such as `1.93.1` or a dated nightly such as `nightly-2026-09-20`, never
+  `stable` or `nightly` (RT-022);
 - a pinned nightly is at most `window_days` old, 56 by default (RT-023);
 - `.github/dependabot.yml` has a `rust-toolchain` entry on the pin's directory
   with a daily or weekly interval (RT-024);
@@ -372,12 +393,32 @@ It requires that:
 - every declared MSRV is exercised by CI: a workflow installs that toolchain,
   a job or step runs cargo-msrv or is named for the MSRV, a step selects its
   toolchain from `rust-version`, or the pin is that version (RT-026);
-- no workflow names a dated nightly other than the pinned one (RT-027).
+- no workflow names a dated nightly other than the pinned one (RT-027), except
+  one the root Makefile reserves for `cargo fmt` (a variable ending in
+  `TOOLCHAIN` assigned the exact nightly and used only as the `+toolchain`
+  override of `fmt`);
+- where the repository pins its channel (the root `rust-toolchain.toml`, or
+  one beside a governed Rust surface when the root file is absent), no workflow
+  or root `Makefile` restates a dated nightly literal instead of reading the
+  pin (RT-028, a warning by default); with no pin the clause is silent and
+  RT-022 reports it.
+
+RT-028 exists because a restated date drifts as soon as Dependabot moves the
+pin: `ci.yml` adding a component to `nightly-2026-10-30` while the pin is
+`nightly-2026-11-05` installs the component on a toolchain the build never
+uses. Read the channel from `rust-toolchain.toml` instead, as a step output or
+a parsed variable. A pin that is deliberately separate is declared by binding
+the date to a name: a Makefile variable assigned the date itself and used as
+`$(NAME)`, or a workflow `env` entry a step reaches as
+`${{ env.DEV_FAST_TOOLCHAIN }}`. RT-027 treats that reference the same way, so
+a declared fast toolchain does not compete with the pin. A date reached through
+one variable from another, or written inline, is still reported. Severity is the
+`literal_severity` parameter; promote it to `error` once the estate is clear.
 
 A repository whose nightly cannot move records that in
 `docs/developers-guide.md` under a heading containing "Toolchain policy",
-naming the pinned channel in the section. That exempts RT-023, RT-024 and
-RT-025 while the section names the current pin. A repository with no Cargo
+naming the pinned channel in the section. That exempts RT-023, RT-024, RT-025
+and RT-028 while the section names the current pin. A repository with no Cargo
 manifest is outside the rule. Workspace members are judged where `.concordat`
 declares them as Rust surfaces.
 
@@ -390,7 +431,9 @@ concordat artefact rule run dependabot-update-shape --repo /path/to/checkout
 
 It requires that every `updates` entry:
 
-- runs daily (`schedule.interval: daily`);
+- runs daily (`schedule.interval: daily`), unless the repository is registered
+  as private, where `weekly` is also accepted and a named `schedule.day` must
+  be the configured weekday (Monday by default);
 - ends with one catch-all group, `patterns: ["*"]` and
   `update-types: [minor, patch]`, with no other key but the default
   `applies-to: version-updates`, so a major update arrives in its own pull
@@ -407,6 +450,25 @@ for example with `directories: ["/", "/.github/actions/*"]`. `*` matches one
 path segment and `**` any number, as in Dependabot. A repository without a
 Dependabot configuration passes, and a configuration that cannot be decoded is
 reported as indeterminate.
+
+The private cadence is opt-in per repository. The rule manifest's
+`private_repositories` parameter lists each accepted repository by `owner/name`
+slug, with a rationale and a review trigger. The checkout's Git `origin` remote
+supplies the slug, and the match is case-insensitive. The `origin` remote is
+unauthenticated, so a match is the registry's assertion about the repository,
+not proof of identity or current visibility. A checkout with no `origin`, a
+name the registry does not list, a record with a blank rationale or review
+trigger, or absent or malformed parameters all keep the daily rule; the
+accepted set falls back to `["daily"]`. The audit does not observe repository
+visibility, so the registry is the only evidence it has.
+
+To onboard a private repository, add a `private_repositories` record with its
+rationale and review trigger, bump the package version so a sweep re-audits
+previously covered commits, and update the canon digest. The private cadence
+itself is configured by `private_cadence.accepted_intervals` (shipped as
+`[daily, weekly]`) and `private_cadence.weekly_day` (shipped as `monday`). The
+catch-all, narrow-group, local-action and Cargo clauses do not relax for a
+private repository.
 
 `dependency-family-contracts` reports whether the dependency relationships the
 estate has recorded are protected by the Dependabot configuration (report-only):
@@ -425,17 +487,35 @@ A relationship applies only where the repository declares every member:
   the group by `serde-pyobject`, not by the alias, and an `ignore` rule would
   freeze the pair rather than move it;
 - independently versioned packages (for example maturin with PyO3) need an upper
-  bound or an `ignore` rule on a member (DF-002); an exact pin is not one;
+  bound or an `ignore` rule on a member, or every member in one multi-ecosystem
+  group (DF-002); an exact pin is not one. A multi-ecosystem group counts only
+  when its whole chain holds: each member's entry names a group the file
+  defines under `multi-ecosystem-groups`, the entry's `patterns` take the
+  member, and all members name the same group. Dependabot then raises one pull
+  request for the group, so one CI run sees the tuple; it does not choose
+  compatible versions. The same shared group also takes a family together
+  (DF-001 and DF-003). Dependabot builds one job per entry, and an entry that
+  joins a group runs only that group, over the dependencies its `patterns`
+  take, so the rule reads the first entry covering a directory that actually
+  processes each package: a group entry for what its `patterns` take, otherwise
+  the first entry that does not ignore it. An ecosystem that needs the rest of
+  its dependencies updated keeps a second, plain entry beside the group entry,
+  ignoring the group's members;
 - a missing configuration, an unreadable manifest or lock, a Python project
   outside the root, or a Cargo manifest outside the governed Rust surfaces is
   reported as indeterminate (DF-006). A repository that has not declared
-  `language.rust.surfaces` is read at its root only. Each nested `Cargo.toml`
-  (hidden, `target`, `vendor`, `node_modules` and similar trees excepted) is
-  then read loosely: one that declares a package a recorded relationship names,
-  or that cannot be read or decoded, is named and makes the result
-  indeterminate until the repository declares its surfaces. A nested manifest
-  that names no related package draws nothing. A directory that cannot be
-  listed during that scan is reported the same way.
+  `language.rust.surfaces` is read at its root only. The members of a governed
+  workspace root (its `members` globs, less `exclude`) are read too, for these
+  facts only: they are not Rust surfaces, which other rules judge as project
+  roots, so a workspace needs no member declared. Each other nested
+  `Cargo.toml` (hidden, `target`, `vendor`, `node_modules` and similar trees
+  excepted) is then read loosely: one that declares a package a recorded
+  relationship names, or that cannot be read or decoded, is named and makes the
+  result indeterminate until the repository declares its surfaces. A member
+  that cannot be read is reported the same way, and a `members` glob that is
+  absolute or leaves the checkout is ignored. A nested manifest that names no
+  related package draws nothing. A directory that cannot be listed during that
+  scan is reported the same way.
 
 To keep an older generation deliberately, record an exception in `.concordat`:
 
@@ -455,41 +535,59 @@ concordat artefact rule run main-owned-codescene-coverage --repo /path/to/checko
 
 It requires that:
 
-- pull-request coverage uses the main-derived local ratchet, sets
-  `publish-artefact: 'false'`, and neither invokes CodeScene nor receives
-  `CS_ACCESS_TOKEN`;
+- pull-request coverage uses the main-derived local ratchet (one ratcheting
+  step per job, because the shared action keeps one baseline per job; a ratchet
+  switched by `matrix.<key>` counts when one leg sets the key true), sets
+  `publish-artefact: 'false'`, and neither invokes CodeScene nor binds
+  `CS_ACCESS_TOKEN` in an `env` block, a `run` body or an action input;
 - exactly one workflow triggered by a push to `main` (optionally alongside
-  `workflow_dispatch`) writes that baseline and uploads, from a step guarded on
-  `github.ref == 'refs/heads/main'` as well as the credential, under a
-  `concurrency` block that queues rather than cancels. The comparison must be a
-  whole `&&` conjunct, and a condition carrying an unquoted `||` counts as
-  unguarded, because the disjunction makes every other conjunct optional. The
-  credential guard is the output of an earlier step in the same job, which runs
-  exactly
-  `echo "available=${{ secrets.CS_ACCESS_TOKEN != '' }}" >> "$GITHUB_OUTPUT"`
-  with no `if:` and no `env`; the upload tests
-  `steps.<id>.outputs.available == 'true'` and passes
-  `${{ secrets.CS_ACCESS_TOKEN }}` directly to its `access-token` input. The
-  uploader's `mode` defaults to `upload`, so a step that omits the input
-  satisfies this; `check` and `install` do not;
-- the job holding the upload step declares `environment: codescene`, and no
-  other job, and no pull-request workflow, declares it;
-- a workflow that uploads to CodeScene names `CS_ACCESS_TOKEN` only in that
-  check step's command and in the upload's `access-token` input: never in an
-  `env` block at any level, another `run` body, another action's input or a
-  condition;
-- no workflow passes `installer-checksum`, references `CODESCENE_CLI_SHA256`,
-  or refreshes the CodeScene installer digest;
+  `workflow_dispatch`) writes that baseline and uploads, under a `concurrency`
+  block that queues rather than cancels. The uploader's `mode` defaults to
+  `upload`, so a step that omits the input satisfies this; `check` and
+  `install` do not;
+- a workflow that uploads to CodeScene names `CS_ACCESS_TOKEN` only in a
+  credential-check step's command and in the `access-token` input of a
+  CodeScene action step in any mode, when its value is exactly
+  `${{ secrets.CS_ACCESS_TOKEN }}` (an upload step may itself be the workflow's
+  explicit upload): never in an `env` block at any level, another `run` body,
+  another action's input or a condition;
+- no workflow passes `installer-checksum` or refreshes the CodeScene installer
+  digest;
 - every platform that ratchets coverage on pull requests also ratchets on the
   trunk push, because the baseline is keyed by `runner.os` and only a push to
   `main` writes it.
 
 Malformed YAML is reported as indeterminate rather than assumed to comply. A
-job that delegates to a reusable workflow is reported by name, while the
-workflow's other jobs are still evaluated. A coverage job's runner platform is
-read from its literal labels; a label written as an expression is classified
-only when every literal it could select agrees, and is otherwise indeterminate.
-A repository that generates no coverage anywhere is not a subject of this rule.
+job that calls a workflow of the same repository
+(`uses: ./.github/workflows/<file>`) is read as that workflow's jobs under the
+caller's triggers, to three levels; a call that cannot be resolved (another
+repository, a missing file, a loop or a deeper chain) is reported by name,
+while the workflow's other jobs are still evaluated. A coverage job's runner
+platform is read from its literal labels; a label written as an expression is
+classified from the literals in value position (those after `&&`, `||` or the
+opening `${{`, never a comparison operand such as `'dependabot[bot]'`) and from
+the values of `matrix.<key>` references in value position, read from the
+matrix's `include` legs (only the ratcheting legs when the ratchet is switched
+by the matrix), and only when every such value agrees; otherwise it is
+indeterminate. A repository that generates no coverage anywhere is not a
+subject of this rule.
+
+Named exemptions (`exemptions` in the rule's parameters, each with a
+`repository`, an exact workflow `path`, a `rationale` and a `review_trigger`)
+cover workflows that test the CodeScene actions themselves. An exemption
+suppresses only "pull-request workflow invokes CodeScene" and "CodeScene
+publication is not restricted to a main-only workflow"; token placement, the
+installer digest and every other clause stay audited, and an exempt workflow
+must not receive the real `CS_ACCESS_TOKEN` on pull requests. Two workflows of
+`leynos/shared-actions` are exempt today.
+
+The publisher and the cancellation rule do not compete for the same document.
+`pr-run-cancellation` audits workflows with a pull-request trigger, and this
+rule keeps CodeScene publication in a main-only workflow, so a dual-trigger
+workflow carries the reference concurrency shape but does not invoke CodeScene,
+and the main-only publisher is not audited for cancellation.
+`tests/unit/test_pr_run_cancellation_coverage_interaction.py` evaluates both
+rules over one checkout to hold that reconciliation.
 
 Adopting the rule in a repository removes a quality gate from its pull-request
 lane, so an adoption takes a full review rather than a mechanical merge on
@@ -526,10 +624,26 @@ moves as follows:
   `CS_ACCESS_TOKEN` from the repository secrets into it. The Concordat Auditor
   reports each step of that move (CV-006).
 
-With the environment declared, a `workflow_dispatch` of the publisher from any
-branch but `main` is refused for the whole job, matrix legs that do not upload
-included, rather than skipped at the upload step. A branch proof of a coverage
-change runs through the pull-request lane's coverage run instead.
+CV-005 0.4.0 stops auditing the shape of the publisher and keeps the clauses
+that bear on pull-request CI and on secret handling. The rule no longer reports
+an upload step that lacks the `github.ref == 'refs/heads/main'` comparison or
+the credential-check guard, a job that does not declare
+`environment: codescene` (or a job that declares it without uploading, or a
+pull-request job that declares it), a direct `cs-coverage upload` command as
+such, or a reference to the `CODESCENE_CLI_SHA256` variable. A direct upload
+breaks the token-placement clause when the command names the token, and the
+Concordat Auditor still checks the environment's settings (CV-006). The guard,
+environment-declaration and digest-variable steps above remain good practice;
+they are no longer conditions of compliance. The restrictions on where
+`CS_ACCESS_TOKEN` may be named, and the `installer-checksum` and digest-refresh
+clauses, still apply. This follows the user rulings of 6 and 28 November:
+publisher shape is out of scope, and the rule keeps the off-pull-request-CI and
+secret-handling clauses.
+
+A publisher that declares the environment has a `workflow_dispatch` from any
+branch but `main` refused for the whole job by GitHub, matrix legs that do not
+upload included, rather than skipped at the upload step. A branch proof of a
+coverage change runs through the pull-request lane's coverage run instead.
 
 Options:
 
@@ -542,9 +656,18 @@ Verdicts are three-valued. `compliant` means the finding set is empty;
 policy could not prove compliance and fails closed (for example, the `Makefile`
 includes other files, or the parse had to recover from syntax errors).
 
-Exit codes: `0` compliant; `1` at least one finding, including indeterminate
-verdicts; `2` operational failure (for example, the pinned `makeutil` or
-`conftest` executable is missing), reported on standard error.
+Each finding also carries a `severity`, shown on every row of the table.
+Severity is the enforcement dial; the verdict is evidence, and the exit code
+reads only the severity. Exit codes: `0` when every finding is an advisory
+`warning` (a `compliant` result has no findings at all); `1` at least one
+non-warning finding, including indeterminate verdicts, which fail closed; `2`
+operational failure (for example, the pinned `makeutil` or `conftest`
+executable is missing), reported on standard error.
+
+A warning-only result therefore exits `0` but still prints its findings and
+reports its verdict, and `--format json` carries both the verdict and the
+severity of every finding. This is what lets a newly introduced rule survey an
+estate before it is promoted to `error` and starts blocking lanes.
 
 An unreadable file is not an absent one. If the root `Cargo.toml` or the root
 `Makefile` exists but cannot be inspected, because of permissions or any other
@@ -597,8 +720,7 @@ concordat artefact rule run whitaker-provisioning --repo /path/to/checkout
 ```
 
 The estate provisions Whitaker one way: the shared-actions `install-whitaker`
-action, pinned to a revision listed in the rule's
-`compliant_install_whitaker_refs` parameter. The action installs an exact
+action, pinned to a certified revision (below). The action installs an exact
 `whitaker-installer` version, never pins the lint suite, and always passes
 `--no-source-fallback`; its own contract proves those rules, so this package
 does not re-check installer flags. It reports:
@@ -606,34 +728,680 @@ does not re-check installer flags. It reports:
 - an install of `whitaker-installer`, `cargo-dylint` or `dylint-link` by Cargo
   or another action, a download of one, or a direct `whitaker-installer` run,
   in a workflow, a composite action, a Makefile or a script;
-- an `install-whitaker` pin that is not listed, a fork of the action, or a
-  local copy of it.
+- an `install-whitaker` pin that is not a certified revision (a tag, a branch
+  or a short SHA, a fork of the action, a local copy of it, or a SHA that is
+  not certified).
 
-The list holds only first-parent commits on shared-actions `main`: a commit on
-a side branch that was merged in never qualifies, even when its tree matches. A
-first-parent commit qualifies when it is an approved root, or descends from one
-and leaves the `install-whitaker` directory content-identical to it; a commit
-that changes the directory is refused until a reviewer adds it as an approved
-root (`install_whitaker_roots` in the rule's parameters). After shared-actions
-gains commits, regenerate the list from a full (not shallow) clone and verify
-it:
+A pinned full SHA is certified when it is on shared-actions `main`, equals or
+descends from the commit of a `certified/install-whitaker/<installer version>`
+tag, and leaves the `install-whitaker` directory's runtime content (every file
+except `tests/` and Markdown) identical to that tag's. Concordat needs no
+change when shared-actions gains commits: a commit that leaves the content
+alone is certified at once. A commit that changes the content, typically a new
+`whitaker-installer` release, is noncompliant until the user reviews it and
+creates a new annotated tag on it. Every certified tag certifies, so
+repositories on an older approved release stay compliant until that tag is
+deleted.
+
+The audit asks the GitHub API (`--github-api-url`) for the tags, the ancestry
+and the directory's content, using `GITHUB_TOKEN`, the concordat credentials
+file or `gh auth token`. A pin whose certification cannot be read (offline,
+rate limited, refused, or a truncated listing) is indeterminate, not
+noncompliant, and exits 1 like any finding. Answers are not cached on disk.
+
+To certify a new release, check the candidate in a full shared-actions clone
+and run the commands it prints. The helper only prints them:
 
 ```sh
-uv run python scripts/whitaker_revisions.py sync ../shared-actions
-uv run python scripts/whitaker_revisions.py check ../shared-actions
+uv run python scripts/whitaker_revisions.py certify ../shared-actions \
+    <commit> --installer-version 0.2.12
 uv run python scripts/whitaker_revisions.py list ../shared-actions
 ```
 
-`sync` rewrites the rule manifest's list, `check` exits 1 and names each
-missing or non-derivable revision when the manifest's membership has drifted
-(it does not compare order, so a reordered manifest passes), and `list` prints
-what the clone derives, oldest first. Each accepts `--tip <ref>` (default
-`origin/main`). A status of 2 means the clone or manifest could not be read.
-Whitaker itself is exempt as the producer, and a developer-environment script
-that CI never runs may be exempted by name, repository and reason in the rule's
-parameters. Exemptions match the repository slug read from the `origin` remote.
-See `platform-standards/canon/lint-rules/whitaker-provisioning/README.md` for
-what the policy recognizes and what it declines to judge.
+`certify` exits 2 when the commit is not on the first-parent history of `--tip`
+(default `origin/main`), lacks the action, names a version that is already
+tagged, holds a symlink or submodule, or has runtime files that mention
+`tests/` or a Markdown path. The `git -C <clone> tag` and `push` commands it
+prints name the clone, so they work from any directory. An audit also refuses
+(noncompliant) a pin whose action directory holds a symlink or submodule, since
+the digest cannot see their targets. `list` prints each floor and the
+first-parent commits the floors certify, oldest first. Whitaker itself is
+exempt as the producer, and a developer-environment script that CI never runs
+may be exempted by name, repository and reason in the rule's parameters.
+Exemptions match the repository slug read from the `origin` remote. See
+`platform-standards/canon/lint-rules/whitaker-provisioning/README.md` for what
+the policy recognizes and what it declines to judge.
+
+### Auditing nested cargo fixture lockfiles
+
+The `nested-cargo-fixture-lockfiles` rule keeps nested builds warm:
+
+```shell
+concordat artefact rule run nested-cargo-fixture-lockfiles --repo /path/to/checkout
+```
+
+A test that runs `cargo` against a fixture crate compiles whatever that crate's
+own lock resolves. When the lock names a registry package the workspace
+`Cargo.lock` does not, the nested build compiles units the workspace build
+never did and starts cold. The rule reports:
+
+- **NC-001**: a `Cargo.lock` in a fixture directory that resolves a registry
+  package (name, version and source) absent from the root `Cargo.lock`. Path
+  packages are the fixture's own and never count.
+- **NC-002**: a fixture manifest with dependencies and no `Cargo.lock` beside
+  it, so Cargo resolves it afresh on every build.
+
+A directory is a fixture when its path contains `fixture`, `tests/`,
+`test_support` or `ui/`; a separately resolved product elsewhere (a fuzz
+target, a WebAssembly component) is outside the rule. A lock inside a workspace
+member's directory is ignored, since Cargo never reads it. A repository with no
+root `Cargo.lock` has no workspace graph to align to and is compliant; a lock
+that cannot be read is indeterminate. Seed a fixture lock from the workspace
+lock and re-resolve it, or move the fixture into the workspace.
+
+A fixture that resolves outside the workspace on purpose is named in the rule's
+`exemptions` parameter, with its repository (`owner/name`, from the `origin`
+remote), its directory relative to the root, a rationale that should name the
+lane that owns its lock, and a review trigger, the event that sends the
+exemption back for review (the shape of `dependencies.family_exceptions`). An
+exemption does not travel to another repository.
+
+### Auditing a test's own cargo runs
+
+The `nested-cargo-offline-tests` rule keeps a test's nested build from holding
+the shared package-cache lock:
+
+```shell
+concordat artefact rule run nested-cargo-offline-tests --repo /path/to/checkout
+```
+
+A test that starts its own `cargo` — a nested build, `cargo package`,
+`cargo publish --dry-run`, `cargo dylint`, a trybuild case — resolves
+dependencies and may update the crates.io index. It does that while holding the
+package-cache lock every repository on the host shares, so on a machine where
+several agents build at once one repository can wait many minutes behind
+another's test (leynos/whitaker#518 measured nineteen). The rule reports:
+
+- **NC-007**: a `cargo` spawn in test scope that can reach the network — no
+  `--frozen`, not both `--offline` and `--locked`, and no command-local
+  `CARGO_NET_OFFLINE` set to `"true"` or `"1"`, the two values Cargo reads as
+  offline. Offline evidence is read from the command itself; an inherited
+  environment is not proof, because the gate's environment is not the test's.
+  When a command assigns `CARGO_NET_OFFLINE` more than once, the *last*
+  assignment is the one Cargo reads, so `"true"` followed by `"0"` leaves the
+  spawn `online`. Removing the variable counts as an operation too:
+  `env_remove("CARGO_NET_OFFLINE")` and `env_clear()` both leave the spawn
+  `online`, and an environment operation the reader cannot see makes it
+  `unresolved` rather than letting an earlier visible assignment stand. An
+  `envs` list followed by more expression, such as
+  `.envs([(..)].into_iter().chain(extra))`, counts as unseen: the trailing
+  words may append a pair that overrides the visible one. A call made on a
+  command through a binding may not run at all: in
+  `let mut cmd = Command::new("cargo"); if frozen { cmd.arg("--frozen"); }` the
+  flag is present only when `frozen` holds, so a call inside a block nested in
+  the binding's own counts as unseen — an argument call as an unreadable word,
+  an environment call or removal as an unknown ledger entry — while a method
+  that changes neither, such as `cmd.status()`, is stepped over. `--frozen` is
+  not revocable this way: no argument and no environment variable turns it off.
+  A command passed to another function as a mutable reference, as in
+  `configure(&mut cmd)`, is `unresolved`: the callee may set `--frozen` or an
+  offline environment the reader cannot see. A `--frozen` set before the
+  handoff still makes it `offline`; an offline environment set before it does
+  not, because the callee may write the variable again.
+- **NC-008**: a test entry point (the Makefile `test` target, a selected
+  nextest profile's setup script, or a workflow step that runs tests) with no
+  success-gated `cargo fetch --locked` before it. The finding is reported only
+  when the checkout has a spawn or trybuild use for the prefetch to protect. A
+  fetch counts only when its failure stops the run: `&&` or a fail-fast line
+  sequence, not `;`, `||`, a pipeline or an ignored error.
+- **EN-001** (indeterminate): a spawn whose arguments or environment the reader
+  cannot see, an entry point whose ordering it cannot read, a file it cannot
+  decode, or an input that is not this rule's envelope. An unreadable entry
+  point is reported only when the checkout has a spawn or trybuild use, for the
+  same reason NC-008 is: there is otherwise nothing for a prefetch to protect.
+  The rule says it does not know rather than guessing either way. A helper that
+  starts cargo, is defined in test scope, and has no call site in the file that
+  defines it — because another file calls it, or because nothing does — is also
+  `unresolved`, since what another file's call adds is not visible to the
+  reader. A helper defined in library code is left alone: its call sites are
+  visible, and library code is outside the rule's scope.
+
+A version or help probe is not a spawn: `cargo --version`,
+`cargo kani --version`, `cargo help`, `cargo build --help` and `cargo build -h`
+read no manifest and touch no network, while `cargo install --version 1.2.3`
+carries a value and is real work. Fixture package sources are excluded — a
+`cargo` inside one is the build under audit, not the code that starts it;
+fixture *locks* are `nested-cargo-fixture-lockfiles`' business. This rule
+therefore reports NC-007 and NC-008 only, and never NC-001 or NC-002.
+
+Trybuild use counts under whatever name the manifest gives the crate. Cargo
+renames a dependency with `key = { package = "name" }`, so
+`tb = { package = "trybuild", version = "1" }` declares trybuild as `tb`; both
+the manifest fact and a `tb::TestCases` reference in that package's test scope
+are recognized. A `TestCases` path through a name the governing manifest does
+not declare belongs to some other crate and is not evidence. The trybuild
+package's plain name always counts, so a reference in a file whose manifest is
+a virtual workspace root is still read.
+
+Test scope follows the compiler, not just the attribute.
+`#[cfg(test)] mod checks { mod helpers; }` builds `src/checks/helpers.rs` into
+the test target although `mod helpers;` carries no attribute of its own, so a
+cargo spawn there is reported too. A declaration gated by any other `cfg` is
+outside this rule's judgement, because the reader cannot decide what that gate
+compiles.
+
+Two details decide whether a prefetch counts. Cargo accepts its global options
+before the subcommand, so `cargo --locked fetch` and `cargo -q test` are read
+as the commands they name rather than as unknown invocations. A nextest setup
+script's `command` is split into argv and executed directly, with no shell
+between: `cargo fetch --locked && cargo test` there runs `cargo` with the
+connector among its arguments and fetches nothing, so only a single fetching
+command proves the cache warm. A custom nextest profile inherits `default`
+implicitly, or the profile it names in `inherits`, and the chain's setup
+scripts merge, so a fetch declared on any profile in the chain counts. A
+workflow fetch step guarded by an `if:` other than `success()` may not run at
+all, and is not proof of the order.
+
+A test step's own `if:` is read from the other side: could the step run
+although the fetch before it failed? GitHub adds its implicit `success()` check
+only when the condition names no status function, so
+`success() && runner.os == 'Linux'` still waits for the fetch and is proof,
+while `success() || github.ref == 'refs/heads/main'` runs on `main` after a
+failed fetch and is reported `uncertain`. A condition that depends on a fact
+the reader does not have, such as the branch, is `uncertain` rather than
+guessed in either direction. GitHub matches expression function names without
+regard to case, so `Success()` and `ALWAYS()` are read as the functions they
+name; a name inside a quoted string is part of the text being compared, not a
+call.
+
+The rule ships at `warning` severity, so a finding is reported and the gate
+continues. That lets the estate be surveyed and each repository fix its own
+findings in its own order; set the `severity` parameter to `error` to block,
+which is the intended end state. An envelope defect stays `error` whatever the
+parameter says, because it means the rule could not run rather than that the
+repository is unsafe.
+
+A file that must reach the network is named in the `exemptions` parameter, with
+its repository (`owner/name`, from the `origin` remote), the exact
+repository-relative **file** path, a rationale and a review trigger. Both text
+fields must be non-blank, and an exemption suppresses NC-007 and NC-008 only:
+evidence the reader could not establish stays reported. The shipped defaults
+record leynos/whitaker's `installer/src/builder.rs`, which builds its own copy
+of the crate from crates.io — the behaviour the installer exists to prove.
+
+### Auditing nested cargo fixture manifests
+
+The `nested-cargo-fixture-manifests` rule keeps fixture dependencies updated:
+
+```shell
+concordat artefact rule run nested-cargo-fixture-manifests --repo /path/to/checkout
+```
+
+**NC-003** reports a `Cargo.toml` below the root that no workspace owns, and
+that declares a registry dependency (itself, or in a workspace it roots), when
+no `cargo` entry of `.github/dependabot.yml` covers its directory. Dependabot
+reads only the directories it is told about, and `directory: "/"` covers the
+root manifest alone, so list the fixture's directory or a glob that reaches it
+(`/tests/fixtures/*`). Path, git and `workspace = true` dependencies have
+nothing to update and draw nothing. With no Dependabot configuration every such
+manifest is uncovered; a configuration that cannot be decoded is indeterminate.
+
+A manifest left alone on purpose is named in the rule's `exemptions` parameter
+with its repository (`owner/name`), directory, rationale and review trigger; a
+blank rationale or trigger suppresses nothing. Six ship by default, for
+rstest-bdd's derived `published-gpui-e2e` fixture, the vendored Telegram crypto
+patch (axinite), the `feldera-size-of` (lille) fork, wireframe's independently
+resolved `tests/feature_gate` package, combobulate's `verus-wiring-probe` and
+rust-prover-tools' `kani_recipe` (recipe data, a copy of the pinned Kani
+manifest). The rule ships at `error` severity (promoted from `warning` on
+23 November 2026), so a finding fails the run; the default comes from the rule
+package for every checkout, with no per-repository or CLI override. The audit
+reads the working tree below the root, skipping hidden, `target`, `vendor` and
+similar directories.
+
+### Auditing the nextest configuration of compiler-spawning tests
+
+The `nested-cargo-nextest` rule keeps compiler work inside tests bounded:
+
+```shell
+concordat artefact rule run nested-cargo-nextest --repo /path/to/checkout
+```
+
+When a Rust test spawns `cargo build` (or another compiling subcommand) or
+`rustc`, a cold build inside a timed test looks like a hang. **NC-004** reports
+a missing piece of `.config/nextest.toml`: a test group with `max-threads = 1`,
+an override that places tests in it, a `slow-timeout` (in a profile or an
+override) and a `global-timeout` (in a profile). **NC-005** reports a top-level
+`tests/<stem>.rs` that spawns a compiler but is not named, by binary or test
+function, in a serial group's override filter, so the group never holds it. A
+`rustc` command with a version flag (`--version`, `-V`, `-vV`) or a `--print`
+of a table that needs no compile (`sysroot`, `cfg`, `target-list` and similar)
+compiles nothing and is not a spawn; `--print=link-args` and
+`--print=native-static-libs` still are.
+
+The scan is textual and conservative: only test code counts, `cargo metadata`
+and similar do not, Python tests are left to pytest, and a helper under `src/`
+or `tests/support/` is judged by the repository-level pieces alone. A test
+bounded some other way is named in the `exemptions` parameter with its
+repository, path, rationale and review trigger (a blank rationale or trigger
+suppresses nothing). The rule ships at `warning` severity, so findings are
+reported and the exit status stays 0; set the `severity` parameter to `error`
+to enforce it. See the
+[rule reference](../platform-standards/canon/lint-rules/nested-cargo-nextest/README.md)
+for the precise scan.
+
+### Auditing the CI wiring of nested cargo builds
+
+The `nested-cargo-ci-wiring` rule keeps a child `cargo` on the job's warm cache:
+
+```shell
+concordat artefact rule run nested-cargo-ci-wiring --repo /path/to/checkout
+```
+
+**NC-006** reports a workflow that sets `CARGO_TARGET_DIR` to a per-run or
+temporary path (`runner.temp`, the run id or number, the commit SHA, `mktemp`,
+`/tmp`, a command substitution), whether in an `env` block or a `run` script,
+unless the job it applies to is check-only (it runs cargo, every cargo command
+is `check`, `clippy`, `fmt`, `metadata` or `tree`, and no script hands off to
+`make`, a test runner, an interpreter or another script; an MSRV `cargo check`
+job is the usual case), because a job with no nested build has no warm tree to
+inherit. A workflow-level setting counts as harmless only when every job of the
+workflow is check-only. The rule also reports a job whose `setup-rust` step sets
+`export-rustc-wrapper: false` while `RUSTC_WRAPPER` is named nowhere in the
+workflow or job. `setup-rust` exports the wrapper through `GITHUB_ENV` by
+default, which reaches every later step, so the rule does not ask for a
+job-level `env`. The opt-out is documented for nested builds such as trybuild
+fixtures; scope the wrapper to the commands that should use it
+(`RUSTC_WRAPPER="$SCCACHE_PATH" cargo test`) and the job passes. The
+`temporary_patterns` and `exemptions` parameters tune the check; an exemption
+names the repository, workflow and reason.
+
+### Auditing a timed test that builds cold
+
+The `nested-cargo-cold-build` rule finds timed tests that compile every
+dependency inside their own deadline:
+
+```shell
+concordat artefact rule run nested-cargo-cold-build --repo /path/to/checkout
+```
+
+A test that starts a nested build pays for whatever the target directory does
+not already hold. When nothing has filled it, the test body compiles the whole
+dependency graph, runs out of time, and fails an assertion that was sound. The
+timeout names the test and not the cold build, which makes it hard to diagnose.
+leynos/rstest-bdd hit this in three tests (issue 910, fixed by pull request
+916): none built into a temporary directory, and each was the first to fill a
+shared or crate-local target. The rule asks for the fix up front instead of
+detecting a cold build afterwards. It reports:
+
+- **NC-009**: a command in test scope that compiles builds into a private
+  target directory, one derived from a temporary directory (`tempfile::tempdir`,
+  `TempDir`) or unique to the run, so no later run can reuse it. A fixed path
+  under `env::temp_dir()` persists, so it is not private. The target is read
+  from `--target-dir`, `CARGO_TARGET_DIR` and `CARGO_BUILD_TARGET_DIR`, last
+  write winning, and a temporary working directory counts only when the command
+  can inherit no target (an `env_clear()`, or a removal of both variables).
+  Removing `CARGO_TARGET_DIR` alone proves nothing, because
+  `CARGO_BUILD_TARGET_DIR` may still name a shared directory. A command that
+  starts another program is read too when its chain sets a target variable,
+  since that program builds through its own cargo.
+- **NC-010**: a test source compiles in a timed test (a compiling `cargo`
+  command, a `trybuild::TestCases` or `macrotest::expand` use, or a call to a
+  helper the `compiling_calls` parameter names) and the repository declares no
+  preparation outside it. A `cargo` command whose subcommand the reader cannot
+  see counts only in a crate that visibly compiles elsewhere; otherwise it is
+  indeterminate. Prepare the build in a nextest setup script that a
+  `[[profile.*.scripts]]` rule selects for the test, or in a named preparation
+  test in the same crate that stamps its artefacts, with the timed test
+  refusing to run when the stamp is missing. The `preparation_gates` parameter
+  names the preparation functions and test patterns; the defaults are
+  rstest-bdd's (`ensure_prepared` and `nested_fixture_preparation`), and a
+  repository with other names lists them there rather than taking an exemption.
+- **NC-010 per pass**: a pass of the Makefile's `test` target (an unfiltered
+  `cargo nextest run` or `cargo test`) that no preparation of its own flags
+  precedes. A repository that prepares the first pass and runs a second with
+  other features (rstest-bdd's `--no-default-features` leg) leaves the second
+  pass to compile cold. A preparation warms a pass only when its package
+  selection, features, target, profile and `RUSTFLAGS` are equal, and it must
+  be certain to run first. A compile alone (`--no-run`, `build`) does not warm
+  `trybuild` or `macrotest`, which build in their own directory, so a
+  repository with either needs a real run of the nested-build tests before the
+  timed pass, as whitaker's `make warm-test-builds` does. A preparation that
+  exists only inside the suite, under the harness's own timeout, is a warning
+  whatever `severity` says. The package README lists the exact forms the reader
+  models.
+- **EN-001** (indeterminate): a compiling command sets its target from a value
+  the reader cannot follow, such as a function in another file, or a file could
+  not be decoded. The rule says it does not know rather than guessing.
+
+Both checks are `warning` in the shipped parameters, so the estate is surveyed
+before the rule blocks; `severity: error` promotes them. An exemption names a
+repository, an exact file, a rationale and a review trigger, and suppresses
+NC-009 and NC-010 for that file only.
+
+### Auditing why a test spends a real compile
+
+The `nested-cargo-test-builds` rule asks a question the other nested-cargo
+rules leave open: should the test compile at all?
+
+```shell
+concordat artefact rule run nested-cargo-test-builds --repo /path/to/checkout
+```
+
+A real compile is worth its cost when the build is the thing under test. It is
+not when it only feeds test machinery: leynos/rstest-bdd had a test that built
+a scratch crate with `cargo` just to show that its compile counter and report
+writer handled a real count, and it failed under load (pull request 989 deleted
+it). A repository with real compiles in its tests lists each builder in
+`.concordat-nested-builds.toml` (a file at the repository root, because
+`.concordat` is itself the enrolment file):
+
+```toml
+[[builder]]
+path = "tests/ui.rs"
+subject = "compiler-diagnostics"
+covered_by = "nextest-setup"
+```
+
+`function` is optional; leave it out to cover every builder in the file. The
+`subject` is one of a closed list (`compiler-diagnostics`, `macro-expansion`,
+`generated-code`, `cargo-behaviour`, `packaging`, `build-script`, `product-cli`,
+`dependency-graph`), and `covered_by` is `make:<goal>`, `nextest-setup` or
+`test:<name>`. The rule reports:
+
+- **NC-011**: a builder in test scope (a `cargo` or `rustc` spawn, a trybuild or
+  macrotest suite, a `cargo_metadata::MetadataCommand`) with no declaration, or
+  a declaration that matches no builder.
+- **NC-012**: a declaration whose subject is the test infrastructure
+  (`test-harness`, `evidence-writer`, `timeout-machinery`, `preparation-stamp`,
+  `compile-counter`), or a function that writes a scratch manifest into a
+  temporary directory, builds it and uses a name in `harness_paths`. No
+  exemption reaches it; give the harness a synthetic input.
+- **NC-013**: a declared warm-up that does not resolve: `make:<goal>` must be a
+  goal `test` depends on, directly or through other prerequisites, and Make
+  must order it first (it does not order sibling prerequisites, so a sibling
+  that may start the tests has to depend on the goal too); `nextest-setup` must
+  select every binary built from the file; `test:<name>` must be an existing
+  function. A warm-up the reader cannot prove is indeterminate, not a pass: a
+  goal that `test` only calls through `make` in a recipe, an unordered sibling,
+  or a Makefile with an include, `.ONESHELL`, a double-colon rule, a target
+  with two recipes or a variable prerequisite.
+
+A spawn the reader cannot see (`sh -c`, a spawn a macro generates, a helper
+that returns a `Command` whose call site is in another file) is indeterminate,
+never guessed; a helper that runs cargo itself is an undeclared builder. The
+rule ships at `warning` severity; `severity: error` promotes it.
+
+### Auditing pull-request run cancellation
+
+The `pr-run-cancellation` rule keeps a pull request from paying for superseded
+runs:
+
+```shell
+concordat artefact rule run pr-run-cancellation --repo /path/to/checkout
+```
+
+Every push starts a run against the same ref. GitHub's default concurrency
+queue already replaces an older pending run with the newest one in the group
+even when `cancel-in-progress` is false, but a run that is already executing is
+left alone, so the newest push waits behind it and paid work continues on a
+commit nobody will merge. **RC-001** requires a cancelling `concurrency` block
+in every workflow triggered by `pull_request` or `pull_request_target`, at
+workflow level or on every job not disabled with `if: false`, for every
+pull-request event the workflow declares. **RC-002** requires every cancelling
+block's `group` to name the pull request inside a `${{ ... }}` expression.
+`github.event.pull_request.number` keeps different pull requests apart;
+`github.head_ref` is accepted as a marker, but it is the source branch name
+rather than a unique pull-request identity, so two forks using the same branch
+name share a group. A marker written as literal text, including inside a quoted
+string literal, used as a comparison operand, spelled as the prefix of a longer
+property name such as `github.head_ref_name`, or handed to a function that
+returns something else, such as `contains(github.head_ref, 'release')`, is part
+of a constant group and does not count, and an operator applied to any
+enclosing call replaces the value, whether the call discards it, as in
+`contains(format('{0}', github.head_ref), 'release')`, or renders it, as in
+`format('{0}', format('{0}-{1}', github.head_ref, 'ci') == 'release')`.
+Negation and conjunction replace the value too, so `!github.head_ref` and the
+left operand of `&&` do not count. `format` counts only where its literal
+template renders that argument's replacement index:
+`format('ci-{0}', github.head_ref)` names the pull request, and
+`format('ci', github.head_ref)` does not. A marker passed to a call the rule
+does not recognize, one in the separator argument of `join`, whose contribution
+depends on how many elements the array holds, or one rendered through a
+`format` template the rule cannot read, is indeterminate. A static index such as
+`github['head_ref']` counts as the property it names. A group built from a
+value that changes between pushes, such as `github.run_id`, `github['run_id']`
+or `github.sha`, does not cancel because the next push's run never shares it.
+Such a value only counts where the expression renders it, so
+`format('ci-{0}', github.head_ref, github.run_id)` is stable, while
+`format('ci-{0}-{1}', github.head_ref, github.run_id)` is not. A run value
+guarded by a `&&` in its own argument counts only when that guard can render
+it, so `format('{0}-{1}', github.head_ref, false && github.run_id)` is a
+constant group while the same expression with `true` is not, and a run value
+behind a constant-first fallback in its own argument, as in
+`format('{0}', 'ci' || github.run_id)`, is not part of the value either. Every
+branch a pull request can select must name the pull request: the documented
+`github.head_ref || github.run_id` shape is accepted because `github.head_ref`
+is non-empty on a pull request, so the fallback is never selected, and
+`github.head_ref || fromJSON(github.head_ref)` is accepted for the same reason.
+A branch that is provably falsy is skipped too, so `false || github.head_ref`,
+`'' || github.head_ref` and `format('{0}', false || github.head_ref)` still
+name the pull request, while `'ci' || github.head_ref` does not. An
+unrecognized call in a fallback the pull request can reach, such as the
+`fromJSON` branch of
+`github.event_name == 'push' && github.head_ref || fromJSON(github.head_ref)`,
+leaves the identity unreadable and is indeterminate. Each declared event is
+judged on its own, so one expression body may name the pull request for
+`pull_request` and another for `pull_request_target`. A branch guarded by a
+`github.event_name` comparison is judged against every pull-request event the
+workflow declares, so `github.event_name == 'pull_request' && github.head_ref`
+is selected on a `pull_request` run, while
+`github.event_name == 'push' && github.head_ref || 'ci'` falls through to the
+constant `ci`, and `github.event_name == 'push' && github.head_ref` alone
+renders a boolean. A workflow that also declares `pull_request_target`
+therefore fails the `pull_request`-guarded shape, because that guard selects
+`ci` on the other event's run. A guard that excludes every declared event skips
+the branch it protects, so
+`github.event_name == 'push' && github.head_ref || github.run_id` selects the
+run id on a `pull_request` workflow and the group varies. Any other `&&` chain
+is judged by what the rule can prove about every guard in it: a literal `false`
+anywhere makes the whole conjunction a constant, so
+`github.ref && false && github.head_ref` does not name the pull request, while
+a reference GitHub always resolves to a non-empty string (such as `github.ref`,
+`github.sha` or `github.event_name`) selects the value after it, as
+`github.ref && github.head_ref` does. Such a conjunction never falls through,
+so the fallback in `github.ref && github.head_ref || 'ci'` is unreachable and
+the group is compliant. A guard the rule cannot prove truthy or falsy, such as
+`github.event.pull_request.title && github.head_ref` or
+`github.ref == 'refs/heads/main' && github.head_ref`, makes the group
+indeterminate. The chain is read in full wherever it sits, including inside a
+call argument, so `format('{0}', false && github.head_ref)` names nothing, and
+behind an event guard, so
+`github.event_name == 'pull_request' && false && github.head_ref` names nothing
+either. Every enclosing argument is read, so an outer guard also decides an
+inner call: `format('{0}', false && format('{0}', github.head_ref))` names
+nothing, while `format('{0}', github.ref && format('{0}', github.head_ref))`
+does. A `||` nested inside a call argument is that argument's own fallback, so
+a value that changes between runs beside it leaves the group unreadable, and
+the workflow is reported indeterminate. That fallback does not reach a later
+argument, so `format('{0}-{1}', github.workflow || 'ci', github.head_ref)`
+still names the pull request. A block is judged on the events it actually
+cancels, so a conditional block with a constant group is reported even though
+RC-001 also fires for the events it leaves alone. An unreadable identity is
+judged the same way: a call the rule cannot classify on an event the block does
+not cancel does not make the cancelling event's constant group indeterminate.
+Workflow-level and job-level groups are checked independently, because GitHub
+applies both. A job is covered for an event when either level cancels it, so a
+workflow block that cancels `pull_request` runs and a job block that cancels
+`pull_request_target` runs cover that job for both. A job disabled with
+`if: false` is ignored by both checks: it needs no block of its own, and a
+block it does declare is not read, so an unreadable group there reports neither
+a defect nor an indeterminate verdict and cannot suppress RC-001 for the jobs
+that do run. The reference shape is:
+
+```yaml
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+```
+
+A workflow that also runs on `push`, a schedule or a dispatch must fall back to
+`github.run_id`, as above. A shared fallback such as `github.ref` puts every
+push to `main` in one group, and GitHub replaces a pending run in a group with
+a newer one even when `cancel-in-progress` is false, so an intermediate commit
+gets no run. RC-002 reports a cancelling block in such a workflow whose group
+does not carry `github.run_id`. A pull-request-only workflow is not affected.
+
+That event test covers `pull_request`. A workflow triggered by
+`pull_request_target` evaluates it false there, so the rule does not count it
+as cancelling that event's runs. Test that event too:
+
+```yaml
+cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'pull_request_target' }}
+```
+
+`github.head_ref` is the source branch name, not a unique pull-request
+identity: two pull requests from different forks can both use a branch called
+`feature`, and they then share a group. A repository that accepts fork pull
+requests and must not cancel one fork's run against another's should name the
+pull request by number, as the reference shape above does. Naming the pull
+request is necessary but not sufficient for isolation: GitHub concurrency
+groups are repository-wide, so two workflows, or two jobs with their own
+concurrency blocks, that build the same group cancel one another's runs. The
+reference shape's `github.workflow` prefix separates workflows, and a job-level
+block needs its own discriminator. A pull-request number plus a workflow or job
+discriminator avoids both the fork collision and cross-workflow cancellation.
+RC-002 requires only the pull-request identity and does not demand a
+discriminator.
+
+`cancel-in-progress: true` or a trimmed, case-insensitive `"true"` cancels. An
+expression cancels unless the rule can prove it false for the run that matters.
+A trimmed literal-false expression (`${{ false }}`) does not cancel, and
+neither does an expression that is nothing but `github.event_name` tests when
+the declared event fails them: `${{ github.event_name == 'pull_request' }}`
+cancels a `pull_request` run and not a `pull_request_target` run, while the
+two-event guard above cancels both. The declared event also proves a `&&`
+conjunction false when its guard is an event test that excludes that event,
+because `&&` short-circuits: `${{ github.event_name == 'push' && true }}` and
+`${{ github.event_name == 'push' && false }}` do not cancel a `pull_request`
+run, and neither does a `||` chain whose every branch is an event test that
+excludes it, such as
+`${{ github.event_name == 'push' || github.event_name == 'schedule' }}`.
+Everything else keeps the conservative reading: the rule does not evaluate
+arbitrary expressions, so a provably false value in a shape it cannot settle,
+such as `${{ contains(github.event_name, 'push') || false }}`, is treated as
+cancelling rather than reported. An absent value, `false`, `"false"` and the
+string shorthand do not cancel. A workflow triggered only by push, schedule or
+`workflow_call` is not audited. A workflow whose document, trigger, concurrency
+shape, nested-fallback group or unrecognized call cannot be read is
+indeterminate (**EN-001**) rather than passing. Both clauses ship at `warning`
+so the estate can be surveyed first; `severity: error` promotes them. An
+exemption names a repository and an exact workflow, or a whole repository, with
+a rationale and a review trigger; a blank field suppresses nothing, and an
+exemption never suppresses indeterminate evidence. See the
+[rule reference](../platform-standards/canon/lint-rules/pr-run-cancellation/README.md).
+
+### Auditing tool acquisition
+
+The `tool-acquisition` rule keeps CI from compiling a tool it merely consumes.
+Run it with `concordat artefact rule run tool-acquisition --repo <checkout>`.
+
+**TA-001** reports a command whose command word is `cargo install` and that
+names a tool to consume, in a workflow or composite-action `run:` body, a
+Makefile recipe or a script. A source build costs a compile on every run (two
+to four paid runner minutes for `merman-cli`), and `--locked`, `--version` and
+`--git` neither raise nor suppress the finding: an exactly versioned build
+still compiles. The finding names the location, the tool and the shared-actions
+action that replaces the command: `install-nixie` for `merman-cli`, `merman` and
+`nixie`; `install-mdtablefix`; `install-makeutil`; `install-nfpm`; and
+`install-tool` or `cargo binstall --no-confirm --locked <tool>` for any other
+tool. A handwritten `cargo binstall` of a tool that has its own action is
+reported too, because the action carries the pin, the verification and the
+cache; a generic `cargo binstall` is the sanctioned route. Whitaker's tools
+(QG-002) and the Kani and Verus installers (PT-002) belong to their own rules
+and are not reported again here. The sensor anchors on the command word, so an
+indented, chained, `if`-guarded or recipe-prefixed install is reported and an
+`echo`, a quoted argument or a comment that merely mentions it is not.
+`cargo install --path <dir>` builds the repository's own crate from the
+checkout and is exempt, as is the `.github/actions` directory of
+`leynos/shared-actions`, which implements the routes. A file that installs the
+repository's own published crate by name needs an `exemptions` entry naming the
+repository and the exact path, with a rationale and a review trigger; a blank
+field suppresses nothing, and an exemption never suppresses a surface the
+reader cannot decode, which is indeterminate, not a pass. A `--path` outside
+the checkout (absolute, home-relative or climbing out with `..`) is a consumed
+tool, not the repository's own crate. TA-001 and TA-004 ship at `warning`
+severity; `severity: error` promotes them.
+
+**TA-005** reports, as an error, a workflow or composite-action step that
+installs Mermaid CLI (`mmdc`), directly or on demand through `npx`, `bun x` or
+`pnpm dlx`. Delete the step; do not repair its browser download. Diagram checks
+need only the shared-actions `install-nixie` action and
+`nixie --renderer merman`, so the finding stands even when the job already uses
+that action. A job that needs behaviour Merman cannot provide takes a
+`mermaid_cli_exceptions` entry, which covers one named step and states the
+missing behaviour, the reason for the browser and a review trigger. See the
+[rule reference](../platform-standards/canon/lint-rules/tool-acquisition/README.md).
+
+### Auditing prover tooling
+
+The `rust-prover-tooling` rule holds a repository that uses Kani or Verus to
+the estate's one way of getting them:
+
+```shell
+concordat artefact rule run rust-prover-tooling --repo /path/to/checkout
+```
+
+**PT-001** requires one `rust-prover-tools` pin, equal to the estate's
+(`prover_tools_ref`). **PT-002** refuses a workflow step that installs a prover
+itself, directly or through a `make` target whose prerequisites install; a step
+that only runs proofs on an installed toolchain passes. **PT-003** requires the
+shared `install-prover-tools` action to be pinned by a full SHA. **PT-004**
+refuses local installer scripts and **PT-005** tests of prover installation.
+**PT-006** requires a repository that holds proof code (`#[kani::proof]`
+harnesses, `verus!` blocks, or a proc-macro crate that generates harnesses,
+read from the Rust sources with a parser) to have a workflow step that runs the
+proofs, directly, through a `make` target or script, or through a prover-named
+`make` target after the shared install. Proof code that nothing runs is a
+comment, and PT-006 cannot be waived: run the proofs or remove the code. A
+repository that stays on another pin on purpose records an exception in
+`.concordat` under `language.rust.prover_tools.exceptions`, naming the clauses
+(PT-001, PT-002, PT-004), the `pin`, a decision `record`, a rationale and a
+review trigger; it holds while that pin is the pin in the checkout. See the
+[rule reference](../platform-standards/canon/lint-rules/rust-prover-tooling/README.md).
+
+### Auditing Rust development build storage
+
+The `rust-dev-build-footprint` rule keeps default development builds small:
+
+```shell
+concordat artefact rule run rust-dev-build-footprint --repo /path/to/checkout
+```
+
+Set `incremental = false` and `debug = 0` under `[profile.dev]` in each
+governed workspace manifest or Cargo configuration. The rule checks package and
+build-script overrides, compiler flags, nested configurations, and Cargo's
+global incremental override, so an apparently small base profile cannot hide
+larger effective settings. The `-g` compiler alias also enables debug
+information. Exact `workspace.exclude` paths are audited as standalone crates;
+ordinary member profiles remain governed by their workspace. Explicit release
+and custom profiles remain outside its scope.
+
+For dated nightly pins from 2025-06-26 through 2026-07-18, configure Cargo's
+`[unstable] no-embed-metadata = true`. From 2026-07-31 onward, use
+`[unstable] embed-metadata = false`. Cargo must coordinate full metadata
+emission: raw `-Zembed-metadata=no` rustflags can break build-script
+dependencies and are rejected. The native setting covers all targets. The
+intervening 2026-07-19 through 2026-07-30 window and other unknown support are
+indeterminate; stable/beta pins are exempt because stable Cargo ignores
+unstable settings. The nearest repository pin is selected, with
+`rust-toolchain` taking precedence over `rust-toolchain.toml` in the same
+directory. Shadowed ancestor pins do not contribute errors. The audit uses
+repository files alone and needs only `conftest`, with no compiler, network
+access, or live build required. See the
+[rule reference](../platform-standards/canon/lint-rules/rust-dev-build-footprint/README.md)
+for support boundaries, accepted spellings, and examples. Changing settings
+does not remove existing build artefacts.
 
 ### Auditing the Rust build defaults
 
@@ -655,11 +1423,18 @@ workflows whose builds replace them, so it needs `conftest` and `makeutil` on
   another instead of combining them. Backend flags in a target-specific source
   remain local to that target, whereas a backend named by `[build].rustflags`
   is a build-wide default and must survive each target source that replaces it;
-- the Cranelift codegen backend is the development-profile default, or the
-  repository records an exception.
+- the codegen backend follows the `cranelift_policy` parameter. LLVM is the
+  standard and Cranelift an allowed, unrecommended opt-in (ADR-0004, review on
+  14 May 2027), so by default (`optional`) the rule asks for neither the
+  backend nor an exception and does not flag a Cranelift selection. Disable
+  Cranelift by commenting out its selection, not by deleting it: a commented
+  line is no selection. A repository that still configures Cranelift is held to
+  BD-005, BD-007 and BD-008. The value `forbidden` makes any Cranelift
+  selection a BD-004 finding (use it to find selectors), and `required`
+  restores the earlier clause described next.
 
-The backend clause accepts two states. Configure the backend where the
-repository's own suite passes under it:
+Under `required` the backend clause accepts two states. Configure the backend
+where the repository's own suite passes under it:
 
 ```toml
 [unstable]
@@ -766,6 +1541,30 @@ which 0.1.1 never opened.
 - Clauses BD-001 to BD-006 read the same files as before, so their verdicts do
   not change.
 
+Upgrading to rule 0.3.0: a repository can pass where 0.2.1 reported BD-008 or
+report where it did not, in the two Whitaker cases below.
+
+- An installer-managed Whitaker that follows `cd`, `unset` or an environment
+  assignment in an `&&` chain is now recognized as an isolated route, and
+  judged as one (development flags on it are contamination). A recipe that
+  first changes into the parent of the checkout (`cd ..`,
+  `cd "$(dir $(CURDIR))"`) no longer reads as unproved when the checkout's
+  `.cargo/config.toml` selects Cranelift, because Cargo never discovers that
+  file from there. The working directory is tracked in order, so
+  `cd crates && cd ..` is back in the checkout and does not count. A Cranelift
+  selection in the root `Cargo.toml` still does.
+- A repository whose fast route is explicit and kept out of Cargo's
+  auto-discovered configuration on purpose (cuprum's `make dev-*` fragment,
+  ADR-012) records the exception in `.concordat` under
+  `language.rust.build_defaults.exceptions`: the `clauses` it waives, the
+  `route` (a Cargo configuration carrying `-Zthreads=8` in every `rustflags`
+  source and the Linux linker), the `adr` that records the decision, a
+  `rationale` and a `review_trigger`. The route must be a configuration Cargo
+  can load, and the linker must be named only in sources that apply to Linux
+  alone (`cfg(unix)` also reaches macOS). BD-010 reports an exception whose
+  route, record, rationale or trigger is missing, or that names a clause outside
+  `waivable_clauses`, and the clauses keep reporting until it is substantiated.
+
 ### Auditing the spelling gate
 
 The `spelling-config-baseline` package audits a checkout's spelling gate
@@ -819,8 +1618,9 @@ It applies when the checkout has any YAML file, and reports:
 - **YL-001**: a recipe reachable from `lint` runs `yamllint --strict` over a
   `git ls-files` list that names `*.yml` and `*.yaml`, and its exit status
   reaches Make. Write it as
-  `git ls-files -z '*.yml' '*.yaml' | xargs -0 -r $(YAMLLINT) --strict --`.
-  `-d`, `--config-data` and `--no-warnings` are reported.
+  `git ls-files -z '*.yml' '*.yaml' | xargs -0 -r $(YAMLLINT) --strict --`, or
+  buffer the listing in a temporary file (see below). `-d`, `--config-data` and
+  `--no-warnings` are reported.
 - **YL-002**: a recipe reachable from `lint` runs actionlint with a binding
   exit status, and does not switch off its shellcheck integration with an empty
   `-shellcheck=`.
@@ -836,6 +1636,89 @@ It applies when the checkout has any YAML file, and reports:
   commit SHA, and no step installs yamllint, actionlint or shellcheck by hand
   or lints through a third-party action. A job that calls a reusable workflow
   makes the absence of a lint job indeterminate.
+
+A recipe may instead buffer the listing in a temporary file, so the linter runs
+only after Git has enumerated the whole tree:
+
+```make
+yamllint:
+	@tmp=$$(mktemp) || exit 1; \
+	trap 'rm -f "$$tmp"' EXIT; \
+	git ls-files -z '*.yml' '*.yaml' >"$$tmp" && \
+	xargs -0 -r $(YAMLLINT) --strict -- <"$$tmp"
+```
+
+The guarded form is accepted only with one `mktemp` invocation under
+`|| exit N` where `N` makes the recipe fail (plain arguments such as
+`-t yaml.XXXXXX` are allowed, but a separator, redirection or expansion inside
+the substitution is not), the same shell variable on both redirections, `-z` and
+`-0` keeping the listing NUL-delimited, `&&` so a failed enumeration cannot
+reach the linter, and no trap other than the `rm -f` cleanup (which may be
+omitted). `N` must be 1 to 255, because a shell keeps the low eight bits of an
+exit status and `exit 256` succeeds, and a `;` must follow it: with
+`mktemp || exit 1 git ls-files ...`, Git is part of the `exit` argument list,
+so a successful `mktemp` skips the whole list and a failed one makes the shell
+refuse the extra arguments and continue; either way the target can succeed
+without enumerating anything. The `mktemp` arguments are the file-creating
+forms only, because `mktemp -d` makes a directory the listing cannot be written
+through. A Makefile that sets `.ONESHELL` is indeterminate, because the
+target's status is then its last line's and a later line can hide a failed
+enumeration or lint. The pathspecs must be whole arguments after one matching
+outer quote pair is removed, so `*.yml.bak` does not count as `*.yml`, nested
+quoting such as `"'*.yml'"` is refused, and a wildcard must be quoted so the
+shell does not expand it first. `git ls-files` may use only `-z`,
+`-c`/`--cached` and `--full-name`, and `-z` must come before `--`, since after
+it every word is a pathspec and Git writes newline-delimited names. The command
+word must end at the tool name, at a blank or a shell metacharacter, so
+`yamllint-helper` and `yamllint+helper` are different executables; the same
+rule applies to the `mktemp` in the guard, so `mktemp-helper` cannot stand in
+for it. `xargs` may use only `-0`/`--null`, `-r`/`--no-run-if-empty`, `-n`,
+`-L`, `-P` or `-s` with a numeric operand, `-t`/`--verbose` and `-x`/`--exit`;
+anything else is refused, because `-a`/`--arg-file` reads another list,
+`-d`/`--delimiter` replaces the NUL delimiter, `-I`/`-i`/`--replace` stops the
+names being appended, and `--help`, `--show-limits` and `--version` exit
+without running the linter. An option's operand is read where it stands, so
+`xargs -P -0` takes `-0` as the parallelism count and is refused. `xargs`
+options must be spelled in full, since `getopt` accepts abbreviations and
+grouped short options such as `-raother.list`, and the shell removes quotes from
+`--"help"`. The piped form also needs `-0` or `--null`. A `--` must appear
+among the linter's arguments in both forms, because a tracked file can be named
+`-v/notes.yml` and yamllint would read it as its own option and print a version
+instead of linting. A `<` is refused for the same reason: `</dev/null` applies
+to `xargs`, which then reads no names and lets `-r` exit zero. The producer
+must start a command, so `true || git ls-files ... | xargs ...` describes a
+pipeline the shell never runs, and neither does one shown inside a quoted
+argument. A leading `LC_ALL` or `LANG` assignment, a subshell opened at the
+recipe start or after `;` or `&`, and the usual recipe prefixes are command
+positions too, and remain valid; a subshell directly after any pipe is not,
+because a skipped subshell must not count, and another assignment such as
+`GIT_INDEX_FILE` is refused because it changes which index Git reads. The
+`--strict` flag is read from the fed invocation, and that invocation must be
+the one whose exit status reaches Make, so a second
+`yamllint --strict good.yml` does not make an unfed invocation compliant; a
+`--strict` written after `--` is a file name, not an option. An actionlint
+argument with a `$$` expansion, such as `-shellcheck="$${SHELLCHECK}"`, is
+reported as indeterminate, because an empty value switches the integration off
+exactly as an empty literal would. Tool arguments in both forms must be plain
+words. The shell expands them before the command runs, so `$((tmp=0))` can
+point the redirection at another file and `$${YAMLLINT_FLAGS}` can add `--help`
+to the fed invocation. A whole `$(VAR)` the policy cannot resolve stays visible
+and is reported as indeterminate. Quotes are refused because the shell removes
+them, turning `--strict --"help"` into `--help`; `#` is refused because it
+starts a comment that can swallow the redirection; glob characters are refused
+because an unquoted `--*` expands to a file name such as `--help`; and a tool
+name must end at a blank, so `actionlint; echo done` has no actionlint
+arguments and `yamllint+helper` is a different program. A backslash-newline
+continuation is read as the one shell line Make passes it as: it separates
+words only when a blank or separator already precedes the backslash or blanks
+follow the newline. A continuation inside a word joins its neighbours, so
+`'*.yml'` and `'*.yaml'` separated only by a backslash-newline form the one word
+`*.yml*.yaml`, and such a recipe is refused. A recipe that only prints
+`--version`, `--help` or `--list-files` lints nothing, and an option spelling
+outside the set the policy reads is refused, because `argparse` accepts any
+unambiguous prefix: `--he` and `--vers` reach those informational flags. `$$`
+is shell syntax rather than a Make variable, so `$$(mktemp)` is not reported as
+unresolved.
 
 yamllint must run from the repository root, because it resolves `extends:`
 against the current directory.
@@ -876,6 +1759,220 @@ it, a `uv.lock`, or the helper) and reports:
 An `include`, a recovered Makefile parse, an unresolvable variable, or a file
 that cannot be decoded makes the affected check indeterminate rather than
 passing it, even when the checkout shows no other sign of using uv.
+
+### Auditing the duplication gate scope
+
+The `python-duplication-gate` package audits the scope a repository gives the
+shared `df12-duplication` gate in its `[tool.nose]` table:
+
+```shell
+concordat artefact rule run python-duplication-gate --repo /path/to/checkout
+```
+
+It applies when `pyproject.toml` has a `[tool.nose]` table, and reports:
+
+- **NS-001**: `top` is `0`. An unset or positive `top` caps the report, so
+  lower-ranked duplication passes unadjudicated.
+- **NS-002**: no Python file in a test tree is scanned. A test tree is a
+  directory named in the `test_directory_names` parameter (`tests`, `test`,
+  `unittests` by default) below a scan root, or the root itself. Add an
+  `exclude` pattern; patterns are gitignore-style and relative to each scan
+  root, so `tests/**` or `**/tests/**` excludes `pkg/tests` for the root `pkg`,
+  and `pkg/tests/**` does not.
+- **NS-003**: every scan root exists and selects at least one Python file
+  after `exclude`.
+- **NS-004** (indeterminate): `pyproject.toml` or `[tool.nose]` could not be
+  read or has the wrong shape.
+
+No clause can be waived. The rule reads `[tool.nose].exclude` only; a test tree
+hidden by a `.gitignore` inside a root is still reported. See the
+[rule reference](../platform-standards/canon/lint-rules/python-duplication-gate/README.md).
+
+### Auditing the test environment (Rust)
+
+The `rust-test-environment` package audits that a Rust repository's tests
+cannot change the process-wide environment:
+
+```shell
+concordat artefact rule run rust-test-environment --repo /path/to/checkout
+```
+
+It applies when the root has a `Cargo.toml`, and holds each workspace member to
+four rules:
+
+- **TE-001**: the Clippy configuration that applies to the member
+  (`.clippy.toml` or `clippy.toml`, nearest first; a member's own file replaces
+  the root's) lists `std::env::set_var`, `std::env::remove_var` and
+  `std::env::set_current_dir` under `disallowed-methods`.
+- **TE-002**: where the member depends on `temp_env`, `env-lock` or figment's
+  `Jail` (with its `test` feature), the same list names that crate's
+  environment-changing functions.
+- **TE-003**: the lint is suppressed only with
+  `#[expect(clippy::disallowed_methods, reason = "...")]` on the function or
+  statement that needs it. `allow`, a missing reason, an `expect` at crate or
+  module level, and a group `allow` such as `clippy::style` are reported with
+  their file and line. When a site is migrated, rustc reports the leftover
+  `expect` as unfulfilled.
+- **TE-004**: no `[lints.clippy]` table and no `-A` flag in
+  `.cargo/config.toml` lowers the lint.
+
+A file the audit cannot read, or `CLIPPY_CONF_DIR` in `.cargo/config.toml`, is
+reported as indeterminate (EN-001). No clause can be waived. Tests that need an
+environment variable or a working directory pass it in through an injected
+object, or run a subprocess with `Command::env` and `Command::current_dir`. See
+the
+[rule reference](../platform-standards/canon/lint-rules/rust-test-environment/README.md).
+
+### Auditing gate workspace coverage (Rust)
+
+The `gate-workspace-coverage` package audits that every package-selecting
+command a Rust repository's gate runs selects every workspace member:
+
+```shell
+concordat artefact rule run gate-workspace-coverage --repo /path/to/checkout
+```
+
+It applies when the root has a `Cargo.toml` with more than one workspace
+member. Four tools narrow silently, and the rule holds each one the gate runs
+to the same standard: `cargo clippy`, `cargo nextest run`, `cargo test` (with
+`--doc` judged apart) and Whitaker. In a workspace whose root is also a
+package, a bare command selects the root package alone; `default-members` and a
+`-p` list narrow further.
+
+- **GC-001**: the commands of a tool leave members out. The finding names the
+  members, the commands that narrow them, and the fenced examples in
+  `AGENTS.md` and `docs/` that show the same narrowing. Select the workspace
+  with `--workspace` or `--all` (for Whitaker, `--workspace` on either side of
+  the `--`; its own `--all` selects lint libraries), or exempt a crate by name
+  in the rule's parameters with a rationale and a review trigger.
+- **EN-001** (indeterminate): a command the audit cannot place is not guessed.
+  That covers a wrapper script, an unresolved word that could select packages,
+  a command run after `cd` or against another manifest, a matrix computed by an
+  expression, and a Makefile walk that skipped a target.
+
+The gate is the Makefile's `lint` and `test` targets with their prerequisites
+and every workflow and composite-action `run` step, with each matrix entry read
+as a command. GC-001 ships at `error` severity (the `severity` parameter) and
+EN-001 at `warning` (the `indeterminate_severity` parameter). See the
+[rule reference](../platform-standards/canon/lint-rules/gate-workspace-coverage/README.md).
+
+### Auditing Whitaker exclusions
+
+The `whitaker-exclusions` package audits every exclusion in a repository's
+`dylint.toml` files (`excluded_crates`, `excluded_paths` and any other
+`excluded_*` key):
+
+```shell
+concordat artefact rule run whitaker-exclusions --repo /path/to/checkout
+```
+
+- **WX-001**: an exclusion has no reason. Put a comment block directly above the
+  key, or above its table header; a blank line ends the block.
+- **WX-002**: a whole-crate exclusion names a library, binary or test crate the
+  repository governs. Prefer `excluded_paths` for the module that needs it, or
+  name the crate in the rule's `crate_exclusions` parameter with a reason and a
+  review trigger. A crate whose package sits under a fixture or vendored tree
+  needs no entry.
+- **WX-003**: an exclusion names no crate the repository has, so it does
+  nothing. Remove it or correct the name (Whitaker matches rustc crate names:
+  hyphens are underscores; a test target is named after its file, or after its
+  directory for `tests/group/main.rs`, or by its `[[test]] name`).
+- **EN-001** (indeterminate): a file or key the audit could not read or locate.
+
+The audit does not read `dylint.toml` files under `fixtures`, `vendor`,
+`third_party`, `patches`, `templates`, `examples` or `target`, so a clean
+report does not cover exclusions kept there. The rule ships at `warning`
+severity. See the
+[rule reference](../platform-standards/canon/lint-rules/whitaker-exclusions/README.md).
+
+### Auditing test parallelism
+
+The `test-parallelism` package audits that tests and linters run in parallel:
+
+```shell
+concordat artefact rule run test-parallelism --repo /path/to/checkout
+```
+
+- **TP-001**: a `pytest` run has no xdist workers. Add `-n auto` (or the
+  repository's `PYTEST_XDIST_ARGS`), or set `addopts = "-n auto"`.
+- **TP-002**: a Rust test run is pinned to one thread (`--test-threads=1`,
+  `NEXTEST_TEST_THREADS=1`, a nextest test group with `max-threads = 1`).
+  Remove the cap, or name an exemption with the shared resource.
+- **TP-003**: `#[serial]` has no key, or a keyed `#[serial(name)]` has no
+  `stays serial because ...` comment within three lines above it. An unkeyed
+  attribute cannot be exempted.
+- **TP-004**: a `pylint` run has no `--jobs`. Pass `--jobs 0` or set `jobs = 0`.
+- **TP-005** (indeterminate): a file, include or matrix the audit could not
+  read. A command with a word the audit could not resolve is indeterminate
+  under its own id.
+
+Name an exemption in the `exemptions` parameter with the `repository`, the
+`site` (`Makefile:<target>`, `<workflow path>:<job>`,
+`.config/nextest.toml:<group>`, or for TP-003 the source path or
+`serial(<key>)`) and a `reason` naming what the run shares. A blank reason
+voids the entry. The rule ships at `warning` severity. See the
+[rule reference](../platform-standards/canon/lint-rules/test-parallelism/README.md).
+
+### Auditing Rust lint tables
+
+The `rust-lint-tables` package audits that every Cargo package a repository
+owns compiles under the estate's Rust lint baseline (Clippy, rustc and rustdoc
+tables):
+
+```shell
+concordat artefact rule run rust-lint-tables --repo /path/to/checkout
+```
+
+It covers a workspace designed as one, a workspace grown from a single crate
+and a standalone crate such as a PyO3 extension in `rust_extension/`: it walks
+every `Cargo.toml` outside fixture and vendored trees and resolves each
+package's levels the way Cargo does, so a member that never sets
+`[lints] workspace = true` is reported even when the workspace table is
+complete.
+
+- **LT-001**: a package has no lint tables that apply to it. The finding says
+  which of three cases it is and the two-line fix.
+- **LT-002**: its tables miss or weaken a baseline entry. The finding lists each
+  lint with the level it should have.
+- **LT-003**: `unsafe_code` is not `forbid` and the package is not a named
+  boundary crate.
+- **LT-004**: a boundary crate does not set `deny`, has no Miri command the gate
+  reaches, or names no ADR.
+- **EN-001** (indeterminate): a manifest or gate file the audit could not read.
+
+The baseline is paste-ready data in the rule package (`data/baseline.toml`).
+Divergences are allowed only through the rule's `exemptions` parameter, each
+with a reason and a review trigger. The rule ships at `warning` severity. See
+the
+[rule reference](../platform-standards/canon/lint-rules/rust-lint-tables/README.md).
+
+### Auditing gate lint coverage
+
+The `gate-lint-coverage` package audits what a Rust repository's lint gate
+checks, per Cargo surface (a workspace root, or a package outside any workspace
+such as a PyO3 extension in `rust_extension/`). `gate-workspace-coverage` asks
+which packages the commands select; this asks the rest:
+
+```shell
+concordat artefact rule run gate-lint-coverage --repo /path/to/checkout
+```
+
+- **LC-001**: Clippy or Whitaker does not check all targets. Add
+  `--all-targets`.
+- **LC-002**: the features the tool's commands check do not cover the default
+  set and every declared feature. Add an `--all-features` run, or a lane for
+  each.
+- **LC-003**: a command does not deny warnings. Set `RUSTFLAGS="-D warnings"`
+  (or `RUSTDOCFLAGS` for `cargo doc`) on the command or export it.
+- **LC-004**: `make lint` does not reach `cargo doc --no-deps` over the whole
+  of a surface that holds a library, with `RUSTDOCFLAGS` denying warnings.
+- **EN-001** (indeterminate): a lane list built by a script, an unresolved word
+  among the arguments, a command the audit could not place, or a file it could
+  not read. The tool on that surface is not judged.
+
+A tool the gate does not run on a surface is not required. The rule ships at
+`warning` severity. See the
+[rule reference](../platform-standards/canon/lint-rules/gate-lint-coverage/README.md).
 
 ### Auditing documentation presence (Python and Rust)
 
@@ -1145,14 +2242,40 @@ concordat artefact rule run markdown-formatting-baseline --repo .
 append-only campaign ledger `docs/parabellum/ledger.jsonl`:
 
 ```shell
-uv run python -m scripts.parabellum_sweep [--only a,b] [--limit N] [--force]
-uv run python -m scripts.parabellum_sweep report
+uv run python -m scripts.parabellum_sweep \
+  [--only a,b] [--limit N] [--force] [--package PACKAGE]
+uv run python -m scripts.parabellum_sweep report [--package PACKAGE] [--output PATH]
 ```
 
-A repository already ledgered at its current head commit is skipped unless
-`--force` is given, so an interrupted sweep resumes by re-running the same
-command. The `report` subcommand regenerates
-`docs/parabellum/baseline-report.md` from the ledger.
+`--package` selects the rule package to audit and defaults to
+`rust-makefile-baseline`. Any installed package works, which is how a survey
+campaign shares the ledger with the baseline without disturbing it:
+
+```shell
+uv run python -m scripts.parabellum_sweep \
+  --package nested-cargo-offline-tests --limit 5
+uv run python -m scripts.parabellum_sweep report \
+  --package nested-cargo-offline-tests --output nested-cargo-survey.md
+```
+
+A survey report must name its output path. The default is the checked-in
+`docs/parabellum/baseline-report.md`, so `report --package <survey>` without
+`--output` is refused with exit code 2 rather than silently replacing the
+baseline with another package's figures. A survey report is also titled
+"`<package>` survey report" rather than "baseline report", since both are
+generated from the same shared ledger.
+
+A repository already ledgered at its current head commit **under the same
+package and package version** is skipped unless `--force` is given, so an
+interrupted sweep resumes by re-running the same command. Records written by
+another package never satisfy the check, and bumping a package's manifest
+version re-opens every repository it had covered, because a policy change can
+change the verdict for the same commit. The `report` subcommand regenerates a
+report from the ledger, filtering to the selected package before choosing each
+repository's latest record. It reports both occurrence counts and, per rule,
+the number of distinct repositories with noncompliant evidence, the number with
+indeterminate-only evidence, and how many would fail if the package's findings
+were promoted to error severity.
 
 ## Previewing and applying estate changes
 
@@ -1476,6 +2599,23 @@ enforces the squash-only merge strategy (RS-002). The stack consumes
 `platform-standards/tofu/inventory/repositories.yaml`, which now includes the
 non-production `test-case/squash-only-standard` record, so operators can
 rehearse changes without touching production.
+
+Besides squash-only merging, the repository module fixes the squash commit
+title and message to the pull request title and body as defaults. They are not
+a safeguard against CI-skip directives, because a pull request body or an
+edited merge message can still carry one. It also enables auto-merge and the
+suggestion to update pull request branches, and sets the repository's Actions
+workflow permissions to read and write with Actions allowed to approve pull
+request reviews. The Auditor reports drift from the first group as RS-002 and
+from the Actions permissions as RS-004; RS-004 needs a token with repository
+administration read, and a refused read is one warning, not a failed audit.
+
+Read and write workflow permissions plus Actions approvals are the repository
+owner's trade-off, and workflows should still declare narrow `permissions:`
+blocks. GitHub has no setting that makes rebase the default way to update a
+branch, so rebase is the recommended method and only the suggestion to update
+is enforced. The module and the root stack require OpenTofu GitHub provider
+`>= 6.12, < 6.13`; the lock files hold 6.12.1.
 
 1. Set a placeholder GitHub token so the provider schema loads without reaching
    the API:

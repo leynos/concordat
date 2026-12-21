@@ -21,7 +21,121 @@ finding(verdict, path, message) := {
   "msg": message,
 }
 
-workflows := object.get(input, "workflows", [])
+raw_workflows := object.get(input, "workflows", [])
+
+# A workflow that tests the CodeScene actions themselves may invoke them from a
+# pull-request or dispatch workflow. An exemption is a reviewed record naming
+# the repository, the exact workflow, the reason and the event that sends it
+# back for review; a blank field is not a record and suppresses nothing. It
+# covers only the two clauses that keep CodeScene calls off pull-request CI
+# and in a main-only workflow: token placement, the installer digest and the
+# rest stay audited.
+default exemptions := []
+
+exemptions := data.parameters.exemptions
+
+default repository_name := null
+
+repository_name := name if {
+  is_object(input.repository)
+  name := object.get(input.repository, "name", null)
+}
+
+repository_identity_usable if {
+  is_string(repository_name)
+  trim_space(repository_name) != ""
+}
+
+is_exempt(path) if {
+  repository_identity_usable
+  some exemption in exemptions
+  is_object(exemption)
+  repository := object.get(exemption, "repository", null)
+  is_string(repository)
+  repository == repository_name
+  exempted_path := object.get(exemption, "path", null)
+  is_string(exempted_path)
+  exempted_path == path
+  rationale := object.get(exemption, "rationale", null)
+  is_string(rationale)
+  trim_space(rationale) != ""
+  review_trigger := object.get(exemption, "review_trigger", null)
+  is_string(review_trigger)
+  trim_space(review_trigger) != ""
+}
+
+# A job that calls a workflow of the same repository (`uses:
+# ./.github/workflows/<file>`) hides that workflow's jobs behind one name. The
+# envelope already holds every workflow of the checkout, so such a call is
+# resolved by reading the callee's jobs as the caller's own, under the
+# caller's triggers: a `workflow_call` document has none of its own. The
+# expansion runs three levels deep. A call that is still unresolved after
+# that, because the file is absent, the target is another repository, or the
+# chain loops or runs deeper, stays a reusable job and is reported by name.
+local_workflow_prefix := "./.github/workflows/"
+
+local_call_path(job) := path if {
+  is_object(job)
+  uses := object.get(job, "uses", null)
+  is_string(uses)
+  startswith(uses, local_workflow_prefix)
+  not contains(uses, "@")
+  path := trim_prefix(uses, "./")
+}
+
+callee_jobs(pool, path) := jobs if {
+  some candidate in pool
+  is_object(candidate)
+  object.get(candidate, "path", null) == path
+  jobs := workflow_jobs(candidate)
+}
+
+resolved_calls(workflow, pool) := {name: jobs |
+  caller_jobs := workflow_jobs(workflow)
+  some name, job in caller_jobs
+  path := local_call_path(job)
+  jobs := callee_jobs(pool, path)
+}
+
+expand_workflow(workflow, pool) := workflow if {
+  not is_object(workflow)
+}
+
+expand_workflow(workflow, pool) := workflow if {
+  is_object(workflow)
+  count(resolved_calls(workflow, pool)) == 0
+}
+
+expand_workflow(workflow, pool) := expanded if {
+  is_object(workflow)
+  calls := resolved_calls(workflow, pool)
+  count(calls) > 0
+  kept := {name: job |
+    some name, job in workflow_jobs(workflow)
+    not calls[name]
+  }
+  inlined := {sprintf("%s/%s", [call_name, inner_name]): inner_job |
+    some call_name, inner_jobs in calls
+    some inner_name, inner_job in inner_jobs
+  }
+  # `object.union` merges deeply, so the old `jobs` must be removed first or
+  # the resolved call would survive beside its own expansion.
+  parsed := object.union(
+    object.remove(workflow_parsed(workflow), ["jobs"]),
+    {"jobs": object.union(kept, inlined)},
+  )
+  expanded := object.union(object.remove(workflow, ["parsed"]), {"parsed": parsed})
+}
+
+expand_all(pool) := [expand_workflow(workflow, pool) | some workflow in pool]
+
+workflows_level_one := expand_all(raw_workflows) if is_array(raw_workflows)
+
+workflows_level_two := expand_all(workflows_level_one) if is_array(raw_workflows)
+
+workflows := expand_all(workflows_level_two) if is_array(raw_workflows)
+
+workflows := raw_workflows if not is_array(raw_workflows)
 
 envelope_ok if {
   input.schema_version == 1
@@ -345,21 +459,57 @@ has_ratcheting_coverage(workflow) if {
   ratcheting_coverage_step(step)
 }
 
+has_ratcheting_coverage(workflow) if {
+  jobs := workflow_jobs(workflow)
+  some name in object.keys(jobs)
+  job_has_ratcheting_coverage(jobs[name])
+}
+
+# A step whose ratchet is on, or switched by the matrix, carries a baseline.
+ratchet_candidate_step(step) if ratcheting_coverage_step(step)
+
+ratchet_candidate_step(step) if matrix_ratchet_key(step)
+
+# A step whose `if` is the literal false, or the expression `${{ false }}`,
+# never runs, so its ratchet is not one.
+step_never_runs(step) if falsey(object.get(step, "if", null))
+
+step_never_runs(step) if {
+  condition := object.get(step, "if", null)
+  is_string(condition)
+  regex.match(`^\s*\$\{\{\s*false\s*\}\}\s*$`, lower(condition))
+}
+
 ratcheting_coverage_step(step) if {
+  not step_never_runs(step)
   inputs := object.get(step, "with", {})
   value := object.get(inputs, "with-ratchet", null)
   value == true
 }
 
 ratcheting_coverage_step(step) if {
+  not step_never_runs(step)
   inputs := object.get(step, "with", {})
   object.get(inputs, "with-ratchet", null) == "true"
 }
 
-has_unratcheted_coverage(workflow) if {
-  some step in workflow_steps(workflow)
+# The shared action keeps one baseline per job, so a job with several coverage
+# steps ratchets on one of them. A pull-request job that generates coverage
+# without any ratcheting step lacks the ratchet; its sibling steps need none.
+job_has_coverage_step(job) if {
+  is_object(job)
+  steps := object.get(job, "steps", null)
+  is_array(steps)
+  some step in steps
+  is_object(step)
   is_coverage_step(step)
-  not ratcheting_coverage_step(step)
+}
+
+has_unratcheted_coverage(workflow) if {
+  jobs := workflow_jobs(workflow)
+  some name in object.keys(jobs)
+  job_has_coverage_step(jobs[name])
+  not job_has_ratcheting_coverage(jobs[name])
 }
 
 has_codescene_step(workflow) if {
@@ -403,7 +553,8 @@ has_explicit_upload(workflow) if {
 has_token_reference(value) if {
   some _, descendant in walk(value)
   is_string(descendant)
-  contains(descendant, "CS_ACCESS_TOKEN")
+  # GitHub reads secret names without regard to case.
+  contains(upper(descendant), "CS_ACCESS_TOKEN")
 }
 
 has_token(environment) if {
@@ -447,6 +598,15 @@ workflow_exposes_token(workflow) if {
   has_token_input(inputs)
 }
 
+# A `run` body naming the token puts the secret in a shell process that code
+# a pull request controls can read, so it counts as receiving the token.
+workflow_exposes_token(workflow) if {
+  some step in workflow_steps(workflow)
+  run := object.get(step, "run", null)
+  is_string(run)
+  has_token_reference(run)
+}
+
 workflow_exposes_token(workflow) if {
   some step in workflow_steps(workflow)
   is_codescene_step(step)
@@ -471,13 +631,14 @@ coverage_identity_published(step) if {
   qualifying_main_coverage_publisher(workflow)
   some publisher_step in workflow_steps(workflow)
   is_coverage_step(publisher_step)
-  ratcheting_coverage_step(publisher_step)
+  ratchet_candidate_step(publisher_step)
   coverage_identity(publisher_step) == coverage_identity(step)
 }
 
 has_unmatched_pr_coverage_identity(workflow) if {
   some step in workflow_steps(workflow)
   is_coverage_step(step)
+  ratchet_candidate_step(step)
   not coverage_identity_published(step)
 }
 
@@ -514,68 +675,16 @@ has_publishing_coverage(workflow) if {
 }
 
 # --------------------------------------------------------------------------
-# Clause 2: the single main publisher is guarded and serialized.
+# Clause 2: the single main publisher is serialized, and the token is named
+# only in the credential-check step and the upload's access-token input.
 # --------------------------------------------------------------------------
 
-# Each pattern must match one whole conjunct, not a substring of the
-# condition: `x && github.ref == 'refs/heads/main' || y` contains the
-# comparison while making it optional.
-main_ref_guard_patterns := [
-  `^[(]*[[:space:]]*github\.ref[[:space:]]*==[[:space:]]*['"]refs/heads/main['"][[:space:]]*[)]*$`,
-  `^[(]*[[:space:]]*['"]refs/heads/main['"][[:space:]]*==[[:space:]]*github\.ref[[:space:]]*[)]*$`,
-]
-
-step_condition(step) := condition if {
-  condition := object.get(step, "if", "")
-  is_string(condition)
-}
-
-# The expression inside an optional `${{ }}` wrapper, which GitHub accepts
-# around a step condition or leaves out.
-guard_expression(condition) := expression if {
-  trimmed := trim_space(condition)
-  wrapped_guard(trimmed)
-  expression := trim_space(trim_suffix(trim_prefix(trimmed, "${{"), "}}"))
-}
-
-guard_expression(condition) := trim_space(condition) if {
-  trimmed := trim_space(condition)
-  not wrapped_guard(trimmed)
-}
-
-wrapped_guard(trimmed) if {
-  startswith(trimmed, "${{")
-  endswith(trimmed, "}}")
-}
-
-# A disjunction anywhere outside a quoted string makes every conjunct beside
-# it optional, so a condition carrying one guards nothing. Quoted literals are
-# blanked first so that `'a||b'` is not mistaken for an operator.
-guard_has_disjunction(condition) if {
-  unquoted := regex.replace(condition, `'[^']*'|"[^"]*"`, "''")
-  contains(unquoted, "||")
-}
-
-guard_conjuncts(condition) := [trim_space(part) |
-  some part in split(guard_expression(condition), "&&")
-]
-
-step_guarded_on_main_ref(step) if {
-  condition := step_condition(step)
-  not guard_has_disjunction(condition)
-  some conjunct in guard_conjuncts(condition)
-  some pattern in main_ref_guard_patterns
-  regex.match(pattern, conjunct)
-}
-
-# The credential guard is the output of a check step: GitHub evaluates the
-# expression below before the shell starts, so the token enters no process
-# and no step's `env`. A condition that names the token itself needs it bound
-# in `env`, which the composite upload action hands to every nested step, so
-# that older shape no longer counts as a guard. The check must precede the
-# upload in the same job; an output from a different job or an arbitrary
-# shell expression proves nothing. It carries no `if:`, since a skipped check
-# leaves the upload skipping forever, and no `env`.
+# The credential-check step is one of the two places that may name the token:
+# GitHub evaluates the expression below before the shell starts, so the token
+# enters no process and no step's `env`. The rule does not require such a
+# step or a guard on the upload; it only recognises the step so that its
+# command is not reported as a stray reference. The step carries no `if:` and
+# no `env`.
 token_availability_run := `echo "available=${{ secrets.CS_ACCESS_TOKEN != '' }}" >> "$GITHUB_OUTPUT"`
 
 token_secret_input := "${{ secrets.CS_ACCESS_TOKEN }}"
@@ -598,23 +707,9 @@ passes_token_secret(step) if {
   object.get(inputs, "access-token", "") == token_secret_input
 }
 
-upload_guarded_on_token(workflow, job_name, upload_index) if {
-  jobs := workflow_jobs(workflow)
-  steps := jobs[job_name].steps
-  upload := steps[upload_index]
-  passes_token_secret(upload)
-  condition := step_condition(upload)
-  not guard_has_disjunction(condition)
-  some producer_index
-  producer := steps[producer_index]
-  producer_index < upload_index
-  token_check_step(producer)
-  some conjunct in guard_conjuncts(condition)
-  conjunct == sprintf("steps.%s.outputs.available == 'true'", [producer.id])
-}
-
-# Clause 5: an uploader names the token in exactly two places, the check
-# step's command and the upload action's `access-token` input. A `run` body
+# Clause 5: an uploader names the token only in two kinds of place, the check
+# step's command and the `access-token` input of a CodeScene action step
+# whose value is exactly the secret (any mode). A `run` body
 # interpolating it puts the secret in a shell process that checked-out code
 # can read, an `env` binding at any level reaches every step beneath it, and
 # another action's input hands it across a boundary nobody approved. Every
@@ -684,8 +779,6 @@ publisher_paths := {path |
 # Clause 3: the removed installer digest is gone from every workflow.
 # --------------------------------------------------------------------------
 
-codescene_digest_variable := "CODESCENE_CLI_SHA256"
-
 codescene_installer_script := "install-cs-coverage-tool.sh"
 
 passes_installer_checksum(workflow) if {
@@ -693,21 +786,6 @@ passes_installer_checksum(workflow) if {
   inputs := object.get(step, "with", {})
   is_object(inputs)
   "installer-checksum" in object.keys(inputs)
-}
-
-references_digest_variable(workflow) if {
-  parsed := workflow_parsed(workflow)
-  walk(parsed, [_, value])
-  is_string(value)
-  contains(value, codescene_digest_variable)
-}
-
-references_digest_variable(workflow) if {
-  parsed := workflow_parsed(workflow)
-  walk(parsed, [path, _])
-  some element in path
-  is_string(element)
-  contains(element, codescene_digest_variable)
 }
 
 # Narrow by construction: a step that both fetches the CodeScene installer
@@ -796,9 +874,105 @@ job_platform(job) := platform if {
 # them agree; that concludes nothing the document does not already say. A
 # mixed expression, or one naming a label this rule does not recognize, stays
 # indeterminate rather than being guessed.
+#
+# Only a literal in value position can be selected: one that directly follows
+# `&&`, `||` or the opening `${{`. A literal beside a comparison or inside a
+# call (`github.actor == 'dependabot[bot]'`) is an operand, not a runner.
 expression_literals(text) := {literal |
-  some raw in regex.find_n(`'[^']*'`, text, -1)
+  some match in regex.find_n(`(?:&&|\|\||\$\{\{)\s*'[^']*'`, text, -1)
+  some raw in regex.find_n(`'[^']*'`, match, 1)
   literal := lower(trim(raw, "'"))
+}
+
+# A `matrix.<key>` reference in value position names the runner each matrix
+# leg sets. When the job's ratchet is switched by the matrix, only the legs
+# that ratchet decide the platform that must also run on the trunk. A leg's
+# value may itself be an expression, read the same way.
+matrix_legs(job) := legs if {
+  strategy := object.get(job, "strategy", {})
+  is_object(strategy)
+  matrix := object.get(strategy, "matrix", {})
+  is_object(matrix)
+  # Only a matrix made of `include` entries is read; an axis or an `exclude`
+  # would need GitHub's full expansion and override rules, so it is left
+  # unresolved rather than guessed.
+  every key in object.keys(matrix) {
+    key == "include"
+  }
+  legs := object.get(matrix, "include", [])
+  is_array(legs)
+}
+
+ratchet_switch_keys(job) := {key |
+  some step in object.get(job, "steps", [])
+  is_object(step)
+  is_coverage_step(step)
+  key := matrix_ratchet_key(step)
+}
+
+job_has_literal_ratchet(job) if {
+  some step in object.get(job, "steps", [])
+  is_object(step)
+  is_coverage_step(step)
+  ratcheting_coverage_step(step)
+}
+
+# A leg ratchets when any coverage step does: an unconditional ratchet covers
+# every leg; otherwise a leg ratchets when it sets any switch key true.
+platform_legs(job) := [leg |
+  some leg in matrix_legs(job)
+  is_object(leg)
+  leg_ratchets(job, leg)
+]
+
+leg_ratchets(job, _) if job_has_literal_ratchet(job)
+
+leg_ratchets(job, leg) if {
+  not job_has_literal_ratchet(job)
+  some key in ratchet_switch_keys(job)
+  object.get(leg, key, null) in {true, "true"}
+}
+
+leg_ratchets(job, _) if {
+  not job_has_literal_ratchet(job)
+  count(ratchet_switch_keys(job)) == 0
+}
+
+matrix_value_literals(raw) := expression_literals(raw) if contains(raw, "${{")
+
+matrix_value_literals(raw) := {lower(raw)} if not contains(raw, "${{")
+
+matrix_refs(label) := {key |
+  some match in regex.find_all_string_submatch_n(`(?:&&|\|\||\$\{\{)\s*matrix\.([A-Za-z_][A-Za-z0-9_-]*)`, label, -1)
+  key := match[1]
+}
+
+matrix_values_for(job, key) := {value |
+  some leg in platform_legs(job)
+  raw := object.get(leg, key, null)
+  is_string(raw)
+  some value in matrix_value_literals(raw)
+}
+
+unresolved_matrix_ref(job) if {
+  some label in runner_labels(job)
+  some key in matrix_refs(label)
+  count(matrix_values_for(job, key)) == 0
+}
+
+# A relevant leg whose value is missing, not a string, or an expression with no
+# recognised literal leaves the platform undecided, so it is not discarded.
+unresolved_matrix_ref(job) if {
+  some label in runner_labels(job)
+  some key in matrix_refs(label)
+  some leg in platform_legs(job)
+  not leg_value_resolves(leg, key)
+}
+
+leg_value_resolves(leg, key) if {
+  raw := object.get(leg, key, null)
+  is_string(raw)
+  count(matrix_value_literals(raw)) > 0
 }
 
 expression_values(job) := values if {
@@ -807,10 +981,52 @@ expression_values(job) := values if {
   values := {value |
     some label in labels
     some value in expression_literals(label)
+  } | {value |
+    some label in labels
+    some key in matrix_refs(label)
+    some value in matrix_values_for(job, key)
+  }
+}
+
+# An arm of a `||` chain selects a runner when it is a string literal or a
+# matrix value (resolved from the legs above), either alone or behind a
+# condition (`cond && 'label'`), which is how the estate writes its fork
+# fallback. A bare variable or context arm (`vars.RUNNER || 'x'`) may select
+# anything, so its literal default does not conclude the platform.
+selecting_operand := `('L'|matrix\.[A-Za-z_][A-Za-z0-9_-]*)`
+
+selecting_arm(arm) if regex.match(sprintf(`^%s$`, [selecting_operand]), trim_space(arm))
+
+selecting_arm(arm) if regex.match(sprintf(`&&[[:space:]]*%s$`, [selecting_operand]), trim_space(arm))
+
+# Literals collapse to `'L'` and parenthesised groups to `()` (to a nesting of
+# three), so an `||` inside a condition or a quoted label is not an arm break.
+blank_group(text) := regex.replace(text, `\([^()]*\)`, "()")
+
+expression_body(label) := body if {
+  matches := regex.find_all_string_submatch_n(`^[[:space:]]*\$\{\{(.*)\}\}[[:space:]]*$`, label, 1)
+  literal_free := regex.replace(matches[0][1], `'[^']*'`, "'L'")
+  body := blank_group(blank_group(blank_group(literal_free)))
+}
+
+label_selects_literals(label) if not contains(label, "${{")
+
+label_selects_literals(label) if {
+  body := expression_body(label)
+  every arm in split(body, "||") {
+    selecting_arm(arm)
+  }
+}
+
+expression_selects_literals(job) if {
+  every label in runner_labels(job) {
+    label_selects_literals(label)
   }
 }
 
 job_platform(job) := platform if {
+  not unresolved_matrix_ref(job)
+  expression_selects_literals(job)
   values := expression_values(job)
   count(values) > 0
   classified := {value | some value in values; label_platform(value)}
@@ -828,6 +1044,33 @@ job_has_ratcheting_coverage(job) if {
   is_object(step)
   is_coverage_step(step)
   ratcheting_coverage_step(step)
+}
+
+# A ratchet switched by the job's matrix (`with-ratchet: ${{ matrix.ratchet }}`)
+# ratchets on every leg whose entry sets that key true. The job ratchets when
+# at least one leg does. A step that never runs switches nothing.
+matrix_ratchet_key(step) := key if {
+  not step_never_runs(step)
+  inputs := object.get(step, "with", {})
+  value := object.get(inputs, "with-ratchet", null)
+  is_string(value)
+  parts := regex.find_all_string_submatch_n(`^\$\{\{\s*matrix\.([A-Za-z_][A-Za-z0-9_-]*)\s*\}\}$`, value, 1)
+  key := parts[0][1]
+}
+
+job_has_ratcheting_coverage(job) if {
+  is_object(job)
+  steps := object.get(job, "steps", null)
+  is_array(steps)
+  some step in steps
+  is_object(step)
+  is_coverage_step(step)
+  key := matrix_ratchet_key(step)
+  legs := object.get(object.get(object.get(job, "strategy", {}), "matrix", {}), "include", [])
+  is_array(legs)
+  some leg in legs
+  is_object(leg)
+  object.get(leg, key, null) in {true, "true"}
 }
 
 ratcheting_coverage_jobs(workflow) := {name |
@@ -904,6 +1147,7 @@ deny contains f if {
   has_pr_trigger(workflow)
   not unsupported_workflow(workflow)
   has_codescene_step(workflow)
+  not is_exempt(workflow_path(workflow))
   f := finding("noncompliant", workflow_path(workflow), "pull-request workflow invokes CodeScene")
 }
 
@@ -943,6 +1187,7 @@ deny contains f if {
   not unsupported_workflow(workflow)
   not has_pr_trigger(workflow)
   not main_only_trigger(workflow)
+  not is_exempt(workflow_path(workflow))
   f := finding("noncompliant", workflow_path(workflow), "CodeScene publication is not restricted to a main-only workflow")
 }
 
@@ -963,36 +1208,6 @@ deny contains f if {
   f := finding("noncompliant", workflow_path(workflow), "pull-request coverage does not set publish-artefact false")
 }
 
-# Clause 2: the publisher's upload step is guarded on the trunk ref, because
-# a workflow_dispatch selects a ref the push filter says nothing about.
-deny contains f if {
-  envelope_ok
-  some workflow in workflows
-  qualifying_main_coverage_publisher(workflow)
-  some step in workflow_steps(workflow)
-  is_upload_step(step)
-  not step_guarded_on_main_ref(step)
-  f := finding("noncompliant", workflow_path(workflow), "CodeScene upload step is not guarded on github.ref == 'refs/heads/main'")
-}
-
-deny contains f if {
-  envelope_ok
-  some workflow in workflows
-  qualifying_main_coverage_publisher(workflow)
-  jobs := workflow_jobs(workflow)
-  some job_name in object.keys(jobs)
-  job := jobs[job_name]
-  is_object(job)
-  steps := object.get(job, "steps", [])
-  is_array(steps)
-  some upload_index
-  step := steps[upload_index]
-  is_object(step)
-  is_upload_step(step)
-  not upload_guarded_on_token(workflow, job_name, upload_index)
-  f := finding("noncompliant", workflow_path(workflow), "CodeScene upload step is not guarded on the CS_ACCESS_TOKEN credential")
-}
-
 deny contains f if {
   envelope_ok
   some workflow in workflows
@@ -1000,98 +1215,6 @@ deny contains f if {
   has_explicit_upload(workflow)
   some path in stray_token_paths(workflow)
   f := finding("noncompliant", workflow_path(workflow), sprintf("CodeScene uploader names CS_ACCESS_TOKEN outside the check step's command and the upload's access-token input, at %s", [path]))
-}
-
-# The token lives as a secret of the `codescene` environment, whose branch
-# policy admits `main` alone. A branch copy of the publisher, dispatched by
-# anyone who can push, then runs without the secret: the ref guard stops the
-# upload, and the environment stops the token being readable at all. The ref
-# guard stays as defence in depth. So the job holding the upload step
-# declares that environment, by its exact name, and no other job does:
-# another job declaring it could read the token, and a pull-request lane
-# never needs it.
-codescene_environment := "codescene"
-
-job_environment(job) := name if {
-  name := object.get(job, "environment", null)
-  is_string(name)
-}
-
-job_environment(job) := name if {
-  declared := object.get(job, "environment", null)
-  is_object(declared)
-  name := object.get(declared, "name", null)
-  is_string(name)
-}
-
-# GitHub resolves environment names case-insensitively, so `CodeScene` is
-# the same secret-bearing environment and is read as a declaration of it.
-declares_codescene_environment(job) if {
-  lower(trim_space(job_environment(job))) == codescene_environment
-}
-
-job_uploads(job) if {
-  steps := object.get(job, "steps", null)
-  is_array(steps)
-  some step in steps
-  is_object(step)
-  is_upload_step(step)
-}
-
-deny contains f if {
-  envelope_ok
-  some workflow in workflows
-  not unsupported_workflow(workflow)
-  not has_pr_trigger(workflow)
-  jobs := workflow_jobs(workflow)
-  some name, job in jobs
-  is_object(job)
-  job_uploads(job)
-  not declares_codescene_environment(job)
-  f := finding("noncompliant", workflow_path(workflow), sprintf("CodeScene upload job %q does not declare environment: codescene", [name]))
-}
-
-deny contains f if {
-  envelope_ok
-  some workflow in workflows
-  not unsupported_workflow(workflow)
-  not has_pr_trigger(workflow)
-  jobs := workflow_jobs(workflow)
-  some name, job in jobs
-  is_object(job)
-  declares_codescene_environment(job)
-  not job_uploads(job)
-  f := finding("noncompliant", workflow_path(workflow), sprintf("job %q declares environment codescene but holds no CodeScene upload step", [name]))
-}
-
-deny contains f if {
-  envelope_ok
-  some workflow in workflows
-  not unsupported_workflow(workflow)
-  has_pr_trigger(workflow)
-  jobs := workflow_jobs(workflow)
-  some name, job in jobs
-  is_object(job)
-  declares_codescene_environment(job)
-  f := finding("noncompliant", workflow_path(workflow), sprintf("pull-request workflow job %q declares environment codescene", [name]))
-}
-
-# The command line reads the token from its environment, so a direct upload
-# cannot keep it to the two sanctioned places. The action binds the token
-# itself from its `access-token` input: it is the one sanctioned route.
-direct_cli_upload(step) if {
-  run := object.get(step, "run", "")
-  is_string(run)
-  regex.match(codescene_cli_upload_pattern, run)
-}
-
-deny contains f if {
-  envelope_ok
-  some workflow in workflows
-  not unsupported_workflow(workflow)
-  some step in workflow_steps(workflow)
-  direct_cli_upload(step)
-  f := finding("noncompliant", workflow_path(workflow), "CodeScene upload runs cs-coverage directly; upload through the upload-codescene-coverage action, which binds the token from its access-token input")
 }
 
 # Clause 2: two overlapping pushes to main must not race to write the
@@ -1125,14 +1248,6 @@ deny contains f if {
   not unsupported_workflow(workflow)
   passes_installer_checksum(workflow)
   f := finding("noncompliant", workflow_path(workflow), "workflow passes the removed installer-checksum input")
-}
-
-deny contains f if {
-  envelope_ok
-  some workflow in workflows
-  not unsupported_workflow(workflow)
-  references_digest_variable(workflow)
-  f := finding("noncompliant", workflow_path(workflow), "workflow references the CODESCENE_CLI_SHA256 variable")
 }
 
 deny contains f if {

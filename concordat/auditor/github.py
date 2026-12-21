@@ -15,9 +15,13 @@ from .models import (
     RequiredPullRequestReviews,
     RequiredStatusChecks,
     TeamPermission,
+    WorkflowPermissions,
 )
 
 DEFAULT_API_URL = "https://api.github.com"
+
+#: The statuses the compare endpoint reports; anything else is not an answer.
+_COMPARE_STATUSES = frozenset({"ahead", "behind", "identical", "diverged"})
 
 
 class GithubError(RuntimeError):
@@ -115,6 +119,41 @@ class GithubClient:
             allow_rebase_merge=bool(data.get("allow_rebase_merge", False)),
             allow_auto_merge=bool(data.get("allow_auto_merge", False)),
             delete_branch_on_merge=bool(data.get("delete_branch_on_merge", False)),
+            # An absent field is reported as drift, not assumed compliant.
+            squash_merge_commit_title=str(data.get("squash_merge_commit_title") or ""),
+            squash_merge_commit_message=str(
+                data.get("squash_merge_commit_message") or ""
+            ),
+            allow_update_branch=bool(data.get("allow_update_branch", False)),
+        )
+
+    def workflow_permissions(self, owner: str, name: str) -> WorkflowPermissions:
+        """Return the repository's Actions workflow permissions (RS-004).
+
+        Reading them needs repository administration scope. A refusal or an
+        absent answer is recorded, not raised, so one unreadable repository
+        does not abort the audit.
+
+        Returns
+        -------
+        WorkflowPermissions
+            The two settings, or a record marked ``refused`` when the token may
+            not read them or the repository answers 404.
+        """
+        try:
+            data = self._get_json(
+                "GET", f"/repos/{owner}/{name}/actions/permissions/workflow"
+            )
+        except GithubRateLimitError:
+            return WorkflowPermissions(None, None, refused=True, rate_limited=True)
+        except (GithubForbiddenError, GithubNotFoundError):
+            return WorkflowPermissions(None, None, refused=True)
+        approve = data.get("can_approve_pull_request_reviews")
+        return WorkflowPermissions(
+            default_workflow_permissions=data.get("default_workflow_permissions"),
+            can_approve_pull_request_reviews=(
+                approve if isinstance(approve, bool) else None
+            ),
         )
 
     def branch_protection(
@@ -215,6 +254,82 @@ class GithubClient:
         """Return the annotated tag object *sha* names, or None when it names none."""
         try:
             return self._get_json("GET", f"/repos/{owner}/{name}/git/tags/{sha}")
+        except GithubNotFoundError:
+            return None
+
+    def matching_refs(
+        self, owner: str, name: str, namespace: str
+    ) -> list[dict[str, typ.Any]]:
+        """Return every ref whose name starts with *namespace* (e.g. ``tags/x/``).
+
+        A bare-list listing, read across every page so a long namespace is not
+        cut short. A namespace that matches nothing is an empty list, not an
+        absence.
+
+        Returns
+        -------
+        list[dict[str, typing.Any]]
+            The ref objects, each with its `ref` name and target `object`.
+        """
+        refs: list[dict[str, typ.Any]] = []
+        next_path: str | None = (
+            f"/repos/{owner}/{name}/git/matching-refs/{namespace}?per_page=100"
+        )
+        while next_path:
+            response = self._request("GET", next_path)
+            refs.extend(response.json())
+            next_url = response.links.get("next", {}).get("url")
+            next_path = next_url.removeprefix(self.api_url) if next_url else None
+        return refs
+
+    def compare_status(self, owner: str, name: str, base: str, head: str) -> str | None:
+        """Return how *head* stands to *base*, or None when either is unknown.
+
+        GitHub reports `ahead`, `behind`, `identical` or `diverged`, from the
+        head's side: `ahead` means *head* descends from *base*. A SHA that
+        names no commit (404, or 422 for an unresolvable one) is None.
+
+        Returns
+        -------
+        str | None
+            The comparison status, or None when a revision does not exist.
+
+        Raises
+        ------
+        GithubError
+            When the reply carries no recognized status: that is an unusable
+            answer, not an absence.
+        """
+        try:
+            body = self._get_json(
+                "GET", f"/repos/{owner}/{name}/compare/{base}...{head}?per_page=1"
+            )
+        except GithubNotFoundError:
+            return None
+        status = body.get("status")
+        if not isinstance(status, str) or status not in _COMPARE_STATUSES:
+            message = f"compare/{base}...{head} reported an unknown status {status!r}"
+            raise GithubError(message)
+        return typ.cast("str", status)
+
+    def git_tree(
+        self, owner: str, name: str, treeish: str, *, recursive: bool = False
+    ) -> dict[str, typ.Any] | None:
+        """Return a tree, or None when *treeish* names none.
+
+        *treeish* may be `<commit sha>:<path>`, which names the subtree at that
+        path of the commit.
+
+        Returns
+        -------
+        dict[str, typing.Any] | None
+            The tree object (`tree`, `truncated`), or None when it is absent.
+        """
+        suffix = "?recursive=1" if recursive else ""
+        try:
+            return self._get_json(
+                "GET", f"/repos/{owner}/{name}/git/trees/{treeish}{suffix}"
+            )
         except GithubNotFoundError:
             return None
 

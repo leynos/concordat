@@ -278,3 +278,301 @@ test_uv_increase if {
   findings := policy.deny with input as data.fixtures.uv_increase
   count(findings) == 0
 }
+
+# A multi-ecosystem group entry (the cuprum shape) joins a defined group and
+# names narrow patterns; Dependabot runs only that group for it, so it carries no
+# catch-all of its own, and the plain entry beside it does.
+test_multi_group_entry if {
+  findings := policy.deny with input as data.fixtures.multi_group_entry
+  count(findings) == 0
+}
+
+# With no schedule of its own, the entry takes the group's daily cadence.
+# Dependabot ignores a group entry's own `groups`, so neither ordered-group
+# check applies to it.
+test_multi_group_entry_own_groups_are_not_checked if {
+  findings := policy.deny with input as data.fixtures.multi_group_entry_with_its_own_groups
+  count(findings) == 0
+}
+
+test_multi_group_entry_inherits_schedule if {
+  findings := policy.deny with input as data.fixtures.multi_group_entry_inherits_schedule
+  count(findings) == 0
+}
+
+# A group the file does not define, or patterns that take every dependency, do
+# not qualify: the entry reads as ungrouped.
+test_multi_group_entry_undefined_group if {
+  findings := policy.deny with input as data.fixtures.multi_group_entry_undefined_group
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (uv) has no groups; it needs a catch-all group with patterns [\"*\"] and update-types [minor, patch]"],
+  }
+}
+
+test_multi_group_entry_wildcard_patterns if {
+  findings := policy.deny with input as data.fixtures.multi_group_entry_wildcard_patterns
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (uv) has no groups; it needs a catch-all group with patterns [\"*\"] and update-types [minor, patch]"],
+  }
+}
+
+# The group's schedule runs a group entry's updates, so an entry's own daily
+# interval does not hide a weekly group.
+test_multi_group_entry_own_daily_in_weekly_group if {
+  findings := policy.deny with input as data.fixtures.multi_group_entry_own_daily_in_weekly_group
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (uv) joins multi-ecosystem group \"maturin-pyo3\", whose schedule.interval is weekly, not daily"],
+  }
+}
+
+# The inherited cadence is judged: a weekly group is not daily.
+test_multi_group_entry_weekly_group if {
+  findings := policy.deny with input as data.fixtures.multi_group_entry_weekly_group
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (uv) joins multi-ecosystem group \"maturin-pyo3\", whose schedule.interval is weekly, not daily"],
+  }
+}
+
+# -- Private cadence -----------------------------------------------------------
+
+# The shipped defaults: daily and weekly for a registered private repository,
+# with Monday named when a weekly entry names a day.
+shipped_parameters := {
+  "private_cadence": {
+    "accepted_intervals": ["daily", "weekly"],
+    "weekly_day": "monday",
+  },
+  "private_repositories": [{
+    "repository": "leynos/dev-env-rocky",
+    "rationale": "private CI runs on Ubicloud and GitHub bills private minutes",
+    "review_trigger": "review when the repository becomes public",
+  }],
+}
+
+# A weekly entry need not name a day; Dependabot then chooses.
+test_private_weekly_without_a_day_is_accepted if {
+  findings := policy.deny with input as data.fixtures.private_weekly_no_day with data.parameters as shipped_parameters
+  count(findings) == 0
+}
+
+test_private_weekly_on_monday_is_accepted if {
+  findings := policy.deny with input as data.fixtures.private_weekly_monday with data.parameters as shipped_parameters
+  count(findings) == 0
+}
+
+# A named day must be the configured one; a mismatch is reported and no
+# interval finding accompanies it.
+test_private_weekly_on_another_day_is_reported if {
+  findings := policy.deny with input as data.fixtures.private_weekly_tuesday with data.parameters as shipped_parameters
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (cargo) schedule.day is tuesday, not monday"],
+  }
+}
+
+# An explicitly null `day` is present, so it must not pass as an omitted day.
+test_private_weekly_with_a_null_day_is_reported if {
+  findings := policy.deny with input as data.fixtures.private_weekly_null_day with data.parameters as shipped_parameters
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (cargo) schedule.day is missing, not monday"],
+  }
+}
+
+# A multi-ecosystem group entry inherits the group's cadence, and the exception
+# applies to that inherited cadence just as it does to an entry's own.
+test_private_multi_group_weekly_without_a_day_is_accepted if {
+  findings := policy.deny with input as data.fixtures.private_multi_group_weekly_no_day with data.parameters as shipped_parameters
+  count(findings) == 0
+}
+
+test_private_multi_group_weekly_on_monday_is_accepted if {
+  findings := policy.deny with input as data.fixtures.private_multi_group_weekly_monday with data.parameters as shipped_parameters
+  count(findings) == 0
+}
+
+# The weekday finding names the group whose schedule carries the day.
+test_private_multi_group_weekly_on_another_day_is_reported if {
+  findings := policy.deny with input as data.fixtures.private_multi_group_weekly_tuesday with data.parameters as shipped_parameters
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (uv) joins multi-ecosystem group \"maturin-pyo3\", whose schedule.day is tuesday, not monday"],
+  }
+}
+
+test_private_multi_group_monthly_is_reported_with_the_registry if {
+  findings := policy.deny with input as data.fixtures.private_multi_group_monthly with data.parameters as shipped_parameters
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (uv) joins multi-ecosystem group \"maturin-pyo3\", whose schedule.interval is monthly, not daily or weekly; private repository leynos/dev-env-rocky accepts daily, weekly"],
+  }
+}
+
+# The cadence exception does not relax the catch-all: the weekly entry is
+# accepted, and its group defect is still the one finding.
+test_private_weekly_bad_catch_all_keeps_the_group_finding if {
+  findings := policy.deny with input as data.fixtures.private_weekly_bad_catch_all with data.parameters as shipped_parameters
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[2] (uv) group \"everything\" precedes the catch-all but is not narrower than it: it needs patterns, none of them a bare wildcard"],
+  }
+}
+
+test_private_monthly_is_reported_with_the_registry if {
+  findings := policy.deny with input as data.fixtures.private_monthly with data.parameters as shipped_parameters
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (cargo) schedule.interval is monthly, not daily or weekly; private repository leynos/dev-env-rocky accepts daily, weekly"],
+  }
+}
+
+# A repository that is not in the registry keeps the public rule, so the
+# finding is the estate's daily message.
+test_unregistered_weekly_keeps_the_daily_rule if {
+  findings := policy.deny with input as data.fixtures.private_weekly_unregistered with data.parameters as shipped_parameters
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (cargo) schedule.interval is weekly, not daily"],
+  }
+}
+
+test_null_repository_name_keeps_the_daily_rule if {
+  findings := policy.deny with input as data.fixtures.private_weekly_null_name with data.parameters as shipped_parameters
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (cargo) schedule.interval is weekly, not daily"],
+  }
+}
+
+# The identity match is case-insensitive because it is lowered before the
+# comparison; the registry keeps its lower-case slug.
+test_case_mismatched_name_matches_the_record if {
+  identity := object.union(data.fixtures.private_weekly_monday, {"repository": {"path": ".", "name": "Leynos/Dev-Env-Rocky"}})
+  findings := policy.deny with input as identity with data.parameters as shipped_parameters
+  count(findings) == 0
+}
+
+# The registry slug is normalized too, so a mixed-case record matches the
+# lower-case identity from `origin`.
+test_mixed_case_registry_record_matches_the_lower_case_identity if {
+  parameters := object.union(shipped_parameters, {"private_repositories": [{
+    "repository": "Leynos/Dev-Env-Rocky",
+    "rationale": "private CI runs on Ubicloud and GitHub bills private minutes",
+    "review_trigger": "review when the repository becomes public",
+  }]})
+  findings := policy.deny with input as data.fixtures.private_weekly_monday with data.parameters as parameters
+  count(findings) == 0
+}
+
+# A record without a rationale asks nobody to revisit the exception, so it
+# registers nothing and the daily rule applies.
+test_blank_rationale_registers_nothing if {
+  parameters := object.union(shipped_parameters, {"private_repositories": [{
+    "repository": "leynos/dev-env-rocky",
+    "rationale": " ",
+    "review_trigger": "review when the repository becomes public",
+  }]})
+  findings := policy.deny with input as data.fixtures.private_weekly_no_day with data.parameters as parameters
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (cargo) schedule.interval is weekly, not daily"],
+  }
+}
+
+test_absent_parameters_keep_the_daily_rule if {
+  findings := policy.deny with input as data.fixtures.private_weekly_no_day with data.parameters as {}
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (cargo) schedule.interval is weekly, not daily"],
+  }
+}
+
+# A non-array cadence is malformed, so the accepted set falls back to daily.
+# The repository is still registered, so the private message reports the
+# fallback set it actually applied.
+test_malformed_accepted_intervals_keep_the_daily_rule if {
+  parameters := object.union(shipped_parameters, {"private_cadence": {"accepted_intervals": "weekly", "weekly_day": "monday"}})
+  findings := policy.deny with input as data.fixtures.private_weekly_no_day with data.parameters as parameters
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (cargo) schedule.interval is weekly, not daily; private repository leynos/dev-env-rocky accepts daily"],
+  }
+}
+
+# Without a configured weekday the day check is disabled, so a weekly entry
+# naming any day is judged on its interval alone.
+test_absent_weekly_day_skips_the_day_check if {
+  parameters := {
+    "private_cadence": {"accepted_intervals": ["daily", "weekly"]},
+    "private_repositories": shipped_parameters.private_repositories,
+  }
+  findings := policy.deny with input as data.fixtures.private_weekly_tuesday with data.parameters as parameters
+  count(findings) == 0
+}
+
+# A declared but non-string weekday is malformed. It must not silently disable
+# the day check and let an arbitrary weekly entry through; the cadence falls
+# back to daily instead.
+test_malformed_weekly_day_keeps_the_daily_rule if {
+  parameters := object.union(shipped_parameters, {"private_cadence": {"accepted_intervals": ["daily", "weekly"], "weekly_day": 17}})
+  findings := policy.deny with input as data.fixtures.private_weekly_tuesday with data.parameters as parameters
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (cargo) schedule.interval is weekly, not daily; private repository leynos/dev-env-rocky accepts daily"],
+  }
+}
+
+# A blank weekday is malformed in the same way.
+test_blank_weekly_day_keeps_the_daily_rule if {
+  parameters := object.union(shipped_parameters, {"private_cadence": {"accepted_intervals": ["daily", "weekly"], "weekly_day": " "}})
+  findings := policy.deny with input as data.fixtures.private_weekly_tuesday with data.parameters as parameters
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (cargo) schedule.interval is weekly, not daily; private repository leynos/dev-env-rocky accepts daily"],
+  }
+}
+
+# The manifest schema is not applied when its defaults are injected, so the
+# policy must reject an unknown cadence key itself. A misspelling must not
+# silently drop the weekday check.
+test_unknown_private_cadence_key_keeps_the_daily_rule if {
+  parameters := {
+    "private_cadence": {"accepted_intervals": ["daily", "weekly"], "weeklyday": "monday"},
+    "private_repositories": shipped_parameters.private_repositories,
+  }
+  findings := policy.deny with input as data.fixtures.private_weekly_tuesday with data.parameters as parameters
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (cargo) schedule.interval is weekly, not daily; private repository leynos/dev-env-rocky accepts daily"],
+  }
+}
+
+# A `weekly_day` placed beside `private_cadence` is a schema-invalid top-level
+# key. The policy must not treat the missing weekday as an omission by choice.
+test_unknown_top_level_parameter_key_keeps_the_daily_rule if {
+  parameters := {
+    "private_cadence": {"accepted_intervals": ["daily", "weekly"]},
+    "weekly_day": "monday",
+    "private_repositories": shipped_parameters.private_repositories,
+  }
+  findings := policy.deny with input as data.fixtures.private_weekly_tuesday with data.parameters as parameters
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (cargo) schedule.interval is weekly, not daily; private repository leynos/dev-env-rocky accepts daily"],
+  }
+}
+
+# A registry record with an unknown key is schema-invalid and registers nothing.
+test_unknown_registry_record_key_registers_nothing if {
+  parameters := {
+    "private_cadence": {"accepted_intervals": ["daily", "weekly"], "weekly_day": "monday"},
+    "private_repositories": [{
+      "repository": "leynos/dev-env-rocky",
+      "rationale": "private CI runs on Ubicloud and GitHub bills private minutes",
+      "review_trigger": "review when the repository becomes public",
+      "visibility": "private",
+    }],
+  }
+  findings := policy.deny with input as data.fixtures.private_weekly_no_day with data.parameters as parameters
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (cargo) schedule.interval is weekly, not daily"],
+  }
+}
+
+# A malformed element anywhere in the registry makes the whole set malformed;
+# a valid matching record beside it grants nothing.
+test_malformed_registry_entry_keeps_the_daily_rule if {
+  parameters := {
+    "private_cadence": {"accepted_intervals": ["daily", "weekly"], "weekly_day": "monday"},
+    "private_repositories": [shipped_parameters.private_repositories[0], null],
+  }
+  findings := policy.deny with input as data.fixtures.private_weekly_monday with data.parameters as parameters
+  profile(findings) == {
+    ["noncompliant", ".github/dependabot.yml", "updates[0] (cargo) schedule.interval is weekly, not daily"],
+  }
+}

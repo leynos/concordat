@@ -17,7 +17,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -283,7 +283,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -378,7 +378,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -454,7 +454,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -549,7 +549,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -625,7 +625,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -705,7 +705,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -781,7 +781,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -1034,7 +1034,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -1050,24 +1050,24 @@
               "message": "expected ':'",
               "code": null,
               "location": {
-                "start_byte": 0,
-                "end_byte": 7,
-                "start_line": 1,
-                "start_column": 1,
-                "end_line": 1,
-                "end_column": 8
+                "start_byte": 360,
+                "end_byte": 361,
+                "start_line": 16,
+                "start_column": 17,
+                "end_line": 17,
+                "end_column": 1
               }
             },
             {
               "message": "expected ':'",
               "code": null,
               "location": {
-                "start_byte": 361,
-                "end_byte": 361,
-                "start_line": 17,
+                "start_byte": 344,
+                "end_byte": 360,
+                "start_line": 16,
                 "start_column": 1,
-                "end_line": 17,
-                "end_column": 1
+                "end_line": 16,
+                "end_column": 17
               }
             }
           ]
@@ -1346,7 +1346,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -1547,7 +1547,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -1813,7 +1813,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -1950,7 +1950,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -2250,7 +2250,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -2387,7 +2387,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -2524,7 +2524,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -2661,7 +2661,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -2798,7 +2798,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -2935,7 +2935,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -2992,7 +2992,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -3008,24 +3008,24 @@
               "message": "expected ':'",
               "code": null,
               "location": {
-                "start_byte": 0,
-                "end_byte": 4,
+                "start_byte": 16,
+                "end_byte": 17,
                 "start_line": 1,
-                "start_column": 1,
-                "end_line": 1,
-                "end_column": 5
+                "start_column": 17,
+                "end_line": 2,
+                "end_column": 1
               }
             },
             {
               "message": "expected ':'",
               "code": null,
               "location": {
-                "start_byte": 17,
-                "end_byte": 17,
-                "start_line": 2,
+                "start_byte": 0,
+                "end_byte": 16,
+                "start_line": 1,
                 "start_column": 1,
-                "end_line": 2,
-                "end_column": 1
+                "end_line": 1,
+                "end_column": 17
               }
             }
           ]
@@ -3080,7 +3080,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -3217,7 +3217,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -3293,7 +3293,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -3573,7 +3573,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -3859,7 +3859,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -4130,7 +4130,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -4392,7 +4392,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -4658,7 +4658,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -4964,7 +4964,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -5119,7 +5119,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -5274,7 +5274,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -5411,7 +5411,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -5680,7 +5680,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -5946,7 +5946,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -6232,7 +6232,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -6369,7 +6369,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -6506,7 +6506,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -6643,7 +6643,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -6780,7 +6780,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -6953,7 +6953,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -7154,7 +7154,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -7420,7 +7420,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -7704,7 +7704,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -7986,7 +7986,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -8068,7 +8068,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -8334,7 +8334,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -8471,7 +8471,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -8608,7 +8608,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -8745,7 +8745,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -8882,7 +8882,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -9019,7 +9019,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -9156,7 +9156,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -9293,7 +9293,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -9593,7 +9593,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -9730,7 +9730,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -9867,7 +9867,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -10004,7 +10004,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -10141,7 +10141,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -10278,7 +10278,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -10415,7 +10415,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -10552,7 +10552,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -10707,7 +10707,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -10862,7 +10862,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -11017,7 +11017,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -11154,7 +11154,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -11274,6 +11274,417 @@
       ],
       "git_sources": []
     },
+    "tool_git_sha_in_query_string": {
+      "schema_version": 1,
+      "kind": "policy-input/uv-gate-baseline",
+      "repository": {
+        "path": ".",
+        "name": null
+      },
+      "applicability": {
+        "root_makefile": true,
+        "pyproject": true,
+        "uv_lock": true,
+        "gate_file": true
+      },
+      "makefile": {
+        "schema_version": 1,
+        "tool": {
+          "name": "makeutil",
+          "version": "0.1.2",
+          "parser": "makefile-lossless",
+          "parser_version": "0.3.40"
+        },
+        "source": {
+          "path": "Makefile",
+          "sha256": "67a97db3dec71b35ec892be651eafd73e090cdc45d7e47c169dfe72512637201",
+          "byte_length": 158
+        },
+        "parse": {
+          "status": "complete",
+          "diagnostics": []
+        },
+        "rules": [
+          {
+            "ordinal": 1,
+            "targets": [
+              "t0"
+            ],
+            "prerequisites": [],
+            "double_colon": false,
+            "conditions": [],
+            "recipes": [
+              {
+                "ordinal": 0,
+                "text": "$(UV_GATE) tool --from 'git+https://github.com/example/tool.git?x=@0123456789abcdef0123456789abcdef01234567' -- x",
+                "silent": false,
+                "ignore_errors": false,
+                "always_execute": false,
+                "location": {
+                  "start_byte": 43,
+                  "end_byte": 158,
+                  "start_line": 4,
+                  "start_column": 1,
+                  "end_line": 5,
+                  "end_column": 1
+                }
+              }
+            ],
+            "location": {
+              "start_byte": 39,
+              "end_byte": 158,
+              "start_line": 3,
+              "start_column": 1,
+              "end_line": 5,
+              "end_column": 1
+            }
+          }
+        ],
+        "variables": [
+          {
+            "ordinal": 0,
+            "name": "UV_GATE",
+            "operator": "?=",
+            "raw_value": "python3 scripts/uv_gate.py",
+            "exported": false,
+            "overridden": false,
+            "define_block": false,
+            "conditions": [],
+            "location": {
+              "start_byte": 0,
+              "end_byte": 38,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 2,
+              "end_column": 1
+            }
+          }
+        ],
+        "includes": []
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "parsed": {
+            "name": "ci",
+            "on": "push",
+            "jobs": {
+              "gate": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ],
+      "actions": [],
+      "gate": {
+        "path": "scripts/uv_gate.py",
+        "sha256": "217e22401cefed105cadeb0a51f6f152500b5a5812d7a5f4443e3c694c3a9358",
+        "error": null
+      },
+      "pyproject": {
+        "path": "pyproject.toml",
+        "parsed": {
+          "project": {
+            "name": "demo",
+            "version": "0.1.0"
+          },
+          "dependency-groups": {
+            "dev": [
+              "pytest>=8"
+            ]
+          }
+        },
+        "error": null
+      },
+      "requirements": [
+        {
+          "origin": "dependency-groups.dev",
+          "spec": "pytest>=8"
+        }
+      ],
+      "git_sources": []
+    },
+    "tool_git_sha_then_query_string": {
+      "schema_version": 1,
+      "kind": "policy-input/uv-gate-baseline",
+      "repository": {
+        "path": ".",
+        "name": null
+      },
+      "applicability": {
+        "root_makefile": true,
+        "pyproject": true,
+        "uv_lock": true,
+        "gate_file": true
+      },
+      "makefile": {
+        "schema_version": 1,
+        "tool": {
+          "name": "makeutil",
+          "version": "0.1.2",
+          "parser": "makefile-lossless",
+          "parser_version": "0.3.40"
+        },
+        "source": {
+          "path": "Makefile",
+          "sha256": "8b2959e1df17a00110bc7a791a19ef358913365171edffa6c82635c494725dfa",
+          "byte_length": 159
+        },
+        "parse": {
+          "status": "complete",
+          "diagnostics": []
+        },
+        "rules": [
+          {
+            "ordinal": 1,
+            "targets": [
+              "t0"
+            ],
+            "prerequisites": [],
+            "double_colon": false,
+            "conditions": [],
+            "recipes": [
+              {
+                "ordinal": 0,
+                "text": "$(UV_GATE) tool --from 'git+https://github.com/example/tool.git@0123456789abcdef0123456789abcdef01234567?x=1' -- x",
+                "silent": false,
+                "ignore_errors": false,
+                "always_execute": false,
+                "location": {
+                  "start_byte": 43,
+                  "end_byte": 159,
+                  "start_line": 4,
+                  "start_column": 1,
+                  "end_line": 5,
+                  "end_column": 1
+                }
+              }
+            ],
+            "location": {
+              "start_byte": 39,
+              "end_byte": 159,
+              "start_line": 3,
+              "start_column": 1,
+              "end_line": 5,
+              "end_column": 1
+            }
+          }
+        ],
+        "variables": [
+          {
+            "ordinal": 0,
+            "name": "UV_GATE",
+            "operator": "?=",
+            "raw_value": "python3 scripts/uv_gate.py",
+            "exported": false,
+            "overridden": false,
+            "define_block": false,
+            "conditions": [],
+            "location": {
+              "start_byte": 0,
+              "end_byte": 38,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 2,
+              "end_column": 1
+            }
+          }
+        ],
+        "includes": []
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "parsed": {
+            "name": "ci",
+            "on": "push",
+            "jobs": {
+              "gate": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ],
+      "actions": [],
+      "gate": {
+        "path": "scripts/uv_gate.py",
+        "sha256": "217e22401cefed105cadeb0a51f6f152500b5a5812d7a5f4443e3c694c3a9358",
+        "error": null
+      },
+      "pyproject": {
+        "path": "pyproject.toml",
+        "parsed": {
+          "project": {
+            "name": "demo",
+            "version": "0.1.0"
+          },
+          "dependency-groups": {
+            "dev": [
+              "pytest>=8"
+            ]
+          }
+        },
+        "error": null
+      },
+      "requirements": [
+        {
+          "origin": "dependency-groups.dev",
+          "spec": "pytest>=8"
+        }
+      ],
+      "git_sources": []
+    },
+    "tool_git_sha_in_authority": {
+      "schema_version": 1,
+      "kind": "policy-input/uv-gate-baseline",
+      "repository": {
+        "path": ".",
+        "name": null
+      },
+      "applicability": {
+        "root_makefile": true,
+        "pyproject": true,
+        "uv_lock": true,
+        "gate_file": true
+      },
+      "makefile": {
+        "schema_version": 1,
+        "tool": {
+          "name": "makeutil",
+          "version": "0.1.2",
+          "parser": "makefile-lossless",
+          "parser_version": "0.3.40"
+        },
+        "source": {
+          "path": "Makefile",
+          "sha256": "968466bfccde6f11e25c3070823c8b15a9553a85fe74636ffa1f8b40c8fa95c4",
+          "byte_length": 132
+        },
+        "parse": {
+          "status": "complete",
+          "diagnostics": []
+        },
+        "rules": [
+          {
+            "ordinal": 1,
+            "targets": [
+              "t0"
+            ],
+            "prerequisites": [],
+            "double_colon": false,
+            "conditions": [],
+            "recipes": [
+              {
+                "ordinal": 0,
+                "text": "$(UV_GATE) tool --from 'git+https://user@0123456789abcdef0123456789abcdef01234567' -- x",
+                "silent": false,
+                "ignore_errors": false,
+                "always_execute": false,
+                "location": {
+                  "start_byte": 43,
+                  "end_byte": 132,
+                  "start_line": 4,
+                  "start_column": 1,
+                  "end_line": 5,
+                  "end_column": 1
+                }
+              }
+            ],
+            "location": {
+              "start_byte": 39,
+              "end_byte": 132,
+              "start_line": 3,
+              "start_column": 1,
+              "end_line": 5,
+              "end_column": 1
+            }
+          }
+        ],
+        "variables": [
+          {
+            "ordinal": 0,
+            "name": "UV_GATE",
+            "operator": "?=",
+            "raw_value": "python3 scripts/uv_gate.py",
+            "exported": false,
+            "overridden": false,
+            "define_block": false,
+            "conditions": [],
+            "location": {
+              "start_byte": 0,
+              "end_byte": 38,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 2,
+              "end_column": 1
+            }
+          }
+        ],
+        "includes": []
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "parsed": {
+            "name": "ci",
+            "on": "push",
+            "jobs": {
+              "gate": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ],
+      "actions": [],
+      "gate": {
+        "path": "scripts/uv_gate.py",
+        "sha256": "217e22401cefed105cadeb0a51f6f152500b5a5812d7a5f4443e3c694c3a9358",
+        "error": null
+      },
+      "pyproject": {
+        "path": "pyproject.toml",
+        "parsed": {
+          "project": {
+            "name": "demo",
+            "version": "0.1.0"
+          },
+          "dependency-groups": {
+            "dev": [
+              "pytest>=8"
+            ]
+          }
+        },
+        "error": null
+      },
+      "requirements": [
+        {
+          "origin": "dependency-groups.dev",
+          "spec": "pytest>=8"
+        }
+      ],
+      "git_sources": []
+    },
     "tool_git_sha_with_suffix": {
       "schema_version": 1,
       "kind": "policy-input/uv-gate-baseline",
@@ -11291,7 +11702,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -11428,7 +11839,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -11565,7 +11976,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -11702,7 +12113,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -11839,7 +12250,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -11976,7 +12387,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -12113,7 +12524,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -12250,7 +12661,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -12387,7 +12798,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -12524,7 +12935,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -12790,7 +13201,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -12927,7 +13338,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -13064,7 +13475,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -13201,7 +13612,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -13338,7 +13749,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -13475,7 +13886,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -13612,7 +14023,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -13749,7 +14160,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -13886,7 +14297,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -14023,7 +14434,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -14160,7 +14571,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -14297,7 +14708,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -14434,7 +14845,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -14571,7 +14982,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -14726,7 +15137,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -14899,7 +15310,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -15100,7 +15511,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -15255,7 +15666,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -15521,7 +15932,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -15658,7 +16069,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -15927,7 +16338,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -16196,7 +16607,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -16468,7 +16879,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -16740,7 +17151,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -17012,7 +17423,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -17281,7 +17692,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -17550,7 +17961,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -17819,7 +18230,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -18088,7 +18499,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -18354,7 +18765,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -18623,7 +19034,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -18893,7 +19304,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -19163,7 +19574,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -19432,7 +19843,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -19718,7 +20129,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -20004,7 +20415,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -20275,7 +20686,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -20546,7 +20957,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -20817,7 +21228,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -21101,7 +21512,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -21385,7 +21796,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },
@@ -21669,7 +22080,7 @@
         "schema_version": 1,
         "tool": {
           "name": "makeutil",
-          "version": "0.1.0",
+          "version": "0.1.2",
           "parser": "makefile-lossless",
           "parser_version": "0.3.40"
         },

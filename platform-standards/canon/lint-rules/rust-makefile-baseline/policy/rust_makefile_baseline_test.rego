@@ -142,6 +142,17 @@ test_recovered_parse_is_indeterminate if {
 
 # -- applicability and envelope guards -------------------------------------
 
+# A Cargo manifest with no Rust source is not applicable, and says nothing.
+test_a_checkout_with_no_rust_sources_is_not_applicable if {
+	empty := object.union(data.fixtures.not_rust, {
+		"applicability": {"root_cargo_toml": true, "root_makefile": true,
+			"rust_surfaces_declared": false, "rust_sources": false},
+		"cargo": {"parsed": null, "surfaces": []},
+	})
+	findings := policy.deny with input as empty
+	count(findings) == 0
+}
+
 test_not_rust_is_single_applicability_finding if {
 	findings := policy.deny with input as data.fixtures.not_rust
 	count(findings) == 1
@@ -330,6 +341,34 @@ test_nested_gate_does_not_qualify_a_root_surface if {
 	contains(f.msg, "Cargo.toml")
 }
 
+# A declared nested manifest that the rule does not judge (no profile of its
+# own) still shows where a gate was aimed, so its gate is not the root's.
+test_a_nested_gate_aimed_at_an_unjudged_surface_does_not_qualify_the_root if {
+	root := data.fixtures.mixed_root_nested.cargo.surfaces[0]
+	nested := data.fixtures.mixed_root_nested.cargo.surfaces[1]
+	cargo := {"parsed": null, "surfaces": [root], "declared_surfaces": [root, nested]}
+	findings := policy.deny with input as object.union(data.fixtures.mixed_root_nested, {"cargo": cargo})
+	profile(findings) == {["QG-001", "noncompliant"]}
+	some f in findings
+	contains(f.msg, "Cargo.toml")
+}
+
+# A present but malformed declared list is an envelope error, not a fallback.
+test_a_malformed_declared_list_is_an_indeterminate_envelope_error if {
+	root := data.fixtures.mixed_root_nested.cargo.surfaces[0]
+	cargo := {"parsed": null, "surfaces": [root], "declared_surfaces": null}
+	findings := policy.deny with input as object.union(data.fixtures.mixed_root_nested, {"cargo": cargo})
+	profile(findings) == {["EN-001", "indeterminate"]}
+}
+
+# Mutation: without the declared list the nested gate reads as the root's.
+test_without_the_declared_list_the_nested_gate_is_credited_to_the_root if {
+	root := data.fixtures.mixed_root_nested.cargo.surfaces[0]
+	cargo := {"parsed": null, "surfaces": [root]}
+	findings := policy.deny with input as object.union(data.fixtures.mixed_root_nested, {"cargo": cargo})
+	count(findings) == 0
+}
+
 # Surface context must be proved from a command-shaped recipe. The two decoys
 # both execute `pwd` at the root, but a substring-only check mistakes their
 # printed or assigned text for `cd rust &&`.
@@ -483,6 +522,162 @@ test_assignment_prefixed_command_is_compliant if {
 	findings := policy.deny with input as gate_position_input(`RUSTFLAGS="-D warnings" $(WHITAKER) --all`)
 	profile(findings) == set()
 }
+
+# The estate's Whitaker recipes clear inherited flags with `env -u NAME`.
+test_env_unset_prefixed_command_is_compliant if {
+	findings := policy.deny with input as gate_position_input(`env -u CARGO_ENCODED_RUSTFLAGS RUSTFLAGS="-D warnings" $(WHITAKER) --all`)
+	profile(findings) == set()
+}
+
+test_env_unset_after_a_directory_change_is_compliant if {
+	findings := policy.deny with input as gate_position_input(`cd crates && env -u A -u B $(WHITAKER) --all`)
+	profile(findings) == set()
+}
+
+# `env` with any other option is not seen through.
+test_env_with_another_option_is_indeterminate if {
+	findings := policy.deny with input as gate_position_input(`env -i $(WHITAKER) --all`)
+	profile(findings) == {["QG-001", "indeterminate"]}
+}
+
+# `env -u NAME` hands the command to `echo`, not the gate.
+test_env_unset_echo_decoy_is_indeterminate if {
+	findings := policy.deny with input as gate_position_input(`env -u A echo $(WHITAKER)`)
+	profile(findings) == {["QG-001", "indeterminate"]}
+}
+
+test_a_variable_holding_env_unset_options_is_seen_through if {
+	findings := policy.deny with input as env_unset_variable_input
+	profile(findings) == set()
+}
+
+env_unset_variable_input := object.union(
+	data.fixtures.compliant,
+	{"makefile": object.union(data.fixtures.compliant.makefile, {
+		"variables": array.concat(
+			data.fixtures.compliant.makefile.variables,
+			[{"name": "CLEAN_ENV", "operator": "=", "raw_value": "env -u A \\\n\t-u B", "define_block": false, "exported": false, "conditions": [], "location": loc}],
+		),
+		"rules": [
+			make_rule(["build"], [], [gate_recipe_text("cargo build")]),
+			make_rule(["test"], [], [gate_recipe_text("cargo test")]),
+			make_rule(["lint"], [], [gate_recipe_text("$(CLEAN_ENV) RUSTFLAGS=\"-D warnings\" $(WHITAKER) --all")]),
+		],
+	})},
+)
+
+test_make_output_options_before_the_target_are_seen_through if {
+	findings := policy.deny with input as quiet_recursive_make_input
+	profile(findings) == set()
+}
+
+quiet_recursive_make_input := object.union(
+	data.fixtures.compliant,
+	{"makefile": object.union(data.fixtures.compliant.makefile, {"rules": [
+		make_rule(["build"], [], [gate_recipe_text("cargo build")]),
+		make_rule(["test"], [], [gate_recipe_text("cargo test")]),
+		make_rule(["lint"], [], [gate_recipe_text("$(MAKE) --no-print-directory lint-rust")]),
+		make_rule(["lint-rust"], [], [gate_recipe]),
+	]})},
+)
+
+# An option that changes what runs (`-C`, `-f`) is not seen through.
+test_make_with_another_option_is_indeterminate if {
+	findings := policy.deny with input as gate_position_input("$(MAKE) -f other.mk lint-rust")
+	profile(findings) == {["QG-001", "indeterminate"]}
+}
+
+# A shell operator inside an unquoted prefix value ends the command: `true` runs.
+test_prefix_value_with_a_separator_is_indeterminate if {
+	findings := policy.deny with input as gate_position_input("env -u A X=1;true $(WHITAKER) --all")
+	profile(findings) == {["QG-001", "indeterminate"]}
+}
+
+test_plain_prefix_value_with_a_separator_is_indeterminate if {
+	findings := policy.deny with input as gate_position_input("X=1;true $(WHITAKER) --all")
+	profile(findings) == {["QG-001", "indeterminate"]}
+}
+
+# A parameter expansion in an unquoted value splits on spaces inside `env`.
+test_prefix_value_with_a_parameter_expansion_is_indeterminate if {
+	findings := policy.deny with input as gate_position_input("env X=$$TOKEN $(WHITAKER) --all")
+	profile(findings) == {["QG-001", "indeterminate"]}
+}
+
+# `A\ -u true` is one escaped word, so the shell runs `true`, not the gate.
+test_a_variable_with_an_escaped_space_is_not_seen_through if {
+	findings := policy.deny with input as escaped_env_variable_input
+	profile(findings) == {["QG-001", "indeterminate"]}
+}
+
+escaped_env_variable_input := object.union(
+	data.fixtures.compliant,
+	{"makefile": object.union(data.fixtures.compliant.makefile, {
+		"variables": array.concat(
+			data.fixtures.compliant.makefile.variables,
+			[{"name": "CLEAN_ENV", "operator": "=", "raw_value": "env -u A\\ -u true", "define_block": false, "exported": false, "conditions": [], "location": loc}],
+		),
+		"rules": [
+			make_rule(["build"], [], [gate_recipe_text("cargo build")]),
+			make_rule(["test"], [], [gate_recipe_text("cargo test")]),
+			make_rule(["lint"], [], [gate_recipe_text("$(CLEAN_ENV) $(WHITAKER) --all")]),
+		],
+	})},
+)
+
+# `MAKEFLAGS=-n` reaches the child Make and skips its recipes.
+test_makeflags_before_a_recursive_call_is_unproven if {
+	findings := policy.deny with input as make_flags_recursive_input
+	profile(findings) == {["QG-001", "indeterminate"]}
+}
+
+make_flags_recursive_input := object.union(
+	data.fixtures.compliant,
+	{"makefile": object.union(data.fixtures.compliant.makefile, {"rules": [
+		make_rule(["build"], [], [gate_recipe_text("cargo build")]),
+		make_rule(["test"], [], [gate_recipe_text("cargo test")]),
+		make_rule(["lint"], [], [gate_recipe_text("env -u A MAKEFLAGS=-n $(MAKE) -s lint-rust")]),
+		make_rule(["lint-rust"], [], [gate_recipe]),
+	]})},
+)
+
+# `$(MAKE) --silent -s` names no target, so a rule called `-s` is not an edge.
+test_option_words_are_not_a_target if {
+	findings := policy.deny with input as option_target_input
+	profile(findings) == {["QG-001", "indeterminate"]}
+}
+
+option_target_input := object.union(
+	data.fixtures.compliant,
+	{"makefile": object.union(data.fixtures.compliant.makefile, {"rules": [
+		make_rule(["build"], [], [gate_recipe_text("cargo build")]),
+		make_rule(["test"], [], [gate_recipe_text("cargo test")]),
+		make_rule(["lint"], [], [gate_recipe_text("$(MAKE) --silent -s")]),
+		make_rule(["-s"], [], [gate_recipe]),
+	]})},
+)
+
+# An escaped quote does not end the value for the shell, so the gate sits inside it.
+test_prefix_value_with_an_escaped_quote_is_indeterminate if {
+	findings := policy.deny with input as gate_position_input(`env -u A X="a\" $(WHITAKER) --all"`)
+	profile(findings) == {["QG-001", "indeterminate"]}
+}
+
+# The child Make reads the gate variable from the environment it is given.
+test_gate_variable_assignment_before_a_recursive_call_is_unproven if {
+	findings := policy.deny with input as gate_variable_recursive_input
+	profile(findings) == {["QG-001", "indeterminate"]}
+}
+
+gate_variable_recursive_input := object.union(
+	data.fixtures.compliant,
+	{"makefile": object.union(data.fixtures.compliant.makefile, {"rules": [
+		make_rule(["build"], [], [gate_recipe_text("cargo build")]),
+		make_rule(["test"], [], [gate_recipe_text("cargo test")]),
+		make_rule(["lint"], [], [gate_recipe_text("WHITAKER=/bin/false $(MAKE) lint-rust")]),
+		make_rule(["lint-rust"], [], [gate_recipe]),
+	]})},
+)
 
 test_echoed_gate_is_indeterminate if {
 	findings := policy.deny with input as gate_position_input(`echo "$(WHITAKER)"`)

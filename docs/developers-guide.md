@@ -39,10 +39,14 @@ snapshots. The spelling subtarget runs the shared `typos-config-builder` gate,
 which regenerates `typos.toml` from the live shared dictionary and the
 `typos.local.toml` overlay before checking en-GB-oxendict spelling; because the
 dictionary is live, `typos.toml` is never drift checked in continuous
-integration. Finally, the blocking Skylos 4.33.2 dead-code scan covers only the
+integration. Finally, the blocking Skylos dead-code scan covers only the
 production `concordat` and `scripts` packages and excludes `tests`, so
-test-only references do not keep production symbols live. The separate df12
-process prevents its CPython dependency from changing the PyPy Pylint baseline.
+test-only references do not keep production symbols live. It runs through the
+installed `df12-skylos` command from df12-python-lints, provisioned by
+`make skylos` at the commit in `DF12_SKYLOS_SHA` (its `skylos` extra carries
+the one Skylos pin); CI runs the same check through the shared-actions
+`df12-skylos` action. The separate df12 process prevents its CPython dependency
+from changing the PyPy Pylint baseline.
 
 Treat each Skylos report as a dead-code candidate. Remove confirmed dead code.
 For a verified dynamic runtime entry point, add a precise rule in
@@ -54,17 +58,13 @@ a narrow named exception instead:
 make skylos-allow SYMBOL=symbol REASON="Loaded by plugin registry"
 ```
 
-The target requires both values to contain at least one non-whitespace
-character and records the reason in the version-controlled Skylos documented
-allow list. Use `SYMBOL`, not `NAME`: WSL injects `NAME` with the host name.
-Record the verified caller and its evidence in the reviewing change. Do not add
-bulk or unexplained exceptions; remove an exception when its runtime boundary
+The installed `df12-skylos allow` command requires both values to contain at
+least one non-whitespace character, refuses wildcards, and records the reason
+in the version-controlled Skylos documented allow list under a lock. Use
+`SYMBOL`, not `NAME`: WSL injects `NAME` with the host name. Record the
+verified caller and its evidence in the reviewing change. Do not add bulk or
+unexplained exceptions; remove an exception when its runtime boundary
 disappears.
-
-The Makefile uses `$(SKYLOS_CLI)` only for subcommands and keeps scan-only
-options such as `--config-file` in `$(SKYLOS)`. This keeps
-`skylos whitelist <symbol> --reason <reason>` in the command order that Skylos
-requires.
 
 ### Markdown formatting and linting
 
@@ -583,23 +583,25 @@ reverse:
 
 ## `concordat artefact rule run`
 
-`concordat/rules/runner.py`, `concordat/rules/packages.py`, and
-`concordat/rules/envelope.py` implement the rule-run subcommand exposed as
-`concordat artefact rule run <rule-id>`.
+`concordat/rules/runner.py`, `concordat/rules/packages.py`,
+`concordat/rules/rule_package.py`, and `concordat/rules/envelope.py` implement
+the rule-run subcommand exposed as `concordat artefact rule run <rule-id>`.
 
-The split is by question asked. `packages.py` answers three about a rule
-package without evaluating one: where its policy lives, what its manifest
-declares, and which policy-input envelope it is audited over. `runner.py`
-answers the fourth, what Conftest made of that envelope, and imports the rest.
-Where a test patches depends on what it is testing, and the answer is not
-simply "where the name is defined". `runner` imports `rule_package_dir` and
-`rule_parameters` into its own bindings, so a test of how `runner` uses them
-patches `runner._rule_package_dir` or `runner._rule_parameters`; patching
-`packages` leaves `runner`'s bindings pointing at the originals. `run_rule`
-captures `default_envelope_builder` as a default argument at definition time,
-so substituting the resolver means passing `envelope_builder=` rather than
-patching either module. Patch `packages` when testing the package helpers
-themselves, including the mappings and the manifest reader.
+The split is by question asked. `rule_package.py` answers two about a rule
+package without evaluating one: where its policy lives and what its manifest
+declares. `packages.py` answers which policy-input envelope the package is
+audited over, and re-exports the locate helpers so `runner` and the tests keep
+one boundary to import. `runner.py` answers the fourth question, what Conftest
+made of that envelope. Where a test patches depends on what it is testing, and
+the answer is not simply "where the name is defined". `runner` imports
+`rule_package_dir` and `rule_parameters` into its own bindings, so a test of how
+`runner` uses them patches `runner._rule_package_dir` or
+`runner._rule_parameters`; patching `packages` leaves `runner`'s bindings
+pointing at the originals. `run_rule` captures `default_envelope_builder` as a
+default argument at definition time, so substituting the resolver means passing
+`envelope_builder=` rather than patching either module. Patch `packages` when
+testing the envelope mappings, and `rule_package` when testing the locate and
+manifest helpers themselves.
 
 ### The policy envelope
 
@@ -618,6 +620,29 @@ be an array and `cargo` must be an object; malformed recorded evidence yields a
 structured EN-001 indeterminate finding instead of silently selecting the
 fallback or causing the policy evaluator to fail.
 
+### Build roots among the surfaces
+
+`language.rust.surfaces` serves two kinds of reader. The dependency-family rule
+wants every declared manifest that carries dependencies. The development-build
+and Makefile rules judge each surface as a project root, and Cargo honours
+profiles only at the root it builds from, so a nested standalone crate or
+workspace with no `[profile]` table of its own is not a place those rules can
+usefully judge. Leaving it out is a scope decision, not a finding that the
+manifest could never satisfy them. `resolve_rust_surfaces` therefore stamps
+each resolved surface with `build_root`: true for the repository's root
+`Cargo.toml`, and for any other manifest only when it declares a `[profile]`
+table. Every surface stays in the resolution, so the dependency-family
+collector still reads them all. `rust_surfaces.build_root_surfaces` is the
+filter, and the `rust-dev-build-footprint`, `rust-makefile-baseline` and
+`rust-build-defaults` envelope builders apply it, so declaring a standalone
+nested crate for its dependencies does not subject it to those rules. The
+Makefile envelope also lists every declared surface as
+`cargo.declared_surfaces` whenever some are not build roots, because a gate
+aimed at an unjudged nested manifest must still not be credited to the root. A
+nested manifest that carries its own `[profile.dev]` is judged by the footprint
+rule as before. `tests/unit/test_surface_build_root.py` holds the inference and
+both readers.
+
 ### Policy-input kinds and dispatch
 
 Each rule manifest names the envelope its sensor evaluates under `sensor.input`.
@@ -634,6 +659,167 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
 - `policy-input/rust-makefile-baseline` — `envelope.build_envelope`, above.
 - `policy-input/rust-build-defaults` —
   `envelope.build_build_defaults_envelope`, below.
+- `policy-input/rust-dev-build-footprint` —
+  `dev_build_envelope.build_dev_build_envelope`. This independent package
+  composes the governed Rust-surface resolver and Cargo/toolchain parsers,
+  measures each surface from its own directory, and merges repository-owned
+  configuration before extracting dev profile and compiler-flag facts. It reads
+  no ambient configuration, executes no compiler, and needs no Makefile
+  inspector. The shared Cargo locator prefers the extensionless configuration
+  filename. The effective-toolchain reader selects the nearest pin, preferring
+  `rust-toolchain` over `rust-toolchain.toml`, independently of the canonical
+  TOML inspector used by toolchain policy. Exact workspace exclusions preserve
+  standalone profile authority. Package/build overrides and replacing flags
+  remain separate facts; `-g` is normalized before last-option-wins reduction.
+  Envelope version 2 adds a `cargo_metadata` fact with the expected native
+  Cargo setting and its effective embedding state. The old boolean control
+  applies from 2025-06-26 through 2026-07-18; the renamed boolean applies from
+  2026-07-31. Transition dates, unknown support, and unreadable sources fail
+  closed. Raw metadata rustflags cannot substitute for Cargo coordination, and
+  the native control covers all targets. Version 1 input is refused; other
+  packages retain their envelope versions. The real Conftest and CLI tests run
+  against synthetic files and recorded parser-checked envelopes.
+- `policy-input/nested-cargo-fixture-lockfiles` —
+  `nested_cargo_lock_envelope.build_nested_cargo_lock_envelope`. It reads the
+  root `Cargo.lock`, every fixture `Cargo.lock` and every fixture manifest with
+  dependencies, using the shared `nested_cargo` module for workspace-member
+  resolution (a member's lock is never read by Cargo), the fixture-path test
+  and the `origin` slug that the rule's exemptions are matched against. It
+  compares `(name, version, source)` of packages that have a source and records
+  the first ten foreign ones. Anything it cannot read is a problem fact, which
+  the policy answers as indeterminate. It runs no Cargo and reads no network.
+- `policy-input/nested-cargo-cold-build` —
+  `nested_cargo_cold_envelope.build_nested_cargo_cold_envelope`. It reuses the
+  offline envelope's spawn reader (`collect_rust_evidence`, with
+  `cold_build=True`, so a command that starts another program but sets a target
+  variable is read too, and a helper call site proven offline is kept, because
+  `--frozen` stops the network and not the compile) and adds two facts to each
+  spawn: `compiles` (`yes`, `no` or `unknown`, from
+  `nested_cargo_compiles.compiles_state`) and `target_state` (`inherited`,
+  `shared`, `dedicated`, `private` or `unknown`, from
+  `nested_cargo_target.read_target`, with names resolved inside the enclosing
+  function by `nested_cargo_bindings`). It also carries `passes`, one fact per
+  test pass of the Makefile's `test` target
+  (`nested_cargo_makefile_passes.makefile_passes`): its line, command, a
+  `status` of `warmed`, `compiled`, `unprepared` or `indeterminate`, and how
+  many preparations of any signature ran before it. The policy treats a missing
+  `passes` as none, so an older envelope stays valid. `CargoCommand.calls`
+  records the builder calls in source order so the target reader can replay
+  them with last-write-wins semantics, as the offline ledger does for
+  `CARGO_NET_OFFLINE`. `nested_cargo_preparation` joins the spawns, the
+  trybuild and macrotest uses and the configured compiling helpers into
+  `builds`, and records for each which of a nextest setup script
+  (`nested_cargo_setup_scripts`), a preparation test and a preparation gate
+  (the names come from `nested_cargo_gates`) the owning crate declares. The
+  builder reads the `preparation_gates` and `compiling_calls` parameters
+  because they decide which facts exist; exemptions and severity stay with the
+  policy.
+- `policy-input/nested-cargo-test-builds` —
+  `nested_cargo_builds_envelope.build_nested_cargo_builds_envelope`. It reuses
+  the cold-build spawn reader and adds the builder (the function that owns a
+  spawn, found with `function_name`), a `MetadataCommand` scan of whole-file
+  test sources, the scratch-crate shape (a manifest literal and a temporary
+  directory in the builder's function) and the `harness_paths` names the
+  function mentions. It reads `.concordat-nested-builds.toml` and resolves each
+  `covered_by` against the Makefile's `test` goals, the nextest setup rules and
+  the functions the checkout defines. The policy owns the subject vocabulary.
+- `policy-input/nested-cargo-offline-tests` —
+  `nested_cargo_offline_envelope.build_nested_cargo_offline_envelope`. It joins
+  two readers: `nested_cargo_spawns` classifies every `cargo` a test scope
+  starts as `offline`, `online` or `unresolved` and collects the trybuild uses
+  that give an entry point something to protect; `nested_cargo_entry_points`
+  resolves the Makefile `test` target, each selected nextest profile's setup
+  script and each workflow step that runs tests, as `before`, `absent` or
+  `uncertain`. The shell helpers in `nested_cargo_shells` and
+  `nested_cargo_scripts` serve the entry-point reader rather than reading the
+  checkout themselves. Offline evidence is read from the command itself —
+  `--frozen`, `--offline` with `--locked`, or a command-local
+  `CARGO_NET_OFFLINE="true"` or `"1"`, the two values Cargo's boolean parser
+  reads as offline — so an inherited environment never counts as proof. The
+  environment is last-write-wins, matching `Command::env`: the reader tracks
+  the *latest* operation, a call site's over a helper's, and an earlier
+  `"true"` loses to a later `"0"`. `env_remove` and `env_clear` are operations
+  on the same ledger rather than assignments: both take the variable away, so
+  both leave the command `online`, and an operation the reader cannot see — an
+  unreadable `envs(..)` list, an unreadable removal name, an unreadable value —
+  records "unknown" and makes the command `unresolved` rather than letting an
+  earlier visible assignment stand. A list followed by more expression, as in
+  `.envs([(..)].into_iter().chain(extra))`, is an unreadable list: the trailing
+  words may append a pair that runs after the visible one. A call on a bound
+  command made inside a block nested in the binding's own is recorded as unseen
+  for the same reason the unreadable list is: it runs on only some paths, so
+  `if frozen { cmd.arg("--frozen"); }` proves nothing about the spawn. An
+  argument method appends an unreadable word and an environment method records
+  an unknown ledger entry; a method that changes neither, such as `.status()`,
+  is stepped over. `--frozen` is not revocable this way, so a command carrying
+  it stays offline whatever the environment says. A mutable borrow of the
+  binding, as in `configure(&mut cmd)`, records both an unreadable word and an
+  unknown environment entry: the callee may append `--frozen` or write
+  `CARGO_NET_OFFLINE`, and its body may live in another file. Only the borrow
+  is matched, so `fill(&mut other)` does not affect the command. A version or
+  help probe (`cargo --version`, `cargo kani --version`, `cargo build --help`)
+  is not a spawn; a version flag carrying a value is. A helper defined in test
+  scope but never called from its own file — a cross-file call, or no call at
+  all — is reported at its definition as `unresolved` rather than dropped: the
+  reader cannot see what another file's call adds, and never reports `online`
+  on a guess. A helper defined outside test scope is not reported, because its
+  call sites are visible and library code is not what this rule judges. Fixture
+  package sources are excluded, because a `cargo` inside one is the build under
+  audit rather than the code that starts it. A prefetch counts only when it is
+  success-gated (`&&` or a fail-fast line sequence), and a workflow step whose
+  command carries an `${{ }}` expression proves no order at all: the expression
+  can supply the `|| true` that hides a failed fetch. The workflow reader asks
+  both steps' `if:` conditions what they skip. A fetch step must run on every
+  run, so anything but `success()` leaves the entry point `absent`; a test step
+  is asked whether it could run after a failed fetch, which `success() && …`
+  rules out, `always()` and `failure()` allow, and a branch-dependent
+  disjunction leaves undecidable, so it is reported `uncertain`.
+  `nested_cargo_conditions` holds that reading: a small three-valued parser
+  over the condition, with `condition_proves_order` answering the fetch step's
+  question and `runs_only_after_success` the test step's. The builder ignores
+  its parameters: exemptions and severity are the policy's to apply. It runs no
+  Cargo and reads no network.
+- `policy-input/nested-cargo-fixture-manifests` —
+  `nested_cargo_manifest_envelope.build_nested_cargo_manifest_envelope`. It
+  reuses `nested_cargo` for workspace-member resolution (the members of the one
+  workspace a candidate roots, not the estate-wide set) and the registry-
+  dependency test, `dependabot_envelope.read_dependabot_config` for the decoded
+  configuration (it never scans local actions, which this rule does not use),
+  and `dependency_family_coverage.coverage` for the directory-glob semantics,
+  so coverage here means the same thing as in the dependency-family package.
+  The coverage fact is `False` with no configuration and `None` (indeterminate)
+  with an undecodable one.
+- `policy-input/nested-cargo-nextest` —
+  `nested_cargo_nextest_envelope.build_nested_cargo_nextest_envelope`. The scan
+  for compiler-spawning tests lives in `nested_cargo_spawn` (test code only,
+  compiling subcommands only, files that name `Command`, 1 MiB cap); the
+  envelope reads `.config/nextest.toml` for serial groups, whether an override
+  uses one, `slow-timeout` in any profile or override and `global-timeout` in
+  any profile, and marks each top-level test binary as named or not by the
+  grouped filters. It runs neither Cargo nor nextest and does not evaluate
+  filtersets.
+- `policy-input/nested-cargo-ci-wiring` —
+  `nested_cargo_wiring_envelope.build_nested_cargo_wiring_envelope`. It reuses
+  the shared workflow reader of the CodeScene coverage envelope, then records
+  every place `CARGO_TARGET_DIR` is set (workflow, job and step `env`, and
+  `CARGO_TARGET_DIR=` assignments in `run` scripts) with its unevaluated value,
+  and per job whether a `setup-rust` step opts out of the wrapper export and
+  whether `RUSTC_WRAPPER` is named anywhere in the workflow or job. The Rego
+  policy classifies the values against the `temporary_patterns` parameter.
+- `policy-input/rust-prover-tooling` —
+  `prover_tooling_envelope.build_prover_tooling_envelope`, assembling the facts
+  of `prover_make_facts`, `prover_workflow_facts`, `prover_script_facts`,
+  `prover_pins` and `prover_exceptions`. It reads the root Makefile through
+  `makeutil` (rules, for following a CI `make` step through its prerequisites,
+  and the literal `rust-prover-tools` revisions of its variables), reuses the
+  shared workflow reader, and classifies each `run` command and recipe line with
+  `prover_commands` (`shlex` argument vectors: installer or runner). It also
+  records `tools/rust-prover-tools/REF` and the prover version files, local
+  installer scripts (by name, shell commands and Python string constants from
+  the `ast`), test file names, and the exceptions declared under
+  `language.rust.prover_tools` in `.concordat`, with whether each decision
+  record exists. A Makefile `makeutil` refuses is a fact (`makefile.state`),
+  not a raise.
 - `policy-input/whitaker-provisioning` —
   `whitaker_provisioning_envelope.build_whitaker_provisioning_envelope`. It
   reuses the CV-005 workflow decoder for `.github/workflows`, decodes every
@@ -648,36 +834,55 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
   The repository slug comes from the `origin` remote through
   `parse_github_slug`, so the policy's producer and exemption parameters can
   match it. The package is registered by identifier and declares the kind. The
-  list of accepted `install-whitaker` revisions is derived by
-  `concordat.rules.whitaker_revisions` (owner: the whitaker-provisioning
-  package; callers: `scripts/whitaker_revisions.py` and its tests only). It
-  walks shared-actions main first-parent and keeps each commit that is an
-  approved root, or descends from one with the action directory's Git tree id
-  equal to that root's. After shared-actions gains commits, run
-  `uv run python scripts/whitaker_revisions.py sync <shared-actions clone>`,
-  then commit the regenerated `rule.yaml` and refresh its digest in the canon
-  manifest. `check <clone>` exits 1 and names each missing or non-derivable
-  revision when the manifest's membership has drifted (use it in review; it
-  compares which revisions are listed, not their order, so a reordered manifest
-  passes with status 0), and `list <clone>` prints what the clone derives; each
-  takes `--tip <ref>` and exits 2 when the clone or manifest cannot be read. To
-  approve a changed action, add the reviewed commit to `install_whitaker_roots`
-  first. Git read failures while walking the history surface as
-  `OperationalRuleError`, never a traceback. The reviewed revision snapshot
-  under `tests/fixtures/whitaker/` is an independent oracle for the complete
-  shipped list. Its commit, first-parent and action-tree records come directly
-  from a full shared-actions clone, not from the rule manifest or its
-  generator. When refreshing the list, capture the root-to-tip first-parent
-  segment with `git rev-list --first-parent`, record each commit's first parent
-  and action-directory tree with `git rev-parse`, and verify each tree against
-  the approved root. Update the snapshot's frozen tip and the provenance
-  assertions in `tests/unit/test_whitaker_revision_snapshot.py` only after
-  reviewing that history. If action contents change, retain the approved-root
-  review boundary rather than extending this content-identical snapshot. The
-  tests compare the entire ordered list, evaluate every recorded pin through
-  QG-002, and require rejection when manifest entries are removed or altered.
-  The shared batch helper accepts the runner's envelope union so these
-  provisioning envelopes reuse its existing result-to-file completeness checks.
+  certification of `install-whitaker` revisions is by content and lives in
+  shared-actions: a revision is certified when it is on the default branch,
+  equals or descends from the commit of a
+  `certified/install-whitaker/<version>` tag, and has the same runtime digest
+  (every file except `tests/` and Markdown, hashed by mode, blob and path) as
+  that tag's commit. The decision is
+  `concordat.rules.whitaker_certification.certify_revision`, transport-free
+  over a source protocol; `github_whitaker_certification` reads the facts from
+  the GitHub API (`git/matching-refs`, `compare` and a recursive `git/trees`
+  read of `<sha>:<directory>`), caching them for the run only, and maps every
+  failing lookup (including a reply whose status is not one of the four
+  documented, or a tree record whose path, mode or sha is missing or invalid) to
+  `unknown`, which the policy reports as indeterminate. A commit GitHub
+  reports as absent is different: `NoSuchCommit` yields `uncertified`, reported
+  as noncompliant, and so does a symlink or submodule (`UnsafeContent`). A
+  floor that is itself unsafe is skipped, not fatal. The envelope builder stays
+  a query over the checkout and records an empty `install_certifications`;
+  `provisioning_certification.certifying`, composed by
+  `concordat artefact rule run` beside `resolving_pins`, fills it for each
+  distinct full-SHA pin, so the network stays at the command boundary. Rego
+  reads the fact and never assumes it: a missing or unrecognized answer is
+  indeterminate. The clone form, `concordat.rules.whitaker_revisions` (owner:
+  the whitaker-provisioning package; callers: `scripts/whitaker_revisions.py`
+  and its tests only), computes the same digest with pygit2.
+  `uv run python scripts/whitaker_revisions.py list <clone>` prints the floors
+  and the first-parent commits they certify, and
+  `certify <clone> <commit> --installer-version <v>` checks that a candidate is
+  on `--tip` (default `origin/main`), holds the action, has runtime files that
+  name no `tests/` or Markdown path and no symlink or submodule anywhere in the
+  directory, then prints the `git -C <clone> tag -a` and `git -C <clone> push`
+  commands; it never tags, since only a maintainer may certify. The audit
+  applies the link rule too (`UnsafeContent`, from `unsafe_entry`), because the
+  digest hashes a link's text or a gitlink's commit, not its target. It does
+  not repeat the literal-reference scan: a pin whose digest equals a floor's
+  has the same runtime files, so the floor's review covers it. Both exit 2 when
+  the clone cannot be read. The fixture generator decides each fixture's
+  certification with the production decision over a synthetic action repository
+  (`FixtureHistory`), so the envelopes record real verdicts. The reviewed
+  revision snapshot under `tests/fixtures/whitaker/` is an independent oracle:
+  its chains are the complete history the retired list named, captured with
+  plain Git plumbing, and `test_whitaker_revision_snapshot.py` shows that a tag
+  at each approved root certifies every one of them, that the newest tag alone
+  would not, and that a later commit with unchanged runtime content is
+  certified. Approving a floor also needs a human check that its runtime files
+  reach excluded content (tests or Markdown) by no indirect route, such as a
+  glob or a computed path: the automatic scan only refuses literal `tests/` and
+  `.md` mentions. The shared batch helper accepts the runner's envelope union
+  so these provisioning envelopes reuse its existing result-to-file
+  completeness checks.
 - `policy-input/markdown-formatting-baseline` —
   `markdown_envelope.build_markdown_envelope`. Alongside the same `makeutil`
   report for the root `Makefile`, it carries `.markdownlint-cli2.jsonc` decoded
@@ -693,8 +898,107 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
   for a package bringing its own builder. It also carries `action_pins`, what
   each full-SHA pin of `DavidAnson/markdownlint-cli2-action` names. The builder
   leaves it empty; the rule-run command fills it in a separate step
-  ([ADR-002](adr-002-resolve-action-pins-against-github.md)).
+  ([ADR-002](adrs/adr-0002-resolve-action-pins-against-github.md)).
 
+- `policy-input/rust-test-environment` —
+  `test_environment_envelope.build_test_environment_envelope`. It reads
+  `Cargo.toml`, `clippy.toml` and `.cargo/config.toml` with `tomllib` (through
+  the shared containment guard), resolves the workspace members (`members` and
+  `exclude` globs), finds the Clippy configuration Clippy itself would load for
+  each (nearest `.clippy.toml` or `clippy.toml`, not merged), and records the
+  wrapper crates each member depends on with the paths each needs disallowed
+  (renames, `workspace = true`, default feature forwarding and feature gates
+  resolved) and the crates Cargo enrols as members through path dependencies.
+  The source attributes come from `test_environment_sources`, which parses each
+  member's Rust files with tree-sitter-rust (`test_environment_walk` lists them,
+  `test_environment_sites` finds the attributes, including those written
+  inside macro bodies, and `test_environment_attributes` judges them) and
+  reports `allow`, reasonless `expect` and wide-scope `expect` attributes.
+  `test_environment_config` reads the lints tables and Cargo flags. Fixtures
+  are regenerated with `fixtures/generate.py` in the package.
+- `policy-input/whitaker-exclusions` —
+  `whitaker_exclusions_envelope.build_whitaker_exclusions_envelope`. It walks
+  the checkout's `dylint.toml` files outside the pruned Rust trees and records
+  each `excluded_*` key: its line and whether a comment states a reason
+  (`whitaker_exclusions_text`, a line scan, because the parsed TOML has no
+  comments), and, for `excluded_crates`, what each name resolves to
+  (`whitaker_exclusions_crates`: governed, fixture or unknown, from packages,
+  targets, discovered test and bin files and path-dependency aliases). Fixtures
+  are regenerated with `fixtures/generate.py` in the package.
+- `policy-input/test-parallelism` —
+  `test_parallelism_envelope.build_test_parallelism_envelope`. It reads every
+  recipe line of the root Makefile and its includes (`test_parallelism_make`,
+  which folds `=`, `:=`, `?=` and `+=` into one value per variable and expands
+  with the shared Make expansion) and every `run` step of every workflow and
+  composite action per matrix combination (`test_parallelism_workflows`, with
+  the job and step `env`), classifies each command
+  (`test_parallelism_commands`: pytest workers, pylint jobs, serial Rust
+  lanes), and reads the pytest and pylint configuration, the nextest serial
+  groups and the `#[serial]` attributes (`test_parallelism_files`). Fixtures
+  are handwritten envelopes in the package's `fixtures/data.json`.
+- `policy-input/rust-lint-tables` —
+  `lint_tables_envelope.build_lint_tables_envelope`. `lint_tables_manifests`
+  walks every Cargo manifest outside the pruned trees (the walk
+  `documentation_rust.manifest_paths` shares with DG-003), computes each
+  workspace root's members with `test_environment_members.member_directories`
+  (one scoped reader per workspace, so nested workspaces and standalone crates
+  such as `rust_extension/` resolve), and records each package's effective
+  Clippy, rustc and rustdoc levels as Cargo resolves them (`inherited`, `own`,
+  `dangling`, `not_opted_in` or `none`). `lint_tables_config` reads the nearest
+  `clippy.toml` and `dylint.toml` for the cognitive-complexity alternative, and
+  `lint_tables_gate` reads Miri reachability and the Whitaker commands with the
+  `gate-workspace-coverage` readers. The baseline lives in the rule package's
+  `data/` (`baseline.toml` is the source; `lint_baseline.baseline_document`
+  derives `baseline.json`), and the runner passes a package's `data/*.json` to
+  Conftest beside the parameters.
+- `policy-input/gate-lint-coverage` —
+  `lint_coverage_envelope.build_lint_coverage_envelope`.
+  `lint_coverage_surfaces` groups the packages `lint_tables_manifests` finds
+  into surfaces (a workspace root, or a package outside any workspace) with
+  their declared features and library status. `lint_coverage_gate` walks the
+  Makefile's `lint` closure and every workflow step with the
+  `gate-workspace-coverage` shell reader (so a branch that cannot run is not a
+  command, a `cd` moves the directory, `.ONESHELL` is read) and
+  `lint_coverage_commands` turns each simple command into a `Run`: Clippy,
+  Whitaker or `cargo doc`, its targets, features, selection, and what its
+  command line says about denying warnings. A script that builds the lanes is
+  an unresolved run, with its lane inputs. The envelope adds the Makefile's
+  exported `RUSTFLAGS` and `RUSTDOCFLAGS` and `.cargo/config.toml`'s
+  `build.rustflags`, and places each run on the surface its manifest or `cd`
+  names.
+- `policy-input/gate-workspace-coverage` —
+  `gate_scope_envelope.build_gate_scope_envelope`. It reads the root workspace
+  (`gate_scope_workspace`, sharing
+  `test_environment_members.member_directories` so the two rules agree on what
+  a workspace contains), then every gate-tool command: the Makefile's `lint` and
+  `test` targets followed through prerequisites and `make name` commands
+  (`makefile_reach`, shared with the documentation envelope), and every
+  workflow and composite-action `run` step with each `strategy.matrix` entry
+  read as a command (`gate_scope_sources`). `gate_scope_commands` reads one
+  lexed command and records what it selects (`--workspace` or `--all`, `-p`,
+  `--exclude`, a changed directory or manifest); a wrapper script or an
+  unresolved selection is carried with `resolved: false`. Fenced prose examples
+  are recorded as the same facts, so the policy can name them. Fixtures are
+  regenerated with `fixtures/generate.py` in the package. `makefile_expansion`
+  evaluates `addprefix` and `addsuffix`, because the estate builds `--exclude`
+  lists with them.
+- `policy-input/python-duplication-gate` —
+  `duplication_gate_envelope.build_duplication_gate_envelope`. It reads
+  `pyproject.toml` with `tomllib` (through the shared containment guard), lifts
+  the `[tool.nose]` settings out with each shape problem recorded, and
+  reproduces the scan: it walks each root (never following links, skipping
+  hidden names and nothing else) and matches `exclude` as plain exclusions (a
+  leading `!` or `#` is escaped, because nose does not negate or comment) with
+  `pathspec`'s `GitIgnoreSpec` relative to the root. Each of those choices was
+  measured on nose 0.20.0, not assumed, and sources are `.py` and `.pyi`. Per
+  root it records whether it exists, how many Python files the scan selects,
+  and which of those lie in a test tree. The manifest's `test_directory_names`
+  parameter reaches the builder, so it is not a policy-only tunable; the
+  builder is registered without an adapter because it takes the parameters
+  itself. The fixture generator (`fixtures/generate.py`) runs the production
+  builder over synthetic checkouts, and a unit test fails if the checked-in
+  `data.json` differs from regeneration. `pathspec` is the one runtime
+  dependency this envelope adds.
 - `policy-input/uv-gate-baseline` — `uv_gate_envelope.build_uv_gate_envelope`.
   It reuses `markdown_envelope`'s containment guard and readers: the same
   `makeutil` report for the root `Makefile` and the same decoded workflows,
@@ -976,22 +1280,38 @@ than something a repository may configure.
 a `policy-input/rust-toolchain-policy` document from the pin (read by
 `inspect_toolchain`), the governed Cargo packages (from the shared surface
 resolver), the `rust-toolchain` entries of the Dependabot configuration (read
-through `build_dependabot_envelope`), the toolchains the workflows name, and
-any recorded exception (read by `find_exception_sections`). The builder takes
-"today" as a required argument and records it as `evaluated_on`, so neither it
-nor the policy reads a clock. The command boundary injects one: the registered
-resolver in `packages.py` reads `packages.today_provider` (by default
-`utc_today`), and a test replaces that provider to fix the date. The workflow
-facts (`toolchain_ci_facts.py`) are extracted from decoded YAML, not by
-searching text: a step's `uses` ref, its `with.toolchain` input (following a
-`${{ env.NAME }}` or `${{ matrix.NAME }}` reference, matrix `include` legs
-too), and `rustup` (`install`, `run`, `default`, `override set`) or
-`cargo +toolchain` commands in its `run`. A `src/lib.rs` that cannot be
-examined (an occupied path, a dangling link, a refusal) is carried as
-`lib_read_error` and makes RT-025 indeterminate for that crate; it is never
-read as the library's absence. A workflow that does not decode is recorded with
-its reason, which makes RT-026 and RT-027 indeterminate. The window and the
-accepted Dependabot intervals reach Conftest as `data.parameters`.
+through `build_dependabot_envelope`), the toolchains the workflows name, the
+dated nightlies the workflows and root `Makefile` spell out (read by
+`toolchain_literal_facts.py`), and any recorded exception (read by
+`find_exception_sections`). The builder takes "today" as a required argument
+and records it as `evaluated_on`, so neither it nor the policy reads a clock.
+The command boundary injects one: the registered resolver in `packages.py` reads
+`packages.today_provider` (by default `utc_today`), and a test replaces that
+provider to fix the date. The workflow facts (`toolchain_ci_facts.py`) are
+extracted from decoded YAML, not by searching text: a step's `uses` ref, its
+`with.toolchain` input (following a `${{ env.NAME }}` or `${{ matrix.NAME }}`
+reference, matrix `include` legs too), and `rustup` (`install`, `run`,
+`default`, `override set`) or `cargo +toolchain` commands in its `run`. A value
+reached through `env` is recorded as declared: binding it to a name is how a
+repository says the pin is deliberately separate, so RT-027 does not compare it
+with the pin. The literal reader walks the same decoded documents and adds each
+`run` command's toolchain selections, a toolchain action's ref and
+`with.toolchain`, and `makeutil`'s report of the root `Makefile`, judging a
+variable declaration per referenced name. It splits a `run` script into shell
+commands first, through `toolchain_literal_scan.py`, and reads the selection
+routes in `toolchain_literal_shell.py`, so a date an `echo` prints or a
+here-document feeds to a command is not a selection, an
+`export RUSTUP_TOOLCHAIN=...` is, a command substitution runs its own command,
+and a `+toolchain` override is only read as a program's argument. A
+`src/lib.rs` that cannot be examined (an occupied path, a dangling link, a
+refusal) is carried as `lib_read_error` and makes RT-025 indeterminate for that
+crate; it is never read as the library's absence. A workflow that does not
+decode is recorded with its reason, which makes RT-026 and RT-027
+indeterminate, and RT-028 too because that workflow could have named a date. A
+root `Makefile` the reader refuses, one `makeutil` parses only partially, or a
+recipe reference the Makefile never supplies, reaches RT-028 alone as an
+indeterminate finding; RT-026 and RT-027 do not read the Makefile. The window
+and the accepted Dependabot intervals reach Conftest as `data.parameters`.
 
 `dependabot-update-shape` takes its own as well. `build_dependabot_envelope` (in
 `dependabot_envelope.py`) assembles a `policy-input/dependabot-update-shape`
@@ -1104,6 +1424,11 @@ Cargo auto-discovers `.cargo/config.toml`, so a repository whose flags live
 behind an opt-in Make target has no such file and fails on that alone. BD-007
 to BD-009 read the rest, because an assigned `RUSTFLAGS` replaces that default
 and a coverage build cannot use a Cranelift one. ADR-003 records the change.
+
+The `cranelift_policy` parameter (`optional` by default) switches BD-004 and
+BD-006 off, or on (`required`), or turns BD-004 into a refusal of any Cranelift
+selection (`forbidden`). The clause code stays so a review flips one value;
+ADR-0004 records the decision and the 14 May 2027 review.
 
 ### The shared checkout readers in `markdown_envelope`
 
@@ -1260,7 +1585,7 @@ Two external tools must be on `PATH`:
   install. The file is renamed into place only after the digest matches, so a
   failed download or a mismatch installs nothing;
   `scripts/tests/test_install_release_binary.py` runs each path. Bump the
-  version and the digest together; `tests/unit/test_skylos_lint_contract.py`
+  version and the digest together; `tests/unit/test_makeutil_ci_contract.py`
   holds both workflows to the same release, digest and install command. CI used
   to compile makeutil from a commit SHA, and a check refused any SHA missing
   from makeutil's `main`, because an orphaned commit installs only until GitHub
@@ -1352,14 +1677,20 @@ method-level cases in
 with:
 
 ```sh
-conftest verify --policy platform-standards/canon/policies/rust
+conftest verify --policy platform-standards/canon/policies/rust \
+  --data platform-standards/canon/lint-rules/rust-lint-tables/data/baseline.json
 ```
 
-This suite needs no fixture data argument. `make test` runs it alongside the
-discovered rule-package suites through `tests/unit/test_lint_rule_policies.py`,
-which gives each verification invocation a 120-second timeout. The root-policy
-batch helper in `tests/unit/rust_policy_batch_support.py` also uses a
-120-second timeout.
+The policy reads its lint levels from `data.baseline`, the estate baseline that
+`rust-lint-tables` (LT-002) enforces, so the two cannot disagree; a baseline
+level weaker than `deny` also accepts a stricter one, a table entry is read as
+its `level`, and `unsafe_code` at `deny` passes a `forbid` baseline because
+LT-004 lets a named boundary crate hold `deny`. Without the data it denies with
+"baseline data is not loaded" instead of passing. `make test` runs it alongside
+the discovered rule-package suites through
+`tests/unit/test_lint_rule_policies.py`, which gives each verification
+invocation a 120-second timeout. The root-policy batch helper in
+`tests/unit/rust_policy_batch_support.py` also uses a 120-second timeout.
 
 The Rego tests exercise normalized JSON and synthetic policy envelopes. Rust
 1.92.0's `TomlLintConfig` in `crates/cargo-util-schemas/src/manifest/mod.rs`
@@ -1369,14 +1700,32 @@ This is Cargo commit `344c4567c634a25837e3c3476aac08af84cf9203`
 JSON numbers; OPA cannot establish the raw Cargo TOML token's syntax or type.
 Cargo manifest parsing and packaged-rule checks use separate routes.
 
+The cognitive-complexity requirement has two ways to be met. Clippy's
+`cognitive_complexity = "deny"` with `cognitive-complexity-threshold = 9` is
+the default. A repository may instead opt in to Whitaker's macro-aware lint:
+the optional `dylint` input (the decoded `dylint.toml`) lists
+`macro_aware_cognitive_complexity` in the string list `[whitaker] experimental`
+(Whitaker ends the compilation on a non-string entry or an unknown lint name,
+so the gate fails loudly rather than weakening), sets an integer
+`max_complexity` from 1 to 9 as the table's only key, and `clippy.toml` carries
+no `cognitive-complexity-threshold`. When all of these hold, the policy stops
+requiring the two Clippy settings. An opt-in with a bad `max_complexity`, an
+unknown key (Whitaker rejects it and falls back to a limit of 25) or a leftover
+Clippy threshold is reported, and a repository with neither gate fails as
+before. Normalized JSON numbers do not keep their TOML type, so the decoder
+that builds the `dylint` input must refuse a float such as `9.0`, which
+Whitaker also rejects. The cases live in
+`platform-standards/canon/policies/rust/lints_macro_aware_test.rego`. The
+policy checks configuration only; the repository's `lint-whitaker` recipe must
+still make the lint's warnings fail the build.
+
 [cargo-schema]: https://github.com/rust-lang/cargo/blob/344c4567c634a25837e3c3476aac08af84cf9203/crates/cargo-util-schemas/src/manifest/mod.rs
 
 ### Explicit development acceleration reference
 
-The [canonical development fragment][dev-fast-canon] preserves the parsed TOML
-settings from [Netsuke's immutable source][dev-fast-source], with comments
-adapted to this standalone reference. Select a merged immutable Concordat
-revision, copy the fragment to a consumer-owned path such as
+The [canonical development fragment][dev-fast-canon] takes the Linux linker
+flags from [Netsuke's immutable source][dev-fast-source]. Select a merged
+immutable Concordat revision, copy the fragment to a consumer-owned path such as
 `tools/dev-fast/config.toml`, and explicitly select it with
 `cargo --config tools/dev-fast/config.toml <command>`.
 
@@ -1385,13 +1734,10 @@ audit package. Copying or explicitly selecting it does not satisfy the
 auto-discovered defaults or Make and CI routing requirements. The existing
 audit contract and adopting repositories' requirements remain in force.
 
-Only `profile.dev` is declared. Cargo's `profile.test` inherits from `dev`, so
-the absence of a test profile does not prove LLVM test execution. Each consumer
-owns its toolchain and must qualify the backend and command routes, configuring
-explicit overrides where required. Release, coverage, formal verification, and
-Whitaker routes must retain their required supported backend and isolation;
-check inherited profiles and effective command configuration, rather than
-assuming that omitting the fragment isolates a route.
+[ADR-0004](adrs/adr-0004-cranelift-is-not-part-of-the-rust-build-standard.md)
+keeps LLVM as the development default until the 14 May 2027 review. The
+reference leaves the Cranelift settings commented out. Check the effective
+toolchain and profile settings on each consumer route.
 
 The `cfg(target_os = "linux")` table matches the compilation target, not the
 host. Consumers must provide and pin a suitable mold installation and linker
@@ -1431,12 +1777,29 @@ findings by `_overall_verdict`:
 - `indeterminate` — findings exist, but none is `noncompliant` (the policy
   could not prove compliance, and fails closed rather than passing).
 
-The `rule_run` CLI command maps these, plus operational failure, onto three
-exit codes: `0` compliant, `1` at least one finding (including indeterminate,
-which fails closed), `2` operational failure — an uncaught
-`OperationalRuleError` is caught in `concordat.cli.main` and converted to exit
-code 2, printed to standard error, distinct from the `1` that `ConcordatError`
-maps to.
+The verdict is evidence, not enforcement. `RuleRunResult.blocking` decides
+whether a caller should stop, and `exit_code` maps it to a status:
+
+- `0` — compliant, or every finding carries the advisory `warning` severity.
+- `1` — at least one finding of any other severity. An `indeterminate`
+  finding fails closed only when its severity is not `warning`.
+- `2` — operational failure; an uncaught `OperationalRuleError` is caught in
+  `concordat.cli.main` and converted to exit code 2, printed to standard error,
+  distinct from the `1` that `ConcordatError` maps to.
+
+Severity is matched exactly: only the literal `warning` is advisory. A misspelt
+or unknown label blocks, so a policy cannot weaken a gate by inventing a
+spelling, and a finding whose metadata omits `severity` still defaults to
+`error`. `blocking` and `exit_code` are the same fact in two forms, so a
+warning-only `noncompliant` result exits `0` while its verdict and JSON
+document keep reporting `noncompliant`. The table renderer prints the severity
+on every finding row for exactly that reason: the status can say "not blocking"
+while the output still says what was found.
+
+The rules that ship this way use the severity as the promotion dial. A rule
+introduced to survey an estate starts at `warning`, is fixed repository by
+repository, and is promoted to `error` in a separate policy change once the
+survey shows the estate clean.
 
 ### Rule package identifier validation
 
@@ -1564,13 +1927,52 @@ because auditing the whole estate takes many minutes and clones over the
 network; an interrupted sweep resumes from where the ledger left off rather
 than restarting.
 
-**Idempotency rule:** a repository is skipped, rather than re-audited, when the
+**Idempotency rule:** the resume key is repository, commit, package, and
+package version. A repository is skipped, rather than re-audited, when the
 ledger already holds a record for that repository at the same `commit_sha`
-(`_already_ledgered`). Excluded entries use a variant of this rule keyed on
-`verdict == "excluded"` instead of a commit, since an exclusion has no commit
-to compare against. `--force` bypasses the commit-based skip (but not the
+under the same `rule_package` and `rule_version` (`_already_ledgered`). The
+ledger is shared by several campaigns, so a record only answers for the package
+that wrote it, and a manifest version bump re-opens the repositories it had
+covered — the same commit under a changed policy is not the same evidence.
+`rule_version` is read from the package manifest at audit time by
+`rule_version(package)`; a hand-kept constant in `parabellum_ledger.py` had
+already drifted from `rust-makefile-baseline`'s declared version, which would
+have stamped false provenance on every new record.
+
+Excluded entries use a variant of this rule keyed on `verdict == "excluded"`
+and the package instead of a commit, since an exclusion has no commit to
+compare against. `--force` bypasses the commit-based skip (but not the
 exclusion skip, which unconditionally prevents duplicate exclusion records for
-the same repository).
+the same repository and package).
+
+### Report rendering and package filtering
+
+`scripts/parabellum_report.py` renders the Markdown report. `render_report`
+takes a `package` argument defaulting to `RULE_PACKAGE` and filters the ledger
+by `rule_package` **before** `_latest_records` selects one record per
+repository. That order matters: choosing the latest record first would let a
+later survey record hide the baseline's earlier verdict for the same
+repository, silently dropping a repository the baseline audited.
+
+The report has three sections:
+
+- `## Summary` — one bullet per verdict, plus the occurrence count of each
+  finding by rule.
+- `## Repositories` (Table 1) — the latest verdict, commit, and findings per
+  repository.
+- `## Repositories by rule` (Table 2) — distinct-repository counts per rule,
+  with the rule's severity beside them. It omits rules whose only evidence is
+  compliant findings, and the whole section is skipped when there is nothing to
+  tabulate, so a new campaign's first report does not carry a caption over an
+  empty table.
+
+Table 2's "would fail" column counts repositories whose evidence for the rule
+is noncompliant or indeterminate-only. A `warning`-severity noncompliant
+finding does not block today, but it is precisely the evidence a
+promotion-to-error decision rests on, so it is counted as a repository that
+would fail. `_RuleTally.would_fail()` is the union of the noncompliant and
+indeterminate-only sets, which keeps each repository counted once however many
+findings it has for the rule.
 
 ### The git boundary
 
@@ -1584,11 +1986,17 @@ times out, or exits non-zero. Two call sites build on `_git`:
   default-branch head SHA **without cloning** — used to decide, cheaply,
   whether a repository has already been ledgered at its current head before
   paying for a clone.
-- `clone_and_audit(owner, name)` performs a shallow, single-branch clone
-  (`git clone --depth 1 --quiet`) into a temporary directory, resolves `HEAD`
-  there with `git rev-parse HEAD`, and hands the checkout to
-  `concordat.rules.run_rule` for the `rust-makefile-baseline` audit. The sweep
+- `clone_and_audit(owner, name, package=RULE_PACKAGE)` performs a shallow,
+  single-branch clone (`git clone --depth 1 --quiet`) into a temporary
+  directory, resolves `HEAD` there with `git rev-parse HEAD`, and hands the
+  checkout, with the selected package, to `concordat.rules.run_rule`. The sweep
   is audit-only: nothing here ever writes to an estate repository.
+
+`run_sweep` resolves `rule_version(options.package)` before the first clone.
+That call also validates the package identifier (through
+`packages.rule_package_dir`), so a mistyped `--package` fails in a second
+rather than after an estate's worth of cloning, and a mid-run manifest edit
+cannot stamp two different versions on records from one invocation.
 
 ## Property tests and the bounded reachability contract
 
@@ -1692,14 +2100,16 @@ Under v0.3.0 the `two_hop` fixture's expectation changes from indeterminate to
 compliant. `build` and `test` targets are kept present in every case, so FP-003
 stays silent and QG-001 is the only variable under test.
 
-QG-001's shell readings (rule version 0.3.2) are pinned in two places.
+QG-001's shell readings (rule version 0.3.3) are pinned in two places.
 `policy/rust_makefile_baseline_precision_test.rego` holds named Rego cases for
-each reading in both directions, including every hole a review found. The
-second is `tests/unit/test_rust_makefile_baseline_shell_properties.py`, which
-generates bounded recipes and uses bash as an independent oracle: it runs each
-recipe with stub tools and asserts that whatever the policy accepts, bash
-cannot skip. A change to any of the three readings should add a named Rego case
-and, where the shape can be generated, widen the property's fragments.
+the three 0.3.2 readings in both directions, including every hole a review
+found; the 0.3.3 `env -u` and quiet `$(MAKE)` cases, with their decoys, are in
+`policy/rust_makefile_baseline_test.rego`. The second is
+`tests/unit/test_rust_makefile_baseline_shell_properties.py`, which generates
+bounded recipes and uses bash as an independent oracle: it runs each recipe
+with stub tools and asserts that whatever the policy accepts, bash cannot skip.
+A change to any of the three readings should add a named Rego case and, where
+the shape can be generated, widen the property's fragments.
 
 This policy suite is not wired into the Makefile. It is run directly with
 Conftest:

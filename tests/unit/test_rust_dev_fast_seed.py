@@ -20,22 +20,12 @@ def dev_fast_seed() -> dict[str, object]:
     return tomllib.loads((ROOT / SEED_PATH).read_text(encoding="utf-8"))
 
 
-def test_dev_fast_seed_enables_unstable_backend_selection(
+def test_dev_fast_seed_leaves_the_backend_at_its_default(
     dev_fast_seed: dict[str, object],
 ) -> None:
-    """Cargo must explicitly enable its unstable code-generation backend key."""
-    unstable = dev_fast_seed["unstable"]
-    assert isinstance(unstable, dict)
-    assert set(unstable) == {"codegen-backend"}
-    unstable_fields = typ.cast("dict[str, object]", unstable)
-    assert unstable_fields["codegen-backend"] is True
-
-
-def test_dev_fast_seed_selects_cranelift_only_for_development(
-    dev_fast_seed: dict[str, object],
-) -> None:
-    """Declare only dev; consumer routes own explicit inheritance overrides."""
-    assert dev_fast_seed["profile"] == {"dev": {"codegen-backend": "cranelift"}}
+    """ADR-0004 keeps LLVM as the standard without an unstable Cargo feature."""
+    assert "unstable" not in dev_fast_seed
+    assert "profile" not in dev_fast_seed
 
 
 def test_dev_fast_seed_uses_mold_only_for_linux_targets(
@@ -51,7 +41,7 @@ def test_dev_fast_seed_does_not_override_global_build_settings(
     dev_fast_seed: dict[str, object],
 ) -> None:
     """The fragment carries no global flags or consumer-specific exceptions."""
-    assert set(dev_fast_seed) == {"unstable", "profile", "target"}
+    assert set(dev_fast_seed) == {"target"}
 
 
 def test_dev_fast_seed_has_its_own_checksum_registration() -> None:

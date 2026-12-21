@@ -26,10 +26,13 @@ syntax.
   `do`, and never inside quoted text. Before the gate, a Make variable whose
   every definition is a run of `NAME=value` assignments with no unquoted shell
   operator, such as `$(GATE_RUSTFLAGS)`, is read as the environment prefix it
-  expands to, for root and nested surfaces alike. The gate variable's `?=`
-  assignment (`WHITAKER ?= whitaker`) is the sanctioned estate pattern — local
-  override permitted, CI installs the real binary — and is deliberately not a
-  finding (doctrine decision, 2026-07-19).
+  expands to, for root and nested surfaces alike. `env -u NAME` options, inline
+  or held in such a variable, are part of the prefix, and
+  `--no-print-directory`, `-s` and `--silent` may precede the target of a
+  literal `$(MAKE)` call. The gate variable's `?=` assignment
+  (`WHITAKER ?= whitaker`) is the sanctioned estate pattern — local override
+  permitted, CI installs the real binary — and is deliberately not a finding
+  (doctrine decision, 2026-07-19).
 - **AP-001** (error, indeterminate): no `language.rust.surfaces` list was
   declared and the checkout has no root `Cargo.toml`, so Rust applicability
   cannot be established.

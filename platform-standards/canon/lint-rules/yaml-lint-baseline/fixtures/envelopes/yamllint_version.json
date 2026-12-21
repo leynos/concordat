@@ -14,14 +14,14 @@
     "schema_version": 1,
     "tool": {
       "name": "makeutil",
-      "version": "0.1.0",
+      "version": "0.1.2",
       "parser": "makefile-lossless",
       "parser_version": "0.3.40"
     },
     "source": {
       "path": "Makefile",
-      "sha256": "fdf2e37c827b14df8cbc760d529790ea7434556e1143196cc6cdf502b396c7ff",
-      "byte_length": 224
+      "sha256": "4444f1c0d2bebf5f65ef45832fb9e1cdcf571155fd4c178b9b87d054bfc340bb",
+      "byte_length": 226
     },
     "parse": {
       "status": "complete",
@@ -82,13 +82,13 @@
         "recipes": [
           {
             "ordinal": 0,
-            "text": "git ls-files -z '*.yml' '*.yaml' | xargs -0 -r $(YAMLLINT) --strict --version",
+            "text": "git ls-files -z '*.yml' '*.yaml' | xargs -0 -r $(YAMLLINT) --strict --version --",
             "silent": false,
             "ignore_errors": false,
             "always_execute": false,
             "location": {
               "start_byte": 117,
-              "end_byte": 196,
+              "end_byte": 199,
               "start_line": 8,
               "start_column": 1,
               "end_line": 9,
@@ -98,7 +98,7 @@
         ],
         "location": {
           "start_byte": 107,
-          "end_byte": 197,
+          "end_byte": 200,
           "start_line": 7,
           "start_column": 1,
           "end_line": 10,
@@ -121,22 +121,22 @@
             "ignore_errors": false,
             "always_execute": false,
             "location": {
-              "start_byte": 209,
-              "end_byte": 224,
+              "start_byte": 212,
+              "end_byte": 226,
               "start_line": 11,
               "start_column": 1,
-              "end_line": 12,
-              "end_column": 1
+              "end_line": 11,
+              "end_column": 15
             }
           }
         ],
         "location": {
-          "start_byte": 197,
-          "end_byte": 224,
+          "start_byte": 200,
+          "end_byte": 226,
           "start_line": 10,
           "start_column": 1,
-          "end_line": 12,
-          "end_column": 1
+          "end_line": 11,
+          "end_column": 15
         }
       }
     ],

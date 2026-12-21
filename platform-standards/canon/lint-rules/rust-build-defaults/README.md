@@ -2,11 +2,33 @@
 
 Audits a Rust checkout against the estate's build standard: the parallel
 `rustc` frontend and the `mold` linker as **defaults**, the `rustflags` sources
-held equal so neither silently replaces the other, and the Cranelift codegen
-backend either configured for the development profile or refused by a recorded,
-current exception. It also audits the builds that replace those defaults: a
-coverage run or dev-profile release build selects LLVM where Cranelift is the
-default, and a gate build that assigns `RUSTFLAGS` restates the fast flags.
+held equal so neither silently replaces the other, and the codegen backend.
+LLVM is the standard backend; Cranelift is an allowed, unrecommended opt-in
+until the review on 14 May 2027 (see
+[ADR-0004](../../../../docs/adrs/adr-0004-cranelift-is-not-part-of-the-rust-build-standard.md)).
+It also audits the builds that replace those defaults: where Cranelift is
+configured, a coverage run or dev-profile release build selects LLVM, and a
+gate build that assigns `RUSTFLAGS` restates the fast flags.
+
+## The Cranelift policy
+
+The `cranelift_policy` parameter holds the estate's stance as one value, so a
+later review flips it rather than rewriting the rule:
+
+| Value                | BD-004                                       | BD-006 | BD-005, BD-007, BD-008           |
+| -------------------- | -------------------------------------------- | ------ | -------------------------------- |
+| `optional` (default) | off: nothing is required, nothing is flagged | off    | active wherever Cranelift is set |
+| `required`           | the backend or a recorded exception          | on     | active                           |
+| `forbidden`          | any Cranelift selection is noncompliant      | off    | active                           |
+
+Cranelift is disabled by commenting out its selection, not by deleting it. The
+policy reads parsed TOML, so a commented-out `codegen-backend` is not a
+selection. A per-package `codegen-backend = "llvm"` override beneath a
+Cranelift opt-in is accepted under every value: it is support for a crate
+Cranelift cannot compile (zmij needs `llvm.x86.sse2.pmulhu.w`,
+rustc_codegen_cranelift#171). Under `optional` and `forbidden`, LLVM on the
+`dev` profile is the standard too; only `required` still reports it, as before.
+Clauses BD-004 and BD-006 below describe the `required` behaviour.
 
 The sensor is a Conftest/Rego policy evaluated over a
 `policy-input/rust-build-defaults` envelope built by
@@ -32,7 +54,7 @@ standard off for that build. And `-Cinstrument-coverage` is LLVM-only, so a
 coverage run that inherits a Cranelift default fails outright. BD-007 to BD-009
 read the Makefile and workflows for those builds. A Makefile `makeutil` refuses
 makes only those clauses indeterminate; the others still run. See
-[ADR-003](../../../../docs/adr-003-rust-build-defaults-reads-the-builds-that-replace-them.md).
+[ADR-003](../../../../docs/adrs/adr-0003-rust-build-defaults-reads-the-builds-that-replace-them.md).
 
 ## Checks
 
@@ -59,8 +81,11 @@ makes only those clauses indeterminate; the others still run. See
   check, composing the package's normalized source facts. It does not infer
   which targets must adopt a backend; BD-004's declared-route gap remains
   separate.
-- **BD-004** (error): the backend is the development-profile default, or the
-  repository records an exception. Both states are accepted; a repository with
+- **BD-004** (error): under `cranelift_policy = required`, the backend is the
+  development-profile default, or the repository records an exception. Under
+  `forbidden` it instead reports any selection of the `codegen_backend`
+  parameter's backend, and no recorded exception can waive that refusal; under
+  `optional` it reports nothing. Both states are accepted; a repository with
   neither is noncompliant. A package override beneath a profile is not the
   profile's default: Cargo applies it to the named package alone, leaving every
   other development build on the backend it had. An exception document the
@@ -70,15 +95,22 @@ makes only those clauses indeterminate; the others still run. See
   `[unstable] codegen-backend = true` is refused by Cargo; an `[unstable]` key
   under a non-nightly pin stops the file loading for every consumer. LLVM on a
   profile other than `dev` is not a third backend: it is the dedicated coverage
-  profile BD-007 accepts, and is not reported. LLVM on `dev` still is.
-- **BD-006** (error): the recorded exception names the pinned toolchain
-  channel. An exception measured on an older channel no longer covers the
-  toolchain the repository builds with, which is what keeps the recorded state
-  from drifting quietly behind the pin. Clearing it does not require a fresh
-  measurement: a line in the exception section saying what the pin is now,
-  whether a measurement was taken on it, and the date any deferral runs to is a
-  true statement of the recorded state and satisfies the clause. With no
-  channel pinned at all the finding is `indeterminate`.
+  profile BD-007 accepts, and is not reported. A per-package LLVM override is
+  support for a crate Cranelift cannot compile and is never reported. LLVM on
+  `dev` is reported only under `required`, where Cranelift is the estate
+  backend; under `optional` and `forbidden` LLVM is the standard.
+- **BD-006** (error): under `cranelift_policy = required`, the recorded
+  exception is current. It is current while it names the pinned toolchain
+  channel, or names a dated measurement (`nightly-YYYY-MM-DD` or
+  `beta-YYYY-MM-DD`) taken within the last 90 days (`exception_window_days`),
+  on any pin. Dependabot moves the pin daily, so an exception that had to name
+  today's pin would go stale overnight; the window asks instead that a
+  measurement is not old. The age is read against the date the audit ran
+  (`evaluated_on` in the envelope), and a measurement dated after it does not
+  count. Past the window, a line in the exception section saying what the pin
+  is now, whether a measurement was taken on it, and the date any deferral runs
+  to is a true statement of the recorded state and satisfies the clause. With
+  no channel pinned and no recent measurement the finding is `indeterminate`.
 - **BD-007** (error): where Cranelift is the development default (selected by
   the `dev` profile or by `rustflags`), every coverage path and every
   dev-profile release build selects LLVM. A coverage path is any Makefile
@@ -118,11 +150,29 @@ makes only those clauses indeterminate; the others still run. See
   and profile overrides. Missing or unresolved suite selections are
   indeterminate. Unknown wrappers and executable substitutions receive no
   exemption. A Makefile with no such assignment or suite route is not
-  applicable. Separate profile or package-override Cranelift selections remain
-  indeterminate: replacing `RUSTFLAGS` does not remove them, and this reader
-  does not prove the suite's internal profile override route. This check
-  measures explicit Make/configuration facts, not the caller's ambient
-  environment; runtime and CI route qualification remains separate evidence.
+  applicable. A route may sit behind `VAR=val` assignments and an `env` prefix
+  carrying assignments and `-u NAME` removals, which recognize the route but
+  are not isolation: with `RUSTFLAGS` unset Cargo still reads the
+  configuration's rustflags, so the route must assign it. Any other `env`
+  option leaves the command unrecognized, so it stays a gate build. A prefix
+  holding a backslash is not read, and the route is then indeterminate. Cargo
+  behind the same prefix is still a gate build. A profile-level Cranelift
+  selection in the configuration is proved displaced only by an explicit
+  `CARGO_PROFILE_<PROFILE>_CODEGEN_BACKEND=llvm` in the route's own prefix for
+  each such profile; a missing override, or one for another profile, stays
+  indeterminate, as does a package-override Cranelift selection, which no such
+  variable displaces. This check measures explicit Make/configuration facts,
+  not the caller's ambient environment; runtime and CI route qualification
+  remains separate evidence.
+
+  A note on the override variable: `CARGO_PROFILE_<PROFILE>_CODEGEN_BACKEND` is
+  an unstable Cargo key. It takes effect only where unstable codegen backends
+  are enabled, which `[unstable] codegen-backend = true` in the checkout's
+  configuration does. A route that runs where that configuration is not read
+  (after a `cd` out of the checkout) must also set
+  `CARGO_UNSTABLE_CODEGEN_BACKEND=true`, as statelet's route does. The policy
+  does not require the variable, because it cannot tell which configuration the
+  route will read; it only requires the LLVM override to be written.
 
   `policy/isolated_whitaker.rego` privately owns this suite boundary within the
   package. It composes the existing Make reachability, assignment and flag
@@ -138,6 +188,35 @@ makes only those clauses indeterminate; the others still run. See
   workflow's `env:`, or the toolchain action. shared-actions `setup-rust`
   exports its `rustflags` input, `-D warnings` by default, to every later step;
   `rustflags: ''` exports nothing, so the configuration applies.
+- **BD-010** (error): a recorded exception is not substantiated. A repository
+  that keeps the fast flags out of Cargo's auto-discovered configuration on
+  purpose declares that in `.concordat`, as data:
+
+  ```yaml
+  language:
+    rust:
+      build_defaults:
+        exceptions:
+          - clauses: [BD-002, BD-004, BD-008]
+            route: tools/dev-fast/config.toml
+            adr: docs/adr-012-linux-dev-fast-routing.md
+            rationale: Wheels build in containers that carry no mold.
+            review_trigger: Revisit when the wheel images carry mold.
+  ```
+
+  A substantiated exception waives its clauses, which must be among
+  `waivable_clauses` (BD-001, BD-002, BD-004, BD-008 and BD-009: the clauses
+  that ask for the fast flags and the backend to be defaults). It is
+  substantiated only while the `route` is a Cargo configuration whose every
+  `rustflags` source carries the parallel frontend and one Linux-applicable
+  source carries the linker, so the fast path itself still meets the standard;
+  the `adr` file exists; and the `rationale` and `review_trigger` are not
+  empty. Anything else is a BD-010 finding naming the unmet condition, and the
+  clauses keep reporting. BD-003 and BD-005 to BD-007 check what a
+  configuration says or what a build does, so no exception excuses them. The
+  route can be a fragment that `cargo --config` selects explicitly; the rule
+  reads it and does not run Cargo. A declaration the rule cannot read (a
+  non-list, a missing field) is an operational failure, never a waiver.
 - **CF-001** (error, indeterminate): `.cargo/config.toml` exists but could not
   be read, parsed, or used, so no clause that reads it can be decided. This
   includes a configuration Cargo itself refuses:
@@ -148,6 +227,12 @@ makes only those clauses indeterminate; the others still run. See
   channel could not be classified.
 - **AP-001** (error, indeterminate): no `language.rust.surfaces` list was
   declared and the checkout has no root `Cargo.toml`.
+- **Not applicable**: a checkout with no `.rs` source (outside hidden and
+  vendored trees) has no Rust build to judge, however many `Cargo.toml` files
+  it holds. The command boundary empties the surfaces and sets
+  `applicability.rust_sources` to false, so no clause and not AP-001 is
+  reported. `rust-makefile-baseline` and `rust-dev-build-footprint` read it the
+  same way.
 - **EN-001** (error, indeterminate): the envelope has an unknown schema
   version or kind, or `cargo`/`cargo.surfaces` has an invalid shape.
 
@@ -163,26 +248,28 @@ that has neither.
 A recorded exception is recognized as a section of a declared document whose
 heading names the backend. The heading is structure and can be read reliably;
 the prose beneath it cannot, so the policy does not attempt to verify which
-tests are named. What it does check is the channel: an exception that names the
-pinned toolchain is current, and one that names an older toolchain is stale.
+tests are named. What it does check is currency: an exception that names the
+pinned toolchain, or a dated measurement within the last 90 days, is current
+even on an older pin, and one that names neither is stale.
 
 ### What the staleness finding does and does not claim
 
-BD-006 reports that the recorded measurement does not cover the pinned
-toolchain. It does not claim that a fresh measurement is owed, because whether
-one is depends on decisions the repository has recorded elsewhere and this
-policy cannot read them. netsuke is the case that made the distinction
-concrete: the backend is shelved there for six months by an explicit ruling,
-with a dated reminder issue, so a pin bump inside that window leaves the
-recorded measurement stale without obliging anyone to re-run a forty-minute
-suite.
+BD-006 reports that the recorded measurement neither names the pinned toolchain
+nor falls inside the 90-day window. It does not claim that a fresh measurement
+is owed, because whether one is depends on decisions the repository has
+recorded elsewhere and this policy cannot read them. netsuke is the case that
+made the distinction concrete: the backend is shelved there for six months by
+an explicit ruling, with a dated reminder issue, so once the measurement ages
+past the window the finding appears without obliging anyone to re-run a
+forty-minute suite.
 
 Either way the repository owes the same small thing, which is why the finding
 is a finding and not a warning: a line in the exception section giving what the
 pin is now, whether a measurement was taken on it, and the date any deferral
-runs to. netsuke's deferral runs to 2027-03-21 and is tracked by an issue, so a
-pin move inside that window is cleared by writing those three facts down rather
-than by re-running a forty-minute suite.
+runs to. netsuke's deferral runs to 2027-03-21 and is tracked by an issue, so
+the finding is cleared by writing those three facts down rather than by
+re-running a forty-minute suite. A measurement still inside the window needs no
+edit at all.
 
 Clearing it therefore costs an edit, and the property it preserves is worth the
 edit: the failure this clause exists to prevent is a guide that quietly
@@ -256,6 +343,27 @@ target is out of scope too. The estate builds it through a pattern rule,
 `target/%/$(TARGET):`, whose recipe passes
 `$(if $(findstring release,$(@)),--release)`, and a static reading can neither
 follow a pattern rule nor evaluate `$@`.
+
+### Whitaker routes that follow other commands
+
+An installer-managed Whitaker is recognized when its command starts a segment
+of the recipe line, and the segments of `a && b; c || d | e` are read one by
+one, so `cd .. && unset X && RUSTFLAGS="" whitaker --all` has an isolated
+Whitaker as its last segment. (Until 0.3.0 the second ampersand of `&&` stayed
+on the segment it introduced, so no command after `&&` matched.)
+
+A Cranelift profile in the checkout's `.cargo/config.toml` leaves the isolation
+unproved, because a `RUSTFLAGS` assignment does not displace a profile backend.
+A route that first changes into the parent of the checkout (`cd ..`,
+`cd "$(dir $(CURDIR))"` or `cd "$(CURDIR)/.."`) never discovers that file, so a
+backend it selects does not reach Whitaker; cabochon keeps its Whitaker
+toolchain away from nightly-only configuration this way. The working directory
+is tracked in order, as a depth relative to the checkout: a `cd` into a
+subdirectory does not count, and neither does `cd crates && cd ..`, since Cargo
+finds the file from the checkout; a `cd` the policy does not understand (an
+absolute path, `../sibling`) resets the depth to the checkout. A Cranelift
+selection in the root `Cargo.toml` still counts, because `--manifest-path`
+reads it wherever the route runs.
 
 ### Restating the fast flags
 
@@ -331,14 +439,11 @@ backend on another supported route remains an audit gap requiring policy-owner
 resolution, not an approved exception.
 
 A `makeutil` parse that recovered from a construct it does not understand is
-`indeterminate` for BD-007 and BD-008, even where the Makefile is valid.
-netsuke's Makefile reads `indeterminate` for BD-008 today for that reason. The
-pinned `makeutil` 0.1.0 does not parse its `unexport RUSTDOC_FLAGS` directive
-([makeutil#25](https://github.com/leynos/makeutil/issues/25)), and reports the
-recovery at unrelated lines. makeutil
-[#45](https://github.com/leynos/makeutil/pull/45), released in 0.1.1, fixes it,
-and netsuke then parses completely. Everything the pinned release does parse is
-compliant, and the verdict clears when concordat repins `makeutil`.
+`indeterminate` for BD-007 and BD-008, even where the Makefile is valid. Run
+the release concordat's CI pins: makeutil 0.1.0 reports valid Makefiles as
+recovered, including any `unexport` directive
+([makeutil#25](https://github.com/leynos/makeutil/issues/25)), which 0.1.1
+fixed.
 
 BD-009 covers steps that run cargo directly. A `make` step whose recipe assigns
 no `RUSTFLAGS` still inherits the toolchain action's export, and neither clause

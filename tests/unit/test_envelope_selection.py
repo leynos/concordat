@@ -17,7 +17,7 @@ import pytest
 
 from concordat import cli
 from concordat.errors import OperationalRuleError
-from concordat.rules import packages, runner
+from concordat.rules import packages, rule_package, runner
 from concordat.rules.codescene_coverage_envelope import (
     ENVELOPE_KIND as COVERAGE_ENVELOPE_KIND,
 )
@@ -27,24 +27,66 @@ from concordat.rules.dependabot_envelope import (
 from concordat.rules.dependency_family_envelope import (
     ENVELOPE_KIND as FAMILY_ENVELOPE_KIND,
 )
+from concordat.rules.dev_build_envelope import (
+    ENVELOPE_KIND as DEV_BUILD_ENVELOPE_KIND,
+)
 from concordat.rules.documentation_envelope import (
     ENVELOPE_KIND as DOCUMENTATION_ENVELOPE_KIND,
+)
+from concordat.rules.duplication_gate_envelope import (
+    ENVELOPE_KIND as DUPLICATION_GATE_ENVELOPE_KIND,
 )
 from concordat.rules.envelope import (
     BUILD_DEFAULTS_ENVELOPE_KIND,
     ENVELOPE_KIND,
 )
+from concordat.rules.gate_scope_envelope import (
+    ENVELOPE_KIND as GATE_SCOPE_ENVELOPE_KIND,
+)
+from concordat.rules.lint_coverage_envelope import (
+    ENVELOPE_KIND as LINT_COVERAGE_ENVELOPE_KIND,
+)
+from concordat.rules.lint_tables_envelope import (
+    ENVELOPE_KIND as LINT_TABLES_ENVELOPE_KIND,
+)
 from concordat.rules.markdown_envelope import (
     ENVELOPE_KIND as MARKDOWN_ENVELOPE_KIND,
 )
+from concordat.rules.nested_cargo_lock_envelope import (
+    ENVELOPE_KIND as NESTED_CARGO_LOCK_ENVELOPE_KIND,
+)
+from concordat.rules.nested_cargo_manifest_envelope import (
+    ENVELOPE_KIND as NESTED_CARGO_MANIFEST_ENVELOPE_KIND,
+)
+from concordat.rules.nested_cargo_nextest_envelope import (
+    ENVELOPE_KIND as NESTED_CARGO_NEXTEST_ENVELOPE_KIND,
+)
+from concordat.rules.nested_cargo_offline_envelope import (
+    ENVELOPE_KIND as NESTED_CARGO_OFFLINE_ENVELOPE_KIND,
+)
+from concordat.rules.nested_cargo_wiring_envelope import (
+    ENVELOPE_KIND as NESTED_CARGO_WIRING_ENVELOPE_KIND,
+)
+from concordat.rules.pr_run_cancellation_envelope import (
+    ENVELOPE_KIND as PR_RUN_CANCELLATION_ENVELOPE_KIND,
+)
+from concordat.rules.prover_tooling_envelope import (
+    ENVELOPE_KIND as PROVER_TOOLING_ENVELOPE_KIND,
+)
 from concordat.rules.spelling_envelope import (
     ENVELOPE_KIND as SPELLING_ENVELOPE_KIND,
+)
+from concordat.rules.test_environment_envelope import (
+    ENVELOPE_KIND as TEST_ENVIRONMENT_ENVELOPE_KIND,
 )
 from concordat.rules.toolchain_policy_envelope import (
     ENVELOPE_KIND as TOOLCHAIN_POLICY_ENVELOPE_KIND,
 )
 from concordat.rules.uv_gate_envelope import (
     ENVELOPE_KIND as UV_GATE_ENVELOPE_KIND,
+)
+from concordat.rules.whitaker_exclusions_envelope import (
+    ENVELOPE_KIND as WHITAKER_EXCLUSIONS_ENVELOPE_KIND,
 )
 from concordat.rules.whitaker_provisioning_envelope import (
     ENVELOPE_KIND as PROVISIONING_ENVELOPE_KIND,
@@ -114,6 +156,41 @@ class TestRegisteredPackages:
                 "rust-build-defaults", BUILD_DEFAULTS_ENVELOPE_KIND, id="build-defaults"
             ),
             pytest.param(
+                "rust-dev-build-footprint",
+                DEV_BUILD_ENVELOPE_KIND,
+                id="dev-build-footprint",
+            ),
+            pytest.param(
+                "nested-cargo-fixture-lockfiles",
+                NESTED_CARGO_LOCK_ENVELOPE_KIND,
+                id="nested-cargo-fixture-lockfiles",
+            ),
+            pytest.param(
+                "nested-cargo-offline-tests",
+                NESTED_CARGO_OFFLINE_ENVELOPE_KIND,
+                id="nested-cargo-offline-tests",
+            ),
+            pytest.param(
+                "nested-cargo-fixture-manifests",
+                NESTED_CARGO_MANIFEST_ENVELOPE_KIND,
+                id="nested-cargo-fixture-manifests",
+            ),
+            pytest.param(
+                "nested-cargo-nextest",
+                NESTED_CARGO_NEXTEST_ENVELOPE_KIND,
+                id="nested-cargo-nextest",
+            ),
+            pytest.param(
+                "nested-cargo-ci-wiring",
+                NESTED_CARGO_WIRING_ENVELOPE_KIND,
+                id="nested-cargo-ci-wiring",
+            ),
+            pytest.param(
+                "rust-prover-tooling",
+                PROVER_TOOLING_ENVELOPE_KIND,
+                id="rust-prover-tooling",
+            ),
+            pytest.param(
                 "markdown-formatting-baseline",
                 MARKDOWN_ENVELOPE_KIND,
                 id="markdown",
@@ -122,6 +199,11 @@ class TestRegisteredPackages:
                 "main-owned-codescene-coverage",
                 COVERAGE_ENVELOPE_KIND,
                 id="codescene-coverage",
+            ),
+            pytest.param(
+                "pr-run-cancellation",
+                PR_RUN_CANCELLATION_ENVELOPE_KIND,
+                id="pr-run-cancellation",
             ),
             pytest.param(
                 "dependabot-update-shape",
@@ -152,6 +234,16 @@ class TestRegisteredPackages:
                 "documentation-presence",
                 DOCUMENTATION_ENVELOPE_KIND,
                 id="documentation-presence",
+            ),
+            pytest.param(
+                "python-duplication-gate",
+                DUPLICATION_GATE_ENVELOPE_KIND,
+                id="python-duplication-gate",
+            ),
+            pytest.param(
+                "rust-test-environment",
+                TEST_ENVIRONMENT_ENVELOPE_KIND,
+                id="rust-test-environment",
             ),
             pytest.param(
                 "yaml-lint-baseline",
@@ -207,6 +299,22 @@ class TestRegisteredPackages:
             f"these packages resolve only by registration: {sorted(unresolvable)}"
         )
 
+    def test_a_manifest_only_package_builds_its_declared_envelope(
+        self, checkout: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The manifest route must select a builder and run it, not just exist.
+
+        Emptying the identifier mapping leaves `pr-run-cancellation` with only
+        its shipped `rule.yaml` to resolve by. The returned kind proves the
+        builder the manifest route selected is the one that produced the
+        envelope, which a key-existence check alone cannot show.
+        """
+        monkeypatch.setattr(packages, "PACKAGE_ENVELOPE_BUILDERS", {})
+
+        envelope = packages.default_envelope_builder("pr-run-cancellation", checkout)
+
+        assert envelope["kind"] == PR_RUN_CANCELLATION_ENVELOPE_KIND, envelope
+
     def test_every_registered_builder_is_also_declarable(self) -> None:
         """A registered builder must be reachable by the kind it emits.
 
@@ -239,6 +347,7 @@ class TestRegisteredPackages:
         def build_third_envelope(
             _checkout: pathlib.Path, _parameters: object = None
         ) -> dict[str, object]:
+            """Return a stub envelope for a kind only the kind mapping declares."""
             return {"kind": "policy-input/third"}
 
         by_id = dict(packages.PACKAGE_ENVELOPE_BUILDERS)
@@ -384,14 +493,28 @@ class TestDeclaredInputKind:
         for rule_id, kind in (
             ("rust-makefile-baseline", ENVELOPE_KIND),
             ("rust-build-defaults", BUILD_DEFAULTS_ENVELOPE_KIND),
+            ("rust-dev-build-footprint", DEV_BUILD_ENVELOPE_KIND),
+            ("nested-cargo-fixture-lockfiles", NESTED_CARGO_LOCK_ENVELOPE_KIND),
+            ("nested-cargo-offline-tests", NESTED_CARGO_OFFLINE_ENVELOPE_KIND),
+            ("nested-cargo-fixture-manifests", NESTED_CARGO_MANIFEST_ENVELOPE_KIND),
+            ("nested-cargo-nextest", NESTED_CARGO_NEXTEST_ENVELOPE_KIND),
+            ("nested-cargo-ci-wiring", NESTED_CARGO_WIRING_ENVELOPE_KIND),
+            ("rust-prover-tooling", PROVER_TOOLING_ENVELOPE_KIND),
             ("markdown-formatting-baseline", MARKDOWN_ENVELOPE_KIND),
             ("main-owned-codescene-coverage", COVERAGE_ENVELOPE_KIND),
+            ("pr-run-cancellation", PR_RUN_CANCELLATION_ENVELOPE_KIND),
             ("dependabot-update-shape", DEPENDABOT_ENVELOPE_KIND),
             ("dependency-family-contracts", FAMILY_ENVELOPE_KIND),
             ("rust-toolchain-policy", TOOLCHAIN_POLICY_ENVELOPE_KIND),
             ("spelling-config-baseline", SPELLING_ENVELOPE_KIND),
             ("uv-gate-baseline", UV_GATE_ENVELOPE_KIND),
             ("documentation-presence", DOCUMENTATION_ENVELOPE_KIND),
+            ("python-duplication-gate", DUPLICATION_GATE_ENVELOPE_KIND),
+            ("rust-test-environment", TEST_ENVIRONMENT_ENVELOPE_KIND),
+            ("gate-workspace-coverage", GATE_SCOPE_ENVELOPE_KIND),
+            ("rust-lint-tables", LINT_TABLES_ENVELOPE_KIND),
+            ("gate-lint-coverage", LINT_COVERAGE_ENVELOPE_KIND),
+            ("whitaker-exclusions", WHITAKER_EXCLUSIONS_ENVELOPE_KIND),
             ("yaml-lint-baseline", YAML_LINT_ENVELOPE_KIND),
         ):
             rule_dir = packages.rule_package_dir(rule_id)
@@ -512,7 +635,7 @@ def package_root(
     """Point the package resolver at a temporary tree for one test."""
     root = tmp_path / "lint-rules"
     root.mkdir()
-    monkeypatch.setattr(packages, "_resolve_rule_packages_dir", lambda: root)
+    monkeypatch.setattr(rule_package, "_resolve_rule_packages_dir", lambda: root)
     packages._rule_packages_dir.cache_clear()
     yield root
     packages._rule_packages_dir.cache_clear()
@@ -659,6 +782,7 @@ class TestManifestReading:
         (tmp_path / "rule.yaml").write_text("id: x\n", encoding="utf-8")
 
         def refuse(_self: pathlib.Path, *_args: object, **_kwargs: object) -> object:
+            """Raise a permission error from ``stat`` on any path."""
             message = "Permission denied"
             raise PermissionError(13, message)
 
@@ -695,6 +819,7 @@ class TestManifestReading:
         (tmp_path / "rule.yaml").write_text("id: x\n", encoding="utf-8")
 
         def refuse(*_args: object, **_kwargs: object) -> str:
+            """Raise a permission error from ``read_text`` on any path."""
             message = "Permission denied"
             raise PermissionError(13, message)
 

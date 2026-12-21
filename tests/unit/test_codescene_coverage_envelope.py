@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import dataclasses
+import os
 import pathlib
 import typing as typ
 
+import pygit2
 import pytest
 
 from concordat.errors import OperationalRuleError
-from concordat.rules import codescene_coverage_envelope
+from concordat.rules import codescene_coverage_envelope, workflow_evidence
 from concordat.rules.codescene_coverage_envelope import (
     ENVELOPE_KIND,
     ENVELOPE_SCHEMA_VERSION,
@@ -41,8 +43,11 @@ class _DenialCase:
 
     Attributes
     ----------
+    owner:
+        Module holding the call that refuses: `pathlib` for a directory or
+        status query, `os` for the read that opens the file.
     method:
-        `pathlib.Path` method that refuses.
+        Name of the call that refuses.
     resource:
         Whether the error must name the workflow directory or the file.
     detail:
@@ -50,6 +55,7 @@ class _DenialCase:
 
     """
 
+    owner: str
     method: str
     resource: str
     detail: str
@@ -107,11 +113,12 @@ class TestBuildCodesceneCoverageEnvelope:
 
         read_paths: list[pathlib.Path] = []
 
-        def record_read(path: pathlib.Path) -> str:
+        def record_read(directory_fd: int, name: str, path: pathlib.Path) -> str:
+            """Record the entry a read was attempted for, then fail."""
             read_paths.append(path)
             raise AssertionError
 
-        monkeypatch.setattr(codescene_coverage_envelope, "_read_text", record_read)
+        monkeypatch.setattr(workflow_evidence, "_read_entry", record_read)
 
         envelope = build_codescene_coverage_envelope(tmp_path)
 
@@ -138,6 +145,7 @@ class TestBuildCodesceneCoverageEnvelope:
         (workflows / "linked.yml").symlink_to(target)
 
         def refuse(_self: pathlib.Path) -> bool:
+            """Simulate a permission refusal from ``is_symlink`` on any path."""
             raise PermissionError(13, "Permission denied")
 
         monkeypatch.setattr(pathlib.Path, "is_symlink", refuse)
@@ -225,6 +233,39 @@ class TestBuildCodesceneCoverageEnvelope:
         assert envelope["kind"] == ENVELOPE_KIND, envelope
         assert envelope["repository"] == {"path": str(tmp_path), "name": None}, envelope
 
+    def test_names_the_repository_from_its_origin_remote(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        """A named exemption matches on `owner/name`, so the slug must survive."""
+        pygit2.init_repository(str(tmp_path))
+        repository = pygit2.Repository(str(tmp_path / ".git"))
+        repository.remotes.create("origin", "git@github.com:leynos/shared-actions.git")
+
+        envelope = build_codescene_coverage_envelope(tmp_path)
+
+        assert envelope["repository"] == {
+            "path": str(tmp_path),
+            "name": "leynos/shared-actions",
+        }, envelope
+
+    def test_an_origin_that_changes_during_the_read_is_an_operational_error(
+        self, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The slug and the workflows must describe one checkout, not two."""
+        _write_workflow(tmp_path, "ci.yml", "on: pull_request\njobs: {}\n")
+        slugs = iter(["leynos/before", "leynos/after"])
+        monkeypatch.setattr(
+            codescene_coverage_envelope,
+            "origin_slug",
+            lambda _checkout: next(slugs),
+        )
+
+        with pytest.raises(OperationalRuleError) as excinfo:
+            build_codescene_coverage_envelope(tmp_path)
+
+        assert excinfo.value.operation == OPERATION_READ_WORKFLOW
+        assert "origin remote changed" in str(excinfo.value), str(excinfo.value)
+
     def test_decodes_each_workflow_to_its_exact_document(
         self, tmp_path: pathlib.Path
     ) -> None:
@@ -297,14 +338,19 @@ class TestBuildCodesceneCoverageEnvelope:
         "case",
         [
             pytest.param(
-                _DenialCase("iterdir", "directory", "cannot list"),
+                _DenialCase("os", "listdir", "directory", "cannot list"),
                 id="directory-enumeration",
             ),
             pytest.param(
-                _DenialCase("lstat", "file", "cannot stat"), id="entry-status"
+                _DenialCase("os", "stat", "file", "cannot stat"),
+                id="entry-status",
             ),
+            # Enumeration and the open are bound to the directory descriptor,
+            # so the denial to simulate for a file's contents is the read that
+            # follows its open, not a path-based `Path.read_text`.
             pytest.param(
-                _DenialCase("read_text", "file", "cannot read"), id="file-contents"
+                _DenialCase("os", "read", "file", "cannot read"),
+                id="file-contents",
             ),
         ],
     )
@@ -325,12 +371,17 @@ class TestBuildCodesceneCoverageEnvelope:
         expected = workflow.parent if case.resource == "directory" else workflow
 
         def refuse(*_args: object, **_kwargs: object) -> typ.NoReturn:
+            """Raise a permission error for whichever filesystem call is patched."""
             raise PermissionError(13, "Permission denied")
 
-        monkeypatch.setattr(pathlib.Path, case.method, refuse)
-
-        with pytest.raises(OperationalRuleError) as excinfo:
-            build_codescene_coverage_envelope(tmp_path)
+        owner = pathlib.Path if case.owner == "pathlib" else os
+        # The denial is scoped to the builder call. `os.stat` patched for the
+        # whole process would also deny pytest's own path checks while it
+        # builds the report for a failing assertion.
+        with monkeypatch.context() as patch:
+            patch.setattr(owner, case.method, refuse)
+            with pytest.raises(OperationalRuleError) as excinfo:
+                build_codescene_coverage_envelope(tmp_path)
 
         assert excinfo.value.operation == OPERATION_READ_WORKFLOW
         assert excinfo.value.resource == expected
@@ -399,9 +450,11 @@ class TestBuildCodesceneCoverageEnvelope:
         workflows = checkout / ".github" / "workflows"
 
         def missing(_self: pathlib.Path) -> cabc.Iterator[pathlib.Path]:
+            """Raise the missing-file error that a dangling link produces."""
             raise FileNotFoundError(2, "No such file or directory")
 
         def refuse(_self: pathlib.Path) -> object:
+            """Raise a permission error from ``lstat`` on any path."""
             raise PermissionError(13, "Permission denied")
 
         monkeypatch.setattr(pathlib.Path, "iterdir", missing)

@@ -6,18 +6,24 @@ description: >-
   against the estate build standard: the parallel `rustc` frontend and the
   mold linker as defaults (RT-017, RT-008), shared frontend flags retained
   across `rustflags` replacements while target backends stay scoped (RT-018),
-  and the Cranelift
-  codegen backend either configured for the development profile or refused
-  by a recorded, current exception (RT-009). It also audits the builds that
-  replace those defaults: every coverage path and dev-profile release build
-  selects LLVM where Cranelift is the default (RT-019), and every Makefile
+  and the codegen backend (RT-009). LLVM is the standard and Cranelift an
+  allowed, unrecommended opt-in (ADR-0004); `cranelift_policy` switches the
+  earlier requirement of the backend or a recorded, current exception back on
+  (`required`) or refuses any Cranelift selection (`forbidden`). It also audits
+  the builds that replace those defaults: every coverage path and dev-profile
+  release build selects LLVM where Cranelift is the default (RT-019), and every Makefile
   repository-toolchain gate recipe (RT-020) and direct cargo workflow step
   (RT-021) that assigns
   `RUSTFLAGS` restates the fast flags. Direct installer-managed Whitaker
   routes instead require statically known isolation and reject development
   flag contamination; unresolved profile or ambient routes remain unmeasured.
+  A route that runs after a `cd` out of the checkout never reads the checkout's
+  Cargo configuration. A repository whose fast route is explicit and kept out
+  of that configuration on purpose records the exception as data in
+  `.concordat`; the exception waives clauses only while its route still carries
+  the standard's flags and its decision record exists (BD-010).
   Audit-only: this rule declares no mutations.
-version: 0.2.1
+version: 0.4.0
 sensor:
   type: conftest
   input: policy-input/rust-build-defaults
@@ -45,9 +51,21 @@ parameters:
           Platforms the linker flag is required on. An empty list makes the
           linker clause inapplicable, for a repository that does not build
           for any platform the linker ships on.
+      cranelift_policy:
+        type: string
+        enum: [required, optional, forbidden]
+        description: >-
+          How the estate treats Cranelift. `optional` (the default): LLVM is
+          the standard, Cranelift is an allowed opt-in, and BD-004 and BD-006
+          are off. `required`: the backend or a current recorded exception
+          (BD-004, BD-006). `forbidden`: any Cranelift selection is BD-004.
+          BD-005, BD-007 and BD-008 govern any configured Cranelift under
+          every value.
       codegen_backend:
         type: string
-        description: The codegen backend the development profile should select.
+        description: >-
+          The codegen backend `cranelift_policy` is about: the one `required`
+          asks for, and the one `forbidden` refuses.
       exception_documents:
         type: array
         items:
@@ -70,6 +88,19 @@ parameters:
         description: >-
           Cargo subcommands a workflow step runs as a gate build, which BD-009
           holds to the fast flags when the step's RUSTFLAGS is set.
+      exception_window_days:
+        type: integer
+        minimum: 0
+        description: >-
+          How long a recorded exception stays current after the newest dated
+          toolchain channel it names, on any pin (BD-006).
+      waivable_clauses:
+        type: array
+        items:
+          type: string
+        description: >-
+          Clauses a recorded exception in `.concordat` can waive: the ones that
+          ask for the fast flags and the backend to be defaults.
       setup_rust_rustflags:
         type: string
         description: >-
@@ -80,10 +111,12 @@ parameters:
     linker_flag: -Clink-arg=-fuse-ld=mold
     linker_platforms:
       - linux
+    cranelift_policy: optional
     codegen_backend: cranelift
     exception_documents:
       - docs/developers-guide.md
     exception_keyword: Cranelift
+    exception_window_days: 90
     gate_targets:
       - lint
       - test
@@ -96,4 +129,10 @@ parameters:
       - doc
       - nextest
       - test
+    waivable_clauses:
+      - BD-001
+      - BD-002
+      - BD-004
+      - BD-008
+      - BD-009
     setup_rust_rustflags: -D warnings

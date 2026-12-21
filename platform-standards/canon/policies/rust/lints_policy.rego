@@ -2,71 +2,55 @@ package canon.rust.lints
 
 import rego.v1
 
-clippy_scalar_lints := {
-  "allow_attributes": "deny",
-  "allow_attributes_without_reason": "deny",
-  "blanket_clippy_restriction_lints": "deny",
-  "cognitive_complexity": "deny",
-  "disallowed_methods": "deny",
-  "needless_pass_by_value": "deny",
-  "implicit_hasher": "deny",
-  "dbg_macro": "deny",
-  "print_stdout": "deny",
-  "print_stderr": "deny",
-  "unwrap_used": "deny",
-  "expect_used": "deny",
-  "indexing_slicing": "deny",
-  "string_slice": "deny",
-  "integer_division": "deny",
-  "integer_division_remainder_used": "deny",
-  "panic_in_result_fn": "deny",
-  "unreachable": "deny",
-  "host_endian_bytes": "deny",
-  "little_endian_bytes": "deny",
-  "big_endian_bytes": "deny",
-  "let_underscore_must_use": "deny",
-  "or_fun_call": "deny",
-  "option_if_let_else": "deny",
-  "self_named_module_files": "deny",
-  "shadow_reuse": "deny",
-  "shadow_same": "deny",
-  "shadow_unrelated": "deny",
-  "str_to_string": "deny",
-  "string_lit_as_bytes": "deny",
-  "try_err": "deny",
-  "unneeded_field_pattern": "deny",
-  "use_self": "deny",
-  "float_arithmetic": "deny",
-  "cast_possible_truncation": "deny",
-  "cast_possible_wrap": "deny",
-  "cast_precision_loss": "deny",
-  "lossy_float_literal": "deny",
-  "missing_const_for_fn": "deny",
-  "must_use_candidate": "deny",
-  "unused_async": "deny",
-  "missing_panics_doc": "deny",
-  "error_impl_error": "deny",
-  "result_large_err": "deny",
+# The lint levels are the estate baseline that `rust-lint-tables` (LT-002)
+# enforces, read from `data.baseline` (`rust-lint-tables/data/baseline.json`,
+# derived from `baseline.toml`), so the two policies cannot disagree. Run this
+# policy with `--data platform-standards/canon/lint-rules/rust-lint-tables/data/baseline.json`.
+# Without that data it denies instead of passing silently.
+default baseline := {}
+
+baseline := data.baseline
+
+baseline_loaded if count(baseline) > 0
+
+deny contains "baseline data is not loaded; pass --data .../rust-lint-tables/data/baseline.json" if {
+  not baseline_loaded
 }
 
-rust_required_lints := {
-  "unknown_lints": "deny",
-  "renamed_and_removed_lints": "deny",
-  "missing_docs": "deny",
+# `pedantic` is a group with its own level and priority, checked below.
+clippy_scalar_lints := {key: spec.level |
+  some key, spec in object.get(baseline, "clippy", {})
+  key != "pedantic"
 }
 
-rustdoc_required_lints := {
-  "missing_crate_level_docs": "deny",
-  "broken_intra_doc_links": "deny",
-  "private_intra_doc_links": "deny",
-  "bare_urls": "deny",
-  "invalid_html_tags": "deny",
-  "invalid_codeblock_attributes": "deny",
-  "unescaped_backticks": "deny",
+rust_required_lints := {key: spec.level | some key, spec in object.get(baseline, "rust", {})}
+
+rustdoc_required_lints := {key: spec.level | some key, spec in object.get(baseline, "rustdoc", {})}
+
+# A lint meets its baseline level when it equals it. A baseline level weaker than
+# `deny` (`unexpected_cfgs` at `warn`) also accepts a stricter one.
+level_rank := {"allow": 0, "warn": 1, "deny": 2, "forbid": 3}
+
+# A Cargo lint entry is a level string or a table with a `level` (and a priority,
+# or `check-cfg` for `unexpected_cfgs`); both are read as their level.
+entry_level(entry) := entry if is_string(entry)
+
+entry_level(entry) := entry.level if is_object(entry)
+
+meets_level(actual, required) if entry_level(actual) == required
+
+meets_level(actual, required) if {
+  required != "deny"
+  level_rank[entry_level(actual)] > level_rank[required]
 }
+
+# A `forbid` baseline (`unsafe_code`) also accepts `deny`: LT-004 lets a named
+# boundary crate hold `deny` through the allow-list, which this policy cannot
+# see, so no value would otherwise satisfy both.
+meets_level(actual, "forbid") if entry_level(actual) == "deny"
 
 clippy_thresholds := {
-  "cognitive-complexity-threshold": 9,
+  "cognitive-complexity-threshold": object.get(object.get(baseline, "cognitive", {}), "threshold", 9),
   "too-many-arguments-threshold": 4,
   "too-many-lines-threshold": 70,
   "excessive-nesting-threshold": 4,
@@ -169,6 +153,82 @@ valid_disallowed_method(method) if {
   optional_boolean_field_is_valid(method, "allow-invalid")
 }
 
+# Cognitive complexity is gated either by Clippy (deny plus a threshold of 9)
+# or by Whitaker's macro-aware lint opted in through dylint.toml with Clippy's
+# threshold removed, so only one gate owns the budget.
+macro_aware_lint := object.get(object.get(baseline, "cognitive", {}), "macro_aware_lint", "macro_aware_cognitive_complexity")
+
+macro_aware_max_complexity_ceiling := object.get(object.get(baseline, "cognitive", {}), "macro_aware_ceiling", 9)
+
+dylint_config := object.get(input, "dylint", {})
+
+dylint_experimental_lints := experimental if {
+  is_object(dylint_config)
+  whitaker := object.get(dylint_config, "whitaker", {})
+  is_object(whitaker)
+  experimental := object.get(whitaker, "experimental", null)
+  is_array(experimental)
+  # Whitaker reads the list as Vec<String> and ends the compilation otherwise,
+  # so a list with any non-string entry is not a working opt-in.
+  every entry in experimental {
+    is_string(entry)
+  }
+}
+
+macro_aware_opted_in if {
+  macro_aware_lint in dylint_experimental_lints
+}
+
+macro_aware_max_complexity := max_complexity if {
+  is_object(dylint_config)
+  table := object.get(dylint_config, macro_aware_lint, {})
+  is_object(table)
+  max_complexity := object.get(table, "max_complexity", null)
+}
+
+macro_aware_max_complexity_valid if {
+  is_number(macro_aware_max_complexity)
+  floor(macro_aware_max_complexity) == macro_aware_max_complexity
+  macro_aware_max_complexity >= 1
+  macro_aware_max_complexity <= macro_aware_max_complexity_ceiling
+}
+
+# Whitaker deserializes the table with `deny_unknown_fields` and falls back to
+# its default limit of 25 when that fails, so an extra key would leave the gate
+# far weaker than the declared max_complexity. The `max_complexity` TOML type
+# (a float such as 9.0 is also rejected by Whitaker) is invisible here, because
+# normalized JSON numbers do not keep it: the decoder that builds `dylint` must
+# refuse non-integer TOML numbers.
+macro_aware_known_fields := {"max_complexity"}
+
+macro_aware_table_has_only_known_fields if {
+  is_object(dylint_config)
+  table := object.get(dylint_config, macro_aware_lint, {})
+  is_object(table)
+  count({field | some field, _ in table; not field in macro_aware_known_fields}) == 0
+}
+
+clippy_threshold_removed if {
+  object.get(object.get(input, "clippy", {}), "cognitive-complexity-threshold", null) == null
+}
+
+macro_aware_gate_active if {
+  macro_aware_opted_in
+  macro_aware_max_complexity_valid
+  macro_aware_table_has_only_known_fields
+  clippy_threshold_removed
+}
+
+macro_aware_replaces_clippy_lint(key) if {
+  key == "cognitive_complexity"
+  macro_aware_gate_active
+}
+
+macro_aware_replaces_clippy_threshold(key) if {
+  key == "cognitive-complexity-threshold"
+  macro_aware_gate_active
+}
+
 cargo_manifest := object.get(input, "cargo", null)
 workspace_block := object.get(cargo_manifest, "workspace", null)
 workspace_lints := object.get(workspace_block, "lints", null)
@@ -229,8 +289,9 @@ deny contains msg if {
   clippy := scope["clippy"]
   required := clippy_scalar_lints[key]
   key != "disallowed_methods"
+  not macro_aware_replaces_clippy_lint(key)
   actual := object.get(clippy, key, "")
-  actual != required
+  not meets_level(actual, required)
   msg := sprintf("clippy lint %s must equal %q", [key, required])
 }
 
@@ -279,7 +340,7 @@ deny contains msg if {
   rust := scope["rust"]
   required := rust_required_lints[key]
   actual := object.get(rust, key, "")
-  actual != required
+  not meets_level(actual, required)
   msg := sprintf("rust lint %s must equal %q", [key, required])
 }
 
@@ -290,7 +351,7 @@ deny contains msg if {
   rustdoc := scope["rustdoc"]
   required := rustdoc_required_lints[key]
   actual := object.get(rustdoc, key, "")
-  actual != required
+  not meets_level(actual, required)
   msg := sprintf("rustdoc lint %s must equal %q", [key, required])
 }
 
@@ -303,6 +364,7 @@ deny contains msg if {
   cargo_manifest != null
   clippy_config != null
   expected := clippy_thresholds[key]
+  not macro_aware_replaces_clippy_threshold(key)
   actual := object.get(clippy_config, key, null)
   actual != expected
   msg := sprintf("clippy.toml %s must equal %v", [key, expected])
@@ -365,4 +427,25 @@ deny contains "clippy.toml disallowed-methods paths must be unique" if {
   actual_paths := array.concat(bare_method_paths, table_method_paths)
   unique_paths := {path | some path in actual_paths}
   count(actual_paths) != count(unique_paths)
+}
+
+deny contains msg if {
+  macro_aware_opted_in
+  not macro_aware_max_complexity_valid
+  msg := sprintf(
+    "dylint.toml %s max_complexity must be an integer from 1 to %d",
+    [macro_aware_lint, macro_aware_max_complexity_ceiling],
+  )
+}
+
+deny contains msg if {
+  macro_aware_opted_in
+  not macro_aware_table_has_only_known_fields
+  msg := sprintf("dylint.toml %s accepts only max_complexity", [macro_aware_lint])
+}
+
+deny contains msg if {
+  macro_aware_opted_in
+  not clippy_threshold_removed
+  msg := "clippy.toml must drop cognitive-complexity-threshold when the macro-aware lint is opted in"
 }

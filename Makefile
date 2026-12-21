@@ -28,7 +28,7 @@ ACRONYM_SCRIPT ?= scripts/update_acronym_allowlist.py
 UV_ENV = UV_CACHE_DIR=.uv-cache UV_TOOL_DIR=.uv-tools
 RUFF := $(UV_ENV) uv run ruff
 TYPOS_CONFIG_BUILDER_VERSION ?= v0.1.3
-TYPOS_CONFIG_BUILDER = uv tool run --from \
+TYPOS_CONFIG_BUILDER = uv tool run --python 3.14 --from \
 	"git+https://github.com/leynos/typos-config-builder.git@$(TYPOS_CONFIG_BUILDER_VERSION)" \
 	typos-config-builder
 # Keep Pylint independent from the project virtual environment: a pinned
@@ -55,16 +55,16 @@ AMBRLEAKS = $(UV_ENV) uv tool run --python $(DF12_PYTHON) \
 # CI. An unpinned `ty` drifts between machines and hides real findings.
 TY_VERSION ?= 0.0.65
 TY := uv tool run ty@$(TY_VERSION)
-SKYLOS_VERSION = 4.33.2
-# Skylos parses source using its own Python AST, so Python 3.14 prevents
-# phantom dead-code findings from syntax older tool runtimes cannot parse.
-SKYLOS_CLI = $(UV_ENV) uv tool run --python 3.14 --from 'skylos==$(SKYLOS_VERSION)' skylos
-SKYLOS = $(SKYLOS_CLI) --config-file pyproject.toml
-SKYLOS_PRODUCTION_TARGETS ?= concordat scripts
-SKYLOS_EXCLUDE_FOLDERS ?= tests
+# The dead-code gate is the installed df12-skylos command; its `skylos` extra
+# carries the one Skylos pin. Skylos parses source with its own runtime AST, so
+# the tool environment runs Python 3.14.
+DF12_SKYLOS_SHA = 56ad71721c3f1f2164ec84b69150582488f1a927
+SKYLOS = $(UV_ENV) uv tool run --python 3.14 --from \
+	'df12-python-lints[skylos] @ git+https://github.com/leynos/df12-python-lints.git@$(DF12_SKYLOS_SHA)' \
+	df12-skylos
 
-.PHONY: help all clean build build-release lint fmt check-fmt \
-	        markdownlint nixie spelling skylos-allow makeutil conftest test typecheck \
+.PHONY: help all clean build build-release lint interrogate fmt check-fmt \
+	        markdownlint nixie spelling skylos skylos-allow makeutil conftest test typecheck \
 	        install-vale install-vale-styles check-vale vale $(TOOLS) \
         $(VENV_TOOLS)
 
@@ -124,20 +124,42 @@ check-fmt: build ## Verify formatting
 	$(RUFF) format --check
 	$(MDTABLEFIX) --check $(MDTABLEFIX_SELECT) $(MDTABLEFIX_RULES)
 
-lint: build ## Run linters
+# Docstring presence for every Python file the repository owns; Ruff keeps style.
+INTERROGATE_TARGETS ?= concordat tests scripts platform-standards
+INTERROGATE_VERSION ?= 1.7.0
+INTERROGATE = $(UV) tool run \
+	--from 'interrogate==$(INTERROGATE_VERSION)' interrogate
+# Level 2 prints a MISSED row per undocumented definition, which the
+# `interrogate` target fails on: the rounded percentage alone passes a lone gap.
+INTERROGATE_FLAGS ?= -vv --fail-under 100
+
+# Interrogate rounds its percentage to one decimal, so `--fail-under 100` alone
+# passes a lone gap in a large repository; fail on any MISSED row as well.
+interrogate: ## Enforce complete Python docstring coverage
+	@report="$$($(INTERROGATE) $(INTERROGATE_FLAGS) $(INTERROGATE_TARGETS))"; \
+	  status=$$?; \
+	  printf '%s\n' "$$report"; \
+	  test "$$status" -eq 0 || exit "$$status"; \
+	  if printf '%s\n' "$$report" | grep -q '| *MISSED *|'; then \
+	    printf '%s\n' 'interrogate: undocumented definitions remain; see the MISSED rows above' >&2; \
+	    exit 1; \
+	  fi
+
+lint: build interrogate ## Run linters
 	$(RUFF) check
 	$(PYLINT) $(PYLINT_TARGETS)
 	$(DF12_PYLINT) $(DF12_PYLINT_TARGETS)
 	$(AMBRLEAKS) tests
 	+$(MAKE) spelling
-	$(SKYLOS) $(SKYLOS_PRODUCTION_TARGETS) --exclude $(SKYLOS_EXCLUDE_FOLDERS) --category dead_code --gate --format concise --no-upload --no-provenance --no-grep-verify
+	$(MAKE) --no-print-directory skylos
+
+skylos: ## Detect dead production code
+	$(SKYLOS) check --repository .
 
 skylos-allow: export SKYLOS_SYMBOL = $(value SYMBOL)
 skylos-allow: export SKYLOS_REASON = $(value REASON)
-skylos-allow: ## Document one named Skylos exception, not an entry point
-	@case "$${SKYLOS_SYMBOL}" in *[![:space:]]*) ;; *) printf "Error: SYMBOL is required for a named whitelist exception\\n" >&2; exit 2;; esac
-	@case "$${SKYLOS_REASON}" in *[![:space:]]*) ;; *) printf "Error: REASON is required for a named whitelist exception\\n" >&2; exit 2;; esac
-	$(SKYLOS_CLI) whitelist "$${SKYLOS_SYMBOL}" --reason "$${SKYLOS_REASON}"
+skylos-allow: ## Document one named Skylos exception (SYMBOL=name REASON=text)
+	$(SKYLOS) allow --repository . --symbol="$${SKYLOS_SYMBOL}" --reason="$${SKYLOS_REASON}"
 
 typecheck: build uv ## Run typechecking
 	$(TY) --version
@@ -198,8 +220,13 @@ makeutil: ## Verify the Makefile parser used by contract tests
 conftest: ## Verify the policy engine the lint-rule suites run under
 	$(call ensure_tool,$@)
 
+# The policy suites run in a second, serial invocation. OPA's tester gives each
+# Rego test rule a fixed five-second deadline, and competing with the parallel
+# workers for the CPU is enough to cross it on a loaded host.
 test: build spelling uv $(VENV_TOOLS) makeutil conftest ## Run tests
-	$(UV_ENV) uv run pytest -v -n auto
+	$(UV_ENV) uv run pytest -v -n auto \
+	  --ignore=tests/unit/test_lint_rule_policies.py
+	$(UV_ENV) uv run pytest -v tests/unit/test_lint_rule_policies.py
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?##' $(MAKEFILE_LIST) | \

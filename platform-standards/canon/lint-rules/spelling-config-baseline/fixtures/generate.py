@@ -107,8 +107,50 @@ SCENARIOS: typ.Final[dict[str, Scenario]] = {
         makefile="echo-mention", workflows={"ci.yml": "echo-mention"}
     ),
     "gitignore_rooted": Scenario(gitignore="rooted"),
+    "python_equals_form": Scenario(makefile="python-equals-form"),
+    "python_short_flag": Scenario(makefile="python-short-flag"),
+    "python_free_threaded": Scenario(makefile="python-free-threaded"),
+    "python_variable": Scenario(makefile="python-variable"),
+    "python_range": Scenario(makefile="python-range"),
+    "python_quoted_option": Scenario(makefile="python-quoted-option"),
+    "python_continued": Scenario(makefile="python-continued"),
+    "env_unset_prefix": Scenario(makefile="env-unset-prefix"),
+    "uv_shell_lookup": Scenario(makefile="uv-shell-lookup"),
+    "env_assignment_prefix": Scenario(makefile="env-assignment-prefix"),
+    "uv_wildcard_lookup": Scenario(makefile="uv-wildcard-lookup"),
+    "uv_or_lookup": Scenario(makefile="uv-or-lookup"),
+    "uv_quoted_runner": Scenario(makefile="uv-quoted-runner"),
     "not_applicable": BARE,
     # -- PD-007: the spelling gate -----------------------------------------
+    "python_absent": Scenario(makefile="python-absent"),
+    "python_too_old": Scenario(makefile="python-too-old"),
+    "python_variable_old": Scenario(makefile="python-variable-old"),
+    "python_non_version": Scenario(makefile="python-non-version"),
+    "python_unresolved": Scenario(makefile="python-unresolved"),
+    "env_unset_prefix_old": Scenario(makefile="env-unset-prefix-old"),
+    "uvx_shell_lookup_absent": Scenario(makefile="uvx-shell-lookup-absent"),
+    "other_shell_lookup": Scenario(makefile="other-shell-lookup"),
+    "env_assignment_prefix_old": Scenario(makefile="env-assignment-prefix-old"),
+    "uv_quoted_runner_old": Scenario(makefile="uv-quoted-runner-old"),
+    "uv_unbalanced_quote": Scenario(makefile="uv-unbalanced-quote"),
+    "or_lookup_other_fallback": Scenario(makefile="or-lookup-other-fallback"),
+    "or_lookup_mismatched_fallback": Scenario(makefile="or-lookup-mismatched-fallback"),
+    "wildcard_lookup_other_fallback": Scenario(
+        makefile="wildcard-lookup-other-fallback"
+    ),
+    "wildcard_lookup_variable_branch": Scenario(
+        makefile="wildcard-lookup-variable-branch"
+    ),
+    "wildcard_lookup_mismatched_branch": Scenario(
+        makefile="wildcard-lookup-mismatched-branch"
+    ),
+    "shell_lookup_other_fallback": Scenario(makefile="shell-lookup-other-fallback"),
+    "shell_lookup_mismatched_fallback": Scenario(
+        makefile="shell-lookup-mismatched-fallback"
+    ),
+    "shell_lookup_escaped_fallback": Scenario(makefile="shell-lookup-escaped-fallback"),
+    "shell_brace_form": Scenario(makefile="shell-brace-form"),
+    "shell_tab_form": Scenario(makefile="shell-tab-form"),
     "no_makefile": Scenario(makefile=None),
     "no_spelling_target": Scenario(makefile="no-spelling-target"),
     "no_gate": Scenario(makefile="no-gate"),

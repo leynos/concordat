@@ -124,6 +124,39 @@ protected_tuple(rel) if {
   d.coverage.ignored
 }
 
+# The relationship records the release after which its incompatibility is gone;
+# every declaration of that member is known to be at or above it, by floor or by
+# lock, so no ceiling is needed. An unknown bound is never enough.
+protected_tuple(rel) if {
+  rel.fixed_from
+  fixed := declarations_of(rel.fixed_from["package"])
+  count(fixed) > 0
+  every d in fixed {
+    d.lowest_known != null
+    semver.compare(pad_version(d.lowest_known), pad_version(rel.fixed_from.version)) >= 0
+  }
+}
+
+# `semver.compare` wants three release segments.
+pad_version(version) := concat(".", array.slice(array.concat(split(version, "."), ["0", "0"]), 0, 3))
+
+# One multi-ecosystem group takes every member: Dependabot opens a single pull
+# request for the group, so one CI run sees the whole relationship. This
+# coordinates the update; it does not choose compatible versions, which is why
+# it protects a tuple without an upper bound, and why it only counts when every
+# member is in the group.
+shared_multi_group(rel) if {
+  multi_groups := {d.coverage.multi_group | some d in member_declarations(rel)}
+  count(multi_groups) == 1
+  every d in member_declarations(rel) {
+    d.coverage.multi_group != null
+  }
+}
+
+protected_tuple(rel) if {
+  shared_multi_group(rel)
+}
+
 deny contains finding("DF-006", "indeterminate", ".", msg) if {
   not envelope_ok
   msg := "policy input is not a policy-input/dependency-family-contracts envelope at schema version 1"
@@ -160,9 +193,10 @@ deny contains finding("DF-001", "noncompliant", first_path(rel), msg) if {
   group_family(rel)
   count(uncovered(rel)) == 0
   not shared_narrow_group(rel)
+  not shared_multi_group(rel)
   count(matching_all_narrow(rel)) == 0
   msg := sprintf(
-    "%s: %s are not taken together by one Dependabot group ahead of the catch-all (taken by: %s); add a group for the family, or record a reviewed exception",
+    "%s: %s are not taken together by one Dependabot group ahead of the catch-all (taken by: %s); add a group for the family, join the members to one multi-ecosystem group, or record a reviewed exception",
     [rel.id, concat(", ", sort(rel.members)), concat(", ", group_names(rel))],
   )
 }
@@ -183,14 +217,16 @@ deny contains finding("DF-003", "noncompliant", first_path(rel), msg) if {
 
 # DF-002: independently versioned packages. A group cannot select mutually
 # compatible latest versions, so a member needs an upper bound or an `ignore`
-# rule; an exact pin is the thing a version update replaces.
+# rule, or every member must join one multi-ecosystem group so the update
+# arrives as one pull request; an exact pin is the thing a version update
+# replaces.
 deny contains finding("DF-002", "noncompliant", first_path(rel), msg) if {
   some rel in applicable
   rel.kind == "tuple"
   count(uncovered(rel)) == 0
   not protected_tuple(rel)
   msg := sprintf(
-    "%s: %s are independently versioned and no member has an upper bound or an ignore rule (requirements: %s); add a documented bound or an ignore rule, or record a reviewed exception",
+    "%s: %s are independently versioned and no member has an upper bound or an ignore rule (requirements: %s); add a documented bound or an ignore rule, join the members to one multi-ecosystem group, or record a reviewed exception",
     [rel.id, concat(", ", sort(rel.members)), concat(", ", requirements(rel))],
   )
 }

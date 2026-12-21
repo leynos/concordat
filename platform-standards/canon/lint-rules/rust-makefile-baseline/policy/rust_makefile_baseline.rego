@@ -51,6 +51,15 @@ invalid_cargo_surfaces if {
 	not is_array(cargo_input.surfaces)
 }
 
+# `declared_surfaces` is optional, but when present it must be a list: a
+# malformed value falling back to the judged surfaces could credit a nested gate
+# to the root.
+invalid_cargo_surfaces if {
+	cargo_input_is_valid
+	"declared_surfaces" in object.keys(cargo_input)
+	not is_array(cargo_input.declared_surfaces)
+}
+
 cargo_surfaces := cargo_input.surfaces if {
 	cargo_surfaces_present
 	is_array(cargo_input.surfaces)
@@ -98,7 +107,7 @@ deny contains f if {
 	invalid_cargo_surfaces
 	f := finding(
 		"EN-001", "indeterminate", 0,
-		"policy input cargo must be an object and cargo.surfaces an array when present",
+		"policy input cargo must be an object, and cargo.surfaces and cargo.declared_surfaces arrays when present",
 	)
 }
 
@@ -106,6 +115,7 @@ deny contains f if {
 	envelope_ok
 	not invalid_cargo_surfaces
 	not rust_surfaces_declared
+	object.get(input.applicability, "rust_sources", true) != false
 	count(cargo_surfaces) == 0
 	f := finding(
 		"AP-001", "indeterminate", 0,
@@ -155,6 +165,9 @@ rules_defining(target) := [rule |
 lint_rules := rules_defining("lint")
 
 # Every target in the static closure from `lint` is a potential gate location.
+# Output options (`--no-print-directory`, `-s`, `--silent`) may precede the
+# target: they change what Make prints, not what it runs.
+#
 # Prerequisites and a complete, literal same-file `$(MAKE) target` command are
 # the only edges the fact model can prove. A reference inside `echo`, or a
 # recursive command followed by `|| true`, does not execute a child Make with
@@ -166,12 +179,25 @@ lint_rules := rules_defining("lint")
 # `&&` chain. Extract that set once, then intersect it with the parsed target
 # declarations when constructing the closure.
 static_make_recipe_pattern := sprintf(
-	`^[[:space:]]*[-@+]*[[:space:]]*(%s)*\$\(MAKE\)[[:space:]]+[A-Za-z0-9_.-]+([[:space:]]*&&[[:space:]]*(%s)*\$\(MAKE\)[[:space:]]+[A-Za-z0-9_.-]+)*[[:space:]]*$`,
+	`^[[:space:]]*[-@+]*[[:space:]]*(%s)*\$\(MAKE\)[[:space:]]+(?:(?:--no-print-directory|--silent|-s)[[:space:]]+)*[A-Za-z0-9_.][A-Za-z0-9_.-]*([[:space:]]*&&[[:space:]]*(%s)*\$\(MAKE\)[[:space:]]+(?:(?:--no-print-directory|--silent|-s)[[:space:]]+)*[A-Za-z0-9_.][A-Za-z0-9_.-]*)*[[:space:]]*$`,
 	[gate_assignment_prefix, gate_assignment_prefix],
+)
+
+# An assignment of a variable GNU Make reads from its environment can change
+# what the child Make runs (`MAKEFLAGS=-n` skips every recipe), so a recursive
+# call with one in front is not an edge the policy can prove. So can an
+# assignment of the gate variable itself (`WHITAKER=/bin/false $(MAKE) lint`).
+#
+# A double-quoted prefix value may not carry a backslash: `X="a\" $(GATE)"`
+# ends its quote at the escaped character for the policy and not for the shell.
+make_behaviour_variable_pattern := sprintf(
+	`(^|[^A-Za-z0-9_])(MAKEFLAGS|MFLAGS|GNUMAKEFLAGS|MAKEOVERRIDES|MAKEFILES|MAKELEVEL|MAKE_TERMOUT|MAKE_TERMERR|SHELL|%s)=`,
+	[gate_variable],
 )
 
 static_make_recipe_is_binding(recipe) if {
 	regex.match(static_make_recipe_pattern, recipe.text)
+	not regex.match(make_behaviour_variable_pattern, recipe.text)
 }
 
 # The complete recipe grammar proves that every `&&` segment executes a
@@ -181,7 +207,7 @@ static_make_recipe_is_binding(recipe) if {
 static_make_segment_target(segment) := target if {
 	matches := regex.find_all_string_submatch_n(
 		sprintf(
-			`^[[:space:]]*[-@+]*[[:space:]]*(%s)*\$\(MAKE\)[[:space:]]+([A-Za-z0-9_.-]+)[[:space:]]*$`,
+			`^[[:space:]]*[-@+]*[[:space:]]*(%s)*\$\(MAKE\)[[:space:]]+(?:(?:--no-print-directory|--silent|-s)[[:space:]]+)*([A-Za-z0-9_.][A-Za-z0-9_.-]*)[[:space:]]*$`,
 			[gate_assignment_prefix],
 		),
 		segment,
@@ -298,7 +324,16 @@ gate_variable_is_simple if regex.match(`^[A-Za-z_][A-Za-z0-9_]*$`, gate_variable
 # `TOOL=$(GATE)` is not accepted by it — there the reference is the
 # assignment's *value*, with no command word after it, so the trailing
 # whitespace the group requires is absent.
-gate_assignment_prefix := `[A-Za-z_][A-Za-z0-9_]*=("[^"]*"|'[^']*'|[^[:space:]]*)[[:space:]]+`
+#
+# `env` with `-u NAME` options is the same kind of prefix: it unsets variables
+# and then runs the command, so in `env -u CARGO_ENCODED_RUSTFLAGS $(GATE) --all`
+# the gate is still the command word. Only `-u NAME` is read; any other `env`
+# option may change what runs, so it is not seen through. An unquoted value may
+# not carry a shell operator, a redirection, a substitution, a parameter
+# expansion or a backslash: `X=1;true` runs `true`, and `X=$T` splits on spaces
+# when `env` receives it. The prefix keeps one
+# capture group (the assignment value), as the target extraction counts groups.
+gate_assignment_prefix := `(?:env[[:space:]]+(?:-u[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]+)*|[A-Za-z_][A-Za-z0-9_]*=("[^"\\]*"|'[^']*'|[^[:space:];&|<>()\x60$\\]*)[[:space:]]+)`
 
 # Running the gate is not enough: its exit status has to reach make, or a
 # failing gate does not fail the build. Make checks the status of the whole
@@ -444,8 +479,14 @@ surface_context_candidate(recipe, surface) if {
 	contains(recipe.text, sprintf("cd %s", [surface_directory]))
 }
 
+# Every declared surface, judged or not: a gate aimed at an unjudged nested
+# manifest is still not a root gate.
+declared_surfaces := cargo_input.declared_surfaces if is_array(object.get(cargo_input, "declared_surfaces", null))
+
+declared_surfaces := cargo_surfaces if not is_array(object.get(cargo_input, "declared_surfaces", null))
+
 nested_surface_context_candidate(recipe) if {
-	some surface in cargo_surfaces
+	some surface in declared_surfaces
 	not surface_is_root(surface)
 	surface_context_candidate(recipe, surface)
 }
@@ -684,7 +725,22 @@ deny contains f if {
 # unproven. An unquoted value may not carry a shell operator, a redirection,
 # a subshell or a substitution: `X=1||true` and `X=1;true` expand to a
 # command that runs `true`, not the gate.
-env_assignment_value_pattern := "^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=(\"[^\"]*\"|'[^']*'|[^[:space:][:cntrl:]\"';&|<>()`]*)[[:space:]]*)+$"
+# Words of a held value are separated by whitespace or by a backslash-newline
+# continuation; a backslash followed by anything else escapes the next character
+# (`A\ -u true` is one word), which can change the command word.
+env_value_separator := `(?:[[:space:]]|\\\n)`
+
+env_value_assignment := `[A-Za-z_][A-Za-z0-9_]*=(?:"[^"\\]*"|'[^']*'|[^[:space:];&|<>()\x60$\\]*)`
+
+env_assignment_value_pattern := sprintf(`^%[1]s*(?:%[2]s%[1]s*)+$`, [env_value_separator, env_value_assignment])
+
+# A variable may also hold an `env` prefix: `-u NAME` options and assignments,
+# written over several lines with backslash continuations, as in
+# `WHITAKER_CLEAN_ENV = env -u A \<newline> -u B RUSTFLAGS=x`.
+env_unset_value_pattern := sprintf(
+	`^%[1]s*env(?:%[1]s+(?:-u%[1]s+[A-Za-z_][A-Za-z0-9_]*|%[2]s))+%[1]s*$`,
+	[env_value_separator, env_value_assignment],
+)
 
 # An `export` or `unexport` directive naming the variable assigns nothing, so
 # only value-carrying facts count; a `define` block does carry a value.
@@ -707,9 +763,13 @@ env_prefix_variables := {name |
 	count(definitions) > 0
 	every definition in definitions {
 		definition.operator != ""
-		regex.match(env_assignment_value_pattern, definition.raw_value)
+		env_prefix_value(definition.raw_value)
 	}
 }
+
+env_prefix_value(value) if regex.match(env_assignment_value_pattern, value)
+
+env_prefix_value(value) if regex.match(env_unset_value_pattern, value)
 
 gate_command_prefix := concat("|", array.concat(
 	[gate_assignment_prefix],

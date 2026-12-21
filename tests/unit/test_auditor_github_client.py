@@ -64,6 +64,72 @@ def _client(routes: dict[str, _Response]) -> tuple[GithubClient, _Session]:
     return client, session
 
 
+def test_repository_settings_include_the_squash_defaults_and_branch_updates() -> None:
+    """The repository payload supplies RS-002's newer fields without a new call."""
+    payload = {
+        "owner": {"login": "example"},
+        "name": "demo",
+        "default_branch": "main",
+        "allow_squash_merge": True,
+        "allow_auto_merge": True,
+        "squash_merge_commit_title": "PR_TITLE",
+        "squash_merge_commit_message": "PR_BODY",
+        "allow_update_branch": True,
+        "delete_branch_on_merge": True,
+    }
+    client, session = _client({"/repos/example/demo": _Response(200, payload)})
+    repository = client.repository("example", "demo")
+    assert repository.squash_merge_commit_title == "PR_TITLE"
+    assert repository.squash_merge_commit_message == "PR_BODY"
+    assert repository.allow_update_branch is True
+    assert session.requested == ["/repos/example/demo"]
+
+
+def test_an_absent_squash_default_is_read_as_empty_not_compliant() -> None:
+    """A payload without the fields must not look like the standard."""
+    payload = {"owner": {"login": "example"}, "name": "demo", "default_branch": "main"}
+    client, _ = _client({"/repos/example/demo": _Response(200, payload)})
+    repository = client.repository("example", "demo")
+    assert repository.squash_merge_commit_title == ""
+    assert repository.allow_update_branch is False
+
+
+def test_workflow_permissions_are_read_from_the_actions_endpoint() -> None:
+    """RS-004 reads one endpoint and keeps the two settings it returns."""
+    path = "/repos/example/demo/actions/permissions/workflow"
+    payload = {
+        "default_workflow_permissions": "write",
+        "can_approve_pull_request_reviews": True,
+    }
+    client, session = _client({path: _Response(200, payload)})
+    permissions = client.workflow_permissions("example", "demo")
+    assert permissions.default_workflow_permissions == "write"
+    assert permissions.can_approve_pull_request_reviews is True
+    assert permissions.refused is False
+    assert session.requested == [path]
+
+
+@pytest.mark.parametrize("status", [403, 404])
+def test_a_refused_workflow_permissions_read_is_recorded_not_raised(
+    status: int,
+) -> None:
+    """One repository the token cannot administer does not abort the audit."""
+    path = "/repos/example/demo/actions/permissions/workflow"
+    client, _ = _client({path: _Response(status)})
+    permissions = client.workflow_permissions("example", "demo")
+    assert permissions.refused is True
+    assert permissions.default_workflow_permissions is None
+
+
+def test_a_rate_limited_workflow_permissions_read_keeps_its_cause() -> None:
+    """A 429 is recorded as a rate limit, not as a missing permission."""
+    path = "/repos/example/demo/actions/permissions/workflow"
+    client, _ = _client({path: _Response(429)})
+    permissions = client.workflow_permissions("example", "demo")
+    assert permissions.refused is True
+    assert permissions.rate_limited is True
+
+
 def test_the_environment_is_read_by_name_and_a_404_is_its_absence() -> None:
     """A 404 is an environment that does not exist, not a failure."""
     policy = {"protected_branches": False, "custom_branch_policies": True}
@@ -206,3 +272,69 @@ def test_a_spent_rate_limit_is_named_apart_from_a_refusal(
         client.environment("o", "r", "codescene")
     assert type(raised.value) is error
     assert isinstance(raised.value, GithubForbiddenError)
+
+
+def test_matching_refs_are_read_across_every_page() -> None:
+    """A tag on page two is read, and an empty namespace is an empty list."""
+    first = "/repos/o/r/git/matching-refs/tags/c/?per_page=100"
+    second = f"{first}&page=2"
+    client, session = _client({
+        first: _Response(
+            200,
+            [{"ref": "refs/tags/c/1"}],
+            links={"next": {"url": f"{API}{second}"}},
+        ),
+        second: _Response(200, [{"ref": "refs/tags/c/2"}]),
+        "/repos/o/r/git/matching-refs/tags/none/?per_page=100": _Response(200, []),
+    })
+
+    assert [r["ref"] for r in client.matching_refs("o", "r", "tags/c/")] == [
+        "refs/tags/c/1",
+        "refs/tags/c/2",
+    ]
+    assert session.requested == [first, second]
+    assert client.matching_refs("o", "r", "tags/none/") == []
+
+
+@pytest.mark.parametrize("status", ["ahead", "behind", "identical", "diverged"])
+def test_a_comparison_reports_each_known_status(status: str) -> None:
+    """The four statuses GitHub documents are returned as sent."""
+    path = "/repos/o/r/compare/a...b?per_page=1"
+    client, _ = _client({path: _Response(200, {"status": status})})
+
+    assert client.compare_status("o", "r", "a", "b") == status
+
+
+def test_a_comparison_of_an_unknown_revision_is_absent() -> None:
+    """A 404 is the one definite absence."""
+    client, _ = _client({})
+
+    assert client.compare_status("o", "r", "a", "b") is None
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [{}, {"status": None}, {"status": "weird"}, {"status": ["ahead"]}, {"status": {}}],
+)
+def test_a_comparison_without_a_known_status_is_an_error_not_an_absence(
+    payload: dict[str, object],
+) -> None:
+    """An incomplete reply must not read as a missing commit."""
+    path = "/repos/o/r/compare/a...b?per_page=1"
+    client, _ = _client({path: _Response(200, payload)})
+
+    with pytest.raises(GithubError, match="unknown status"):
+        client.compare_status("o", "r", "a", "b")
+
+
+def test_a_tree_is_read_recursively_and_a_404_is_its_absence() -> None:
+    """The subtree of a commit is asked for with `recursive=1` when requested."""
+    path = "/repos/o/r/git/trees/c:dir?recursive=1"
+    client, session = _client({path: _Response(200, {"tree": [], "truncated": False})})
+
+    assert client.git_tree("o", "r", "c:dir", recursive=True) == {
+        "tree": [],
+        "truncated": False,
+    }
+    assert client.git_tree("o", "r", "c:missing") is None
+    assert session.requested == [path, "/repos/o/r/git/trees/c:missing"]

@@ -12,7 +12,6 @@ from ruamel.yaml import YAML
 
 from concordat.enrol import (
     COMMIT_MESSAGE,
-    CONCORDAT_DOCUMENT,
     CONCORDAT_FILENAME,
     DISENROL_COMMIT_MESSAGE,
     ConcordatError,
@@ -33,6 +32,7 @@ else:
 
 
 def _load_yaml(path: pathlib.Path) -> dict[str, object]:
+    """Load the YAML document at ``path`` into a plain dict."""
     path = pathlib.Path(path)
     parser = YAML(typ="safe")
     parser.version = (1, 2)
@@ -43,12 +43,14 @@ def _load_yaml(path: pathlib.Path) -> dict[str, object]:
 
 
 def _set_origin(remote_repo: pygit2.Repository, url: str) -> None:
+    """Point the ``origin`` remote of ``remote_repo`` at ``url``, replacing any."""
     with suppress(KeyError):
         remote_repo.remotes.delete("origin")
     remote_repo.remotes.create("origin", url)
 
 
 def _platform_config() -> PlatformStandardsConfig:
+    """Return a platform-standards config for the example platform repository."""
     return PlatformStandardsConfig(
         repo_url="git@github.com:example/platform-standards.git",
     )
@@ -93,7 +95,7 @@ def test_enrol_creates_document_and_commit(git_repo: GitRepo) -> None:
 
     document_path = git_repo.path / CONCORDAT_FILENAME
     assert document_path.exists()
-    assert _load_yaml(document_path) == CONCORDAT_DOCUMENT
+    assert _load_yaml(document_path) == {"enrolled": True}
 
     commit = git_repo.repository[git_repo.repository.head.target]
     assert isinstance(commit, pygit2.Commit)
@@ -136,6 +138,7 @@ def test_enrol_force_still_opens_platform_pr(
         *,
         config: PlatformStandardsConfig,
     ) -> PlatformStandardsResult:
+        """Record the call and return the expected platform PR result."""
         called.append((repo_slug, config))
         return expected
 
@@ -170,9 +173,11 @@ def test_enrol_remote_repository_pushes(
     pushed: list[bool] = []
 
     def fake_clone(*args: object, **kwargs: object) -> object:
+        """Return the local test repository in place of a network clone."""
         return git_repo.repository
 
     def fake_push(repository: object, callbacks: object) -> None:
+        """Record that the document push was attempted."""
         pushed.append(True)
 
     monkeypatch.setattr("concordat.enrol.pygit2.clone_repository", fake_clone)
@@ -251,6 +256,7 @@ def test_platform_pr_result_returns_success(monkeypatch: pytest.MonkeyPatch) -> 
         *,
         config: PlatformStandardsConfig,
     ) -> PlatformStandardsResult:
+        """Check the slug and config are passed through, then return the result."""
         assert repo_slug == "example/repo"
         assert config is config_obj
         return expected
@@ -268,6 +274,7 @@ def test_platform_pr_result_coerces_errors(monkeypatch: pytest.MonkeyPatch) -> N
     config = _platform_config()
 
     def fake_ensure(*args: object, **kwargs: object) -> PlatformStandardsResult:
+        """Raise a ConcordatError so the helper must convert it to a result."""
         raise ConcordatError("boom")
 
     monkeypatch.setattr("concordat.enrol.ensure_repository_pr", fake_ensure)
@@ -338,9 +345,11 @@ def test_disenrol_remote_repository_pushes(
     pushed: list[bool] = []
 
     def fake_clone(*args: object, **kwargs: object) -> object:
+        """Return the local test repository in place of a network clone."""
         return git_repo.repository
 
     def fake_push(repository: object, callbacks: object) -> None:
+        """Record that the document push was attempted."""
         pushed.append(True)
 
     monkeypatch.setattr("concordat.enrol.pygit2.clone_repository", fake_clone)
@@ -370,6 +379,7 @@ def test_disenrol_can_open_platform_removal_pr(
     )
 
     def fake_remove_pr(*args: object, **kwargs: object) -> PlatformStandardsResult:
+        """Return the expected removal PR result without contacting GitHub."""
         return expected
 
     monkeypatch.setattr(
@@ -489,3 +499,60 @@ def test_disenrollment_outcome_render_normal_disenrolment_with_platform_pr() -> 
     assert expected_pr.pr_url in rendered
     assert "committed" in rendered
     assert "pushed" in rendered
+
+
+@pytest.mark.parametrize("flag", ["", "enrolled: false\n", 'enrolled: "true"\n'])
+def test_enrol_preserves_settings(git_repo: GitRepo, flag: str) -> None:
+    """Retain repository policy and comments when setting the boolean flag."""
+    path = git_repo.path / CONCORDAT_FILENAME
+    path.write_text(
+        f"{flag}# Only govern the shim\n"
+        "language:\n  rust:\n    surfaces: [shim/Cargo.toml]\n",
+        encoding="utf-8",
+    )
+
+    outcome = enrol_repositories([str(git_repo.path)])[0]
+
+    assert outcome.committed
+    assert _load_yaml(path) == {
+        "language": {"rust": {"surfaces": ["shim/Cargo.toml"]}},
+        "enrolled": True,
+    }
+    assert "# Only govern the shim" in path.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("source", ["[]", "false", "0", "invalid", "null"])
+def test_enrol_rejects_non_mapping(git_repo: GitRepo, source: str) -> None:
+    """Avoid replacing an invalid document with an enrolment flag."""
+    path = git_repo.path / CONCORDAT_FILENAME
+    path.write_text(source, encoding="utf-8")
+    original_head = git_repo.repository.head.target
+
+    with pytest.raises(ConcordatError, match="invalid concordat document"):
+        enrol_repositories([str(git_repo.path)])
+
+    assert path.read_text(encoding="utf-8") == source
+    assert git_repo.repository.head.target == original_head
+
+
+def test_anchored_flag_is_boolean(git_repo: GitRepo) -> None:
+    """An anchored opt-in is idempotent and can be cleared independently."""
+    path = git_repo.path / CONCORDAT_FILENAME
+    source = "enrolled: &opt_in true\nother: *opt_in\n"
+    path.write_text(source, encoding="utf-8")
+
+    assert not enrol_repositories([str(git_repo.path)])[0].committed
+    assert path.read_text(encoding="utf-8") == source
+    assert disenrol_repositories([str(git_repo.path)])[0].updated
+    contents = _load_yaml(path)
+    assert contents["enrolled"] is False
+    assert contents["other"] is True
+
+
+def test_disenrol_rejects_integer_flag(git_repo: GitRepo) -> None:
+    """The numeric value one is distinct from a YAML boolean."""
+    path = git_repo.path / CONCORDAT_FILENAME
+    path.write_text("enrolled: 1\n", encoding="utf-8")
+
+    with pytest.raises(ConcordatError, match="invalid concordat document"):
+        disenrol_repositories([str(git_repo.path)])

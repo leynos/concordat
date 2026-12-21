@@ -26,10 +26,32 @@ default codegen_backend := "cranelift"
 
 codegen_backend := data.parameters.codegen_backend
 
+# How the estate treats Cranelift. `optional` (the default) makes LLVM the
+# documented standard and Cranelift an allowed, unrecommended opt-in: neither
+# the backend nor a recorded exception is demanded (BD-004 and BD-006 are
+# switched off), while BD-005, BD-007 and BD-008 still govern any repository
+# that configures it. `required` is the earlier standard (the backend or a
+# current recorded exception). `forbidden` makes any Cranelift selection a
+# BD-004 finding. A review flips this one value.
+default cranelift_policy := "optional"
+
+cranelift_policy := data.parameters.cranelift_policy
+
+cranelift_required if cranelift_policy == "required"
+
+cranelift_forbidden if cranelift_policy == "forbidden"
+
+estate_backend := codegen_backend if cranelift_required
+
+estate_backend := "llvm" if not cranelift_required
+
 default config_path := ".cargo/config.toml"
 
 config_path := input.cargo_config.path
 
+# A clause a substantiated exception waives (BD-010) emits nothing: the
+# function is undefined for it, so every rule body that builds its finding with
+# this helper fails for that clause alone.
 finding(rule_id, verdict, path, msg) := {
 	"rule_id": rule_id,
 	"severity": "error",
@@ -37,6 +59,19 @@ finding(rule_id, verdict, path, msg) := {
 	"path": path,
 	"line": 0,
 	"msg": msg,
+} if not waiver_honoured(rule_id)
+
+# Under `forbidden`, BD-004 refuses the backend outright: an exception waives
+# the clauses that ask for defaults, not a refusal, so it cannot hide a
+# selection from it. Under `required`, BD-004 is waivable as before.
+waiver_honoured(rule_id) if {
+	clause_waived(rule_id)
+	not forbidden_refusal(rule_id)
+}
+
+forbidden_refusal(rule_id) if {
+	cranelift_forbidden
+	rule_id == "BD-004"
 }
 
 # -- envelope and applicability --------------------------------------------
@@ -88,6 +123,7 @@ deny contains f if {
 	envelope_ok
 	not invalid_cargo_surfaces
 	input.applicability.rust_surfaces_declared != true
+	object.get(input.applicability, "rust_sources", true) != false
 	count(cargo_surfaces) == 0
 	f := finding(
 		"AP-001", "indeterminate", "",
@@ -362,6 +398,7 @@ exception_recorded if count(exception_sections) > 0
 
 deny contains f if {
 	applicable
+	cranelift_required
 	some scan in object.get(input, "exceptions", [])
 	scan.read_error != null
 	f := finding(
@@ -386,6 +423,7 @@ exception_read_error if {
 
 deny contains f if {
 	backend_clause_applies
+	cranelift_required
 	not backend_configured
 	not exception_recorded
 	not exception_read_error
@@ -393,6 +431,37 @@ deny contains f if {
 		"BD-004", "noncompliant", config_path,
 		sprintf(
 			"the %q backend is neither the development-profile default nor refused by a recorded exception",
+			[codegen_backend],
+		),
+	)
+}
+
+# Under `forbidden`, any Cranelift selection is noncompliant. A commented-out
+# selection is no selection: the TOML parse never reports it.
+deny contains f if {
+	cranelift_forbidden
+	applicable
+	config_readable
+	some backend in backends
+	backend.backend == codegen_backend
+	f := finding(
+		"BD-004", "noncompliant", config_path,
+		sprintf(
+			"%s selects the %q backend, which the estate does not allow",
+			[backend.source, codegen_backend],
+		),
+	)
+}
+
+deny contains f if {
+	cranelift_forbidden
+	applicable
+	some backend in manifest_backends
+	backend.backend == codegen_backend
+	f := finding(
+		"BD-004", "noncompliant", "Cargo.toml",
+		sprintf(
+			"the root Cargo.toml selects the %q backend, which the estate does not allow",
 			[codegen_backend],
 		),
 	)
@@ -409,17 +478,34 @@ coverage_profile_selection(backend) if {
 	backend.backend == "llvm"
 }
 
+# Which backends the estate has adopted. Under `required` that is the one
+# backend. Otherwise LLVM is the standard and the configured backend is an
+# allowed opt-in. A per-package LLVM override is never a third backend: it is
+# support infrastructure for a crate Cranelift cannot compile (zmij needs an
+# intrinsic Cranelift lacks), so it is accepted under every policy.
+backend_adopted(backend) if backend.backend == codegen_backend
+
+backend_adopted(backend) if {
+	not cranelift_required
+	backend.backend == "llvm"
+}
+
+backend_adopted(backend) if {
+	backend.scope == "package-override"
+	backend.backend == "llvm"
+}
+
 deny contains f if {
 	applicable
 	config_readable
 	some backend in backends
-	backend.backend != codegen_backend
+	not backend_adopted(backend)
 	not coverage_profile_selection(backend)
 	f := finding(
 		"BD-005", "noncompliant", config_path,
 		sprintf(
 			"%s selects the %q backend; the estate backend is %q",
-			[backend.source, backend.backend, codegen_backend],
+			[backend.source, backend.backend, estate_backend],
 		),
 	)
 }
@@ -455,10 +541,19 @@ deny contains f if {
 	)
 }
 
-# The exception is current only while it names the toolchain it was measured
-# on. The finding states that and no more: whether a bump obliges a fresh
-# measurement, or only a line saying none was taken, depends on decisions the
-# repository has recorded elsewhere and this policy cannot read.
+# The exception is current while it names the pinned toolchain, or names a
+# dated measurement inside the window, on any pin. The window exists because
+# Dependabot moves the pin daily: an exception that had to name today's pin
+# would go stale overnight. The finding states only that the recorded state is
+# not shown current; whether a bump obliges a fresh measurement, or only a line
+# saying none was taken, depends on decisions the repository has recorded
+# elsewhere and this policy cannot read.
+default exception_window_days := 90
+
+exception_window_days := data.parameters.exception_window_days
+
+day_ns := 86400000000000
+
 exception_names_pin if {
 	input.toolchain != null
 	input.toolchain.channel != null
@@ -466,30 +561,57 @@ exception_names_pin if {
 	input.toolchain.channel in section.channels_named
 }
 
+# A dated channel spelling, `nightly-YYYY-MM-DD` or `beta-YYYY-MM-DD`, is the
+# date a measurement was taken. Bare versions and undated channels carry none.
+exception_measurement_dates contains date if {
+	some section in exception_sections
+	some channel in section.channels_named
+	matches := regex.find_all_string_submatch_n(`^(?:nightly|beta)-(\d{4}-\d{2}-\d{2})$`, channel, 1)
+	count(matches) == 1
+	date := matches[0][1]
+}
+
+exception_names_recent_measurement if {
+	input.evaluated_on
+	today_ns := time.parse_ns("2006-01-02", input.evaluated_on)
+	some date in exception_measurement_dates
+	measured_ns := time.parse_ns("2006-01-02", date)
+	age_ns := today_ns - measured_ns
+	age_ns >= 0
+	age_ns <= exception_window_days * day_ns
+}
+
+exception_is_current if exception_names_pin
+
+exception_is_current if exception_names_recent_measurement
+
 deny contains f if {
 	backend_clause_applies
+	cranelift_required
 	not backend_configured
 	exception_recorded
 	input.toolchain != null
 	input.toolchain.channel != null
-	not exception_names_pin
+	not exception_is_current
 	f := finding(
 		"BD-006", "noncompliant", exception_sections[0].path,
 		sprintf(
-			"the recorded exception names no measurement on %q, so the recorded state does not cover the pinned toolchain",
-			[input.toolchain.channel],
+			"the recorded exception names no measurement on %q or within the last %d days, so the recorded state is not shown to be current",
+			[input.toolchain.channel, exception_window_days],
 		),
 	)
 }
 
 deny contains f if {
 	backend_clause_applies
+	cranelift_required
 	not backend_configured
 	exception_recorded
 	not pinned_channel_known
+	not exception_is_current
 	f := finding(
 		"BD-006", "indeterminate", exception_sections[0].path,
-		"no toolchain channel is pinned, so the recorded exception cannot be shown to be current",
+		"no toolchain channel is pinned and the recorded exception names no recent measurement, so it cannot be shown to be current",
 	)
 }
 
