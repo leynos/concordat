@@ -37,6 +37,15 @@ def test_operation_fields_exclude_secrets(
     events = [
         r.__dict__["event"] for r in caplog.records if r.name == "concordat.operations"
     ]
+    _assert_operation_outcomes(events)
+    for event in events:
+        assert all(len(str(value)) <= 64 for value in event.values())
+    for forbidden in (*credentials.CREDENTIAL_KEYS, *environment.values()):
+        assert forbidden not in repr(events)
+
+
+def _assert_operation_outcomes(events: list[dict[str, typ.Any]]) -> None:
+    """Require timed, labelled events for every exercised boundary."""
     assert {event["category"] for event in events} == {
         "cache",
         "git",
@@ -48,6 +57,3 @@ def test_operation_fields_exclude_secrets(
     assert all(event["tool"] and event["operation"] for event in events)
     assert events[-1]["verdict"] == "excluded"
     assert any(event["error_class"] == "OperationalRuleError" for event in events)
-    assert all(len(str(value)) <= 64 for event in events for value in event.values())
-    for forbidden in (*credentials.CREDENTIAL_KEYS, *environment.values()):
-        assert forbidden not in repr(events)
