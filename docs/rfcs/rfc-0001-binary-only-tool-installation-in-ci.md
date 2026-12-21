@@ -3,7 +3,8 @@
 ## Preamble
 
 - **RFC number:** 0001
-- **Status:** Proposed
+- **Status:** Partially accepted: TA-001 shipped as the `tool-acquisition` rule
+  at warning severity (2026-12-04); TA-002 and TA-003 remain proposed
 - **Created:** 2026-09-16
 - **Audit domain:** Toolchain Baseline (design document Section 3.1.3)
 - **Check identifiers:** TA-001, TA-002, TA-003
@@ -163,6 +164,19 @@ Both exemptions resolve from facts, not from a name: membership is read from
 the repository's `Cargo.toml` workspace members or its packaging manifest, and
 "the workflow's product" means the built path is an input to a publish,
 upload-artefact, or release step in the same job.
+
+**Shipped scope (2026-12-04).** The `tool-acquisition` package implements
+`cargo install <crate>` only, at warning severity, over workflow and
+composite-action `run:` bodies, Makefile recipes and scripts. It also reports a
+handwritten `cargo binstall` of a tool that has its own shared-actions action,
+and it leaves Whitaker's tools and the provers to QG-002 and PT-002. The
+own-crate exemption resolves from `--path` (a crate built from the checkout);
+an install of the repository's own published crate by name is a named exemption
+with a rationale and a review trigger, because the shipped envelope carries no
+workspace-member facts. The product exemption is met where the install is from
+the checkout. The other spellings above (`pip install git+`, `uvx --from`,
+`cargo build -p`, `go install`, `npm install` of a git specifier) are not yet
+read, and a tracking issue per tool is not opened.
 
 **Actuator.** None automatic. A finding opens one tracking issue per tool,
 naming the `install-tool` manifest entry to add: the tool, the version, the

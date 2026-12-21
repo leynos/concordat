@@ -467,6 +467,21 @@ def _after_cd(words: list[str], state: ShellState) -> str | None:
     return target if target != "." else None
 
 
+def _cargo_invocation(
+    arguments: list[str], where: tuple[str, str], *, moved: bool, directory: str | None
+) -> Invocation | None:
+    """Keep Cargo's global directory option distinct from shell movement."""
+    subcommand, rest = split_cargo_subcommand(arguments)
+    tool, own = _cargo_tool(subcommand, rest)
+    # Cargo's global `-C <dir>` runs the command in another directory.
+    in_directory = moved or _cargo_changes_directory(arguments, rest)
+    if not tool:
+        return None
+    # Cargo's own `-C` names no path the reader follows, so it is unknown.
+    where_to = None if in_directory and not moved else directory
+    return _build(tool, own, where, moved=in_directory, directory=where_to)
+
+
 def _invocation_of(
     words: list[str],
     where: tuple[str, str],
@@ -485,15 +500,7 @@ def _invocation_of(
     if head == "whitaker" and arguments:
         return _build("whitaker", arguments, where, moved=moved, directory=directory)
     if head == "cargo":
-        subcommand, rest = split_cargo_subcommand(arguments)
-        tool, own = _cargo_tool(subcommand, rest)
-        # Cargo's global `-C <dir>` runs the command in another directory.
-        in_directory = moved or _cargo_changes_directory(arguments, rest)
-        if not tool:
-            return None
-        # Cargo's own `-C` names no path the reader follows, so it is unknown.
-        where_to = None if in_directory and not moved else directory
-        return _build(tool, own, where, moved=in_directory, directory=where_to)
+        return _cargo_invocation(arguments, where, moved=moved, directory=directory)
     wrapped = _wrapper_tool(head)
     return (
         _wrapper(wrapped, where, moved=moved, directory=directory) if wrapped else None
@@ -587,7 +594,7 @@ def runner_group(tool: str) -> str:
 type _Signature = tuple[object, ...]
 
 
-def _signature(invocation: Invocation) -> _Signature:
+def selection_signature(invocation: Invocation) -> _Signature:
     """Return what an invocation selects, ignoring where it is and which runner."""
     return (
         runner_group(invocation["tool"]),
@@ -605,10 +612,10 @@ def _arm_signatures(
         pair: set() for pair in forks if pair[1] != UNKNOWN_ARM
     }
     for invocation, frames in found:
-        if invocation["resolved"] and not invocation["changes_directory"]:
-            for frame in frames:
-                if frame in arms:
-                    arms[frame].add(_signature(invocation))
+        if not invocation["resolved"] or invocation["changes_directory"]:
+            continue
+        for frame in arms.keys() & set(frames):
+            arms[frame].add(selection_signature(invocation))
     return arms
 
 
@@ -632,7 +639,7 @@ def _is_alternative(
         return False
     if not invocation["resolved"] or invocation["changes_directory"]:
         return True
-    signature = _signature(invocation)
+    signature = selection_signature(invocation)
     return any(
         (uid, UNKNOWN_ARM) in forks
         or any(

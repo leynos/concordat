@@ -25,7 +25,11 @@ contacts no registry.
   with PyO3) with no upper bound, no `ignore` rule on any member and no shared
   multi-ecosystem group. A group cannot select mutually compatible latest
   versions, and an exact pin is the thing a version update replaces. An
-  `ignore` rule must name the published package, not an alias.
+  `ignore` rule must name the published package, not an alias. A relationship
+  may record `fixed_from` (a member and the release that ended the
+  incompatibility): a repository whose requirement floor or locked version of
+  that member is at or above it needs no bound. An unknown version is not
+  enough, so a repository with no floor and no lock is still reported.
 - **DF-003** A narrow group matches every member of a family, but an earlier
   group takes one of them first. Repair: move it ahead of the shadowing group.
 - **DF-006** The facts could not be established: no decodable Dependabot

@@ -763,6 +763,11 @@ the Section 2.1.2 format.
   within a 56-day window, requires a Dependabot `rust-toolchain` entry, and
   requires a declared MSRV to be exercised by CI. RT-006 stays until RT-023 is
   live estate-wide, then a separate change retires it.
+- [x] Flag dated toolchain literals that bypass the pin (RT-028, #356): no
+  workflow or root `Makefile` restates a dated nightly instead of reading
+  `rust-toolchain.toml`, unless the date is bound to a named variable or
+  workflow `env` entry to declare the pin deliberately separate. The clause
+  ships at `warning` severity so the estate can be surveyed first.
 - [x] Ship the prover tooling rule (PT-001 to PT-005, DF12-102): the
   `rust-prover-tooling` package holds a repository that uses Kani or Verus to
   one `rust-prover-tools` pin, installation in CI only through the shared
@@ -870,6 +875,30 @@ the Section 2.1.2 format.
   tests for the invariants in Section 6 of RFC 0002: both verdicts are
   invariant under permutation, one distinct SHA never yields divergence, and
   the three RT-013 classes are total and disjoint.
+- [x] Ship the TA-001 audit as `tool-acquisition` (DF12-124), the first
+  package of the tool-acquisition family in
+  [RFC 0001](rfcs/rfc-0001-binary-only-tool-installation-in-ci.md): a command
+  whose command word is `cargo install` and that names a tool to consume, in a
+  workflow, composite action, Makefile or script, is reported with the
+  shared-actions action that replaces it (`install-nixie`, `install-mdtablefix`,
+  `install-makeutil`, `install-nfpm`, or `install-tool` and `cargo binstall`
+  otherwise); a handwritten `cargo binstall` of a tool with its own action is
+  reported too. It ships at `warning` severity and leaves Whitaker (QG-002) and
+  the provers (PT-002) to their rules. Acceptance: an indented, chained install
+  raises, an `echo` of the text and `cargo install --path .` raise nothing, and
+  re-anchoring the sensor at column zero or dropping quote masking fails the
+  Rego suite. TA-002 and TA-003 remain open in the item below.
+- [x] Ship TA-004 in `tool-acquisition` (DF12-124): a step that installs
+  `cargo-binstall` by `cargo-bins/cargo-binstall`, `taiki-e/install-action`,
+  `cargo binstall cargo-binstall` or a fetched installer is reported, naming
+  `setup-rust` and `install-binstall` as the routes. Acceptance: the shared
+  actions raise nothing, and the Rego suite covers each reported route.
+- [x] Ship TA-005 in `tool-acquisition`
+  ([#487](https://github.com/leynos/concordat/issues/487)): a workflow or
+  composite-action step that installs Mermaid CLI, directly or on demand, is an
+  error that names `install-nixie` and `nixie --renderer merman`. Acceptance:
+  an install beside `install-nixie` still raises; unrelated Puppeteer tests do
+  not; and a justified exception covers its own step and no second one.
 - [ ] Ship the tool-acquisition rule packages (TA-001 to TA-003), per
   [RFC 0001](rfcs/rfc-0001-binary-only-tool-installation-in-ci.md): a
   continuous integration job never builds a tool it merely consumes; a release

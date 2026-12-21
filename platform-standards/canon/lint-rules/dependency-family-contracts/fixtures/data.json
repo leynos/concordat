@@ -102,8 +102,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -119,6 +124,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -154,6 +160,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -322,8 +329,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -339,6 +351,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -371,6 +384,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -529,8 +543,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -546,6 +565,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -583,6 +603,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -757,8 +778,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -774,6 +800,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -806,6 +833,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -964,8 +992,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -981,6 +1014,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -1013,6 +1047,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -1171,8 +1206,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -1188,6 +1228,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -1223,6 +1264,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -1391,8 +1433,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -1408,6 +1455,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -1440,6 +1488,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -1598,8 +1647,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -1615,6 +1669,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -1650,6 +1705,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -1818,8 +1874,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -1835,6 +1896,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -1870,6 +1932,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -1905,6 +1968,7 @@
           "requirement": "0.8.0",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.8.0",
           "resolved": {
             "versions": [
               "0.8.0"
@@ -2070,8 +2134,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -2087,6 +2156,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -2122,6 +2192,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -2157,6 +2228,7 @@
           "requirement": "0.8.0",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.8.0",
           "resolved": {
             "versions": [
               "0.8.0"
@@ -2326,8 +2398,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -2343,6 +2420,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -2378,6 +2456,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -2413,6 +2492,7 @@
           "requirement": "0.8.0",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.8.0",
           "resolved": {
             "versions": [
               "0.8.0"
@@ -2579,8 +2659,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -2596,6 +2681,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -2631,6 +2717,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -2666,6 +2753,7 @@
           "requirement": "==1.13.3",
           "requirement_kind": "exact",
           "upper_bounded": false,
+          "lowest_known": "1.13.3",
           "resolved": {
             "versions": [],
             "lock": null,
@@ -2850,8 +2938,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -2867,6 +2960,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -2902,6 +2996,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -2937,6 +3032,7 @@
           "requirement": "==1.13.3",
           "requirement_kind": "exact",
           "upper_bounded": false,
+          "lowest_known": "1.13.3",
           "resolved": {
             "versions": [],
             "lock": null,
@@ -3129,8 +3225,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -3146,6 +3247,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -3181,6 +3283,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -3216,6 +3319,7 @@
           "requirement": ">=1.13.3,<2.0.0",
           "requirement_kind": "bounded",
           "upper_bounded": true,
+          "lowest_known": "1.13.3",
           "resolved": {
             "versions": [],
             "lock": null,
@@ -3400,8 +3504,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -3417,6 +3526,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -3452,6 +3562,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -3487,6 +3598,7 @@
           "requirement": "==1.13.3",
           "requirement_kind": "exact",
           "upper_bounded": false,
+          "lowest_known": "1.13.3",
           "resolved": {
             "versions": [],
             "lock": null,
@@ -3686,8 +3798,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -3703,6 +3820,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -3738,6 +3856,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -3773,6 +3892,7 @@
           "requirement": "==1.13.3",
           "requirement_kind": "exact",
           "upper_bounded": false,
+          "lowest_known": "1.13.3",
           "resolved": {
             "versions": [],
             "lock": null,
@@ -3968,8 +4088,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -3985,6 +4110,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -4020,6 +4146,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -4055,6 +4182,7 @@
           "requirement": "==1.13.3",
           "requirement_kind": "exact",
           "upper_bounded": false,
+          "lowest_known": "1.13.3",
           "resolved": {
             "versions": [],
             "lock": null,
@@ -4259,8 +4387,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -4276,6 +4409,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -4311,6 +4445,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -4346,6 +4481,7 @@
           "requirement": "==1.13.3",
           "requirement_kind": "exact",
           "upper_bounded": false,
+          "lowest_known": "1.13.3",
           "resolved": {
             "versions": [],
             "lock": null,
@@ -4538,8 +4674,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -4555,6 +4696,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -4590,6 +4732,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -4625,6 +4768,7 @@
           "requirement": "==1.13.3",
           "requirement_kind": "exact",
           "upper_bounded": false,
+          "lowest_known": "1.13.3",
           "resolved": {
             "versions": [],
             "lock": null,
@@ -4824,8 +4968,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -4841,6 +4990,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -4871,6 +5021,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -4901,6 +5052,7 @@
           "requirement": "==1.13.3",
           "requirement_kind": "exact",
           "upper_bounded": false,
+          "lowest_known": "1.13.3",
           "resolved": {
             "versions": [],
             "lock": null,
@@ -5020,6 +5172,1278 @@
       "exceptions": [],
       "problems": []
     },
+    "pytest_bdd_locked_fixed": {
+      "schema_version": 1,
+      "kind": "policy-input/dependency-family-contracts",
+      "repository": {
+        "path": ".",
+        "name": null
+      },
+      "relationships_version": 1,
+      "relationships": [
+        {
+          "id": "pyo3-build-config-family",
+          "kind": "family",
+          "members": [
+            "pyo3",
+            "pyo3-build-config"
+          ],
+          "relation": "same-group",
+          "owner": "tei-rapporteur",
+          "provenance": [
+            "tei-rapporteur tei-py/Cargo.toml declares pyo3 and pyo3-build-config at one version",
+            "leynos/tei-rapporteur#185 (the 0.29.2 update failed on a source deprecation, not on the family)"
+          ]
+        },
+        {
+          "id": "pyo3-serde-bridge",
+          "kind": "type-identity",
+          "members": [
+            "pyo3",
+            "serde-pyobject"
+          ],
+          "relation": "same-group",
+          "owner": "tei-rapporteur",
+          "provenance": [
+            "tei-rapporteur tei-py/Cargo.toml renames serde-pyobject to pyo3-serde; Dependabot matches the published name",
+            "serde-pyobject converts to and from pyo3 types, so an ignore rule would freeze the bridge and let a PyO3 bump arrive alone; the two move together"
+          ]
+        },
+        {
+          "id": "maturin-pyo3",
+          "kind": "tuple",
+          "members": [
+            "maturin",
+            "pyo3"
+          ],
+          "relation": "upper-bound-or-ignore",
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml pins maturin and rust/cuprum-rust builds PyO3 (leynos/cuprum#589)",
+            "femtologging pyproject.toml pins maturin[patchelf] and rust_extension/Cargo.toml declares PyO3 0.29.0"
+          ]
+        },
+        {
+          "id": "ortho-config-fluent-bundle",
+          "kind": "type-identity",
+          "members": [
+            "ortho_config",
+            "fluent-bundle"
+          ],
+          "relation": "same-group",
+          "owner": "netsuke",
+          "provenance": [
+            "netsuke Cargo.toml constrains fluent-bundle to the version ortho_config resolves, or the FluentValue types would differ"
+          ]
+        },
+        {
+          "id": "rustcrypto-digest-family",
+          "kind": "family",
+          "members": [
+            "digest",
+            "sha2",
+            "sha1",
+            "md-5"
+          ],
+          "relation": "same-group",
+          "owner": "netsuke",
+          "provenance": [
+            "netsuke Cargo.toml declares digest, sha2, sha1 and md-5 at 0.11 (leynos/netsuke#477, closed)"
+          ]
+        },
+        {
+          "id": "pylint-astroid",
+          "kind": "family",
+          "members": [
+            "pylint",
+            "astroid"
+          ],
+          "relation": "same-group",
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml pins Pylint 4.0.9 and Astroid 4.0.4 as a mutually compatible pair, and Pylint declares the Astroid range it supports, so the pair moves together"
+          ]
+        },
+        {
+          "id": "pytest-pytest-bdd",
+          "kind": "tuple",
+          "members": [
+            "pytest",
+            "pytest-bdd"
+          ],
+          "relation": "upper-bound-or-ignore",
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
+        }
+      ],
+      "declarations": [
+        {
+          "manifest": "pyproject.toml",
+          "ecosystem": "uv",
+          "section": "dependencies",
+          "target": null,
+          "optional": false,
+          "workspace_inherited": false,
+          "declared_name": "pytest",
+          "package": "pytest",
+          "requirement": "",
+          "requirement_kind": "open",
+          "upper_bounded": false,
+          "lowest_known": "9.2.0",
+          "resolved": {
+            "versions": [
+              "9.2.0"
+            ],
+            "lock": "uv.lock",
+            "reason": null
+          },
+          "coverage": {
+            "entry": 0,
+            "group": "minor-and-patch",
+            "catch_all": true,
+            "matching": [
+              "minor-and-patch"
+            ],
+            "matching_narrow": [],
+            "ignored": false,
+            "multi_group": null,
+            "reason": null
+          }
+        },
+        {
+          "manifest": "pyproject.toml",
+          "ecosystem": "uv",
+          "section": "dependencies",
+          "target": null,
+          "optional": false,
+          "workspace_inherited": false,
+          "declared_name": "pytest-bdd",
+          "package": "pytest-bdd",
+          "requirement": "",
+          "requirement_kind": "open",
+          "upper_bounded": false,
+          "lowest_known": "9.0.1",
+          "resolved": {
+            "versions": [
+              "9.0.1"
+            ],
+            "lock": "uv.lock",
+            "reason": null
+          },
+          "coverage": {
+            "entry": 0,
+            "group": "minor-and-patch",
+            "catch_all": true,
+            "matching": [
+              "minor-and-patch"
+            ],
+            "matching_narrow": [],
+            "ignored": false,
+            "multi_group": null,
+            "reason": null
+          }
+        }
+      ],
+      "config": {
+        "path": ".github/dependabot.yml",
+        "parsed": {
+          "version": 2,
+          "updates": [
+            {
+              "package-ecosystem": "uv",
+              "directory": "/",
+              "schedule": {
+                "interval": "daily"
+              },
+              "groups": {
+                "minor-and-patch": {
+                  "patterns": [
+                    "*"
+                  ],
+                  "update-types": [
+                    "minor",
+                    "patch"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "error": null,
+        "group_order": [
+          [
+            "minor-and-patch"
+          ]
+        ]
+      },
+      "exceptions": [],
+      "problems": []
+    },
+    "pytest_bdd_floor_fixed": {
+      "schema_version": 1,
+      "kind": "policy-input/dependency-family-contracts",
+      "repository": {
+        "path": ".",
+        "name": null
+      },
+      "relationships_version": 1,
+      "relationships": [
+        {
+          "id": "pyo3-build-config-family",
+          "kind": "family",
+          "members": [
+            "pyo3",
+            "pyo3-build-config"
+          ],
+          "relation": "same-group",
+          "owner": "tei-rapporteur",
+          "provenance": [
+            "tei-rapporteur tei-py/Cargo.toml declares pyo3 and pyo3-build-config at one version",
+            "leynos/tei-rapporteur#185 (the 0.29.2 update failed on a source deprecation, not on the family)"
+          ]
+        },
+        {
+          "id": "pyo3-serde-bridge",
+          "kind": "type-identity",
+          "members": [
+            "pyo3",
+            "serde-pyobject"
+          ],
+          "relation": "same-group",
+          "owner": "tei-rapporteur",
+          "provenance": [
+            "tei-rapporteur tei-py/Cargo.toml renames serde-pyobject to pyo3-serde; Dependabot matches the published name",
+            "serde-pyobject converts to and from pyo3 types, so an ignore rule would freeze the bridge and let a PyO3 bump arrive alone; the two move together"
+          ]
+        },
+        {
+          "id": "maturin-pyo3",
+          "kind": "tuple",
+          "members": [
+            "maturin",
+            "pyo3"
+          ],
+          "relation": "upper-bound-or-ignore",
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml pins maturin and rust/cuprum-rust builds PyO3 (leynos/cuprum#589)",
+            "femtologging pyproject.toml pins maturin[patchelf] and rust_extension/Cargo.toml declares PyO3 0.29.0"
+          ]
+        },
+        {
+          "id": "ortho-config-fluent-bundle",
+          "kind": "type-identity",
+          "members": [
+            "ortho_config",
+            "fluent-bundle"
+          ],
+          "relation": "same-group",
+          "owner": "netsuke",
+          "provenance": [
+            "netsuke Cargo.toml constrains fluent-bundle to the version ortho_config resolves, or the FluentValue types would differ"
+          ]
+        },
+        {
+          "id": "rustcrypto-digest-family",
+          "kind": "family",
+          "members": [
+            "digest",
+            "sha2",
+            "sha1",
+            "md-5"
+          ],
+          "relation": "same-group",
+          "owner": "netsuke",
+          "provenance": [
+            "netsuke Cargo.toml declares digest, sha2, sha1 and md-5 at 0.11 (leynos/netsuke#477, closed)"
+          ]
+        },
+        {
+          "id": "pylint-astroid",
+          "kind": "family",
+          "members": [
+            "pylint",
+            "astroid"
+          ],
+          "relation": "same-group",
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml pins Pylint 4.0.9 and Astroid 4.0.4 as a mutually compatible pair, and Pylint declares the Astroid range it supports, so the pair moves together"
+          ]
+        },
+        {
+          "id": "pytest-pytest-bdd",
+          "kind": "tuple",
+          "members": [
+            "pytest",
+            "pytest-bdd"
+          ],
+          "relation": "upper-bound-or-ignore",
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
+        }
+      ],
+      "declarations": [
+        {
+          "manifest": "pyproject.toml",
+          "ecosystem": "pip",
+          "section": "dependencies",
+          "target": null,
+          "optional": false,
+          "workspace_inherited": false,
+          "declared_name": "pytest",
+          "package": "pytest",
+          "requirement": "",
+          "requirement_kind": "open",
+          "upper_bounded": false,
+          "lowest_known": null,
+          "resolved": {
+            "versions": [],
+            "lock": null,
+            "reason": "uv.lock is absent"
+          },
+          "coverage": {
+            "entry": 0,
+            "group": "minor-and-patch",
+            "catch_all": true,
+            "matching": [
+              "minor-and-patch"
+            ],
+            "matching_narrow": [],
+            "ignored": false,
+            "multi_group": null,
+            "reason": null
+          }
+        },
+        {
+          "manifest": "pyproject.toml",
+          "ecosystem": "pip",
+          "section": "dependencies",
+          "target": null,
+          "optional": false,
+          "workspace_inherited": false,
+          "declared_name": "pytest-bdd",
+          "package": "pytest-bdd",
+          "requirement": ">=9.0.1",
+          "requirement_kind": "caret",
+          "upper_bounded": false,
+          "lowest_known": "9.0.1",
+          "resolved": {
+            "versions": [],
+            "lock": null,
+            "reason": "uv.lock is absent"
+          },
+          "coverage": {
+            "entry": 0,
+            "group": "minor-and-patch",
+            "catch_all": true,
+            "matching": [
+              "minor-and-patch"
+            ],
+            "matching_narrow": [],
+            "ignored": false,
+            "multi_group": null,
+            "reason": null
+          }
+        }
+      ],
+      "config": {
+        "path": ".github/dependabot.yml",
+        "parsed": {
+          "version": 2,
+          "updates": [
+            {
+              "package-ecosystem": "pip",
+              "directory": "/",
+              "schedule": {
+                "interval": "daily"
+              },
+              "groups": {
+                "minor-and-patch": {
+                  "patterns": [
+                    "*"
+                  ],
+                  "update-types": [
+                    "minor",
+                    "patch"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "error": null,
+        "group_order": [
+          [
+            "minor-and-patch"
+          ]
+        ]
+      },
+      "exceptions": [],
+      "problems": []
+    },
+    "pytest_bdd_locked_old": {
+      "schema_version": 1,
+      "kind": "policy-input/dependency-family-contracts",
+      "repository": {
+        "path": ".",
+        "name": null
+      },
+      "relationships_version": 1,
+      "relationships": [
+        {
+          "id": "pyo3-build-config-family",
+          "kind": "family",
+          "members": [
+            "pyo3",
+            "pyo3-build-config"
+          ],
+          "relation": "same-group",
+          "owner": "tei-rapporteur",
+          "provenance": [
+            "tei-rapporteur tei-py/Cargo.toml declares pyo3 and pyo3-build-config at one version",
+            "leynos/tei-rapporteur#185 (the 0.29.2 update failed on a source deprecation, not on the family)"
+          ]
+        },
+        {
+          "id": "pyo3-serde-bridge",
+          "kind": "type-identity",
+          "members": [
+            "pyo3",
+            "serde-pyobject"
+          ],
+          "relation": "same-group",
+          "owner": "tei-rapporteur",
+          "provenance": [
+            "tei-rapporteur tei-py/Cargo.toml renames serde-pyobject to pyo3-serde; Dependabot matches the published name",
+            "serde-pyobject converts to and from pyo3 types, so an ignore rule would freeze the bridge and let a PyO3 bump arrive alone; the two move together"
+          ]
+        },
+        {
+          "id": "maturin-pyo3",
+          "kind": "tuple",
+          "members": [
+            "maturin",
+            "pyo3"
+          ],
+          "relation": "upper-bound-or-ignore",
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml pins maturin and rust/cuprum-rust builds PyO3 (leynos/cuprum#589)",
+            "femtologging pyproject.toml pins maturin[patchelf] and rust_extension/Cargo.toml declares PyO3 0.29.0"
+          ]
+        },
+        {
+          "id": "ortho-config-fluent-bundle",
+          "kind": "type-identity",
+          "members": [
+            "ortho_config",
+            "fluent-bundle"
+          ],
+          "relation": "same-group",
+          "owner": "netsuke",
+          "provenance": [
+            "netsuke Cargo.toml constrains fluent-bundle to the version ortho_config resolves, or the FluentValue types would differ"
+          ]
+        },
+        {
+          "id": "rustcrypto-digest-family",
+          "kind": "family",
+          "members": [
+            "digest",
+            "sha2",
+            "sha1",
+            "md-5"
+          ],
+          "relation": "same-group",
+          "owner": "netsuke",
+          "provenance": [
+            "netsuke Cargo.toml declares digest, sha2, sha1 and md-5 at 0.11 (leynos/netsuke#477, closed)"
+          ]
+        },
+        {
+          "id": "pylint-astroid",
+          "kind": "family",
+          "members": [
+            "pylint",
+            "astroid"
+          ],
+          "relation": "same-group",
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml pins Pylint 4.0.9 and Astroid 4.0.4 as a mutually compatible pair, and Pylint declares the Astroid range it supports, so the pair moves together"
+          ]
+        },
+        {
+          "id": "pytest-pytest-bdd",
+          "kind": "tuple",
+          "members": [
+            "pytest",
+            "pytest-bdd"
+          ],
+          "relation": "upper-bound-or-ignore",
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
+        }
+      ],
+      "declarations": [
+        {
+          "manifest": "pyproject.toml",
+          "ecosystem": "uv",
+          "section": "dependencies",
+          "target": null,
+          "optional": false,
+          "workspace_inherited": false,
+          "declared_name": "pytest",
+          "package": "pytest",
+          "requirement": "",
+          "requirement_kind": "open",
+          "upper_bounded": false,
+          "lowest_known": "9.2.0",
+          "resolved": {
+            "versions": [
+              "9.2.0"
+            ],
+            "lock": "uv.lock",
+            "reason": null
+          },
+          "coverage": {
+            "entry": 0,
+            "group": "minor-and-patch",
+            "catch_all": true,
+            "matching": [
+              "minor-and-patch"
+            ],
+            "matching_narrow": [],
+            "ignored": false,
+            "multi_group": null,
+            "reason": null
+          }
+        },
+        {
+          "manifest": "pyproject.toml",
+          "ecosystem": "uv",
+          "section": "dependencies",
+          "target": null,
+          "optional": false,
+          "workspace_inherited": false,
+          "declared_name": "pytest-bdd",
+          "package": "pytest-bdd",
+          "requirement": "",
+          "requirement_kind": "open",
+          "upper_bounded": false,
+          "lowest_known": "8.1.0",
+          "resolved": {
+            "versions": [
+              "8.1.0"
+            ],
+            "lock": "uv.lock",
+            "reason": null
+          },
+          "coverage": {
+            "entry": 0,
+            "group": "minor-and-patch",
+            "catch_all": true,
+            "matching": [
+              "minor-and-patch"
+            ],
+            "matching_narrow": [],
+            "ignored": false,
+            "multi_group": null,
+            "reason": null
+          }
+        }
+      ],
+      "config": {
+        "path": ".github/dependabot.yml",
+        "parsed": {
+          "version": 2,
+          "updates": [
+            {
+              "package-ecosystem": "uv",
+              "directory": "/",
+              "schedule": {
+                "interval": "daily"
+              },
+              "groups": {
+                "minor-and-patch": {
+                  "patterns": [
+                    "*"
+                  ],
+                  "update-types": [
+                    "minor",
+                    "patch"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "error": null,
+        "group_order": [
+          [
+            "minor-and-patch"
+          ]
+        ]
+      },
+      "exceptions": [],
+      "problems": []
+    },
+    "pytest_bdd_locked_before_fix": {
+      "schema_version": 1,
+      "kind": "policy-input/dependency-family-contracts",
+      "repository": {
+        "path": ".",
+        "name": null
+      },
+      "relationships_version": 1,
+      "relationships": [
+        {
+          "id": "pyo3-build-config-family",
+          "kind": "family",
+          "members": [
+            "pyo3",
+            "pyo3-build-config"
+          ],
+          "relation": "same-group",
+          "owner": "tei-rapporteur",
+          "provenance": [
+            "tei-rapporteur tei-py/Cargo.toml declares pyo3 and pyo3-build-config at one version",
+            "leynos/tei-rapporteur#185 (the 0.29.2 update failed on a source deprecation, not on the family)"
+          ]
+        },
+        {
+          "id": "pyo3-serde-bridge",
+          "kind": "type-identity",
+          "members": [
+            "pyo3",
+            "serde-pyobject"
+          ],
+          "relation": "same-group",
+          "owner": "tei-rapporteur",
+          "provenance": [
+            "tei-rapporteur tei-py/Cargo.toml renames serde-pyobject to pyo3-serde; Dependabot matches the published name",
+            "serde-pyobject converts to and from pyo3 types, so an ignore rule would freeze the bridge and let a PyO3 bump arrive alone; the two move together"
+          ]
+        },
+        {
+          "id": "maturin-pyo3",
+          "kind": "tuple",
+          "members": [
+            "maturin",
+            "pyo3"
+          ],
+          "relation": "upper-bound-or-ignore",
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml pins maturin and rust/cuprum-rust builds PyO3 (leynos/cuprum#589)",
+            "femtologging pyproject.toml pins maturin[patchelf] and rust_extension/Cargo.toml declares PyO3 0.29.0"
+          ]
+        },
+        {
+          "id": "ortho-config-fluent-bundle",
+          "kind": "type-identity",
+          "members": [
+            "ortho_config",
+            "fluent-bundle"
+          ],
+          "relation": "same-group",
+          "owner": "netsuke",
+          "provenance": [
+            "netsuke Cargo.toml constrains fluent-bundle to the version ortho_config resolves, or the FluentValue types would differ"
+          ]
+        },
+        {
+          "id": "rustcrypto-digest-family",
+          "kind": "family",
+          "members": [
+            "digest",
+            "sha2",
+            "sha1",
+            "md-5"
+          ],
+          "relation": "same-group",
+          "owner": "netsuke",
+          "provenance": [
+            "netsuke Cargo.toml declares digest, sha2, sha1 and md-5 at 0.11 (leynos/netsuke#477, closed)"
+          ]
+        },
+        {
+          "id": "pylint-astroid",
+          "kind": "family",
+          "members": [
+            "pylint",
+            "astroid"
+          ],
+          "relation": "same-group",
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml pins Pylint 4.0.9 and Astroid 4.0.4 as a mutually compatible pair, and Pylint declares the Astroid range it supports, so the pair moves together"
+          ]
+        },
+        {
+          "id": "pytest-pytest-bdd",
+          "kind": "tuple",
+          "members": [
+            "pytest",
+            "pytest-bdd"
+          ],
+          "relation": "upper-bound-or-ignore",
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
+        }
+      ],
+      "declarations": [
+        {
+          "manifest": "pyproject.toml",
+          "ecosystem": "uv",
+          "section": "dependencies",
+          "target": null,
+          "optional": false,
+          "workspace_inherited": false,
+          "declared_name": "pytest",
+          "package": "pytest",
+          "requirement": "",
+          "requirement_kind": "open",
+          "upper_bounded": false,
+          "lowest_known": "9.2.0",
+          "resolved": {
+            "versions": [
+              "9.2.0"
+            ],
+            "lock": "uv.lock",
+            "reason": null
+          },
+          "coverage": {
+            "entry": 0,
+            "group": "minor-and-patch",
+            "catch_all": true,
+            "matching": [
+              "minor-and-patch"
+            ],
+            "matching_narrow": [],
+            "ignored": false,
+            "multi_group": null,
+            "reason": null
+          }
+        },
+        {
+          "manifest": "pyproject.toml",
+          "ecosystem": "uv",
+          "section": "dependencies",
+          "target": null,
+          "optional": false,
+          "workspace_inherited": false,
+          "declared_name": "pytest-bdd",
+          "package": "pytest-bdd",
+          "requirement": "",
+          "requirement_kind": "open",
+          "upper_bounded": false,
+          "lowest_known": "9.0.0",
+          "resolved": {
+            "versions": [
+              "9.0.0"
+            ],
+            "lock": "uv.lock",
+            "reason": null
+          },
+          "coverage": {
+            "entry": 0,
+            "group": "minor-and-patch",
+            "catch_all": true,
+            "matching": [
+              "minor-and-patch"
+            ],
+            "matching_narrow": [],
+            "ignored": false,
+            "multi_group": null,
+            "reason": null
+          }
+        }
+      ],
+      "config": {
+        "path": ".github/dependabot.yml",
+        "parsed": {
+          "version": 2,
+          "updates": [
+            {
+              "package-ecosystem": "uv",
+              "directory": "/",
+              "schedule": {
+                "interval": "daily"
+              },
+              "groups": {
+                "minor-and-patch": {
+                  "patterns": [
+                    "*"
+                  ],
+                  "update-types": [
+                    "minor",
+                    "patch"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "error": null,
+        "group_order": [
+          [
+            "minor-and-patch"
+          ]
+        ]
+      },
+      "exceptions": [],
+      "problems": []
+    },
+    "pytest_bdd_floor_before_fix": {
+      "schema_version": 1,
+      "kind": "policy-input/dependency-family-contracts",
+      "repository": {
+        "path": ".",
+        "name": null
+      },
+      "relationships_version": 1,
+      "relationships": [
+        {
+          "id": "pyo3-build-config-family",
+          "kind": "family",
+          "members": [
+            "pyo3",
+            "pyo3-build-config"
+          ],
+          "relation": "same-group",
+          "owner": "tei-rapporteur",
+          "provenance": [
+            "tei-rapporteur tei-py/Cargo.toml declares pyo3 and pyo3-build-config at one version",
+            "leynos/tei-rapporteur#185 (the 0.29.2 update failed on a source deprecation, not on the family)"
+          ]
+        },
+        {
+          "id": "pyo3-serde-bridge",
+          "kind": "type-identity",
+          "members": [
+            "pyo3",
+            "serde-pyobject"
+          ],
+          "relation": "same-group",
+          "owner": "tei-rapporteur",
+          "provenance": [
+            "tei-rapporteur tei-py/Cargo.toml renames serde-pyobject to pyo3-serde; Dependabot matches the published name",
+            "serde-pyobject converts to and from pyo3 types, so an ignore rule would freeze the bridge and let a PyO3 bump arrive alone; the two move together"
+          ]
+        },
+        {
+          "id": "maturin-pyo3",
+          "kind": "tuple",
+          "members": [
+            "maturin",
+            "pyo3"
+          ],
+          "relation": "upper-bound-or-ignore",
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml pins maturin and rust/cuprum-rust builds PyO3 (leynos/cuprum#589)",
+            "femtologging pyproject.toml pins maturin[patchelf] and rust_extension/Cargo.toml declares PyO3 0.29.0"
+          ]
+        },
+        {
+          "id": "ortho-config-fluent-bundle",
+          "kind": "type-identity",
+          "members": [
+            "ortho_config",
+            "fluent-bundle"
+          ],
+          "relation": "same-group",
+          "owner": "netsuke",
+          "provenance": [
+            "netsuke Cargo.toml constrains fluent-bundle to the version ortho_config resolves, or the FluentValue types would differ"
+          ]
+        },
+        {
+          "id": "rustcrypto-digest-family",
+          "kind": "family",
+          "members": [
+            "digest",
+            "sha2",
+            "sha1",
+            "md-5"
+          ],
+          "relation": "same-group",
+          "owner": "netsuke",
+          "provenance": [
+            "netsuke Cargo.toml declares digest, sha2, sha1 and md-5 at 0.11 (leynos/netsuke#477, closed)"
+          ]
+        },
+        {
+          "id": "pylint-astroid",
+          "kind": "family",
+          "members": [
+            "pylint",
+            "astroid"
+          ],
+          "relation": "same-group",
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml pins Pylint 4.0.9 and Astroid 4.0.4 as a mutually compatible pair, and Pylint declares the Astroid range it supports, so the pair moves together"
+          ]
+        },
+        {
+          "id": "pytest-pytest-bdd",
+          "kind": "tuple",
+          "members": [
+            "pytest",
+            "pytest-bdd"
+          ],
+          "relation": "upper-bound-or-ignore",
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
+        }
+      ],
+      "declarations": [
+        {
+          "manifest": "pyproject.toml",
+          "ecosystem": "pip",
+          "section": "dependencies",
+          "target": null,
+          "optional": false,
+          "workspace_inherited": false,
+          "declared_name": "pytest",
+          "package": "pytest",
+          "requirement": "",
+          "requirement_kind": "open",
+          "upper_bounded": false,
+          "lowest_known": null,
+          "resolved": {
+            "versions": [],
+            "lock": null,
+            "reason": "uv.lock is absent"
+          },
+          "coverage": {
+            "entry": 0,
+            "group": "minor-and-patch",
+            "catch_all": true,
+            "matching": [
+              "minor-and-patch"
+            ],
+            "matching_narrow": [],
+            "ignored": false,
+            "multi_group": null,
+            "reason": null
+          }
+        },
+        {
+          "manifest": "pyproject.toml",
+          "ecosystem": "pip",
+          "section": "dependencies",
+          "target": null,
+          "optional": false,
+          "workspace_inherited": false,
+          "declared_name": "pytest-bdd",
+          "package": "pytest-bdd",
+          "requirement": ">=9.0.0",
+          "requirement_kind": "caret",
+          "upper_bounded": false,
+          "lowest_known": "9.0.0",
+          "resolved": {
+            "versions": [],
+            "lock": null,
+            "reason": "uv.lock is absent"
+          },
+          "coverage": {
+            "entry": 0,
+            "group": "minor-and-patch",
+            "catch_all": true,
+            "matching": [
+              "minor-and-patch"
+            ],
+            "matching_narrow": [],
+            "ignored": false,
+            "multi_group": null,
+            "reason": null
+          }
+        }
+      ],
+      "config": {
+        "path": ".github/dependabot.yml",
+        "parsed": {
+          "version": 2,
+          "updates": [
+            {
+              "package-ecosystem": "pip",
+              "directory": "/",
+              "schedule": {
+                "interval": "daily"
+              },
+              "groups": {
+                "minor-and-patch": {
+                  "patterns": [
+                    "*"
+                  ],
+                  "update-types": [
+                    "minor",
+                    "patch"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "error": null,
+        "group_order": [
+          [
+            "minor-and-patch"
+          ]
+        ]
+      },
+      "exceptions": [],
+      "problems": []
+    },
+    "pytest_bdd_unknown": {
+      "schema_version": 1,
+      "kind": "policy-input/dependency-family-contracts",
+      "repository": {
+        "path": ".",
+        "name": null
+      },
+      "relationships_version": 1,
+      "relationships": [
+        {
+          "id": "pyo3-build-config-family",
+          "kind": "family",
+          "members": [
+            "pyo3",
+            "pyo3-build-config"
+          ],
+          "relation": "same-group",
+          "owner": "tei-rapporteur",
+          "provenance": [
+            "tei-rapporteur tei-py/Cargo.toml declares pyo3 and pyo3-build-config at one version",
+            "leynos/tei-rapporteur#185 (the 0.29.2 update failed on a source deprecation, not on the family)"
+          ]
+        },
+        {
+          "id": "pyo3-serde-bridge",
+          "kind": "type-identity",
+          "members": [
+            "pyo3",
+            "serde-pyobject"
+          ],
+          "relation": "same-group",
+          "owner": "tei-rapporteur",
+          "provenance": [
+            "tei-rapporteur tei-py/Cargo.toml renames serde-pyobject to pyo3-serde; Dependabot matches the published name",
+            "serde-pyobject converts to and from pyo3 types, so an ignore rule would freeze the bridge and let a PyO3 bump arrive alone; the two move together"
+          ]
+        },
+        {
+          "id": "maturin-pyo3",
+          "kind": "tuple",
+          "members": [
+            "maturin",
+            "pyo3"
+          ],
+          "relation": "upper-bound-or-ignore",
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml pins maturin and rust/cuprum-rust builds PyO3 (leynos/cuprum#589)",
+            "femtologging pyproject.toml pins maturin[patchelf] and rust_extension/Cargo.toml declares PyO3 0.29.0"
+          ]
+        },
+        {
+          "id": "ortho-config-fluent-bundle",
+          "kind": "type-identity",
+          "members": [
+            "ortho_config",
+            "fluent-bundle"
+          ],
+          "relation": "same-group",
+          "owner": "netsuke",
+          "provenance": [
+            "netsuke Cargo.toml constrains fluent-bundle to the version ortho_config resolves, or the FluentValue types would differ"
+          ]
+        },
+        {
+          "id": "rustcrypto-digest-family",
+          "kind": "family",
+          "members": [
+            "digest",
+            "sha2",
+            "sha1",
+            "md-5"
+          ],
+          "relation": "same-group",
+          "owner": "netsuke",
+          "provenance": [
+            "netsuke Cargo.toml declares digest, sha2, sha1 and md-5 at 0.11 (leynos/netsuke#477, closed)"
+          ]
+        },
+        {
+          "id": "pylint-astroid",
+          "kind": "family",
+          "members": [
+            "pylint",
+            "astroid"
+          ],
+          "relation": "same-group",
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml pins Pylint 4.0.9 and Astroid 4.0.4 as a mutually compatible pair, and Pylint declares the Astroid range it supports, so the pair moves together"
+          ]
+        },
+        {
+          "id": "pytest-pytest-bdd",
+          "kind": "tuple",
+          "members": [
+            "pytest",
+            "pytest-bdd"
+          ],
+          "relation": "upper-bound-or-ignore",
+          "owner": "cuprum",
+          "provenance": [
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
+        }
+      ],
+      "declarations": [
+        {
+          "manifest": "pyproject.toml",
+          "ecosystem": "pip",
+          "section": "dependencies",
+          "target": null,
+          "optional": false,
+          "workspace_inherited": false,
+          "declared_name": "pytest",
+          "package": "pytest",
+          "requirement": "",
+          "requirement_kind": "open",
+          "upper_bounded": false,
+          "lowest_known": null,
+          "resolved": {
+            "versions": [],
+            "lock": null,
+            "reason": "uv.lock is absent"
+          },
+          "coverage": {
+            "entry": 0,
+            "group": "minor-and-patch",
+            "catch_all": true,
+            "matching": [
+              "minor-and-patch"
+            ],
+            "matching_narrow": [],
+            "ignored": false,
+            "multi_group": null,
+            "reason": null
+          }
+        },
+        {
+          "manifest": "pyproject.toml",
+          "ecosystem": "pip",
+          "section": "dependencies",
+          "target": null,
+          "optional": false,
+          "workspace_inherited": false,
+          "declared_name": "pytest-bdd",
+          "package": "pytest-bdd",
+          "requirement": "",
+          "requirement_kind": "open",
+          "upper_bounded": false,
+          "lowest_known": null,
+          "resolved": {
+            "versions": [],
+            "lock": null,
+            "reason": "uv.lock is absent"
+          },
+          "coverage": {
+            "entry": 0,
+            "group": "minor-and-patch",
+            "catch_all": true,
+            "matching": [
+              "minor-and-patch"
+            ],
+            "matching_narrow": [],
+            "ignored": false,
+            "multi_group": null,
+            "reason": null
+          }
+        }
+      ],
+      "config": {
+        "path": ".github/dependabot.yml",
+        "parsed": {
+          "version": 2,
+          "updates": [
+            {
+              "package-ecosystem": "pip",
+              "directory": "/",
+              "schedule": {
+                "interval": "daily"
+              },
+              "groups": {
+                "minor-and-patch": {
+                  "patterns": [
+                    "*"
+                  ],
+                  "update-types": [
+                    "minor",
+                    "patch"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "error": null,
+        "group_order": [
+          [
+            "minor-and-patch"
+          ]
+        ]
+      },
+      "exceptions": [],
+      "problems": []
+    },
     "pytest_bdd_ignored_beside_group_entry": {
       "schema_version": 1,
       "kind": "policy-input/dependency-family-contracts",
@@ -5122,8 +6546,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -5139,6 +6568,7 @@
           "requirement": "==1.13.3",
           "requirement_kind": "exact",
           "upper_bounded": false,
+          "lowest_known": "1.13.3",
           "resolved": {
             "versions": [],
             "lock": null,
@@ -5167,6 +6597,7 @@
           "requirement": "==9.1.1",
           "requirement_kind": "exact",
           "upper_bounded": false,
+          "lowest_known": "9.1.1",
           "resolved": {
             "versions": [],
             "lock": null,
@@ -5197,6 +6628,7 @@
           "requirement": "==9.0.0",
           "requirement_kind": "exact",
           "upper_bounded": false,
+          "lowest_known": "9.0.0",
           "resolved": {
             "versions": [],
             "lock": null,
@@ -5372,8 +6804,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -5389,6 +6826,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -5419,6 +6857,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -5570,8 +7009,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -5587,6 +7031,7 @@
           "requirement": "==1.13.3",
           "requirement_kind": "exact",
           "upper_bounded": false,
+          "lowest_known": "1.13.3",
           "resolved": {
             "versions": [],
             "lock": null,
@@ -5743,8 +7188,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -5760,6 +7210,7 @@
           "requirement": "0.9.0",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.9.0",
           "resolved": {
             "versions": [
               "0.9.0"
@@ -5795,6 +7246,7 @@
           "requirement": "0.16.0",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.16.0",
           "resolved": {
             "versions": [
               "0.16.0"
@@ -5963,8 +7415,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -5980,6 +7437,7 @@
           "requirement": "0.9.0",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.9.0",
           "resolved": {
             "versions": [
               "0.9.0"
@@ -6012,6 +7470,7 @@
           "requirement": "0.16.0",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.16.0",
           "resolved": {
             "versions": [
               "0.16.0"
@@ -6170,8 +7629,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -6187,6 +7651,7 @@
           "requirement": "0.9.0",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.9.0",
           "resolved": {
             "versions": [],
             "lock": null,
@@ -6220,6 +7685,7 @@
           "requirement": "0.16.0",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.16.0",
           "resolved": {
             "versions": [],
             "lock": null,
@@ -6386,8 +7852,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -6403,6 +7874,7 @@
           "requirement": "1.0.100",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "1.0.200",
           "resolved": {
             "versions": [
               "1.0.200"
@@ -6435,6 +7907,7 @@
           "requirement": "1.0.200",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "1.0.200",
           "resolved": {
             "versions": [
               "1.0.200"
@@ -6593,8 +8066,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [],
@@ -6735,8 +8213,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [],
@@ -6879,8 +8362,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [],
@@ -7030,8 +8518,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -7047,6 +8540,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -7079,6 +8573,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -7243,8 +8738,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -7260,6 +8760,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -7292,6 +8793,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -7452,8 +8954,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -7469,6 +8976,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -7499,6 +9007,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -7624,8 +9133,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [],
@@ -7768,8 +9282,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -7785,6 +9304,7 @@
           "requirement": "==1.13.3",
           "requirement_kind": "exact",
           "upper_bounded": false,
+          "lowest_known": "1.13.3",
           "resolved": {
             "versions": [],
             "lock": null,
@@ -7939,8 +9459,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [],
@@ -8081,8 +9606,13 @@
           "relation": "upper-bound-or-ignore",
           "owner": "cuprum",
           "provenance": [
-            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)"
-          ]
+            "cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)",
+            "pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2"
+          ],
+          "fixed_from": {
+            "package": "pytest-bdd",
+            "version": "9.0.1"
+          }
         }
       ],
       "declarations": [
@@ -8098,6 +9628,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"
@@ -8133,6 +9664,7 @@
           "requirement": "0.28.3",
           "requirement_kind": "caret",
           "upper_bounded": false,
+          "lowest_known": "0.28.3",
           "resolved": {
             "versions": [
               "0.28.3"

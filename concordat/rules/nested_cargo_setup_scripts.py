@@ -35,6 +35,10 @@ _UNION_GLUE: typ.Final = re.compile(r"(?:[\s|+()]|(?<![\w-])or(?![\w-]))*")
 # Nextest reads globs with `globset`, which also takes `{a,b}` alternation and
 # backslash escapes; `fnmatch` does not, so a matcher using either is not
 # evaluated rather than evaluated wrongly.
+# Shell separators, which start a new command, and the quotes a wrapper adds.
+_SEPARATORS: typ.Final = re.compile(r"[;&|()\n]")
+_ASSIGNMENT: typ.Final = re.compile(r"[A-Za-z_]\w*=\S*")
+_SHELLS: typ.Final = frozenset({"sh", "bash", "dash", "zsh"})
 _UNSUPPORTED_GLOB: typ.Final = re.compile(r"[{}\\]")
 DEFAULT_PROFILE: typ.Final = "default"
 
@@ -47,9 +51,13 @@ class SetupRule:
     ----------
     filter:
         The rule's filterset expression; a missing one selects every test.
+    is_capped:
+        True when a script the rule runs has a kill timer: a `slow-timeout`
+        with `terminate-after`, or a command run under `timeout`.
     """
 
     filter: str
+    is_capped: bool = False
 
 
 def _defined_scripts(document: dict[str, object]) -> set[str]:
@@ -67,6 +75,67 @@ def _profile_rules(document: dict[str, object]) -> list[tuple[str, dict[str, obj
             (name, rule) for item in found if (rule := mapping(item)) is not None
         )
     return rules
+
+
+def _is_capped(script: object) -> bool:
+    """Report whether a setup script definition kills its own command on a timer."""
+    table = mapping(script) or {}
+    slow = mapping(table.get("slow-timeout")) or {}
+    return "terminate-after" in slow or _runs_under_timeout(
+        _command_text(table.get("command"))
+    )
+
+
+def _command_word(words: list[str]) -> str:
+    """Return the command word of one simple command, past wrappers.
+
+    `env`, `VAR=value` assignments and `sh -c` come before the command that
+    runs, so they are skipped; anything else is the command.
+
+    Returns
+    -------
+    str
+        The command word, or an empty string when the words hold none.
+    """
+    index = 0
+    while index < len(words):
+        word = words[index]
+        if word == "env" or _ASSIGNMENT.fullmatch(word):
+            index += 1
+        elif word in _SHELLS and words[index + 1 : index + 2] == ["-c"]:
+            index += 2
+        else:
+            return word
+    return ""
+
+
+def _runs_under_timeout(text: str) -> bool:
+    """Report whether any command of a setup script is the `timeout` command."""
+    commands = (_SEPARATORS.sub(" ; ", text)).split(";")
+    return any(
+        _command_word([w.strip("'\"") for w in command.split()]) == "timeout"
+        for command in commands
+    )
+
+
+def _command_text(command: object) -> str:
+    """Return a setup command as one string, whatever form nextest accepts.
+
+    The form is a string, a list of arguments, or a table whose `command-line`
+    is a string or a list. A wrapper (`env`, `sh -c`) keeps its inner words, so
+    a `timeout` word anywhere in the command is seen.
+
+    Returns
+    -------
+    str
+        The command's words joined by spaces, or an empty string.
+    """
+    table = mapping(command)
+    if table is not None:
+        return _command_text(table.get("command-line"))
+    if isinstance(command, str):
+        return command
+    return " ".join(configured_strings(command))
 
 
 def _setup_names(rule: dict[str, object]) -> list[str]:
@@ -104,6 +173,23 @@ def read_setup_rules(checkout: pathlib.Path, problems: list[str]) -> list[SetupR
     return _counted_rules(document, problems)
 
 
+def is_capped(rules: list[SetupRule], binary: str | None, package: str | None) -> bool:
+    """Report whether a rule that selects the binary runs a script under a kill timer.
+
+    Returns
+    -------
+    bool
+        True when any selecting rule's script can be killed by a timer, which
+        cancels the whole run when a saturated host queues the warm-up.
+    """
+    return any(
+        rule.is_capped
+        and _is_union_of_selectors(rule.filter)
+        and _selects(_ATOM.findall(rule.filter), binary, package)
+        for rule in rules
+    )
+
+
 def _counted_rules(document: dict[str, object], problems: list[str]) -> list[SetupRule]:
     """Return the rules whose script runs for a plain `cargo nextest run`.
 
@@ -128,7 +214,11 @@ def _counted_rules(document: dict[str, object], problems: list[str]) -> list[Set
         filterset = _filter_of(rule)
         reason = _uncounted_reason(profile, rule, filterset)
         if reason is None:
-            counted.append(SetupRule(filterset))
+            scripts = (
+                mapping((mapping(document.get("scripts")) or {}).get("setup")) or {}
+            )
+            capped = any(_is_capped(scripts.get(name)) for name in listed)
+            counted.append(SetupRule(filterset, is_capped=capped))
         else:
             problems.append(
                 f"{NEXTEST_CONFIG}: the setup rule `{filterset}` in profile "

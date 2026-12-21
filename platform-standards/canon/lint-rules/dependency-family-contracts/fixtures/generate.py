@@ -119,6 +119,19 @@ def maturin_with_multi(
     }
 
 
+def pytest_bdd_checkout(spec: str, *, lock: str | None = None) -> dict[str, str]:
+    """Return a pytest and pytest-bdd checkout, locked at *lock* when given."""
+    files = {
+        "pyproject.toml": PYTEST_BDD_PYPROJECT.format(spec=spec),
+        ".github/dependabot.yml": dependabot(
+            CATCH_ALL, ecosystem="pip" if lock is None else "uv"
+        ),
+    }
+    if lock is not None:
+        files["uv.lock"] = PYTEST_BDD_LOCK.format(version=lock)
+    return files
+
+
 def base(
     groups: str = NARROW_FAMILY + CATCH_ALL, *, cargo: str = CARGO, lock: str = LOCK
 ) -> dict[str, str]:
@@ -149,6 +162,23 @@ PYTEST_PYPROJECT = """\
 name = "demo"
 version = "0.1.0"
 dependencies = ["maturin==1.13.3", "pytest==9.1.1", "pytest-bdd==9.0.0"]
+"""
+PYTEST_BDD_PYPROJECT = """\
+[project]
+name = "demo"
+version = "0.1.0"
+dependencies = ["pytest", "pytest-bdd{spec}"]
+"""
+PYTEST_BDD_LOCK = """\
+version = 1
+
+[[package]]
+name = "pytest"
+version = "9.2.0"
+
+[[package]]
+name = "pytest-bdd"
+version = "{version}"
 """
 MATURIN_PYPROJECT = """\
 [project]
@@ -396,6 +426,17 @@ SCENARIOS: dict[str, dict[str, str]] = {
             + IGNORE_MATURIN,
         ),
     },
+    # pytest-bdd 9.0.1 ended the pytest 9.1 and 9.2 incompatibility the pytest
+    # relationship records, so a lock or a floor at or above it needs no ceiling.
+    "pytest_bdd_locked_fixed": pytest_bdd_checkout("", lock="9.0.1"),
+    "pytest_bdd_floor_fixed": pytest_bdd_checkout(">=9.0.1"),
+    # Below the fix, by lock or by floor, the tuple is unprotected. 9.0.0 still
+    # breaks on pytest 9.2.
+    "pytest_bdd_locked_old": pytest_bdd_checkout("", lock="8.1.0"),
+    "pytest_bdd_locked_before_fix": pytest_bdd_checkout("", lock="9.0.0"),
+    "pytest_bdd_floor_before_fix": pytest_bdd_checkout(">=9.0.0"),
+    # Nothing known about the version: not enough to drop the ceiling.
+    "pytest_bdd_unknown": pytest_bdd_checkout(""),
     # The femtologging shape: pytest-bdd is ignored in the plain entry and the
     # group entry does not take it, so nothing updates it and the pytest tuple
     # is held back.

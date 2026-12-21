@@ -41,17 +41,18 @@ similar block, and the commands of a prerequisite that only such a block adds,
 are indeterminate too, because whether they apply depends on Make state the
 audit does not evaluate. A probe `if` yields two readings of one line, and one
 run takes one of them. A tool a probe runs in some readings but not all, or
-runs differently in them (`-p a` against `-p b`, or `test -p b` against
-`nextest run -p b`), is left to the probe: every invocation of it in the
-Makefile is indeterminate. The exception is a tool whose every invocation is a
-probe's and selects the whole workspace (a probe that only picks the runner,
-`nextest run` or `test`, with `--workspace`) and that no other command of the
-gate, in CI, also runs: it covers everything whenever it runs, and a tool that
-does not run is not required. In a shell script, the constant conditions `true`,
-`:` and `false` are known, across however many lines they span, along with
-their `elif` and `else` branches: the branches that cannot run are not
-commands. Any other condition is taken to hold on some run when it has no
-`elif` or `else`; one that has is a fork, where one run takes one branch, so
+runs differently in them (`-p a` against `-p b`), is left to the probe.
+Switching between `test -p b` and `nextest run -p b` preserves the selection,
+as does reordering package names. For differing selections every invocation in
+the Makefile is indeterminate. The exception is a tool whose every invocation
+is a probe's and selects the whole workspace (a probe that only picks the
+runner, `nextest run` or `test`, with `--workspace`) and that no other command
+of the gate, in CI, also runs: it covers everything whenever it runs, and a
+tool that does not run is not required. In a shell script, the constant
+conditions `true`, `:` and `false` are known, across however many lines they
+span, along with their `elif` and `else` branches: the branches that cannot run
+are not commands. Any other condition is taken to hold on some run when it has
+no `elif` or `else`; one that has is a fork, where one run takes one branch, so
 every command inside it is indeterminate, unless every branch of the fork runs
 a command that selects the same packages with the same tool group (nextest and
 `cargo test` count as one). A probe that picks nextest or `cargo test`, each

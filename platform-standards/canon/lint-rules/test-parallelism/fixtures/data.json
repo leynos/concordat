@@ -1,0 +1,547 @@
+{
+  "fixtures": {
+    "compliant": {
+      "schema_version": 1,
+      "kind": "policy-input/test-parallelism",
+      "repository": {
+        "path": ".",
+        "name": "leynos/example"
+      },
+      "applicability": {
+        "root_makefile": true,
+        "workflow_files": 1
+      },
+      "config": {
+        "pytest_parallel": false,
+        "pylint_jobs": false
+      },
+      "uses": [
+        {
+          "kind": "pytest",
+          "site": "Makefile:test",
+          "source": "Makefile:test",
+          "command": "uv run pytest -n auto tests",
+          "state": "parallel",
+          "detail": "a worker count"
+        },
+        {
+          "kind": "pylint",
+          "site": "Makefile:lint",
+          "source": "Makefile:lint",
+          "command": "uv run pylint -j 0 src",
+          "state": "parallel",
+          "detail": "an explicit jobs flag"
+        }
+      ],
+      "serial_files": [
+        {
+          "path": "src/lib.rs",
+          "unkeyed": 0,
+          "keyed": [
+            {
+              "key": "cwd",
+              "line": 10,
+              "has_reason": true
+            }
+          ]
+        }
+      ],
+      "problems": []
+    },
+    "empty": {
+      "schema_version": 1,
+      "kind": "policy-input/test-parallelism",
+      "repository": {
+        "path": ".",
+        "name": "leynos/example"
+      },
+      "applicability": {
+        "root_makefile": true,
+        "workflow_files": 1
+      },
+      "config": {
+        "pytest_parallel": false,
+        "pylint_jobs": false
+      },
+      "uses": [],
+      "serial_files": [],
+      "problems": []
+    },
+    "pytest_serial": {
+      "schema_version": 1,
+      "kind": "policy-input/test-parallelism",
+      "repository": {
+        "path": ".",
+        "name": "leynos/example"
+      },
+      "applicability": {
+        "root_makefile": true,
+        "workflow_files": 1
+      },
+      "config": {
+        "pytest_parallel": false,
+        "pylint_jobs": false
+      },
+      "uses": [
+        {
+          "kind": "pytest",
+          "site": "Makefile:test",
+          "source": "Makefile:test",
+          "command": "uv run pytest tests",
+          "state": "serial",
+          "detail": "no worker count"
+        }
+      ],
+      "serial_files": [],
+      "problems": []
+    },
+    "pytest_no_xdist": {
+      "schema_version": 1,
+      "kind": "policy-input/test-parallelism",
+      "repository": {
+        "path": ".",
+        "name": "leynos/example"
+      },
+      "applicability": {
+        "root_makefile": true,
+        "workflow_files": 1
+      },
+      "config": {
+        "pytest_parallel": false,
+        "pylint_jobs": false
+      },
+      "uses": [
+        {
+          "kind": "pytest",
+          "site": ".github/workflows/ci.yml:test",
+          "source": ".github/workflows/ci.yml:test",
+          "command": "pytest -p no:xdist",
+          "state": "serial",
+          "detail": "an explicit single-worker or no-xdist flag"
+        }
+      ],
+      "serial_files": [],
+      "problems": []
+    },
+    "pytest_unresolved": {
+      "schema_version": 1,
+      "kind": "policy-input/test-parallelism",
+      "repository": {
+        "path": ".",
+        "name": "leynos/example"
+      },
+      "applicability": {
+        "root_makefile": true,
+        "workflow_files": 1
+      },
+      "config": {
+        "pytest_parallel": false,
+        "pylint_jobs": false
+      },
+      "uses": [
+        {
+          "kind": "pytest",
+          "site": "Makefile:test",
+          "source": "Makefile:test",
+          "command": "uv run pytest $? tests",
+          "state": "unresolved",
+          "detail": "a word the audit could not resolve"
+        }
+      ],
+      "serial_files": [],
+      "problems": []
+    },
+    "pytest_configured": {
+      "schema_version": 1,
+      "kind": "policy-input/test-parallelism",
+      "repository": {
+        "path": ".",
+        "name": "leynos/example"
+      },
+      "applicability": {
+        "root_makefile": true,
+        "workflow_files": 1
+      },
+      "config": {
+        "pytest_parallel": true,
+        "pylint_jobs": false
+      },
+      "uses": [
+        {
+          "kind": "pytest",
+          "site": "Makefile:test",
+          "source": "Makefile:test",
+          "command": "pytest tests",
+          "state": "parallel",
+          "detail": "the pytest configuration's addopts"
+        }
+      ],
+      "serial_files": [],
+      "problems": []
+    },
+    "variable_workers": {
+      "schema_version": 1,
+      "kind": "policy-input/test-parallelism",
+      "repository": {
+        "path": ".",
+        "name": "leynos/example"
+      },
+      "applicability": {
+        "root_makefile": true,
+        "workflow_files": 1
+      },
+      "config": {
+        "pytest_parallel": false,
+        "pylint_jobs": false
+      },
+      "uses": [
+        {
+          "kind": "pytest",
+          "site": "Makefile:test",
+          "source": "Makefile:test",
+          "command": "uv run pytest -n auto --dist loadfile tests",
+          "state": "parallel",
+          "detail": "a worker count"
+        }
+      ],
+      "serial_files": [],
+      "problems": []
+    },
+    "serial_lane_threads": {
+      "schema_version": 1,
+      "kind": "policy-input/test-parallelism",
+      "repository": {
+        "path": ".",
+        "name": "leynos/example"
+      },
+      "applicability": {
+        "root_makefile": true,
+        "workflow_files": 1
+      },
+      "config": {
+        "pytest_parallel": false,
+        "pylint_jobs": false
+      },
+      "uses": [
+        {
+          "kind": "serial-lane",
+          "site": "Makefile:test-rust",
+          "source": "Makefile:test-rust",
+          "command": "cargo test -- --test-threads=1",
+          "state": "serial",
+          "detail": "--test-threads=1"
+        }
+      ],
+      "serial_files": [],
+      "problems": []
+    },
+    "serial_lane_env": {
+      "schema_version": 1,
+      "kind": "policy-input/test-parallelism",
+      "repository": {
+        "path": ".",
+        "name": "leynos/example"
+      },
+      "applicability": {
+        "root_makefile": true,
+        "workflow_files": 1
+      },
+      "config": {
+        "pytest_parallel": false,
+        "pylint_jobs": false
+      },
+      "uses": [
+        {
+          "kind": "serial-lane",
+          "site": ".github/workflows/ci.yml:coverage",
+          "source": ".github/workflows/ci.yml:coverage",
+          "command": "env NEXTEST_TEST_THREADS=1",
+          "state": "serial",
+          "detail": "NEXTEST_TEST_THREADS=1"
+        }
+      ],
+      "serial_files": [],
+      "problems": []
+    },
+    "serial_group": {
+      "schema_version": 1,
+      "kind": "policy-input/test-parallelism",
+      "repository": {
+        "path": ".",
+        "name": "leynos/example"
+      },
+      "applicability": {
+        "root_makefile": true,
+        "workflow_files": 1
+      },
+      "config": {
+        "pytest_parallel": false,
+        "pylint_jobs": false
+      },
+      "uses": [
+        {
+          "kind": "serial-lane",
+          "site": ".config/nextest.toml:pg-embed",
+          "source": ".config/nextest.toml",
+          "command": "test group pg-embed has max-threads = 1",
+          "state": "serial",
+          "detail": "test group pg-embed has max-threads = 1"
+        }
+      ],
+      "serial_files": [],
+      "problems": []
+    },
+    "unkeyed_serial": {
+      "schema_version": 1,
+      "kind": "policy-input/test-parallelism",
+      "repository": {
+        "path": ".",
+        "name": "leynos/example"
+      },
+      "applicability": {
+        "root_makefile": true,
+        "workflow_files": 1
+      },
+      "config": {
+        "pytest_parallel": false,
+        "pylint_jobs": false
+      },
+      "uses": [],
+      "serial_files": [
+        {
+          "path": "src/db.rs",
+          "unkeyed": 2,
+          "keyed": []
+        }
+      ],
+      "problems": []
+    },
+    "keyed_unreasoned": {
+      "schema_version": 1,
+      "kind": "policy-input/test-parallelism",
+      "repository": {
+        "path": ".",
+        "name": "leynos/example"
+      },
+      "applicability": {
+        "root_makefile": true,
+        "workflow_files": 1
+      },
+      "config": {
+        "pytest_parallel": false,
+        "pylint_jobs": false
+      },
+      "uses": [],
+      "serial_files": [
+        {
+          "path": "src/env.rs",
+          "unkeyed": 0,
+          "keyed": [
+            {
+              "key": "cwd",
+              "line": 42,
+              "has_reason": false
+            }
+          ]
+        }
+      ],
+      "problems": []
+    },
+    "keyed_reasoned": {
+      "schema_version": 1,
+      "kind": "policy-input/test-parallelism",
+      "repository": {
+        "path": ".",
+        "name": "leynos/example"
+      },
+      "applicability": {
+        "root_makefile": true,
+        "workflow_files": 1
+      },
+      "config": {
+        "pytest_parallel": false,
+        "pylint_jobs": false
+      },
+      "uses": [],
+      "serial_files": [
+        {
+          "path": "src/env.rs",
+          "unkeyed": 0,
+          "keyed": [
+            {
+              "key": "cwd",
+              "line": 42,
+              "has_reason": true
+            }
+          ]
+        }
+      ],
+      "problems": []
+    },
+    "pylint_serial": {
+      "schema_version": 1,
+      "kind": "policy-input/test-parallelism",
+      "repository": {
+        "path": ".",
+        "name": "leynos/example"
+      },
+      "applicability": {
+        "root_makefile": true,
+        "workflow_files": 1
+      },
+      "config": {
+        "pytest_parallel": false,
+        "pylint_jobs": false
+      },
+      "uses": [
+        {
+          "kind": "pylint",
+          "site": "Makefile:lint",
+          "source": "Makefile:lint",
+          "command": "uv run pylint src",
+          "state": "serial",
+          "detail": "no --jobs flag and no jobs setting"
+        }
+      ],
+      "serial_files": [],
+      "problems": []
+    },
+    "pylint_one_job": {
+      "schema_version": 1,
+      "kind": "policy-input/test-parallelism",
+      "repository": {
+        "path": ".",
+        "name": "leynos/example"
+      },
+      "applicability": {
+        "root_makefile": true,
+        "workflow_files": 1
+      },
+      "config": {
+        "pytest_parallel": false,
+        "pylint_jobs": false
+      },
+      "uses": [
+        {
+          "kind": "pylint",
+          "site": "Makefile:lint",
+          "source": "Makefile:lint",
+          "command": "uv run pylint -j 1 src",
+          "state": "serial",
+          "detail": "an explicit single-worker or no-xdist flag"
+        }
+      ],
+      "serial_files": [],
+      "problems": []
+    },
+    "pylint_configured": {
+      "schema_version": 1,
+      "kind": "policy-input/test-parallelism",
+      "repository": {
+        "path": ".",
+        "name": "leynos/example"
+      },
+      "applicability": {
+        "root_makefile": true,
+        "workflow_files": 1
+      },
+      "config": {
+        "pytest_parallel": false,
+        "pylint_jobs": true
+      },
+      "uses": [
+        {
+          "kind": "pylint",
+          "site": "Makefile:lint",
+          "source": "Makefile:lint",
+          "command": "uv run pylint src",
+          "state": "parallel",
+          "detail": "the pylint configuration's jobs setting"
+        }
+      ],
+      "serial_files": [],
+      "problems": []
+    },
+    "pylint_unresolved": {
+      "schema_version": 1,
+      "kind": "policy-input/test-parallelism",
+      "repository": {
+        "path": ".",
+        "name": "leynos/example"
+      },
+      "applicability": {
+        "root_makefile": true,
+        "workflow_files": 1
+      },
+      "config": {
+        "pytest_parallel": false,
+        "pylint_jobs": false
+      },
+      "uses": [
+        {
+          "kind": "pylint",
+          "site": "Makefile:lint",
+          "source": "Makefile:lint",
+          "command": "$? pylint src",
+          "state": "unresolved",
+          "detail": "a word the audit could not resolve"
+        }
+      ],
+      "serial_files": [],
+      "problems": []
+    },
+    "problems": {
+      "schema_version": 1,
+      "kind": "policy-input/test-parallelism",
+      "repository": {
+        "path": ".",
+        "name": "leynos/example"
+      },
+      "applicability": {
+        "root_makefile": true,
+        "workflow_files": 1
+      },
+      "config": {
+        "pytest_parallel": false,
+        "pylint_jobs": false
+      },
+      "uses": [],
+      "serial_files": [],
+      "problems": [
+        "Makefile: cannot follow `include $(DIR)/x.mk`"
+      ]
+    },
+    "wrong_kind": {
+      "schema_version": 1,
+      "kind": "policy-input/other"
+    },
+    "no_remote": {
+      "schema_version": 1,
+      "kind": "policy-input/test-parallelism",
+      "repository": {
+        "path": ".",
+        "name": null
+      },
+      "applicability": {
+        "root_makefile": true,
+        "workflow_files": 1
+      },
+      "config": {
+        "pytest_parallel": false,
+        "pylint_jobs": false
+      },
+      "uses": [
+        {
+          "kind": "pytest",
+          "site": "Makefile:test",
+          "source": "Makefile:test",
+          "command": "pytest",
+          "state": "serial",
+          "detail": "no worker count"
+        }
+      ],
+      "serial_files": [],
+      "problems": []
+    }
+  }
+}

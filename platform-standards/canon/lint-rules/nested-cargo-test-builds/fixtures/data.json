@@ -413,6 +413,36 @@
         }
       ],
       "problems": []
+    },
+    "capped_warm_up": {
+      "schema_version": 1,
+      "kind": "policy-input/nested-cargo-test-builds",
+      "repository": {
+        "path": ".",
+        "name": "leynos/example"
+      },
+      "declarations_state": "read",
+      "builders": [
+        {
+          "path": "tests/cli.rs",
+          "line": 12,
+          "function": "builds_the_plugin",
+          "form": "spawn",
+          "readable": true,
+          "scratch_crate": false,
+          "harness_references": []
+        }
+      ],
+      "declarations": [
+        {
+          "path": "tests/cli.rs",
+          "function": "builds_the_plugin",
+          "subject": "product-cli",
+          "covered_by": "nextest-setup",
+          "coverage": "capped"
+        }
+      ],
+      "problems": []
     }
   }
 }

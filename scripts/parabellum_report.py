@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import itertools as it
+import textwrap
 import typing as typ
 import unicodedata as ud
 
@@ -236,7 +237,7 @@ def _rule_rows(tallies: dict[str, _RuleTally]) -> list[tuple[str, ...]]:
             "Severity",
             "Noncompliant repositories",
             "Indeterminate-only repositories",
-            "Would fail",
+            "Would fail at error",
         )
     ]
     for rule_id in sorted(tallies):
@@ -251,6 +252,33 @@ def _rule_rows(tallies: dict[str, _RuleTally]) -> list[tuple[str, ...]]:
             str(len(tally.would_fail())),
         ))
     return rows
+
+
+def _command(package: str) -> list[str]:
+    """Return the lines naming the command that regenerates this report.
+
+    The default command writes the campaign baseline; a survey must name its
+    own package and output, or following it would overwrite the baseline. A
+    survey's command is longer than the paragraph width, and Markdown cannot
+    break a code span, so the note moves to its own line.
+
+    Returns
+    -------
+    list[str]
+        The paragraph's remaining lines.
+    """
+    if package == RULE_PACKAGE:
+        return ["`python -m scripts.parabellum_sweep report`. Do not edit by hand."]
+    command = (
+        f"`python -m scripts.parabellum_sweep report --package {package} "
+        f"--output docs/parabellum/{package}-survey.md`."
+    )
+    return [
+        *textwrap.wrap(
+            command, width=80, break_long_words=False, break_on_hyphens=False
+        ),
+        "Do not edit by hand.",
+    ]
 
 
 def _title(package: str) -> str:
@@ -306,7 +334,7 @@ def render_report(
         _title(package),
         "",
         "Generated from `docs/parabellum/ledger.jsonl` by",
-        "`python -m scripts.parabellum_sweep report`. Do not edit by hand.",
+        *_command(package),
         "",
         (
             f"Rule package: `{package}` {_versions(latest, package)}; "

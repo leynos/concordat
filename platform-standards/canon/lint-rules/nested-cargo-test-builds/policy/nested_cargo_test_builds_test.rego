@@ -98,6 +98,10 @@ test_a_warm_up_that_does_not_resolve_is_nc013 if {
 	profile(data.fixtures.uncovered) == {["NC-013", "noncompliant", "tests/cli.rs"]}
 }
 
+test_a_warm_up_under_a_kill_timer_is_nc014 if {
+	profile(data.fixtures.capped_warm_up) == {["NC-014", "noncompliant", "tests/cli.rs"]}
+}
+
 test_a_warm_up_the_reader_cannot_check_is_indeterminate if {
 	profile(data.fixtures.unreadable_coverage) == {["EN-001", "indeterminate", "tests/cli.rs"]}
 }

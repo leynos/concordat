@@ -33,7 +33,7 @@ from .nested_cargo_preparation import (
     owning_crate,
 )
 from .nested_cargo_reach import UNSEEN
-from .nested_cargo_setup_scripts import covers, read_setup_rules
+from .nested_cargo_setup_scripts import covers, is_capped, read_setup_rules
 from .nested_cargo_source import RustSource, read_sources
 from .nested_cargo_spawns import fixture_directories
 
@@ -45,6 +45,7 @@ if typ.TYPE_CHECKING:
 COVERAGE_RESOLVED: typ.Final = "resolved"
 COVERAGE_UNRESOLVED: typ.Final = "unresolved"
 COVERAGE_UNREADABLE: typ.Final = "unreadable"
+COVERAGE_CAPPED: typ.Final = "capped"
 
 SETUP_FORM: typ.Final = "nextest-setup"
 MAKE_PREFIX: typ.Final = "make:"
@@ -174,11 +175,26 @@ def _setup_coverage(path: str, warmups: Warmups) -> str:
     Returns
     -------
     str
-        `resolved` or `unresolved`.
+        `resolved`, `unresolved`, or `capped` (resolved, but a selecting script
+        runs under a kill timer).
     """
     roots = warmups.reached_by.get(path) or [path]
     is_covered = all(_is_root_selected(root, warmups.preparation) for root in roots)
-    return COVERAGE_RESOLVED if is_covered else COVERAGE_UNRESOLVED
+    if not is_covered:
+        return COVERAGE_UNRESOLVED
+    is_killable = any(_is_root_capped(root, warmups.preparation) for root in roots)
+    return COVERAGE_CAPPED if is_killable else COVERAGE_RESOLVED
+
+
+def _is_root_capped(root: str, preparation: Preparation) -> bool:
+    """Report whether a rule that selects a binary of *root* runs a capped script."""
+    if root.startswith(UNSEEN):
+        return is_capped(preparation.rules, None, None)
+    package = preparation.crates.get(owning_crate(root, preparation.crates))
+    return any(
+        is_capped(preparation.rules, name, package)
+        for name in _binary_names(root, preparation)
+    )
 
 
 def coverage(path: str, covered_by: str, warmups: Warmups) -> str:

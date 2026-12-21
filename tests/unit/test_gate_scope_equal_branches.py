@@ -132,3 +132,25 @@ def test_a_cd_into_an_excluded_crate_is_set_aside(tmp_path: pathlib.Path) -> Non
     )
     invocations = build(tmp_path, files)["invocations"]
     assert [i["changes_directory"] for i in invocations] == [False], "only the root run"
+
+
+@pytest.mark.parametrize(
+    ("fallback", "placed"),
+    [
+        ("test -p b -p app", True),
+        ("test -p b", False),
+        ("test --doc -p app -p b", False),
+    ],
+)
+def test_runner_probe_selection(
+    tmp_path: pathlib.Path, fallback: str, *, placed: bool
+) -> None:
+    """Probe alternatives must select the same members and gate group."""
+    makefile = (
+        "TEST_CMD := $(if $(shell cargo nextest --version),"
+        f"nextest run -p app -p b,{fallback})\n"
+        "test:\n\tcargo $(TEST_CMD)\n"
+    )
+    found = makefile_invocations(tmp_path, makefile)
+    assert found
+    assert all(_placed(found)) is placed

@@ -69,9 +69,9 @@ variable "delete_branch_on_merge" {
 
 variable "merge_strategies" {
   description = <<-EOT
-    Merge strategy toggles. Concordat mandates squash merges and disables
-    merge commits and rebase merges. auto_merge should only be enabled for
-    repositories that rely on bot-driven updates.
+    Merge strategy toggles. Concordat mandates squash merges, disables merge
+    commits and rebase merges, and enables auto-merge. The squash commit title
+    and message are fixed to the pull request title and body.
   EOT
   type = object({
     allow_merge_commit = optional(bool)
@@ -85,9 +85,10 @@ variable "merge_strategies" {
     condition = alltrue([
       try(var.merge_strategies.allow_merge_commit != true, true),
       try(var.merge_strategies.allow_rebase_merge != true, true),
-      try(var.merge_strategies.allow_squash_merge != false, true)
+      try(var.merge_strategies.allow_squash_merge != false, true),
+      try(var.merge_strategies.allow_auto_merge != false, true)
     ])
-    error_message = "Repositories must enable squash merges and disable merge commits and rebase merges."
+    error_message = "Repositories must enable squash merges and auto-merge, and disable merge commits and rebase merges."
   }
 }
 

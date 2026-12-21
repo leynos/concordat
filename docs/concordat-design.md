@@ -191,11 +191,14 @@ false-positive rate is acceptable. Exemptions use the existing
 - `concordat enrol` clones the target repository, writes or updates the
   `.concordat` file, and—when `--push` is provided—commits and pushes the
   change via pygit2 (see `concordat/enrol.py`). This preserves the current
-  lightweight opt-in flow while keeping repository history intact. When the
-  repository already contains `.concordat` with `enrolled: true`, enrolment is
-  idempotent by default. Passing `--force` keeps `.concordat` unchanged but
-  still runs the platform-standards inventory pull request step for the active
-  estate, ensuring the repository is tracked by OpenTofu.
+  lightweight opt-in flow while keeping repository history intact. The `enrol`
+  and `disenrol` commands use the same round-trip YAML editor so changing the
+  flag preserves policy declarations and comments. Only enrolment can add a
+  missing flag. When the repository already contains `.concordat` with
+  `enrolled: true`, enrolment is idempotent by default. Passing `--force` keeps
+  `.concordat` unchanged but still runs the platform-standards inventory pull
+  request step for the active estate, ensuring the repository is tracked by
+  OpenTofu.
 - `concordat disenrol` flips `enrolled: false` in the `.concordat` file and can
   open a matching platform-standards pull request that removes the repository
   from the OpenTofu inventory, so the estate stops targeting it.
@@ -625,6 +628,23 @@ append new repositories without understanding optional settings.
   preconditions that require `allow_squash_merge = true` and both
   `allow_merge_commit` and `allow_rebase_merge` to remain `false`. This aligns
   the IaC definition with RS-002 and prevents drift-inducing overrides.
+
+- The same module fixes the squash commit title and message to the pull request
+  title and body (`PR_TITLE` and `PR_BODY`) as defaults, so commit messages on
+  the branch do not become the squash message. These are defaults, not a
+  safeguard against CI-skip directives: a pull request body or an edited merge
+  message can still carry one. It enables auto-merge and `allow_update_branch`,
+  and it declares one `github_workflow_repository_permissions` resource that
+  sets the default workflow permissions to read and write and lets Actions
+  approve pull request reviews (RS-004). Read and write defaults plus Actions
+  approvals are the repository owner's choice; workflows should still declare
+  narrow `permissions:` blocks. GitHub has no repository setting that makes
+  rebase the default way to update a pull request branch, so only the
+  suggestion to update is enforced and rebase is the recommended method.
+  Auto-merge is now required, which reverses the earlier "keep it disabled"
+  stance. The module and the root stack require provider `>= 6.12, < 6.13`: 6.8
+  added the workflow resource, and 6.13 looks up the organization while
+  planning, which breaks the offline fixtures. The lock files hold 6.12.1.
 
 - Policy parity arrives via `platform-standards/tofu/policies/repository.rego`,
   which denies plans that disable squash merges or re-enable merge/rebase
@@ -1821,8 +1841,9 @@ the dependency-pin actionability checks.
 | **Check ID** | **Description**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | **Audit Domain**                | **Implementation Tool**                                             | **Default Severity** | **Implementation Phase** |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------- | -------------------- | ------------------------ |
 | RS-001       | Default branch is named `main`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Repository Settings             | Python/GitHub API                                                   | error                | 1                        |
-| RS-002       | Squash merging is enabled; merge commits and rebase merging are disabled.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Repository Settings             | Python/GitHub API                                                   | error                | 1                        |
+| RS-002       | Squash merging is enabled with the pull request title and body as the squash message; merge commits and rebase merging are disabled; auto-merge and branch-update suggestions are enabled. Rebase is the recommended way to update a branch, but GitHub offers no setting that makes it the default.                                                                                                                                                                                                                                                                                                                                | Repository Settings             | Python/GitHub API                                                   | error                | 1                        |
 | RS-003       | "Delete branch on merge" is enabled.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Repository Settings             | Python/GitHub API                                                   | error                | 1                        |
+| RS-004       | Actions default workflow permissions are read and write, and Actions may approve pull requests. This is the repository owner's trade-off; workflows should still declare narrow `permissions:` blocks.                                                                                                                                                                                                                                                                                                                                                                                                                              | Repository Settings             | Python/GitHub API                                                   | error                | 1                        |
 | BP-001       | Default branch protection enforces admin parity, signed commits, reviews, and strict status checks (including the Auditor).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Branch Governance               | Python/GitHub API                                                   | error                | 1                        |
 | PM-001       | Repository permissions route through at least one team with maintain/admin scope and expose no outside collaborators with admin.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Repository Access Controls      | Python/GitHub API                                                   | error                | 1                        |
 | LB-001       | Canonical priority labels (`priority/p0`–`priority/p3`) exist with the correct colour and description metadata.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Label Governance                | Python/GitHub API                                                   | warning              | 1                        |
@@ -1875,6 +1896,11 @@ the dependency-pin actionability checks.
 | WX-001       | Every Whitaker exclusion (`excluded_*` key in a `dylint.toml`) carries a reason: a comment block directly above the key or its table header.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Quality-Gate Integrity          | Conftest (`whitaker-exclusions`)                                    | warning              | 2                        |
 | WX-002       | A whole-crate exclusion of a library, binary or test crate the repository governs is named in the rule's parameters with a reason and a review trigger.                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Quality-Gate Integrity          | Conftest (`whitaker-exclusions`)                                    | warning              | 2                        |
 | WX-003       | A whole-crate exclusion names a crate the repository has; otherwise it is stale.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Quality-Gate Integrity          | Conftest (`whitaker-exclusions`)                                    | warning              | 2                        |
+| TP-001       | A `pytest` run has xdist workers, from `-n` on the command line, `PYTEST_ADDOPTS` or the configuration's `addopts`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |                                 |                                                                     |                      |                          |
+| TP-002       | No Rust test run is pinned to one thread (`--test-threads=1`, `NEXTEST_TEST_THREADS=1`, a serial nextest group or profile) without a named exemption.                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |                                 |                                                                     |                      |                          |
+| TP-003       | `#[serial]` has a key, and a keyed `#[serial(key)]` states why it stays serial in a comment or an exemption.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |                                 |                                                                     |                      |                          |
+| TP-004       | A `pylint` run has `--jobs`, or the configuration sets `jobs`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |                                 |                                                                     |                      |                          |
+| TP-005       | Every file, include and matrix the audit needs can be read; otherwise the parallelism is indeterminate.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |                                 |                                                                     |                      |                          |
 | LT-001       | Every Cargo package the repository owns has lint tables that apply to it: its own `[lints.*]`, or the workspace's through `[lints] workspace = true` (the root package of a workspace included).                                                                                                                                                                                                                                                                                                                                                                                                                                    | Quality-Gate Integrity          | Conftest (`rust-lint-tables`)                                       | warning              | 2                        |
 | LT-002       | A package's effective Clippy, rustc and rustdoc tables carry every entry of the canon baseline at its level or stricter, less reviewed exemptions and the canon's PyO3 divergences.                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Quality-Gate Integrity          | Conftest (`rust-lint-tables`)                                       | warning              | 2                        |
 | LT-003       | `unsafe_code` is `forbid` for every package except a named boundary crate.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Quality-Gate Integrity          | Conftest (`rust-lint-tables`)                                       | warning              | 2                        |
@@ -1895,7 +1921,7 @@ the dependency-pin actionability checks.
 | CV-001       | Superseded by CV-005, which states this requirement and the publisher clauses it depends on as one rule. Retained for the identifier's history; audit CV-005 instead.                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Quality-Gate Integrity          | OPA/Conftest                                                        | error                | 4                        |
 | CV-002       | A workflow with a push trigger restricted to main (optionally alongside `workflow_dispatch`) uploads coverage to CodeScene (`mode: upload`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Quality-Gate Integrity          | OPA/Conftest + file presence                                        | error                | 4                        |
 | CV-003       | Every secret referenced by a guarded workflow step exists in BOTH the Actions and Dependabot secret stores (guards silently skip when the secret is absent).                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Quality-Gate Integrity          | Python/GitHub API                                                   | error                | 4                        |
-| CV-004       | The coverage ratchet is enabled: exactly one ratcheting `generate-coverage` invocation per job, with the authoritative baseline written by the main-branch workflow.                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Quality-Gate Integrity          | OPA/Conftest                                                        | warning              | 4                        |
+| CV-004       | The coverage ratchet is enabled: one ratcheting `generate-coverage` invocation per job (the audit-only package requires at least one and does not count them), with the authoritative baseline written by the main-branch workflow.                                                                                                                                                                                                                                                                                                                                                                                                 | Quality-Gate Integrity          | OPA/Conftest                                                        | warning              | 4                        |
 | CV-005       | Pull-request coverage uses the main-derived local ratchet, keeps its report local, and neither invokes CodeScene nor receives its token; one main-only push workflow writes that baseline and uploads (`mode: upload`) under a concurrency block; each platform ratcheting on pull requests also ratchets on the trunk.                                                                                                                                                                                                                                                                                                             | Quality-Gate Integrity          | OPA/Conftest (`main-owned-codescene-coverage`)                      | error                | 4                        |
 | AM-001       | No open Dependabot pull request is `BLOCKED` specifically because a stale or timed-out required status check is poisoning the rollup, with every other merge requirement (approvals, conversations, ruleset conditions) already satisfied.                                                                                                                                                                                                                                                                                                                                                                                          | Quality-Gate Integrity          | Python/GitHub API                                                   | warning              | 4                        |
 | AM-002       | No workflow's recent runs all conclude `startup_failure` (an unloadable workflow file failing silently on every trigger).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Quality-Gate Integrity          | Python/GitHub API                                                   | error                | 4                        |
@@ -1905,7 +1931,7 @@ the dependency-pin actionability checks.
 | DB-002       | Dependabot cooldown configuration matches estate policy: tiered cooldowns for semver ecosystems, `default-days` only for non-semver ecosystems.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Quality-Gate Integrity          | OPA/Conftest                                                        | warning              | 4                        |
 | DB-003       | Dependabot auto-merge is wired through the pinned shared reusable workflow with the prescribed `pull_request_target` permissions.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Quality-Gate Integrity          | OPA/Conftest                                                        | warning              | 4                        |
 | DB-004       | Lockfile-wide dependency audits do not gate Dependabot pull requests, and a scheduled audit workflow exists to cover the gap.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Quality-Gate Integrity          | OPA/Conftest                                                        | warning              | 4                        |
-| DB-005       | Every Dependabot `updates` entry runs daily and ends with one catch-all group (`patterns: ["*"]`, `update-types: [minor, patch]`), any earlier group being narrower than `*`; `github-actions` entries cover `/` and every local action under `.github/actions`; cargo `versioning-strategy` is `auto` or `lockfile-only`.                                                                                                                                                                                                                                                                                                          | Quality-Gate Integrity          | OPA/Conftest (`dependabot-update-shape`)                            | error                | 4                        |
+| DB-005       | Every Dependabot `updates` entry runs daily, except in a registered private repository, which may run weekly on Monday; every entry ends with one catch-all group (`patterns: ["*"]`, `update-types: [minor, patch]`), any earlier group being narrower than `*`; `github-actions` entries cover `/` and every local action under `.github/actions`; cargo `versioning-strategy` is `auto` or `lockfile-only`.                                                                                                                                                                                                                      | Quality-Gate Integrity          | OPA/Conftest (`dependabot-update-shape`)                            | error                | 4                        |
 | DF-001       | A recorded family or type-identity relationship (for example `pyo3` with `pyo3-build-config`) is taken together by one narrow Dependabot group ahead of the catch-all, matched on the published package names; report-only.                                                                                                                                                                                                                                                                                                                                                                                                         | Quality-Gate Integrity          | OPA/Conftest (`dependency-family-contracts`)                        | error                | 4                        |
 | DF-002       | A recorded tuple of independently versioned packages (for example maturin with PyO3) has an upper bound or an `ignore` rule on a member, or every member in one defined multi-ecosystem Dependabot group; an exact pin is not protection; report-only.                                                                                                                                                                                                                                                                                                                                                                              | Quality-Gate Integrity          | OPA/Conftest (`dependency-family-contracts`)                        | error                | 4                        |
 | DF-003       | A narrow group that matches every member of a recorded family is not shadowed by an earlier group; report-only.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Quality-Gate Integrity          | OPA/Conftest (`dependency-family-contracts`)                        | error                | 4                        |
@@ -1951,9 +1977,12 @@ the dependency-pin actionability checks.
 | RT-025       | Every publishable library crate declares `rust-version`, directly or by inheriting a workspace value, unless a recorded exception names the pinned channel.                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Toolchain Baseline              | OPA/Conftest + TOML parse (`rust-toolchain-policy`)                 | warning              | 4                        |
 | RT-026       | Every declared MSRV is exercised by CI: a workflow installs that toolchain, a job or step runs cargo-msrv or is named for the MSRV, a step selects the toolchain from `rust-version`, or the pin is that version.                                                                                                                                                                                                                                                                                                                                                                                                                   | Toolchain Baseline              | OPA/Conftest + workflow parse (`rust-toolchain-policy`)             | error                | 4                        |
 | RT-027       | CI names no dated nightly other than the one `rust-toolchain.toml` pins, so the file and the workflows cannot disagree about the toolchain.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Toolchain Baseline              | OPA/Conftest + workflow parse (`rust-toolchain-policy`)             | error                | 4                        |
-| TA-001       | No continuous integration job builds a tool it merely consumes from source; the repository's own crate under test and a build that is the workflow's product are exempt.                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Toolchain Baseline              | OPA/Conftest + workflow envelope                                    | error                | 4                        |
+| RT-028       | Where the repository pins its channel (the root `rust-toolchain.toml`, or one beside a governed Rust surface when the root file is absent), no workflow or root `Makefile` restates a dated nightly literal instead of reading that pin: the channel comes from the file, or the literal is declared deliberately separate by binding it to a named variable or reaching it through a workflow `env` entry. With no pin the clause is silent; RT-022 reports the missing pin.                                                                                                                                                       | Toolchain Baseline              | OPA/Conftest + workflow and Makefile parse                          | warning              | 4                        |
+| TA-001       | No continuous integration job builds a tool it merely consumes from source. The shipped sensor reports a `cargo install` command that names a tool, in a workflow, composite action, Makefile or script, and a handwritten `cargo binstall` of a tool that has its own shared-actions action; the repository's own crate (`--path`) is exempt, and Whitaker's tools and the provers are left to QG-002 and PT-002.                                                                                                                                                                                                                  | Toolchain Baseline              | Conftest (`tool-acquisition`)                                       | warning              | 4                        |
 | TA-002       | A release archive is verified by a digest computed from the downloaded bytes and compared with the publisher's sidecar before those bytes are executed or extracted.                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Toolchain Baseline              | OPA/Conftest + workflow envelope                                    | error                | 4                        |
 | TA-003       | Every tool pin is a full commit SHA or an exact version, never a branch, a bare tag, or an unpinned Git acquisition.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Toolchain Baseline              | OPA/Conftest + workflow envelope + canon pin data                   | error                | 4                        |
+| TA-004       | cargo-binstall is installed only by `setup-rust` or `install-binstall`, never by a hand-rolled step (the upstream action, `taiki-e/install-action`, `cargo binstall cargo-binstall` or a fetched installer).                                                                                                                                                                                                                                                                                                                                                                                                                        | Toolchain Baseline              | Conftest (`tool-acquisition`)                                       | warning              | 4                        |
+| TA-005       | No continuous integration step installs Mermaid CLI (`mmdc`) or its browser; diagrams are validated with `install-nixie` and `nixie --renderer merman`, unless a named exception for that step states what Merman cannot provide.                                                                                                                                                                                                                                                                                                                                                                                                   | Toolchain Baseline              | Conftest (`tool-acquisition`)                                       | error                | 4                        |
 
 #### 3.1.1 Quality-gate integrity: sensors and actuators
 
@@ -2096,17 +2125,22 @@ coverage generated after a merge on `main`.
   the action is the intended route, and a direct command is reported when it
   names the token outside the sanctioned places, because the command line reads
   the token from its environment. The package does not audit the
-  coverage-action pin or the number of `with-ratchet` invocations per job. The
-  audit-only `main-owned-codescene-coverage` package evaluates the facts it
-  does audit (pull-request coverage settings, the publisher's trigger and
-  concurrency block, where the token is named, the installer digest, and trunk
-  lanes for ratcheted platforms) from a decoded-workflow envelope; malformed
-  YAML is indeterminate rather than guessed compliant or non-compliant, a job
-  calling a workflow of the same repository is read as that workflow's jobs
-  under the caller's triggers (to three levels), any other delegating job is
-  reported by name while the workflow's other jobs are still evaluated, and a
-  runner label written as an expression is classified from the literals in
-  value position only when every one agrees. The envelope reads the trigger key
+  coverage-action pin; it requires at least one ratcheting invocation but does
+  not count the invocations per job. The audit-only
+  `main-owned-codescene-coverage` package evaluates the facts it does audit
+  (pull-request coverage settings, the publisher's trigger and concurrency
+  block, where the token is named, the installer digest, and trunk lanes for
+  ratcheted platforms) from a decoded-workflow envelope; malformed YAML is
+  indeterminate rather than guessed compliant or non-compliant, a job calling a
+  workflow of the same repository is read as that workflow's jobs under the
+  caller's triggers (to three levels), any other delegating job is reported by
+  name while the workflow's other jobs are still evaluated, and a runner label
+  written as an expression is classified from the literals in value position
+  only when every one agrees and every `||` arm selects a literal or a matrix
+  value, alone or behind a condition (`vars.RUNNER || 'ubuntu-latest'` stays
+  indeterminate, because the variable may select any runner). A coverage step
+  disabled by `if: false` or `${{ false }}` never runs, so neither its literal
+  ratchet nor a matrix-switched one counts. The envelope reads the trigger key
   under both `on` and the boolean `True` a YAML 1.1 loader produces, because a
   reader that knows only the string key would find no triggers and every
   trigger-derived clause would range over an empty set. The rule does not judge
@@ -2256,6 +2290,18 @@ carries each entry's group names in document order, since a Rego object keeps
 none. A repository without a configuration is compliant, since DB-001 owns
 presence, and an undecodable configuration is indeterminate.
 
+On 19 October 2026 the estate carved an exception for private repositories
+(DF12-89, DF12-105). Private repositories keep their CI on Ubicloud, and GitHub
+bills private-repository minutes on either runner, so a daily Dependabot
+cadence multiplies private minutes. Their schedules move from daily to weekly
+on Monday instead; leynos/dev-env-rocky is the first. The exception is opt-in
+by name: DB-005 accepts a registered private repository from a
+`private_repositories` parameter that records the rationale and the review
+trigger, and a `weekly` entry must name Monday when it names a day. The
+catch-all, the narrow earlier groups, local-action coverage and the Cargo
+versioning rule are unchanged, and public repositories, unregistered checkouts
+and absent or malformed parameters keep the daily rule.
+
 The `dependency-family-contracts` package (DF-001 to DF-003 and DF-006, shipped
 report-only) checks the relationships the estate has recorded in
 `platform-standards/canon/data/dependency-families.yaml` against the Dependabot
@@ -2294,7 +2340,7 @@ stay on an older generation by recording an exception in `.concordat` under
 `dependencies.family_exceptions`, naming the relationship, a rationale and a
 review trigger. Missing facts are DF-006 indeterminate findings, never passes.
 
-##### Rust toolchain policy (RT-022 through RT-027)
+##### Rust toolchain policy (RT-022 through RT-028)
 
 The estate audit of 2026-10-11 (DF12-102) found 53 of 72 Rust repositories
 pinned to a dated nightly, only 5 of them within eight weeks of it, and 65
@@ -2304,9 +2350,10 @@ library, 46 declared no `rust-version`, and 16 declared an MSRV that no
 workflow exercised. RT-006 (a nightly within a year) passed every repository,
 so it could not tell any of this apart.
 
-The audit-only `rust-toolchain-policy` package reads five facts: the pin, the
+The audit-only `rust-toolchain-policy` package reads six facts: the pin, the
 Cargo packages, the Dependabot `rust-toolchain` entries, the toolchains the
-workflows name, and any recorded exception. The envelope carries "today" as
+workflows name, the dated nightlies the workflows and root `Makefile` spell
+out, and any recorded exception. The envelope carries "today" as
 `evaluated_on`, so the nightly-age clause is a pure comparison and the Rego
 tests can pin the window's edge. Workflows are walked as data (steps, `with`
 inputs, `env` references and `rustup` or `cargo +toolchain` commands), so a
@@ -2314,14 +2361,53 @@ toolchain named in a comment is not CI using it. A numeric toolchain in CI is
 not compared with the pin: such literals are usually a host tool's toolchain
 (`cargo +1.95.0 install merman-cli`), so RT-027 judges dated nightlies only.
 
+RT-028 judges the same dated nightlies as RT-027, but from the other side: not
+whether CI resolved a date different from the pin, but whether the repository
+wrote a date down at all. That matters because the two drift silently in a
+nightly-pinned repository, where Dependabot can move `rust-toolchain.toml`
+whenever an update is merged and a literal that agreed yesterday disagrees
+today; wireframe's `ci.yml` added the Cranelift component to
+`nightly-2026-10-30` while the pin was `nightly-2026-11-05`, and mornington's
+`release.yml` named its nightly twice instead of reading the manifest. The
+clause reports every restated date, including one that is correct when the
+audit runs, because correctness today is what makes tomorrow's drift invisible.
+The literals come from a walk of the same decoded documents as RT-027, read
+with a shell parser rather than RT-027's command patterns, plus `makeutil`'s
+report of the root `Makefile`; the reader parses rather than matching whole
+lines, so a reformat does not change the verdict, and each recipe is expanded
+through the single assignments so a date reached through one variable from
+another is reported at its value. The clause applies only where the repository
+pins a channel — the root `rust-toolchain.toml`, or one beside a governed Rust
+surface when the root file is absent. With no pin there is nothing for a
+literal to bypass, so RT-028 is silent and RT-022 reports the missing pin.
+
+A literal is declared deliberately separate when it is bound to a name where it
+is written: a `Makefile` variable assigned the date itself and used as
+`$(NAME)`, or a workflow `env` entry a step reaches as `${{ env.NAME }}`. Such
+a reference draws no finding, which is how cuprum keeps a fast toolchain beside
+a `rust/` directory pinned to stable, and RT-027 leaves the same reference out
+of the nightlies it compares with the pin so the two clauses cannot disagree. A
+date written inline is reported even when an `env` entry carries the same date,
+because the second copy is the one that drifts. A recipe reference whose value
+the file never supplies — it never assigns the name, assigns it in a form the
+reader cannot substitute, or leaves it to an included file — leaves the
+toolchain unknown rather than dated, so it is indeterminate, as does a value
+only partly expanded (`nightly-$(DATE)`). A value Make computes at build time,
+such as `$(shell cat tools/toolchain.txt)`, writes no date down, so it is not
+reported. An assignment on a line of its own selects only once `export`
+publishes it, because a shell variable reaches a later command's environment
+only then. Its severity is the `literal_severity` parameter, `warning` by
+default, so the estate can be surveyed before the clause blocks a merge, and
+promotable to `error` once it is clear.
+
 The window and the accepted Dependabot intervals are manifest parameters. An
 exception is a section of the developers' guide whose heading contains
 "Toolchain policy" and which names the pinned channel. It exempts RT-023,
-RT-024 and RT-025 (a nightly coupled to compiler internals has no stable MSRV
-to declare) only while it names the current pin, so every move of the pin
-re-justifies it. whitaker is the standing case: its nightly is coupled to
-`ra_ap_syntax` and a vendored `clippy_utils`, and is never moved to satisfy the
-window.
+RT-024, RT-025 (a nightly coupled to compiler internals has no stable MSRV to
+declare) and RT-028 (the toolchain moves with something other than the pin)
+only while it names the current pin, so every move of the pin re-justifies it.
+whitaker is the standing case: its nightly is coupled to `ra_ap_syntax` and a
+vendored `clippy_utils`, and is never moved to satisfy the window.
 
 ##### Mutation-testing coverage (MT-001)
 
@@ -3371,6 +3457,51 @@ brought clean; the indeterminate findings (EN-001) ship at `warning`, because
 the audit declining to guess is not a defect in the repository. The `severity`
 and `indeterminate_severity` parameters set them apart.
 
+##### Tool acquisition
+
+`tool-acquisition` (TA-001) reports a command that compiles a consumed tool with
+`cargo install`, wherever CI could run it (a workflow or composite-action
+`run:` body, a Makefile recipe, a script), and names the shared-actions action
+that replaces it: `install-nixie`, `install-mdtablefix`, `install-makeutil` or
+`install-nfpm` for the tools that have one, and `install-tool` or
+`cargo binstall` for any other. RFC 0001 (accepted for TA-001 only) proposed
+the rule after the shared-actions `merman-cli` build was measured at over five
+minutes a run; the source build then crept back into about thirty repositories,
+because nothing enforced the prebuilt install that `install-nixie` had provided
+since 20 October.
+
+Four design choices. First, the sensor anchors on the tokenized command word:
+it reads an indented, chained or keyword-guarded install, a continued line and
+a recipe prefix, and it ignores an `echo`, a quoted argument and a comment,
+which is the anchor-at-column-zero false negative and the substring false
+positive the RFC names. Second, the exemptions the RFC defines resolve from
+what the checkout shows: `cargo install --path` is the repository's own crate.
+An install of the repository's own published crate by name cannot be told from
+a consumed tool by the checkout alone, so it is a named exemption with a
+rationale and a review trigger. Third, no route is reported twice: Whitaker's
+tools stay with QG-002 and the provers with PT-002, and the package shares the
+`whitaker-provisioning` envelope (decoded workflows and actions, Makefiles and
+scripts as text) rather than adding a second reader for the same files. Fourth,
+a handwritten `cargo binstall` of a tool that has its own action is reported,
+because the action carries the pin, verification and cache, while a generic
+`cargo binstall` stays the sanctioned route. The package does not read the
+other spellings RFC 0001 lists for TA-001 (`cargo build -p`, `pip install git+`,
+`uvx --from`, `go install`, `npm install` of a git specifier). TA-002 and
+TA-003 remain proposed. The same package ships TA-004, which reports
+`cargo-binstall` installed by any route other than `setup-rust` or
+`install-binstall` (the upstream action, `taiki-e/install-action`,
+`cargo binstall cargo-binstall`, or a fetched installer), because each such
+step is a second pin without the shared digest check and cache. Both ship at
+`warning` severity as a survey; the `severity` parameter promotes them.
+
+TA-005 reports a step that installs Mermaid CLI (`mmdc`). It differs from its
+neighbours in three ways. It ships at `error`, because `install-nixie` already
+gives every Mermaid gate a browser-free route and each Puppeteer change
+otherwise draws another repair of a redundant install. It reads workflow and
+action steps but not Makefiles or scripts, which may be a developer's own
+set-up. Its exceptions cover one named step rather than a file, so an excused
+compatibility test cannot hide a second install beside it.
+
 ##### Whitaker exclusions
 
 `whitaker-exclusions` (WX-001 to WX-003) holds the exclusions in a repository's
@@ -3391,6 +3522,31 @@ path dependencies), and split into governed, fixture and unknown: fixture and
 vendored crates need no entry, and an unknown name is stale. The findings group
 by exclusion key, so thirty test crates under one key are one decision to
 review. The rule ships at `warning` severity as a survey.
+
+##### Test parallelism
+
+`test-parallelism` (TP-001 to TP-005) holds a repository's tests and linters to
+running in parallel unless a named exemption says what they share. It exists
+because the estate's largest avoidable CI cost was serial runs that outlived
+their reason: a 22 minute serial pytest suite, a nextest group serialized for a
+cluster the library had stopped sharing, `#[serial]` on tests that shared
+nothing.
+
+Three design choices. First, commands are read, not searched for: every recipe
+line of the root Makefile and its includes, and every `run` step of every
+workflow and composite action, is expanded (Make variables folded through `=`,
+`:=`, `?=` and `+=`, matrix references filled in), lexed, and classified by its
+words, so `$(PYTEST_XDIST_ARGS)` is read as the flags it holds and a variable
+that cannot be resolved makes the command indeterminate instead of serial. A
+resolved flag settles a command whatever the unresolved words say. Second, a
+serial run is a decision with a reason: exemptions use the shape of MP-001
+(repository, site, reason), and an unkeyed `#[serial]` cannot be exempted
+because it serializes against every other attribute in the process, so a key is
+the minimum statement of what is shared. A key alone is still not a reason; the
+comment or exemption says why. Third, the pylint clause accepts a `jobs`
+setting in the configuration, and the default exemptions hold the df12 pylint
+plugin until the release that supports `--jobs` is pinned. The rule ships at
+`warning` severity as a survey.
 
 ##### Rust lint tables
 

@@ -470,13 +470,25 @@ ratchet_candidate_step(step) if ratcheting_coverage_step(step)
 
 ratchet_candidate_step(step) if matrix_ratchet_key(step)
 
+# A step whose `if` is the literal false, or the expression `${{ false }}`,
+# never runs, so its ratchet is not one.
+step_never_runs(step) if falsey(object.get(step, "if", null))
+
+step_never_runs(step) if {
+  condition := object.get(step, "if", null)
+  is_string(condition)
+  regex.match(`^\s*\$\{\{\s*false\s*\}\}\s*$`, lower(condition))
+}
+
 ratcheting_coverage_step(step) if {
+  not step_never_runs(step)
   inputs := object.get(step, "with", {})
   value := object.get(inputs, "with-ratchet", null)
   value == true
 }
 
 ratcheting_coverage_step(step) if {
+  not step_never_runs(step)
   inputs := object.get(step, "with", {})
   object.get(inputs, "with-ratchet", null) == "true"
 }
@@ -976,8 +988,45 @@ expression_values(job) := values if {
   }
 }
 
+# An arm of a `||` chain selects a runner when it is a string literal or a
+# matrix value (resolved from the legs above), either alone or behind a
+# condition (`cond && 'label'`), which is how the estate writes its fork
+# fallback. A bare variable or context arm (`vars.RUNNER || 'x'`) may select
+# anything, so its literal default does not conclude the platform.
+selecting_operand := `('L'|matrix\.[A-Za-z_][A-Za-z0-9_-]*)`
+
+selecting_arm(arm) if regex.match(sprintf(`^%s$`, [selecting_operand]), trim_space(arm))
+
+selecting_arm(arm) if regex.match(sprintf(`&&[[:space:]]*%s$`, [selecting_operand]), trim_space(arm))
+
+# Literals collapse to `'L'` and parenthesised groups to `()` (to a nesting of
+# three), so an `||` inside a condition or a quoted label is not an arm break.
+blank_group(text) := regex.replace(text, `\([^()]*\)`, "()")
+
+expression_body(label) := body if {
+  matches := regex.find_all_string_submatch_n(`^[[:space:]]*\$\{\{(.*)\}\}[[:space:]]*$`, label, 1)
+  literal_free := regex.replace(matches[0][1], `'[^']*'`, "'L'")
+  body := blank_group(blank_group(blank_group(literal_free)))
+}
+
+label_selects_literals(label) if not contains(label, "${{")
+
+label_selects_literals(label) if {
+  body := expression_body(label)
+  every arm in split(body, "||") {
+    selecting_arm(arm)
+  }
+}
+
+expression_selects_literals(job) if {
+  every label in runner_labels(job) {
+    label_selects_literals(label)
+  }
+}
+
 job_platform(job) := platform if {
   not unresolved_matrix_ref(job)
+  expression_selects_literals(job)
   values := expression_values(job)
   count(values) > 0
   classified := {value | some value in values; label_platform(value)}
@@ -999,8 +1048,9 @@ job_has_ratcheting_coverage(job) if {
 
 # A ratchet switched by the job's matrix (`with-ratchet: ${{ matrix.ratchet }}`)
 # ratchets on every leg whose entry sets that key true. The job ratchets when
-# at least one leg does.
+# at least one leg does. A step that never runs switches nothing.
 matrix_ratchet_key(step) := key if {
+  not step_never_runs(step)
   inputs := object.get(step, "with", {})
   value := object.get(inputs, "with-ratchet", null)
   is_string(value)

@@ -15,6 +15,7 @@ from .models import (
     RequiredPullRequestReviews,
     RequiredStatusChecks,
     TeamPermission,
+    WorkflowPermissions,
 )
 
 DEFAULT_API_URL = "https://api.github.com"
@@ -118,6 +119,41 @@ class GithubClient:
             allow_rebase_merge=bool(data.get("allow_rebase_merge", False)),
             allow_auto_merge=bool(data.get("allow_auto_merge", False)),
             delete_branch_on_merge=bool(data.get("delete_branch_on_merge", False)),
+            # An absent field is reported as drift, not assumed compliant.
+            squash_merge_commit_title=str(data.get("squash_merge_commit_title") or ""),
+            squash_merge_commit_message=str(
+                data.get("squash_merge_commit_message") or ""
+            ),
+            allow_update_branch=bool(data.get("allow_update_branch", False)),
+        )
+
+    def workflow_permissions(self, owner: str, name: str) -> WorkflowPermissions:
+        """Return the repository's Actions workflow permissions (RS-004).
+
+        Reading them needs repository administration scope. A refusal or an
+        absent answer is recorded, not raised, so one unreadable repository
+        does not abort the audit.
+
+        Returns
+        -------
+        WorkflowPermissions
+            The two settings, or a record marked ``refused`` when the token may
+            not read them or the repository answers 404.
+        """
+        try:
+            data = self._get_json(
+                "GET", f"/repos/{owner}/{name}/actions/permissions/workflow"
+            )
+        except GithubRateLimitError:
+            return WorkflowPermissions(None, None, refused=True, rate_limited=True)
+        except (GithubForbiddenError, GithubNotFoundError):
+            return WorkflowPermissions(None, None, refused=True)
+        approve = data.get("can_approve_pull_request_reviews")
+        return WorkflowPermissions(
+            default_workflow_permissions=data.get("default_workflow_permissions"),
+            can_approve_pull_request_reviews=(
+                approve if isinstance(approve, bool) else None
+            ),
         )
 
     def branch_protection(

@@ -15,10 +15,12 @@ Pull-request lanes keep coverage local:
   step with `with-ratchet: true`, and that step's effective Rust and Python
   baseline paths match a ratcheting generator in the main publisher. The shared
   action keeps one baseline per job, so the job's other coverage steps need not
-  ratchet. A ratchet switched by the matrix (`with-ratchet: ${{ matrix.key }}`)
-  counts when at least one `include` leg sets that key true; the platform that
-  must also run on the trunk is then the one those legs name, read from
-  `matrix.<key>` references in `runs-on`.
+  ratchet. A step disabled by `if: false` (or `${{ false }}`) never runs, so
+  neither its literal ratchet nor a matrix-switched one counts. A ratchet
+  switched by the matrix (`with-ratchet: ${{ matrix.key }}`) counts when at
+  least one `include` leg sets that key true; the platform that must also run
+  on the trunk is then the one those legs name, read from `matrix.<key>`
+  references in `runs-on`.
 - Every `generate-coverage` step in a pull-request workflow sets
   `publish-artefact: 'false'`. The action defaults that input to `"true"`, so a
   lane that omits it publishes the report; the rule reads the effective value.
@@ -117,15 +119,19 @@ reports what it could not see rather than a verdict.
   those that directly follow `&&`, `||` or the opening `${{`; a literal beside
   a comparison, such as `'dependabot[bot]'`, is an operand and not a runner. It
   classifies only when every such literal classifies and all of them agree,
-  which is the case for the common fork fallback between two Linux labels. A
-  mixed expression, one naming a label this rule does not recognize, or a
-  `matrix.<key>` reference that no `include` leg defines, stays `indeterminate`
-  rather than being guessed. A `matrix.<key>` reference is read from the
-  `include` legs of a matrix made of `include` entries alone (an axis or an
-  `exclude` is not expanded, so it stays `indeterminate`). Only the ratcheting
-  legs count: every leg when a coverage step ratchets unconditionally,
-  otherwise each leg that sets some ratchet switch true. A relevant leg whose
-  value cannot be resolved, or legs that disagree, stay `indeterminate`.
+  which is the case for the common fork fallback between two Linux labels.
+  Every arm of its `||` chain must also select a literal or a matrix value,
+  alone or behind a condition: a bare variable arm such as
+  `${{ vars.RUNNER || 'ubuntu-latest' }}` may select any runner, so its literal
+  default concludes nothing. A mixed expression, one naming a label this rule
+  does not recognize, or a `matrix.<key>` reference that no `include` leg
+  defines, stays `indeterminate` rather than being guessed. A `matrix.<key>`
+  reference is read from the `include` legs of a matrix made of `include`
+  entries alone (an axis or an `exclude` is not expanded, so it stays
+  `indeterminate`). Only the ratcheting legs count: every leg when a coverage
+  step ratchets unconditionally, otherwise each leg that sets some ratchet
+  switch true. A relevant leg whose value cannot be resolved, or legs that
+  disagree, stay `indeterminate`.
 
 ### Named exemptions
 

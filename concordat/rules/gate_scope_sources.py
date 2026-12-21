@@ -37,6 +37,7 @@ from .gate_scope_commands import (
     invocations_in,
     read_commands,
     runner_group,
+    selection_signature,
     settle,
     without_keywords,
 )
@@ -413,10 +414,8 @@ def _resolve_probes(
 def _selection_signature(invocation: Invocation) -> tuple[object, ...]:
     """Return what an invocation selects, as a comparable value."""
     return (
-        invocation["tool"],
-        invocation["workspace_flag"],
-        tuple(invocation["packages"]),
-        tuple(invocation["excludes"]),
+        *selection_signature(invocation),
+        invocation["directory"] or "",
         invocation["resolved"],
         invocation["changes_directory"],
     )

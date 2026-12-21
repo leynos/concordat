@@ -239,3 +239,37 @@ test_pytest_bdd_ignored_beside_group_entry if {
   findings := policy.deny with input as data.fixtures.pytest_bdd_ignored_beside_group_entry
   count(findings) == 0
 }
+
+# pytest-bdd 9.0.1 fixed the incompatibility the pytest relationship records, so
+# a lock or a requirement floor at or above it protects the tuple without a bound.
+test_pytest_bdd_locked_fixed if {
+  findings := policy.deny with input as data.fixtures.pytest_bdd_locked_fixed
+  count(findings) == 0
+}
+
+test_pytest_bdd_floor_fixed if {
+  findings := policy.deny with input as data.fixtures.pytest_bdd_floor_fixed
+  count(findings) == 0
+}
+
+# Below the fix, or with nothing known, the tuple stays unprotected. 9.0.0 still
+# breaks on pytest 9.2.
+test_pytest_bdd_locked_old if {
+  findings := policy.deny with input as data.fixtures.pytest_bdd_locked_old
+  ids(findings) == {"DF-002"}
+}
+
+test_pytest_bdd_locked_before_fix if {
+  findings := policy.deny with input as data.fixtures.pytest_bdd_locked_before_fix
+  ids(findings) == {"DF-002"}
+}
+
+test_pytest_bdd_floor_before_fix if {
+  findings := policy.deny with input as data.fixtures.pytest_bdd_floor_before_fix
+  ids(findings) == {"DF-002"}
+}
+
+test_pytest_bdd_unknown if {
+  findings := policy.deny with input as data.fixtures.pytest_bdd_unknown
+  ids(findings) == {"DF-002"}
+}
