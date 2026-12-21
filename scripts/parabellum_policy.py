@@ -152,33 +152,26 @@ class _SweepSession:
             )
             return False
 
-        record = _audit_record(
-            self.owner, entry, self.ports.audit, self.package, self.package_version
-        )
+        record = self._audit_record(entry)
         self._persist(record)
         print(f"{repository}: {record['verdict']}")
         return True
 
-
-def _audit_record(
-    owner: str,
-    entry: EstateEntry,
-    audit: AuditCheckout,
-    package: str,
-    version: str,
-) -> LedgerRecord:
-    """Audit one estate repository into a ledger record, noting any failure."""
-    repository = f"{owner}/{entry.name}"
-    record = _base_record(repository, package=package, version=version)
-    try:
-        sha, result = audit(owner, entry.name, package=package)
-    except OperationalRuleError as error:
-        record["error_detail"] = str(error)
+    def _audit_record(self, entry: EstateEntry) -> LedgerRecord:
+        """Audit one estate repository into a ledger record, noting any failure."""
+        repository = f"{self.owner}/{entry.name}"
+        record = _base_record(
+            repository, package=self.package, version=self.package_version
+        )
+        try:
+            sha, result = self.ports.audit(self.owner, entry.name, package=self.package)
+        except OperationalRuleError as error:
+            record["error_detail"] = str(error)
+            return record
+        record["commit_sha"] = sha
+        record["verdict"] = result.verdict
+        record["findings"] = [_finding_record(finding) for finding in result.findings]
         return record
-    record["commit_sha"] = sha
-    record["verdict"] = result.verdict
-    record["findings"] = [_finding_record(finding) for finding in result.findings]
-    return record
 
 
 def sweep_estate(
