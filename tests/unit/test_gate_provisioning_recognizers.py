@@ -468,3 +468,12 @@ def test_an_operator_separates_installs_wherever_it_appears(
     assert installed == {first, second}, (
         f"both installs joined by {operator!r} must be recognized; found {installed}"
     )
+
+
+def test_gate_installer_requires_the_release_script() -> None:
+    """Only the helper's release installer provisions the requested binary."""
+    prefix = "python3 scripts/uv_gate.py tool --from cyclopts==4.25.2 -- python"
+    install = commands(f"{prefix} scripts/install_release_binary.py install makeutil\n")
+    assert installed_tool_names(install[0]) == {"makeutil"}
+    unrelated = commands(f"{prefix} unrelated.py install makeutil\n")
+    assert not installed_tool_names(unrelated[0])

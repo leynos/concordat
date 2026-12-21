@@ -18,14 +18,19 @@ optional legacy use. A successful standard gate run does not establish a Vale
 prose verdict. Stilyagi is the intended replacement once ready; it is not yet a
 required gate.
 
-`uv sync --group dev` installs the development dependency group. The group is
-declared in `pyproject.toml` under `[dependency-groups]` as `dev`, and pulls in
-pytest, pytest-xdist, pytest-bdd, pytest-asyncio, pytest-mock, ruff, pyright,
+`make build` installs the development dependency group. The group is declared in
+`pyproject.toml` under `[dependency-groups]` as `dev`, and pulls in pytest,
+pytest-xdist, pytest-bdd, pytest-asyncio, pytest-mock, ruff, pyright,
 pytest-timeout, betamax, hypothesis, textual, and the pinned
 `df12-python-lints` plugin at immutable commit
 `9c835f35b0f1690597ade799c9c6a30bc5922959` (lock metadata version 0.1.0). The
-`Makefile`'s `build` target runs `uv sync --group dev` as part of setting up
-the virtual environment.
+`build` target runs `python3 scripts/uv_gate.py prepare --group dev` and checks
+the lock before installing dependencies. Project commands use the helper's
+frozen offline `run` mode. Pinned external tools use `tool`, which can warm a
+cold cache once. The spelling builder keeps its approved direct release tag.
+The helper is a byte-for-byte copy of
+[shared-actions 0.2.4](https://github.com/leynos/shared-actions/pull/727).
+Update its upstream source first and check UV-001 after vendoring.
 
 `make lint` runs the source and snapshot checks sequentially. Ruff provides the
 fast source-wide style and correctness pass, including preview, asynchronous,
@@ -257,9 +262,9 @@ raises, so a newly required tool is covered as soon as it is introduced. It
 enumerates the suite lanes from `.github/workflows`, so a workflow added later
 is covered on the day it appears. Provisioning is recognized from the shape of
 an install command and not from a step's name, so renaming or merging steps
-cannot void it. A package manager's `install` verb is that shape, and
-`uv run scripts/install_release_binary.py install makeutil` matches it: `uv`
-runs a command whose `install` operand names the tool. A tool must be installed
+cannot void it. A package manager's `install` verb is that shape, and the
+pinned Cyclopts environment runs `scripts/install_release_binary.py` as a
+Python command whose `install` operand names the tool. A tool must be installed
 before the step that runs the suite, since installing it afterwards fails
 exactly as the publisher did, and every lane must install a shared tool at the
 same specification so the two cannot drift apart. A lane that installs with Go
@@ -362,15 +367,15 @@ replacing either widget; the refresh and sync key bindings depend on that
 mounted table.
 
 The type checker is pinned, not resolved at run time. `Makefile` declares
-`TY_VERSION ?= 0.0.65` and `TY := uv tool run ty@$(TY_VERSION)`; the
-`typecheck` target invokes `$(TY)` throughout. An unpinned `ty` meant CI and a
-local checkout could run different versions of the tool and disagree about
-which diagnostics were real; pinning the version in one Makefile variable, and
-having every invocation read it from there, closes that gap. `ty` is
-deliberately absent from the Makefile's `TOOLS` list — the CLI tools whose
-presence `make` verifies with `command -v` — because it is fetched on demand at
-the pinned version via `uv tool run` instead of being expected to already be on
-`PATH`.
+`TY_VERSION ?= 0.0.65` and
+`TY := $(UV_GATE) tool --from ty==$(TY_VERSION) -- ty`; the `typecheck` target
+invokes `$(TY)` throughout. An unpinned `ty` meant CI and a local checkout
+could run different versions of the tool and disagree about which diagnostics
+were real; pinning the version in one Makefile variable, and having every
+invocation read it from there, closes that gap. `ty` is deliberately absent
+from the Makefile's `TOOLS` list — the CLI tools whose presence `make` verifies
+with `command -v` — because it is fetched on demand at the pinned version via
+`uv tool run` instead of being expected to already be on `PATH`.
 
 ## XDG layout and owner namespaces
 

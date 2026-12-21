@@ -135,7 +135,6 @@ ignore = [
 # `assert` is the point of a test, and of the assertion helpers that test
 # modules share; the support pattern covers helper modules whose names cannot
 # start with `test_` without pytest collecting them.
-per-file-ignores = {"**/test_*.py" = ["assert"], "tests/**/*_support.py" = ["assert"]}
 
 [tool.ruff.lint.flake8-import-conventions]
 # Declare the banned `from` imports.
@@ -163,6 +162,12 @@ datetime = "dt"
 "msgspec.json" = "msjson"
 typing = "typ"
 
+[tool.ruff.lint.per-file-ignores]
+"**/test_*.py" = ["assert"]
+"tests/**/*_support.py" = ["assert"]
+# Canonical helper bytes are verified by UV-001 and maintained upstream.
+"scripts/uv_gate.py" = ["DOC201", "DOC501", "DOC502"]
+
 [tool.ruff.lint.pydocstyle]
 convention = "numpy"
 
@@ -170,6 +175,8 @@ convention = "numpy"
 ignore-one-line-docstrings = true
 
 [tool.pylint.main]
+# UV-001 checks this vendored file byte-for-byte against shared-actions.
+ignore-paths = ['^(.*/)?scripts/uv_gate[.]py$']
 recursive = true
 max-module-lines = 800
 

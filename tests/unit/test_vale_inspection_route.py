@@ -25,18 +25,19 @@ VALE_SHA256: typ.Final = (
 )
 VALE_MEMBER_SIZE: typ.Final = "45954304"
 VALE_HELPER_REF: typ.Final = "031bad66e27daf137f5c4acd8f0c2d8201c3c726"
-VALE_OVERRIDES: typ.Final = ("VALE=vale", "UV=uv", "VALE_PYTHON=3.13")
+VALE_OVERRIDES: typ.Final = ("VALE=vale", "UV_GATE=uv", "VALE_PYTHON=3.13")
 EXPECTED_HELPER_CALL: typ.Final = (
-    "uv\trun --isolated --python 3.13 --with "
+    "uv\ttool --python 3.13 --from "
     f"git+https://github.com/leynos/concordat-vale.git@{VALE_HELPER_REF} "
-    "python scripts/update_acronym_allowlist.py"
+    "-- python scripts/update_acronym_allowlist.py"
 )
 EXPECTED_INSTALL_CALL: typ.Final = (
-    "uv\trun --isolated --python 3.13 scripts/install_release_binary.py install vale"
+    "uv\ttool --python 3.13 --from cyclopts==4.25.2 -- python "
+    "scripts/install_release_binary.py install vale"
 )
 EXPECTED_STYLE_ARCHIVE_CALL: typ.Final = (
-    "uv\trun --isolated --no-project --python 3.13 --with "
-    "cyclopts==4.25.2 python -m scripts.vale_style_archive"
+    "uv\ttool --python 3.13 --from "
+    "cyclopts==4.25.2 -- python -m scripts.vale_style_archive"
 )
 EXPECTED_STYLE_CHECK_CALL: typ.Final = f"{EXPECTED_STYLE_ARCHIVE_CALL} check"
 EXPECTED_STYLE_INSTALL_CALL: typ.Final = f"{EXPECTED_STYLE_ARCHIVE_CALL} install"
@@ -229,7 +230,7 @@ def test_vale_supports_executable_paths_with_spaces(
     result = _run_make(
         sandbox,
         "vale",
-        overrides=(f"VALE={spaced_vale}", "UV=uv", "VALE_PYTHON=3.13"),
+        overrides=(f"VALE={spaced_vale}", "UV_GATE=uv", "VALE_PYTHON=3.13"),
     )
 
     assert result.returncode == 0, result.stderr
@@ -303,7 +304,7 @@ def test_install_targets_use_the_pinned_binary_and_local_styles(
     result = _run_make(
         sandbox,
         "install-vale",
-        overrides=("UV=uv", "VALE_PYTHON=3.13"),
+        overrides=("UV_GATE=uv", "VALE_PYTHON=3.13"),
     )
 
     assert result.returncode == 0, result.stderr
@@ -321,7 +322,7 @@ def test_install_targets_use_the_pinned_binary_and_local_styles(
     standalone = _run_make(
         sandbox,
         "install-vale-styles",
-        overrides=("VALE=/external/vale", "UV=uv"),
+        overrides=("VALE=/external/vale", "UV_GATE=uv"),
     )
     assert standalone.returncode == 0, standalone.stderr
     assert _calls(sandbox.log_path) == [*calls, EXPECTED_STYLE_INSTALL_CALL]
@@ -339,7 +340,7 @@ def test_install_rejects_other_platforms_before_invoking_uv(
     result = _run_make(
         sandbox,
         "install-vale",
-        overrides=("UV=uv",),
+        overrides=("UV_GATE=uv",),
     )
 
     assert result.returncode != 0
@@ -354,7 +355,7 @@ def test_install_failure_propagates_without_fallback(tmp_path: pathlib.Path) -> 
         sandbox,
         "install-vale",
         fail="installer",
-        overrides=("UV=uv",),
+        overrides=("UV_GATE=uv",),
     )
 
     assert result.returncode != 0

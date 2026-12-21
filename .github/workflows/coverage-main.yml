@@ -71,7 +71,7 @@ jobs:
         # The released static binary, verified against the digest pinned
         # above rather than the release's own checksum file, so a replaced
         # asset fails here instead of running.
-        run: uv run scripts/install_release_binary.py install makeutil
+        run: python3 scripts/uv_gate.py tool --from cyclopts==4.25.2 -- python scripts/install_release_binary.py install makeutil
 
       - name: Generate coverage
         # Pin the interpreter `uv venv` resolves to the one set up above, as

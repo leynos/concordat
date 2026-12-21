@@ -18,15 +18,12 @@ VALE_ARCHIVE_FORMAT := tar.gz
 VALE_ARCHIVE_MEMBER := vale
 VALE_ARCHIVE_MEMBER_SIZE := 45954304
 VALE_HELPER_REF := 031bad66e27daf137f5c4acd8f0c2d8201c3c726
-UV ?= uv
-VALE_STYLE_ARCHIVE = $(UV_ENV) $(UV) run --isolated --no-project \
-	--python "$(VALE_PYTHON)" --with cyclopts==4.25.2 \
-	python -m scripts.vale_style_archive
+UV_GATE ?= python3 scripts/uv_gate.py
+VALE_STYLE_ARCHIVE = $(UV_GATE) tool --python "$(VALE_PYTHON)" --from cyclopts==4.25.2 -- python -m scripts.vale_style_archive
 TOOLS = $(MDLINT) $(NIXIE) uv
 VENV_TOOLS = pytest
 ACRONYM_SCRIPT ?= scripts/update_acronym_allowlist.py
-UV_ENV = UV_CACHE_DIR=.uv-cache UV_TOOL_DIR=.uv-tools
-RUFF := $(UV_ENV) uv run ruff
+RUFF := $(UV_GATE) run -- ruff
 TYPOS_CONFIG_BUILDER_VERSION ?= v0.1.3
 TYPOS_CONFIG_BUILDER = uv tool run --python 3.14 --from \
 	"git+https://github.com/leynos/typos-config-builder.git@$(TYPOS_CONFIG_BUILDER_VERSION)" \
@@ -37,7 +34,7 @@ TYPOS_CONFIG_BUILDER = uv tool run --python 3.14 --from \
 PYLINT_PYTHON ?= pypy@3.12
 PYLINT_VERSION ?= 4.0.9
 PYLINT_TARGETS ?= concordat scripts tests
-PYLINT = $(UV_ENV) uv tool run --managed-python --python $(PYLINT_PYTHON) --from 'pylint==$(PYLINT_VERSION)' pylint
+PYLINT = $(UV_GATE) tool --managed-python --python $(PYLINT_PYTHON) --from 'pylint==$(PYLINT_VERSION)' -- pylint
 # Run the df12 plugin in a separate CPython 3.14 process.  Keeping its
 # dependency out of the PyPy Pylint tool avoids interpreter and plugin version
 # skew.
@@ -46,22 +43,21 @@ DF12_PYTHON_LINTS = git+https://github.com/leynos/df12-python-lints.git@$(DF12_P
 DF12_PYTHON ?= 3.14
 DF12_PYLINT_TARGETS ?= concordat scripts
 DF12_PYLINT_MESSAGES = R9101,C9102,R9103,R9104,C9105,C9106,C9107,R9108,R9109,R9110,R9111,R9112,C9112
-DF12_PYLINT = $(UV_ENV) uv run --isolated --python $(DF12_PYTHON) --with '$(DF12_PYTHON_LINTS)' pylint \
+DF12_PYLINT = $(UV_GATE) tool --python $(DF12_PYTHON) --from '$(DF12_PYTHON_LINTS)' -- pylint \
 	--disable=all --load-plugins=df12_python_lints --py-version=3.13 \
 	--enable=$(DF12_PYLINT_MESSAGES)
-AMBRLEAKS = $(UV_ENV) uv tool run --python $(DF12_PYTHON) \
-	--from '$(DF12_PYTHON_LINTS)' ambrleaks
+AMBRLEAKS = $(UV_GATE) tool --python $(DF12_PYTHON) \
+	--from '$(DF12_PYTHON_LINTS)' -- ambrleaks
 # Pinned so `make typecheck` reports the same diagnostics locally and in
 # CI. An unpinned `ty` drifts between machines and hides real findings.
 TY_VERSION ?= 0.0.65
-TY := uv tool run ty@$(TY_VERSION)
+TY := $(UV_GATE) tool --from ty==$(TY_VERSION) -- ty
 # The dead-code gate is the installed df12-skylos command; its `skylos` extra
 # carries the one Skylos pin. Skylos parses source with its own runtime AST, so
 # the tool environment runs Python 3.14.
 DF12_SKYLOS_SHA = 56ad71721c3f1f2164ec84b69150582488f1a927
-SKYLOS = $(UV_ENV) uv tool run --python 3.14 --from \
-	'df12-python-lints[skylos] @ git+https://github.com/leynos/df12-python-lints.git@$(DF12_SKYLOS_SHA)' \
-	df12-skylos
+SKYLOS = $(UV_GATE) tool --python 3.14 --from 'df12-python-lints[skylos] @ git+https://github.com/leynos/df12-python-lints.git@$(DF12_SKYLOS_SHA)' \
+	-- df12-skylos
 
 .PHONY: help all clean build build-release lint interrogate fmt check-fmt \
 	        markdownlint nixie spelling skylos skylos-allow makeutil conftest test typecheck \
@@ -72,11 +68,8 @@ SKYLOS = $(UV_ENV) uv tool run --python 3.14 --from \
 
 all: build check-fmt test typecheck
 
-.venv: pyproject.toml
-	$(UV_ENV) uv venv --clear
-
-build: uv .venv ## Build virtual-env and install deps
-	$(UV_ENV) uv sync --group dev
+build: uv ## Prepare the locked development environment
+	$(UV_GATE) prepare --group dev
 
 build-release: ## Build artefacts (sdist & wheel)
 	python -m build --sdist --wheel
@@ -96,7 +89,7 @@ define ensure_tool
 endef
 
 define ensure_tool_venv
-	$(UV_ENV) uv run which $(1) >/dev/null 2>&1 || { \
+	$(UV_GATE) run -- which $(1) >/dev/null 2>&1 || { \
 	  printf "Error: '%s' is required in the virtualenv, but is not installed\n" "$(1)" >&2; \
 	  exit 1; \
 	}
@@ -127,8 +120,8 @@ check-fmt: build ## Verify formatting
 # Docstring presence for every Python file the repository owns; Ruff keeps style.
 INTERROGATE_TARGETS ?= concordat tests scripts platform-standards
 INTERROGATE_VERSION ?= 1.7.0
-INTERROGATE = $(UV) tool run \
-	--from 'interrogate==$(INTERROGATE_VERSION)' interrogate
+INTERROGATE = $(UV_GATE) tool \
+	--from 'interrogate==$(INTERROGATE_VERSION)' -- interrogate
 # Level 2 prints a MISSED row per undocumented definition, which the
 # `interrogate` target fails on: the rounded percentage alone passes a lone gap.
 INTERROGATE_FLAGS ?= -vv --fail-under 100
@@ -192,7 +185,7 @@ install-vale: ## Install the pinned Vale binary on Linux x86_64
 	VALE_ARCHIVE_FORMAT="$(VALE_ARCHIVE_FORMAT)" \
 	VALE_ARCHIVE_MEMBER="$(VALE_ARCHIVE_MEMBER)" \
 	VALE_ARCHIVE_MEMBER_SIZE="$(VALE_ARCHIVE_MEMBER_SIZE)" \
-	$(UV_ENV) $(UV) run --isolated --python "$(VALE_PYTHON)" \
+	$(UV_GATE) tool --python "$(VALE_PYTHON)" --from cyclopts==4.25.2 -- python \
 	  scripts/install_release_binary.py install vale
 	$(VALE_STYLE_ARCHIVE) install
 
@@ -209,9 +202,9 @@ check-vale: ## Check that the optional Vale binary is installed
 
 vale: check-vale ## Run optional legacy Vale prose checks
 	"$(VALE)" sync
-	$(UV_ENV) $(UV) run --isolated --python "$(VALE_PYTHON)" \
-	  --with 'git+https://github.com/leynos/concordat-vale.git@$(VALE_HELPER_REF)' \
-	  python "$(ACRONYM_SCRIPT)"
+	$(UV_GATE) tool --python "$(VALE_PYTHON)" \
+	  --from 'git+https://github.com/leynos/concordat-vale.git@$(VALE_HELPER_REF)' \
+	  -- python "$(ACRONYM_SCRIPT)"
 	"$(VALE)" --no-global .
 
 makeutil: ## Verify the Makefile parser used by contract tests
@@ -224,9 +217,9 @@ conftest: ## Verify the policy engine the lint-rule suites run under
 # Rego test rule a fixed five-second deadline, and competing with the parallel
 # workers for the CPU is enough to cross it on a loaded host.
 test: build spelling uv $(VENV_TOOLS) makeutil conftest ## Run tests
-	$(UV_ENV) uv run pytest -v -n auto \
+	$(UV_GATE) run -- pytest -v -n auto \
 	  --ignore=tests/unit/test_lint_rule_policies.py
-	$(UV_ENV) uv run pytest -v tests/unit/test_lint_rule_policies.py
+	$(UV_GATE) run -- pytest -v tests/unit/test_lint_rule_policies.py
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?##' $(MAKEFILE_LIST) | \
