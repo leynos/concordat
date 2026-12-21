@@ -239,24 +239,6 @@ def _shown(text: str) -> str:
     return flat[: _SHOWN_COMMAND_LENGTH - 3] + "..."
 
 
-def _dependencies(
-    rules: list[MakeRule], reader: MakefileReader
-) -> dict[str, bool] | None:
-    """Merge plain prerequisites, giving normal edges priority over order-only."""
-    result: dict[str, bool] = {}
-    for rule in rules:
-        names = reader.plain_prerequisites(rule)
-        if names is None or names.count("|") > 1:
-            return None
-        normal = True
-        for name in names:
-            if name == "|":
-                normal = False
-            else:
-                result[name] = normal or result.get(name, False)
-    return result
-
-
 class _Walk:
     """Walk the `test` target in Make's order, collecting the passes it finds."""
 
@@ -390,7 +372,7 @@ class _Walk:
         if len(recipes) > 1 or not all(map(is_plain_rule, rules)):
             reason = f"target {name} has several or conditional rules"
             return self._unreadable(name, rules, reason, reader)
-        dependencies = _dependencies(rules, reader)
+        dependencies = reader.dependencies(rules)
         if dependencies is None:
             reason = f"a prerequisite of {name} is not a plain name"
             return self._unreadable(name, rules, reason, reader)
