@@ -807,3 +807,60 @@ test_a_matrix_switched_main_publisher_is_recognized if {
   findings := policy.deny with input as data.fixtures.main_publisher_ratchet_switched_by_the_matrix
   count(findings) == 0
 }
+
+# Each fixture goes through the same expansion as a real local call.
+call_job(name) := {"uses": sprintf("./.github/workflows/%s.yml", [name])}
+
+flow(name, job) := {
+  "path": sprintf(".github/workflows/%s.yml", [name]),
+  "parsed": {"on": "workflow_call", "jobs": {"run": job}},
+}
+
+root_call(job) := {"path": ".github/workflows/ci.yml", "parsed": {"on": "pull_request", "jobs": {"ci": job}}}
+
+test_fourth_call_is_not_expanded if {
+  chain := [root_call(call_job("a")), flow("a", call_job("b")), flow("b", call_job("c")), flow("c", call_job("d")), flow("d", {"steps": []})]
+  expanded := policy.workflows with input as {"workflows": chain}
+  count(policy.reusable_jobs(expanded[0])) == 1
+}
+
+test_forwarded_secret_survives_the_second_call if {
+  forwarded := object.union(call_job("a"), {"secrets": {"renamed": "${{ secrets.CS_ACCESS_TOKEN }}"}})
+  chain := [root_call(forwarded), flow("a", call_job("b")), flow("b", {"steps": []})]
+  expanded := policy.workflows with input as {"workflows": chain}
+  policy.workflow_exposes_token(expanded[0])
+}
+
+test_called_workflow_environment_is_checked_under_the_caller if {
+  callee := object.union(flow("a", {"steps": []}), {"parsed": {"env": {"renamed": "${{ secrets.CS_ACCESS_TOKEN }}"}}})
+  expanded := policy.workflows with input as {"workflows": [root_call(call_job("a")), callee]}
+  count(expanded) == 1
+  policy.workflow_exposes_token(expanded[0])
+}
+
+test_codescene_check_alone_does_not_require_a_baseline if {
+  single := root_call({"steps": [{"uses": "upload-codescene-coverage", "with": {"mode": "check"}}]})
+  policy.has_codescene_step(single)
+  not policy.repository_has_coverage_lane with input as {"workflows": [single]}
+}
+
+test_disabled_matrix_baseline_is_not_compared if {
+  job := data.fixtures.pr_matrix_ratchet_with_no_true_leg.workflows[0].parsed.jobs.coverage
+  not policy.ratchet_candidate_step(job.steps[0], job)
+}
+
+test_an_axis_does_not_turn_a_raw_include_into_a_proven_leg if {
+  job := data.fixtures.pr_matrix_ratchet_with_a_true_leg.workflows[0].parsed.jobs.coverage
+  policy.job_has_ratcheting_coverage(job)
+  not policy.job_has_ratcheting_coverage(object.union(job, {"strategy": {"matrix": {"os": ["linux"]}}}))
+}
+
+test_sanctioned_input_folds_the_secret_name if {
+  policy.passes_token_secret({"with": {"access-token": "${{ secrets.cs_access_token }}"}})
+}
+
+test_sanctioned_check_folds_only_the_secret_name if {
+  command := replace(policy.token_availability_run, "CS_ACCESS_TOKEN", "cs_access_token")
+  policy.token_check_step({"id": "check", "run": command})
+  not policy.token_check_step({"id": "check", "run": lower(command)})
+}
