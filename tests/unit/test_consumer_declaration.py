@@ -8,8 +8,11 @@ import typing as typ
 import pytest
 
 from concordat.errors import OperationalRuleError
-from concordat.rules import runner
-from concordat.rules.consumer_envelope import build_consumer_envelope
+from concordat.rules import packages, runner
+from concordat.rules.consumer_envelope import (
+    ENVELOPE_KIND,
+    build_consumer_envelope,
+)
 from concordat.rules.consumer_features import closure, feature_facts, feature_graph
 
 if typ.TYPE_CHECKING:
@@ -108,11 +111,88 @@ def test_features_that_reach_an_optional_dependency_need_a_place(
 @pytest.mark.parametrize("tree", ["vendor", "third_party", "patches"])
 def test_a_vendored_copy_is_not_judged(tmp_path: pathlib.Path, tree: str) -> None:
     """A third-party copy reached by a path dependency is not the estate's."""
-    dependency = f'\n[dependencies]\nother = {{ path = "{tree}/other" }}\n'
+    dependency = f'\n[dependencies]\nother = {{ path = "{tree}/other" }}\n[workspace]\n'
     library(tmp_path, package("one", keys="publish = false", rest=dependency))
     library(tmp_path / tree / "other", package("other"))
 
     assert messages(tmp_path) == []
+
+
+def test_the_package_resolves_to_its_own_envelope() -> None:
+    """The manifest's declared input and the registration agree."""
+    declared = packages._declared_input_kind(packages.rule_package_dir(RULE_ID))
+
+    assert declared == ENVELOPE_KIND
+    assert RULE_ID in packages.PACKAGE_ENVELOPE_BUILDERS
+
+
+@pytest.mark.parametrize("pointer", ["", 'workspace = "../.."\n'])
+def test_a_member_governed_alone_inherits_from_its_workspace(
+    tmp_path: pathlib.Path, pointer: str
+) -> None:
+    """The workspace that owns a member need not be a governed surface."""
+    put(
+        tmp_path,
+        "Cargo.toml",
+        '[workspace]\nmembers = ["crates/one"]\n[workspace.package]\npublish = false\n',
+    )
+    keys = f"publish.workspace = true\n{pointer}"
+    library(tmp_path, package("one", keys=keys), "crates/one/")
+    put(
+        tmp_path,
+        ".concordat",
+        "language:\n  rust:\n    surfaces:\n"
+        "      - path: crates/one/Cargo.toml\n        role: crate\n",
+    )
+
+    assert messages(tmp_path) == []
+
+
+@pytest.mark.parametrize("tree", ["vendor", "examples"])
+def test_an_unreadable_manifest_in_a_pruned_tree_is_not_reported(
+    tmp_path: pathlib.Path, tree: str
+) -> None:
+    """What the audit does not judge cannot make it indeterminate."""
+    put(tmp_path, "Cargo.toml", f'[workspace]\nmembers = ["{tree}/broken"]\n')
+    put(tmp_path, f"{tree}/broken/Cargo.toml", "not toml [")
+
+    assert messages(tmp_path) == []
+
+
+def test_a_required_dependency_reference_enables_no_local_feature() -> None:
+    """`serde/derive` leaves the feature `serde` alone when `serde` is required."""
+    manifest: dict[str, object] = {
+        "features": {"default": ["serde/derive"], "serde": ["dep:log"]},
+        "dependencies": {"serde": {}, "log": {"optional": True}},
+    }
+
+    assert feature_facts(manifest, {})["uncovered"] == ["serde"]
+
+
+def test_a_binary_that_turns_library_discovery_off_is_not_judged(
+    tmp_path: pathlib.Path,
+) -> None:
+    """With `autolib = false`, a stray `src/lib.rs` is not a library."""
+    library(tmp_path, package("one", keys="autolib = false"))
+
+    assert messages(tmp_path) == []
+
+
+@pytest.mark.parametrize("broken", ["a dangling library source", "a missing member"])
+def test_what_cannot_be_inspected_is_not_passed_over(
+    tmp_path: pathlib.Path, broken: str
+) -> None:
+    """Neither case is the same as having nothing to judge."""
+    if broken == "a missing member":
+        put(tmp_path, "Cargo.toml", '[workspace]\nmembers = ["gone"]\n')
+    else:
+        put(tmp_path, "Cargo.toml", package("one"))
+        (tmp_path / "src").mkdir()
+        (tmp_path / "src" / "lib.rs").symlink_to("absent.rs")
+
+    envelope = build_consumer_envelope(tmp_path, today=dt.date(2026, 1, 1))
+
+    assert len(envelope["unreadable"]) == 1, envelope["unreadable"]
 
 
 def test_a_listed_feature_covers_what_it_enables() -> None:
@@ -126,7 +206,7 @@ def test_a_listed_feature_covers_what_it_enables() -> None:
     }
 
     assert feature_facts(manifest, consumer)["uncovered"] == []
-    assert closure(["full"], feature_graph(manifest)) == {"full", "yaml"}
+    assert closure(["full"], feature_graph(manifest), {"serde"}) == {"full", "yaml"}
 
 
 @pytest.mark.parametrize(

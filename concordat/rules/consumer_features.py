@@ -95,7 +95,19 @@ def _enabled_dependency(
     return value not in graph and value in optional
 
 
-def closure(names: cabc.Iterable[str], graph: cabc.Mapping[str, list[str]]) -> set[str]:
+def _enabled_feature(value: str, optional: set[str]) -> str:
+    """Return the name of the package's own feature one value may switch on."""
+    name, slash, _ = value.partition("/")
+    # `x/feature` enables the feature `x` only when `x` is an optional
+    # dependency. In `x?/feature` the name is `x?`, which is never one.
+    return name if not slash or name in optional else ""
+
+
+def closure(
+    names: cabc.Iterable[str],
+    graph: cabc.Mapping[str, list[str]],
+    optional: set[str],
+) -> set[str]:
     """Return *names* with every feature of the package they enable.
 
     Returns
@@ -110,11 +122,9 @@ def closure(names: cabc.Iterable[str], graph: cabc.Mapping[str, list[str]]) -> s
         if name in found:
             continue
         found.add(name)
-        for value in graph[name]:
-            # `x/feature` also enables the implicit feature of `x`, if it has one.
-            enabled = value.partition("/")[0] if "?/" not in value else ""
-            if enabled in graph:
-                pending.append(enabled)
+        pending += [
+            f for v in graph[name] if (f := _enabled_feature(v, optional)) in graph
+        ]
     return found
 
 
@@ -160,6 +170,37 @@ def _exclusion(entry: dict[str, object]) -> Exclusion:
     }
 
 
+def _reaches_optional(
+    name: str, graph: cabc.Mapping[str, list[str]], optional: set[str]
+) -> bool:
+    """Return whether building one feature resolves an optional dependency."""
+    return any(
+        _enabled_dependency(value, graph, optional)
+        for enabled in closure([name], graph, optional)
+        for value in graph[enabled]
+    )
+
+
+def _listed_features(consumer: dict[str, object]) -> list[str]:
+    """Return every feature that any feature set names."""
+    return [
+        name
+        for entry in _tables(consumer.get("feature-sets"))
+        for name in strings(entry.get("features"))
+    ]
+
+
+def _no_facts() -> FeatureFacts:
+    """Return the evidence for a package with no table: nothing to judge."""
+    return {
+        "features": [],
+        "set_features": [],
+        "exclusions": [],
+        "uncovered": [],
+        "unknown_keys": [],
+    }
+
+
 def feature_facts(
     manifest: dict[str, object], consumer: dict[str, object] | None
 ) -> FeatureFacts:
@@ -181,38 +222,22 @@ def feature_facts(
         Empty lists when there is no table: there is then nothing to judge.
     """
     if consumer is None:
-        return {
-            "features": [],
-            "set_features": [],
-            "exclusions": [],
-            "uncovered": [],
-            "unknown_keys": [],
-        }
+        return _no_facts()
     graph = feature_graph(manifest)
     optional = _optional_dependencies(manifest)
-    listed = [
-        name
-        for entry in _tables(consumer.get("feature-sets"))
-        for name in strings(entry.get("features"))
-    ]
+    listed = _listed_features(consumer)
     exclusions = [_exclusion(e) for e in _tables(consumer.get("internal-features"))]
-    accounted = closure(["default", *listed], graph) | {
+    accounted = closure(["default", *listed], graph, optional) | {
         e["feature"] for e in exclusions
     }
-    uncovered = [
-        name
-        for name in graph
-        if name not in accounted
-        and any(
-            _enabled_dependency(value, graph, optional)
-            for enabled in closure([name], graph)
-            for value in graph[enabled]
-        )
-    ]
     return {
         "features": sorted(graph),
         "set_features": sorted(set(listed)),
         "exclusions": exclusions,
-        "uncovered": sorted(uncovered),
+        "uncovered": sorted(
+            name
+            for name in graph
+            if name not in accounted and _reaches_optional(name, graph, optional)
+        ),
         "unknown_keys": _unknown_keys(consumer),
     }

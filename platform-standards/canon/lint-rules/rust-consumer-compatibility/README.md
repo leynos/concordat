@@ -49,8 +49,12 @@ name = "diesel"
 features = ["diesel-support"]
 ```
 
-The consumer check that reads the table validates the rest of it, such as the
-canary. This rule does not.
+The consumer check, which is not yet available, will validate the rest of the
+table, such as the canary. This rule does not.
+
+A crate that leaves `publish` unset and is already on crates.io, such as
+`whitaker-common`, is still told to "say which": the rule reads the manifest,
+not the registry. Its `rust-version` is judged only once it has a table.
 
 ## Third-party and sample crates
 

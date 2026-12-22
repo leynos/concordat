@@ -141,4 +141,7 @@ def then_status(cli_invocation: dict[str, RunResult]) -> None:
 def then_output(cli_invocation: dict[str, RunResult], finding: str) -> None:
     """Assert the actual rendered verdict or message."""
     output = cli_invocation["result"].stdout
-    assert finding in output, output
+    if finding == "compliant":
+        assert f"rust-consumer-compatibility: {finding}" in output.splitlines(), output
+    else:
+        assert finding in output, output
