@@ -21,6 +21,9 @@ from concordat.rules import packages, rule_package, runner
 from concordat.rules.codescene_coverage_envelope import (
     ENVELOPE_KIND as COVERAGE_ENVELOPE_KIND,
 )
+from concordat.rules.consumer_envelope import (
+    ENVELOPE_KIND as CONSUMER_ENVELOPE_KIND,
+)
 from concordat.rules.dependabot_envelope import (
     ENVELOPE_KIND as DEPENDABOT_ENVELOPE_KIND,
 )
@@ -189,6 +192,11 @@ class TestRegisteredPackages:
                 "rust-prover-tooling",
                 PROVER_TOOLING_ENVELOPE_KIND,
                 id="rust-prover-tooling",
+            ),
+            pytest.param(
+                "rust-consumer-compatibility",
+                CONSUMER_ENVELOPE_KIND,
+                id="rust-consumer-compatibility",
             ),
             pytest.param(
                 "markdown-formatting-baseline",
@@ -500,6 +508,7 @@ class TestDeclaredInputKind:
             ("nested-cargo-nextest", NESTED_CARGO_NEXTEST_ENVELOPE_KIND),
             ("nested-cargo-ci-wiring", NESTED_CARGO_WIRING_ENVELOPE_KIND),
             ("rust-prover-tooling", PROVER_TOOLING_ENVELOPE_KIND),
+            ("rust-consumer-compatibility", CONSUMER_ENVELOPE_KIND),
             ("markdown-formatting-baseline", MARKDOWN_ENVELOPE_KIND),
             ("main-owned-codescene-coverage", COVERAGE_ENVELOPE_KIND),
             ("pr-run-cancellation", PR_RUN_CANCELLATION_ENVELOPE_KIND),

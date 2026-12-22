@@ -287,6 +287,19 @@ artifacts:
     description: >-
       Rule package manifest for the nested cargo CI wiring audit.
     sha256: 311b0035ffbb8cb574f977d490b1294678338de61bd8f65133b718d39e598d0a
+  - id: lint-rule-rust-consumer-compatibility
+    type: opa-policy
+    path: platform-standards/canon/lint-rules/rust-consumer-compatibility/policy/rust_consumer_compatibility.rego
+    description: >-
+      Advisory FC-001 sensor for how a public Rust library declares itself to a
+      fresh-consumer check.
+    sha256: 07448e9004d60fc188855ad218b60078f2925cc8258a391dd5ab34acc9cb2b50
+  - id: lint-rule-rust-consumer-compatibility-manifest
+    type: lint-config
+    path: platform-standards/canon/lint-rules/rust-consumer-compatibility/rule.yaml
+    description: >-
+      Rule package manifest for the rust-consumer-compatibility audit.
+    sha256: 03751d2c94a62e61b63ced1f0e35a075b5469a9271e281f114f26f0da847caba
   - id: lint-rule-rust-prover-tooling
     type: opa-policy
     path: platform-standards/canon/lint-rules/rust-prover-tooling/policy/rust_prover_tooling.rego

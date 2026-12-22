@@ -1,0 +1,169 @@
+"""Audit consumer declarations through real checkouts and the real policy."""
+
+from __future__ import annotations
+
+import datetime as dt
+import typing as typ
+
+import pytest
+
+from concordat.errors import OperationalRuleError
+from concordat.rules import runner
+from concordat.rules.consumer_envelope import build_consumer_envelope
+from concordat.rules.consumer_features import closure, feature_facts, feature_graph
+
+if typ.TYPE_CHECKING:
+    import pathlib
+
+RULE_ID = "rust-consumer-compatibility"
+TABLE = """
+[package.metadata.df12.consumer]
+canary = "consumer/canary.rs"
+no-default-features = true
+"""
+TODAY = dt.date(2027, 1, 1)
+
+
+def put(root: pathlib.Path, relative: str, text: str) -> None:
+    """Write *text* to *relative* under *root*, creating directories."""
+    path = root / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def package(name: str, *, keys: str = 'rust-version = "1.90"', rest: str = "") -> str:
+    """Return a package manifest."""
+    return f'[package]\nname = "{name}"\nversion = "0.1.0"\n{keys}\n{rest}'
+
+
+def library(root: pathlib.Path, manifest: str, directory: str = "") -> None:
+    """Write one library crate."""
+    put(root, f"{directory}Cargo.toml", manifest)
+    put(root, f"{directory}src/lib.rs", "")
+
+
+def messages(root: pathlib.Path) -> list[str]:
+    """Return the messages of the real policy's findings."""
+    result = runner.run_rule(RULE_ID, root)
+    assert all(f.severity == "warning" for f in result.findings), "advisory only"
+    return [f.message for f in result.findings]
+
+
+def test_members_are_walked_and_inherit_from_the_workspace(
+    tmp_path: pathlib.Path,
+) -> None:
+    """No `.concordat` entry is needed for a member to be judged."""
+    put(
+        tmp_path,
+        "Cargo.toml",
+        '[workspace]\nmembers = ["crates/*"]\n'
+        '[workspace.package]\nrust-version = "1.90"\npublish = false\n',
+    )
+    inherited = "rust-version.workspace = true\npublish.workspace = true"
+    library(tmp_path, package("one", keys=inherited), "crates/one/")
+
+    crates = build_consumer_envelope(tmp_path, today=TODAY)["crates"]
+
+    assert [(c["name"], c["publish"], c["rust_version"]) for c in crates] == [
+        ("one", "never", "1.90")
+    ]
+
+
+def test_a_path_dependency_is_a_member(tmp_path: pathlib.Path) -> None:
+    """Cargo enrols a crate a member depends on by path."""
+    library(
+        tmp_path,
+        package("root", rest='[workspace]\n[dependencies]\ninner = { path = "in" }\n'),
+    )
+    library(tmp_path, package("inner"), "in/")
+
+    crates = build_consumer_envelope(tmp_path, today=TODAY)["crates"]
+
+    assert sorted(c["name"] for c in crates) == ["inner", "root"]
+
+
+@pytest.mark.parametrize(
+    ("features", "optional", "uncovered"),
+    [
+        ({"yaml": ["dep:serde"]}, ["serde"], ["yaml"]),
+        ({"yaml": ["serde/derive"]}, ["serde"], ["serde", "yaml"]),
+        ({"a": ["b"], "b": ["dep:serde"]}, ["serde"], ["a", "b"]),
+        ({"default": ["b"], "b": ["dep:serde"]}, ["serde"], []),
+        ({"weak": ["serde?/derive"], "s": ["dep:serde"]}, ["serde"], ["s"]),
+        ({"plain": []}, ["serde"], ["serde"]),
+    ],
+)
+def test_features_that_reach_an_optional_dependency_need_a_place(
+    features: dict[str, list[str]], optional: list[str], uncovered: list[str]
+) -> None:
+    """The closure follows Cargo: `dep:`, `x/y`, implicit and weak features."""
+    manifest: dict[str, object] = {
+        "features": features,
+        "dependencies": {name: {"optional": True} for name in optional},
+    }
+
+    assert feature_facts(manifest, {})["uncovered"] == uncovered
+
+
+@pytest.mark.parametrize("tree", ["vendor", "third_party", "patches"])
+def test_a_vendored_copy_is_not_judged(tmp_path: pathlib.Path, tree: str) -> None:
+    """A third-party copy reached by a path dependency is not the estate's."""
+    dependency = f'\n[dependencies]\nother = {{ path = "{tree}/other" }}\n'
+    library(tmp_path, package("one", keys="publish = false", rest=dependency))
+    library(tmp_path / tree / "other", package("other"))
+
+    assert messages(tmp_path) == []
+
+
+def test_a_listed_feature_covers_what_it_enables() -> None:
+    """Building `full` builds `yaml` too."""
+    manifest: dict[str, object] = {
+        "features": {"full": ["yaml"], "yaml": ["dep:serde"]},
+        "dependencies": {"serde": {"optional": True}},
+    }
+    consumer: dict[str, object] = {
+        "feature-sets": [{"name": "all", "features": ["full"]}]
+    }
+
+    assert feature_facts(manifest, consumer)["uncovered"] == []
+    assert closure(["full"], feature_graph(manifest)) == {"full", "yaml"}
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        ('internal-features = [{ name = "x", reason = "" }]', "without a reason"),
+        ('internal-features = [{ name = "no", reason = "r" }]', "does not have"),
+        (
+            (
+                'internal-features = [{ name = "x", reason = "r" }]\n'
+                '[[package.metadata.df12.consumer.feature-sets]]\nname = "s"\n'
+                'features = ["x"]'
+            ),
+            "both as internal and in a feature set",
+        ),
+        ("sibling = []", "unknown consumer table key"),
+    ],
+)
+def test_a_table_that_would_narrow_the_check_is_reported(
+    tmp_path: pathlib.Path, body: str, expected: str
+) -> None:
+    """Each way the table can be wrong is one advisory finding."""
+    library(tmp_path, package("one", rest=f"{TABLE}{body}\n[features]\nx = []\n"))
+
+    found = messages(tmp_path)
+
+    assert len(found) == 1, found
+    assert expected in found[0], found
+
+
+@pytest.mark.parametrize("block", ["consumer: []", "consumer: {exceptions: {}}"])
+def test_a_malformed_declaration_is_an_operational_error(
+    tmp_path: pathlib.Path, block: str
+) -> None:
+    """A block of the wrong shape is refused, not read as no exception."""
+    library(tmp_path, package("one", keys="publish = false"))
+    put(tmp_path, ".concordat", f"language:\n  rust:\n    {block}\n")
+
+    with pytest.raises(OperationalRuleError):
+        build_consumer_envelope(tmp_path, today=TODAY)
