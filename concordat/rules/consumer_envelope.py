@@ -169,6 +169,20 @@ def _from_root(discovery: Reader) -> list[str]:
     return refusals
 
 
+def _member_path(reader: Reader, name: str) -> pathlib.Path:
+    """Return the directory a workspace entry names, with `..` folded away."""
+    return pathlib.Path(os.path.normpath(reader.checkout / name))
+
+
+def _excluded_paths(reader: Reader, workspace: dict[str, object]) -> set[pathlib.Path]:
+    """Return what `exclude` matches, expanded as member discovery expands it."""
+    return {
+        _member_path(reader, name)
+        for pattern in strings(workspace.get("exclude"))
+        for name in glob.glob(pattern, root_dir=reader.checkout, recursive=True)  # noqa: PTH207 - Path.glob rejects "."
+    }
+
+
 def _missing_members(reader: Reader, manifest: dict[str, object]) -> list[str]:
     """Return a refusal for each member listed by name that has no manifest.
 
@@ -180,24 +194,17 @@ def _missing_members(reader: Reader, manifest: dict[str, object]) -> list[str]:
         One entry, from the repository root, for each missing manifest.
     """
     workspace = table(manifest.get("workspace"))
-    # `exclude` is expanded as globs, as member discovery expands it.
-    excluded = {
-        pathlib.Path(os.path.normpath(reader.checkout / name))
-        for pattern in strings(workspace.get("exclude"))
-        for name in glob.glob(pattern, root_dir=reader.checkout, recursive=True)  # noqa: PTH207 - Path.glob rejects "."
-    }
-    listed = [
-        pathlib.Path(os.path.normpath(reader.checkout / name))
+    listed = {
+        _member_path(reader, name)
         for name in strings(workspace.get("members"))
         if not any(character in name for character in "*?[")
-    ]
+    }
     return [
         f"{(path / CARGO_MANIFEST).relative_to(reader.root).as_posix()}:"
         " a listed workspace member has no manifest"
-        for path in listed
+        for path in sorted(listed - _excluded_paths(reader, workspace))
         if path.is_relative_to(reader.root)
-        and not _is_pruned(path, reader.root)
-        and path not in excluded
+        and not reader.skip(path)
         and not probe_file(path / CARGO_MANIFEST).present
     ]
 

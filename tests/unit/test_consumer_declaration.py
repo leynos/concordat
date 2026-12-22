@@ -207,6 +207,17 @@ def test_a_pruned_dependency_is_not_read_at_all(tmp_path: pathlib.Path) -> None:
     assert messages(checkout) == []
 
 
+def test_a_recursive_member_glob_reads_nothing_pruned(tmp_path: pathlib.Path) -> None:
+    """`**` lists a vendored link out of the checkout, and nothing follows it."""
+    checkout = tmp_path / "checkout"
+    put(checkout, "Cargo.toml", '[workspace]\nmembers = ["**"]\n')
+    put(tmp_path, "outside/Cargo.toml", package("bad"))
+    (checkout / "vendor").mkdir()
+    (checkout / "vendor" / "bad").symlink_to(tmp_path / "outside")
+
+    assert messages(checkout) == []
+
+
 def test_a_member_excluded_by_a_glob_is_not_missing(tmp_path: pathlib.Path) -> None:
     """`exclude` takes globs, so a directory it matches needs no manifest."""
     workspace = '[workspace]\nmembers = ["crates/skip"]\nexclude = ["crates/*"]\n'
