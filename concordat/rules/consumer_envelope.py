@@ -125,8 +125,10 @@ def _crate(
 
 def _is_pruned(path: pathlib.Path, root: pathlib.Path) -> bool:
     """Return whether *path* is in a vendored or sample tree, which is not judged."""
-    return path.is_relative_to(root) and bool(
-        RUST_PRUNED_DIRECTORIES.intersection(path.relative_to(root).parts)
+    # Folded lexically: `vendor/../crates/one` is not in `vendor`.
+    folded = pathlib.Path(os.path.normpath(path))
+    return folded.is_relative_to(root) and bool(
+        RUST_PRUNED_DIRECTORIES.intersection(folded.relative_to(root).parts)
     )
 
 

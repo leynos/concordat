@@ -218,6 +218,17 @@ def test_a_recursive_member_glob_reads_nothing_pruned(tmp_path: pathlib.Path) ->
     assert messages(checkout) == []
 
 
+def test_a_member_path_that_climbs_out_of_vendor_is_still_judged(
+    tmp_path: pathlib.Path,
+) -> None:
+    """`vendor/../crates/one` names a crate the repository owns."""
+    put(tmp_path, "Cargo.toml", '[workspace]\nmembers = ["vendor/../crates/one"]\n')
+    (tmp_path / "vendor").mkdir()
+    library(tmp_path, package("one"), "crates/one/")
+
+    assert any("leaves publish unset" in found for found in messages(tmp_path))
+
+
 def test_a_member_excluded_by_a_glob_is_not_missing(tmp_path: pathlib.Path) -> None:
     """`exclude` takes globs, so a directory it matches needs no manifest."""
     workspace = '[workspace]\nmembers = ["crates/skip"]\nexclude = ["crates/*"]\n'
