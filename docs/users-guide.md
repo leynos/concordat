@@ -403,6 +403,25 @@ and RT-028 while the section names the current pin. A repository with no Cargo
 manifest is outside the rule. Workspace members are judged where `.concordat`
 declares them as Rust surfaces.
 
+`rust-consumer-compatibility` audits how each publicly distributed Rust library
+declares itself to a fresh-consumer check (FC-001). Every finding is a warning:
+
+```shell
+concordat artefact rule run rust-consumer-compatibility --repo /path/to/checkout
+```
+
+A library is public when its manifest carries
+`[package.metadata.df12.consumer]` or `publish` names a registry, and then it
+declares that table and a `rust-version`. A library that leaves `publish` unset
+and has no table is asked to say which it is. The rule also reports a table
+beside `publish = false`, and a table that would narrow the check: an internal
+feature without a reason, an unknown feature or key, a feature both internal
+and in a feature set, and a feature reaching an optional dependency that is
+neither built nor internal. Exceptions are recorded per package under
+`language.rust.consumer.exceptions` in `.concordat`, with a reason, an issue
+link and a review date. The rule package's README gives the table and the
+exception format.
+
 `dependabot-update-shape` audits `.github/dependabot.yml` against the estate's
 update shape (DB-005):
 
