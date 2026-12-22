@@ -194,13 +194,18 @@ def literal_test_includes(source: RustSource) -> dict[int, str]:
     for call in _INCLUDE.finditer(source.text):
         if not source.masked.startswith("include!", call.start()):
             continue
-        literal = _LITERAL.fullmatch(call["argument"].strip().removesuffix(",").strip())
-        if literal is None:
-            continue
-        value = literal["raw"] or literal["text"] or ""
-        if value.endswith(".rs"):
+        if value := _rust_include_path(call["argument"]):
             paths[call.start()] = value
     return paths
+
+
+def _rust_include_path(argument: str) -> str | None:
+    """Read a single Rust source path, leaving macro arguments unresolved."""
+    literal = _LITERAL.fullmatch(argument.strip().removesuffix(",").strip())
+    if literal is None:
+        return None
+    value = literal["raw"] or literal["text"] or ""
+    return value if value.endswith(".rs") else None
 
 
 def _unseen_include_paths(source: RustSource) -> cabc.Iterator[str]:
