@@ -33,8 +33,8 @@ envelope, under `crates[].features.exclusions`.
 The rule reads manifests only and never runs Cargo. It walks the members of
 every governed Cargo surface, path dependencies included, so `.concordat` need
 not list them. A member manifest that cannot be read is indeterminate. A
-library is a package with a `[lib]` table or `src/lib.rs`; binary-only packages
-make no library promise.
+library is a package with a `[lib]` table, or a `src/lib.rs` unless the package
+sets `autolib = false`; binary-only packages make no library promise.
 
 ## The table
 

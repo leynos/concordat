@@ -195,6 +195,27 @@ def test_what_cannot_be_inspected_is_not_passed_over(
     assert len(envelope["unreadable"]) == 1, envelope["unreadable"]
 
 
+def test_a_pruned_dependency_is_not_read_at_all(tmp_path: pathlib.Path) -> None:
+    """A vendored manifest that links outside the checkout cannot stop the audit."""
+    checkout = tmp_path / "checkout"
+    dependency = '\n[dependencies]\nbad = { path = "vendor/bad" }\n[workspace]\n'
+    library(checkout, package("one", keys="publish = false", rest=dependency))
+    put(tmp_path, "outside.toml", package("bad"))
+    (checkout / "vendor" / "bad").mkdir(parents=True)
+    (checkout / "vendor" / "bad" / "Cargo.toml").symlink_to(tmp_path / "outside.toml")
+
+    assert messages(checkout) == []
+
+
+def test_a_member_excluded_by_a_glob_is_not_missing(tmp_path: pathlib.Path) -> None:
+    """`exclude` takes globs, so a directory it matches needs no manifest."""
+    workspace = '[workspace]\nmembers = ["crates/skip"]\nexclude = ["crates/*"]\n'
+    put(tmp_path, "Cargo.toml", workspace)
+    (tmp_path / "crates" / "skip").mkdir(parents=True)
+
+    assert messages(tmp_path) == []
+
+
 def test_a_listed_feature_covers_what_it_enables() -> None:
     """Building `full` builds `yaml` too."""
     manifest: dict[str, object] = {

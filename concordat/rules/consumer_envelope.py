@@ -10,6 +10,7 @@ runs Cargo.
 
 from __future__ import annotations
 
+import glob
 import os
 import pathlib
 import typing as typ
@@ -124,7 +125,9 @@ def _crate(
 
 def _is_pruned(path: pathlib.Path, root: pathlib.Path) -> bool:
     """Return whether *path* is in a vendored or sample tree, which is not judged."""
-    return bool(RUST_PRUNED_DIRECTORIES.intersection(path.relative_to(root).parts))
+    return path.is_relative_to(root) and bool(
+        RUST_PRUNED_DIRECTORIES.intersection(path.relative_to(root).parts)
+    )
 
 
 def _workspace_package(
@@ -156,15 +159,13 @@ def _workspace_package(
     return {}
 
 
-def _judged_unreadable(found: Reader) -> list[str]:
-    """Return a reader's refusals, from the repository root, pruned trees left out."""
+def _from_root(discovery: Reader) -> list[str]:
+    """Return a reader's refusals with paths measured from the repository root."""
     refusals = []
-    for entry in found.unreadable:
+    for entry in discovery.unreadable:
         name, separator, reason = entry.partition(": ")
-        path = found.checkout / name
-        if not _is_pruned(path, found.root):
-            relative = path.relative_to(found.root).as_posix()
-            refusals.append(f"{relative}{separator}{reason}")
+        relative = (discovery.checkout / name).relative_to(discovery.root)
+        refusals.append(f"{relative.as_posix()}{separator}{reason}")
     return refusals
 
 
@@ -179,9 +180,11 @@ def _missing_members(reader: Reader, manifest: dict[str, object]) -> list[str]:
         One entry, from the repository root, for each missing manifest.
     """
     workspace = table(manifest.get("workspace"))
+    # `exclude` is expanded as globs, as member discovery expands it.
     excluded = {
         pathlib.Path(os.path.normpath(reader.checkout / name))
-        for name in strings(workspace.get("exclude"))
+        for pattern in strings(workspace.get("exclude"))
+        for name in glob.glob(pattern, root_dir=reader.checkout, recursive=True)  # noqa: PTH207 - Path.glob rejects "."
     }
     listed = [
         pathlib.Path(os.path.normpath(reader.checkout / name))
@@ -207,7 +210,9 @@ def _surface_crates(
 ) -> list[ConsumerCrate]:
     """Return the facts for a surface's own package and its workspace members."""
     directory = (root / surface_path).parent
-    discovery = Reader(checkout=directory, root=root)
+    discovery = Reader(
+        checkout=directory, root=root, skip=lambda path: _is_pruned(path, root)
+    )
     members = member_directories(discovery, manifest)
     if "package" in manifest and directory not in members:
         members.append(directory)
@@ -220,7 +225,7 @@ def _surface_crates(
         if found is not None and "package" in found:
             shared = _workspace_package(reader, member, found)
             crates.append(_crate(reader, member, found, shared))
-    unreadable.extend(_judged_unreadable(discovery) + _judged_unreadable(reader))
+    unreadable.extend(_from_root(discovery) + reader.unreadable)
     unreadable.extend(_missing_members(discovery, manifest))
     return crates
 

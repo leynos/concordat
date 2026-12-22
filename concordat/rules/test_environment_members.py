@@ -49,7 +49,8 @@ def _expand(reader: Reader, pattern: str) -> list[pathlib.Path]:
     return [
         path
         for path in (reader.checkout / name for name in names)
-        if within_checkout(reader.root, path, OPERATION_READ_ENVIRONMENT_CONFIG)
+        if not reader.skip(path)
+        and within_checkout(reader.root, path, OPERATION_READ_ENVIRONMENT_CONFIG)
     ]
 
 
@@ -84,7 +85,11 @@ def _path_targets(
         for dependency in dependencies_of(manifest, workspace_dependencies)
         if dependency.path is not None
     ]
-    return [t for t in targets if t.is_relative_to(reader.checkout) and _is_crate(t)]
+    return [
+        t
+        for t in targets
+        if t.is_relative_to(reader.checkout) and not reader.skip(t) and _is_crate(t)
+    ]
 
 
 def _implicit_members(
