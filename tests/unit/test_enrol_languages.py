@@ -148,6 +148,30 @@ def test_amending_keeps_the_comment_after_the_list(
     assert (own in head) == ("go" in others or not own)
 
 
+@pytest.mark.parametrize("beside", ["", "  # why"])
+@pytest.mark.parametrize("above", ["", "    # secondary\n"])
+@pytest.mark.parametrize("after", ["", "# about the next key\n"])
+def test_emptying_the_list_keeps_the_comments_around_it(
+    git_repo: GitRepo, beside: str, above: str, after: str
+) -> None:
+    """Promoting the only secondary language keeps the file valid."""
+    rest = "extra: 1\nlater:\n  - 2\n"
+    _track(
+        git_repo,
+        ".concordat",
+        "enrolled: true\nlanguage:\n  primary: python\n"
+        f"  others:{beside}\n{above}    - shell\n{after}{rest}",
+    )
+
+    _enrol(git_repo, LanguageRequest(primary="shell"))
+
+    document = _document(git_repo)
+    assert document.endswith(f"\n{above}{after}{rest}")
+    assert beside.strip() in document
+    declared = parse_manifest(document)
+    assert (declared.primary, declared.others) == ("shell", ())
+
+
 def test_an_impossible_date_is_a_read_error(git_repo: GitRepo) -> None:
     """A timestamp that is no real date is reported, not raised raw."""
     text = "enrolled: true\nsince: 2001-02-31\n"

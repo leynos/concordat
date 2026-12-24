@@ -93,19 +93,32 @@ def _replacement(current: object, others: tuple[str, ...]) -> tuple[CommentedSeq
     return fresh, following
 
 
+def _place_after_empty_list(mapping: CommentedMap, following: str) -> None:
+    """Write every comment around `others` after its empty list.
+
+    ruamel joins later lines when a comment stands between a key and an empty
+    list, which makes the file invalid.
+    """
+    slots = mapping.ca.items.get("others") or [None, None, None, None]
+    beside, above = slots[2], slots[3] or []
+    text = beside.value if beside else "\n"
+    text += "".join(" " * token.column + token.value for token in above)
+    text += following
+    column = beside.column if beside else 0
+    kept = CommentToken(text, CommentMark(column), None) if text.strip() else None
+    mapping.ca.items["others"] = [None, None, kept, None]
+
+
 def _replace_others(mapping: CommentedMap, others: tuple[str, ...]) -> None:
     """Replace the list, keeping the lines after it after the new one."""
     fresh, following = _replacement(mapping["others"], others)
     mapping["others"] = fresh
-    if not following:
-        return
     if not fresh:
-        slots = mapping.ca.items.setdefault("others", [None, None, None, None])
-        slots[2] = CommentToken("\n" + following, CommentMark(0), None)
-        return
-    last = len(fresh) - 1
-    text, column = _item_comment(fresh, last)
-    fresh.ca.items[last] = _comment_slots((text or "\n") + following, column)
+        _place_after_empty_list(mapping, following)
+    elif following:
+        last = len(fresh) - 1
+        text, column = _item_comment(fresh, last)
+        fresh.ca.items[last] = _comment_slots((text or "\n") + following, column)
 
 
 def _write_others(mapping: CommentedMap, others: tuple[str, ...]) -> None:
