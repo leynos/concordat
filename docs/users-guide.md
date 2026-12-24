@@ -100,7 +100,10 @@ raised to the caller rather than being mistaken for a missing extension.
   vendored or build directory (`vendor`, `third_party`, `node_modules`,
   `target`) or a template payload (`template`, `templates`, `_templates`, or a
   directory named with `{{` or `{%`) is ignored. Enrolment never proposes
-  languages for a repository that is already enrolled.
+  languages for a repository that is already enrolled, and it keeps a
+  `language` declaration that a repository already has. When no source file
+  qualifies, it writes no language and prints a note to pass
+  `--primary-language`.
 
 - Enrolment adds or updates the top-level `enrolled` flag and preserves other
   settings and comments. If the file contains a list or scalar, the CLI stops

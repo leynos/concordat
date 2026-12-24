@@ -124,6 +124,41 @@ def test_amending_keeps_item_comments(git_repo: GitRepo) -> None:
     assert "- shell  # hooks" in _document(git_repo)
 
 
+@pytest.mark.parametrize("others", [("go", "shell"), ("rust", "shell"), ("rust",)])
+@pytest.mark.parametrize("own", ["", "  # tools"])
+def test_amending_keeps_the_comment_after_the_list(
+    git_repo: GitRepo, others: tuple[str, ...], own: str
+) -> None:
+    """Reordering or removing the last item leaves later lines after the list."""
+    after = "# about the next key\n\nextra: 1\n"
+    _track(
+        git_repo,
+        ".concordat",
+        "enrolled: true\nlanguage:\n  primary: python\n  others:\n"
+        f"    # secondary\n  - shell\n  - go{own}\n{after}",
+    )
+
+    _enrol(git_repo, LanguageRequest(others=others))
+
+    document = _document(git_repo)
+    head, found, rest = document.partition("# about the next key")
+    assert found + rest == after
+    assert parse_manifest(head).others == others
+    assert "    # secondary\n" in head
+    assert (own in head) == ("go" in others or not own)
+
+
+def test_an_impossible_date_is_a_read_error(git_repo: GitRepo) -> None:
+    """A timestamp that is no real date is reported, not raised raw."""
+    text = "enrolled: true\nsince: 2001-02-31\n"
+    _track(git_repo, ".concordat", text)
+
+    with pytest.raises(ConcordatError, match="Cannot read"):
+        _enrol(git_repo, LanguageRequest(others=("go",)))
+
+    assert _document(git_repo) == text
+
+
 def test_amending_an_aliased_list_leaves_the_other_key(git_repo: GitRepo) -> None:
     """The list is replaced, so a key sharing it keeps its value."""
     _track(

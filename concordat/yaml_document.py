@@ -79,7 +79,7 @@ def load_document(path: Path, *, allow_missing: bool) -> tuple[YAML, object]:
     yaml = _round_trip_yaml(source)
     try:
         document = yaml.load(source) if source.strip() else {}
-    except (YAMLError, RecursionError) as error:
+    except (YAMLError, ValueError, RecursionError) as error:
         raise _read_error(path, error) from error
     return yaml, document
 

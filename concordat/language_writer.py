@@ -9,6 +9,8 @@ from __future__ import annotations
 import typing as typ
 
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
+from ruamel.yaml.error import CommentMark
+from ruamel.yaml.tokens import CommentToken
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -42,21 +44,68 @@ def is_shared(document: object, target: object) -> bool:
     return references > 1
 
 
-def _copy_item_comments(old: CommentedSeq, new: CommentedSeq) -> None:
-    """Carry the comment of each retained item to its new position."""
+def _comment_slots(text: str, column: int) -> list[object]:
+    """Return ruamel's comment slots holding *text* after a value."""
+    return [CommentToken(text, CommentMark(column), None), None, None, None]
+
+
+def _item_comment(sequence: CommentedSeq, position: int) -> tuple[str, int]:
+    """Return the comment text after an item, and its column."""
+    slots = sequence.ca.items.get(position)
+    if not slots or slots[0] is None:
+        return "", 0
+    return slots[0].value, slots[0].column
+
+
+def _copy_item_comments(old: CommentedSeq, new: CommentedSeq) -> str:
+    """Carry the comment of each retained item to its new position.
+
+    ruamel stores the lines that follow a list with its last item, so those
+    lines are held back.
+
+    Returns
+    -------
+    str
+        The lines that follow the list, for the caller to place after it.
+    """
+    last = len(old) - 1
+    text, _ = _item_comment(old, last)
+    following = text.partition("\n")[2]
     for position, name in enumerate(new):
-        if name in old and (comment := old.ca.items.get(old.index(name))):
-            new.ca.items[position] = comment
+        if name not in old:
+            continue
+        source = old.index(name)
+        text, column = _item_comment(old, source)
+        kept = text.removesuffix(following) if source == last else text
+        if kept.strip():
+            new.ca.items[position] = _comment_slots(kept, column)
+    return following
 
 
-def _replacement(current: object, others: tuple[str, ...]) -> CommentedSeq:
-    """Return a fresh list of *others* in the style of *current*."""
+def _replacement(current: object, others: tuple[str, ...]) -> tuple[CommentedSeq, str]:
+    """Return a list of *others* styled as *current*, and the lines after it."""
     fresh = CommentedSeq(others)
+    following = ""
     if isinstance(current, CommentedSeq):
-        _copy_item_comments(current, fresh)
+        following = _copy_item_comments(current, fresh)
         if current.fa.flow_style():
             fresh.fa.set_flow_style()
-    return fresh
+    return fresh, following
+
+
+def _replace_others(mapping: CommentedMap, others: tuple[str, ...]) -> None:
+    """Replace the list, keeping the lines after it after the new one."""
+    fresh, following = _replacement(mapping["others"], others)
+    mapping["others"] = fresh
+    if not following:
+        return
+    if not fresh:
+        slots = mapping.ca.items.setdefault("others", [None, None, None, None])
+        slots[2] = CommentToken("\n" + following, CommentMark(0), None)
+        return
+    last = len(fresh) - 1
+    text, column = _item_comment(fresh, last)
+    fresh.ca.items[last] = _comment_slots((text or "\n") + following, column)
 
 
 def _write_others(mapping: CommentedMap, others: tuple[str, ...]) -> None:
@@ -66,7 +115,7 @@ def _write_others(mapping: CommentedMap, others: tuple[str, ...]) -> None:
         if others:
             mapping.insert(1, "others", list(others))
     elif current != list(others):
-        mapping["others"] = _replacement(current, others)
+        _replace_others(mapping, others)
 
 
 def write_languages(
