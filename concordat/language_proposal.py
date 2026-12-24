@@ -1,0 +1,96 @@
+"""Propose a language declaration from the files a repository tracks.
+
+Only enrolment uses this: it writes the proposal into `.concordat`, shows it,
+and from then on the committed file is the declaration.
+"""
+
+from __future__ import annotations
+
+import collections
+import pathlib
+import typing as typ
+
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+
+_SOURCE_SUFFIXES: typ.Final = {
+    ".rs": "rust",
+    ".py": "python",
+    ".ts": "typescript",
+    ".tsx": "typescript",
+    ".js": "javascript",
+    ".jsx": "javascript",
+    ".mjs": "javascript",
+    ".cjs": "javascript",
+    ".go": "go",
+    ".sh": "shell",
+}
+_MANIFESTS: typ.Final = {
+    "Cargo.toml": ("rust",),
+    "pyproject.toml": ("python",),
+    "setup.py": ("python",),
+    "package.json": ("typescript", "javascript"),
+    "go.mod": ("go",),
+}
+# Directories whose contents are inputs to the project rather than part of it.
+_PAYLOAD_DIRECTORIES: typ.Final = frozenset({
+    "__fixtures__",
+    "_templates",
+    "fixture",
+    "fixtures",
+    "node_modules",
+    "target",
+    "template",
+    "templates",
+    "test-data",
+    "test-fixtures",
+    "test_data",
+    "test_fixtures",
+    "testdata",
+    "third_party",
+    "vendor",
+})
+# A language without its own manifest is significant at this share of sources.
+_SIGNIFICANT_SHARE: typ.Final = 0.1
+
+
+def _is_payload(path: pathlib.PurePosixPath) -> bool:
+    """Return whether *path* is a test fixture, vendored or a template payload."""
+    return any(
+        part in _PAYLOAD_DIRECTORIES or "{{" in part or "{%" in part
+        for part in path.parts[:-1]
+    )
+
+
+def propose_languages(paths: cabc.Iterable[str]) -> tuple[str, ...]:
+    """Return the languages the tracked *paths* suggest, the primary one first.
+
+    A language with a manifest ranks above one without; then more source files
+    rank higher. A language without a manifest is listed only when it holds at
+    least a tenth of the source files.
+
+    Returns
+    -------
+    tuple[str, ...]
+        The proposed languages, or empty when there are no source files.
+    """
+    sources: collections.Counter[str] = collections.Counter()
+    manifested: set[str] = set()
+    for path in map(pathlib.PurePosixPath, paths):
+        if _is_payload(path):
+            continue
+        manifested.update(_MANIFESTS.get(path.name, ()))
+        if language := _SOURCE_SUFFIXES.get(path.suffix):
+            sources[language] += 1
+    threshold = sources.total() * _SIGNIFICANT_SHARE
+    significant = [
+        name
+        for name, count in sources.items()
+        if name in manifested or count >= threshold
+    ]
+    return tuple(
+        sorted(
+            significant,
+            key=lambda name: (name not in manifested, -sources[name], name),
+        )
+    )

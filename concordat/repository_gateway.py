@@ -1,0 +1,213 @@
+"""Read every repository of a namespace, with its `.concordat`, over GraphQL.
+
+One query, paginated, returns the whole namespace; nothing is cloned and no
+request is made per repository.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import time
+import typing as typ
+
+import requests
+
+from .errors import ConcordatError
+from .listing import connection_error
+
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+
+GRAPHQL_URL: typ.Final = "https://api.github.com/graphql"
+# GitHub answers a large page with a transient 502 now and then.
+_ATTEMPTS: typ.Final = 3
+_TIMEOUT_SECONDS: typ.Final = 60
+ERROR_NO_CREDENTIAL: typ.Final = (
+    "A GitHub token is required to read .concordat documents; pass --token or "
+    "export GITHUB_TOKEN."
+)
+
+QUERY: typ.Final = """
+query($owner: String!, $cursor: String) {
+  repositoryOwner(login: $owner) {
+    repositories(first: 50, after: $cursor, ownerAffiliations: OWNER,
+                 orderBy: {field: NAME, direction: ASC}) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        name
+        sshUrl
+        isArchived
+        marker: object(expression: "HEAD:.concordat") {
+          ... on Blob { text isTruncated }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class RepositoryRecord:
+    """One repository and the text of its `.concordat`.
+
+    ``text`` is ``None`` when the default branch has no document.
+    ``unreadable`` says why a document that may exist could not be read.
+    """
+
+    name: str
+    ssh_url: str
+    archived: bool
+    text: str | None = None
+    unreadable: str | None = None
+
+
+class RepositoryGateway(typ.Protocol):
+    """Source of the repositories in a namespace."""
+
+    def repositories(self, namespace: str) -> cabc.Sequence[RepositoryRecord]:
+        """Return every repository owned by *namespace*."""
+
+
+class Response(typ.Protocol):
+    """The parts of an HTTP response the gateway reads."""
+
+    status_code: int
+
+    def json(self) -> object:
+        """Return the decoded body."""
+
+
+class Post(typ.Protocol):
+    """An HTTP POST, as :meth:`requests.Session.post` provides it."""
+
+    def __call__(
+        self,
+        url: str,
+        *,
+        json: object,
+        headers: cabc.Mapping[str, str],
+        timeout: int,
+    ) -> Response:
+        """Send *json* to *url*."""
+
+
+def _marker(node: cabc.Mapping[str, typ.Any]) -> tuple[str | None, str | None]:
+    """Return the document text of *node*, or why it cannot be read."""
+    marker = node.get("marker")
+    if marker is None:
+        return None, None
+    text = marker.get("text")
+    if text is None or marker.get("isTruncated"):
+        return None, ".concordat is not a readable text file"
+    return text, None
+
+
+def _record(node: cabc.Mapping[str, typ.Any], failure: str | None) -> RepositoryRecord:
+    """Build the record for *node*, whose read failed with *failure* if given."""
+    text, unreadable = (None, failure) if failure else _marker(node)
+    return RepositoryRecord(
+        name=node["name"],
+        ssh_url=node["sshUrl"],
+        archived=node["isArchived"],
+        text=text,
+        unreadable=unreadable,
+    )
+
+
+def _node_failures(errors: cabc.Sequence[cabc.Mapping[str, typ.Any]]) -> dict[int, str]:
+    """Map each failed node index to its message.
+
+    Returns
+    -------
+    dict[int, str]
+        The messages, keyed by position in the page.
+
+    Raises
+    ------
+    ConcordatError
+        If an error does not belong to one repository, such as a spent rate
+        limit, because the page is then incomplete.
+    """
+    failures: dict[int, str] = {}
+    for error in errors:
+        match error.get("path"):
+            case ["repositoryOwner", "repositories", "nodes", int() as index, _, *_]:
+                failures[index] = str(error.get("message"))
+            case _:
+                message = f"GitHub API error: {error.get('message')}"
+                raise ConcordatError(message)
+    return failures
+
+
+class GraphqlRepositoryGateway:
+    """Read repositories through the GitHub GraphQL API."""
+
+    def __init__(
+        self,
+        token: str | None,
+        *,
+        post: Post | None = None,
+        sleep: cabc.Callable[[float], None] = time.sleep,
+    ) -> None:
+        """Prepare a gateway authenticated with *token*."""
+        if not token:
+            raise ConcordatError(ERROR_NO_CREDENTIAL)
+        self._headers = {
+            "Authorization": f"Bearer {token}",
+            "User-Agent": "concordat",
+        }
+        self._post: Post = post or typ.cast("Post", requests.post)
+        self._sleep = sleep
+
+    def repositories(self, namespace: str) -> list[RepositoryRecord]:
+        """Return every repository owned by *namespace*.
+
+        Returns
+        -------
+        list[RepositoryRecord]
+            The repositories in name order.
+
+        Raises
+        ------
+        ConcordatError
+            If the namespace does not exist or GitHub cannot answer in full.
+        """
+        records: list[RepositoryRecord] = []
+        cursor: str | None = None
+        while True:
+            body = self._send({"owner": namespace, "cursor": cursor})
+            failures = _node_failures(body.get("errors") or ())
+            owner = (body.get("data") or {}).get("repositoryOwner")
+            if owner is None:
+                message = f"Namespace {namespace!r} was not found on GitHub."
+                raise ConcordatError(message)
+            page = owner["repositories"]
+            for index, node in enumerate(page["nodes"]):
+                if node is None:
+                    message = f"GitHub withheld a repository of {namespace!r}."
+                    raise ConcordatError(message)
+                records.append(_record(node, failures.get(index)))
+            if not page["pageInfo"]["hasNextPage"]:
+                return records
+            cursor = page["pageInfo"]["endCursor"]
+
+    def _send(self, variables: cabc.Mapping[str, object]) -> dict[str, typ.Any]:
+        """Send the query, retrying a server error, and return the body."""
+        for attempt in range(1, _ATTEMPTS + 1):
+            try:
+                response = self._post(
+                    GRAPHQL_URL,
+                    json={"query": QUERY, "variables": variables},
+                    headers=self._headers,
+                    timeout=_TIMEOUT_SECONDS,
+                )
+            except requests.RequestException as error:
+                raise connection_error(error) from error
+            if response.status_code < 500 or attempt == _ATTEMPTS:
+                break
+            self._sleep(5 * attempt)
+        if response.status_code != 200:
+            message = f"GitHub API error: HTTP {response.status_code}"
+            raise ConcordatError(message)
+        return typ.cast("dict[str, typ.Any]", response.json())

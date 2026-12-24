@@ -317,6 +317,41 @@ def root_cargo_toml_exists(cargo_path: pathlib.Path) -> bool:
     return regular_file_exists(cargo_path, operation=OPERATION_RESOLVE_SURFACES)
 
 
+def _unique_declarations(
+    entries: list[object], manifest_path: pathlib.Path
+) -> cabc.Iterator[SurfaceDeclaration]:
+    """Yield each validated declaration in turn, refusing a repeated path."""
+    seen_paths: set[str] = set()
+    for entry in entries:
+        declaration = _surface_declaration(entry, manifest_path)
+        if declaration.path in seen_paths:
+            message = f"language.rust.surfaces repeats {declaration.path!r}"
+            raise _resolution_error(message, manifest_path)
+        seen_paths.add(declaration.path)
+        yield declaration
+
+
+def declared_surface_declarations(
+    document: dict[str, object], manifest_path: pathlib.Path
+) -> tuple[SurfaceDeclaration, ...] | None:
+    """Validate the surfaces a decoded `.concordat` document declares.
+
+    Readers that hold the document but no checkout (the repository query and
+    enrolment) share the audit's schema through this function. It does not
+    look for the Cargo manifests the entries name. A malformed declaration
+    raises `OperationalRuleError` from the helpers it calls.
+
+    Returns
+    -------
+    tuple[SurfaceDeclaration, ...] | None
+        The declarations, or ``None`` when no surface list is declared.
+    """
+    entries = _declared_surface_entries(document, manifest_path)
+    if entries is None:
+        return None
+    return tuple(_unique_declarations(entries, manifest_path))
+
+
 def resolve_rust_surfaces(checkout: pathlib.Path) -> RustSurfaceResolution:
     """Resolve the governed Rust surfaces for *checkout*.
 
@@ -332,18 +367,16 @@ def resolve_rust_surfaces(checkout: pathlib.Path) -> RustSurfaceResolution:
         Whether a declaration was present and every governed, parsed Cargo
         surface. An explicit empty declaration returns no surfaces.
 
-    Raises
-    ------
-    _resolution_error
-        If a declaration is malformed, unsafe, duplicated, escapes the
-        checkout, contains a control character, cannot be read, or names an
-        unreadable or invalid Cargo manifest.
-
     Notes
     -----
     A declared list in `.concordat` is authoritative. In its absence, a root
     `Cargo.toml` is the compatibility fallback; no root file resolves to no
     surfaces so policy can emit the established AP-001 onboarding finding.
+
+    A declaration that is malformed, unsafe, duplicated, escapes the checkout,
+    contains a control character, cannot be read, or names an unreadable or
+    invalid Cargo manifest raises `OperationalRuleError` from the helpers this
+    function calls.
 
     """
     manifest_path = checkout / CONCORDAT_FILENAME
@@ -355,17 +388,11 @@ def resolve_rust_surfaces(checkout: pathlib.Path) -> RustSurfaceResolution:
     manifest = _load_manifest(manifest_path)
     entries = _declared_surface_entries(manifest, manifest_path)
     if entries is not None:
-        seen_paths: set[str] = set()
-        surfaces: list[CargoSurface] = []
-        for entry in entries:
-            declaration = _surface_declaration(entry, manifest_path)
-            if declaration.path in seen_paths:
-                message = f"language.rust.surfaces repeats {declaration.path!r}"
-                raise _resolution_error(message, manifest_path)
-            seen_paths.add(declaration.path)
-            surface = _resolved_surface(declared_context, declaration)
-            surfaces.append(surface)
-        return RustSurfaceResolution(declared=True, surfaces=tuple(surfaces))
+        surfaces = tuple(
+            _resolved_surface(declared_context, declaration)
+            for declaration in _unique_declarations(entries, manifest_path)
+        )
+        return RustSurfaceResolution(declared=True, surfaces=surfaces)
 
     root_cargo_path = checkout / MANIFEST_FILENAME
     if not root_cargo_toml_exists(root_cargo_path):

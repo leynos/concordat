@@ -71,15 +71,43 @@ raised to the caller rather than being mistaken for a missing extension.
   whose GitHub slug does not start with the recorded owner and fails fast when
   it cannot determine the slug from the repository or `origin` remote.
 
+- Record the repository's languages with `--primary-language` and a
+  repeatable `--other-language`:
+
+  ```shell
+  uv run concordat enrol path/to/repo --primary-language python \
+    --other-language rust
+  ```
+
+  Names must be lowercase. The options also add or change the `language` fields
+  of an enrolled repository, keeping every other key, comment and the YAML
+  directive. `--other-language` replaces the `language.others` list. A missing
+  primary language, or a disagreement with `language.rust.surfaces`, stops the
+  command without writing anything.
+
+- Without those options, a new enrolment proposes languages from the files Git
+  tracks, writes them and prints them. Check the proposal: from then on the
+  committed file is the declaration. Sources are counted by file suffix (`.rs`,
+  `.py`, `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.go` and `.sh`). A
+  language with a `Cargo.toml`, `pyproject.toml`, `setup.py`, `package.json` or
+  `go.mod` ranks first; one without is listed when it holds at least a tenth of
+  the source files. Anything below a fixture directory (`fixtures`, `testdata`,
+  `test-data` and their variants), a vendored or build directory (`vendor`,
+  `third_party`, `node_modules`, `target`) or a template payload (`template`,
+  `templates`, `_templates`, or a directory named with `{{` or `{%`) is
+  ignored. Enrolment never proposes languages for a repository that is already
+  enrolled.
+
 - Enrolment adds or updates the top-level `enrolled` flag and preserves other
   settings and comments. If the file contains a list or scalar, the CLI stops
   without changing it. Convert the document to a YAML mapping before retrying.
 
 - When the repository already contains a `.concordat` file with
   `enrolled: true`, the CLI prints `already enrolled` and makes no changes
-  unless `--force` is supplied. With `--force`, concordat still opens (or
-  updates) the platform-standards pull request for the active estate so the
-  repository is present in the OpenTofu inventory.
+  unless a language option changes the declaration or `--force` is supplied.
+  With `--force`, concordat still opens (or updates) the platform-standards
+  pull request for the active estate so the repository is present in the
+  OpenTofu inventory.
 
 - The CLI commits the new file to the current branch. If the Git configuration
   does not define `user.name` and `user.email`, supply details explicitly:
@@ -155,6 +183,50 @@ raised to the caller rather than being mistaken for a missing extension.
   ```shell
   uv run concordat ls --token "$GITHUB_TOKEN" my-org
   ```
+
+### Querying declared languages
+
+Filters read the `.concordat` on each repository's default branch, and nothing
+else: repository contents are never inspected.
+
+```shell
+uv run concordat ls --enrolled --language rust
+uv run concordat ls --enrolled --language rust --language python --format json
+uv run concordat ls --undeclared --format name
+```
+
+- `--enrolled` keeps unarchived repositories with `enrolled: true`.
+- `--language NAME` keeps repositories naming the language in
+  `language.primary` or `language.others`. Repeat it to match any of several.
+- `--undeclared` keeps enrolled, unarchived repositories with no
+  `language.primary`. It cannot be combined with `--language`.
+- `--format url|name|json` chooses SSH URLs (the default), bare repository
+  names or a JSON array.
+
+Each JSON object has these fields:
+
+| Field           | Content                                                        |
+| --------------- | -------------------------------------------------------------- |
+| `name`          | Repository name.                                               |
+| `url`           | SSH URL.                                                       |
+| `primary`       | `language.primary`, or `null`.                                 |
+| `others`        | `language.others`, or an empty array.                          |
+| `rust_surfaces` | `null` when not declared, otherwise `path` and `role` objects. |
+
+A filtered or JSON listing needs a GitHub token. It costs one paginated GraphQL
+request for each 50 repositories in a namespace, and no request per repository.
+
+The command exits `0` when the answer is complete. It exits `1` when the answer
+may be incomplete, after printing the matches on standard output and naming
+each affected repository on standard error:
+
+- a `.concordat` that cannot be read or is malformed;
+- `language.rust.surfaces` with entries while neither language field names
+  `rust`, or `rust` named with an empty surface list; and
+- for `--language`, an enrolled, unarchived repository with no
+  `language.primary`.
+
+It also exits `1`, listing nothing, when GitHub cannot return a whole namespace.
 
 ## Configuration, credentials, cache, and state locations
 
