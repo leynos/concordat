@@ -81,9 +81,10 @@ raised to the caller rather than being mistaken for a missing extension.
 
   Names must be lowercase. The options also add or change the `language` fields
   of an enrolled repository, keeping every other key, comment and the YAML
-  directive. `--other-language` replaces the `language.others` list. A missing
-  primary language, or a disagreement with `language.rust.surfaces`, stops the
-  command without writing anything.
+  directive. `--other-language` replaces the `language.others` list; a
+  `language` mapping shared through a YAML alias is refused. A missing primary
+  language, or a disagreement with `language.rust.surfaces`, stops the command
+  without writing anything.
 
 - Without those options, a new enrolment proposes languages from the files Git
   tracks, writes them and prints them. Check the proposal: from then on the

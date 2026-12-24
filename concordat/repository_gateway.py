@@ -140,6 +140,27 @@ def _node_failures(errors: cabc.Sequence[cabc.Mapping[str, typ.Any]]) -> dict[in
     return failures
 
 
+def _owner_page(body: cabc.Mapping[str, typ.Any], namespace: str) -> dict[str, typ.Any]:
+    """Return the page of repositories in *body*."""
+    owner = (body.get("data") or {}).get("repositoryOwner")
+    if owner is None:
+        message = f"Namespace {namespace!r} was not found on GitHub."
+        raise ConcordatError(message)
+    return owner["repositories"]
+
+
+def _page_records(
+    body: cabc.Mapping[str, typ.Any], namespace: str
+) -> cabc.Iterator[RepositoryRecord]:
+    """Yield a record for every node of the page in *body*."""
+    failures = _node_failures(body.get("errors") or ())
+    for index, node in enumerate(_owner_page(body, namespace)["nodes"]):
+        if node is None:
+            message = f"GitHub withheld a repository of {namespace!r}."
+            raise ConcordatError(message)
+        yield _record(node, failures.get(index))
+
+
 class GraphqlRepositoryGateway:
     """Read repositories through the GitHub GraphQL API."""
 
@@ -163,34 +184,23 @@ class GraphqlRepositoryGateway:
     def repositories(self, namespace: str) -> list[RepositoryRecord]:
         """Return every repository owned by *namespace*.
 
+        A namespace that does not exist, or that GitHub cannot answer for in
+        full, raises `ConcordatError` from the page helpers.
+
         Returns
         -------
         list[RepositoryRecord]
             The repositories in name order.
-
-        Raises
-        ------
-        ConcordatError
-            If the namespace does not exist or GitHub cannot answer in full.
         """
         records: list[RepositoryRecord] = []
         cursor: str | None = None
         while True:
             body = self._send({"owner": namespace, "cursor": cursor})
-            failures = _node_failures(body.get("errors") or ())
-            owner = (body.get("data") or {}).get("repositoryOwner")
-            if owner is None:
-                message = f"Namespace {namespace!r} was not found on GitHub."
-                raise ConcordatError(message)
-            page = owner["repositories"]
-            for index, node in enumerate(page["nodes"]):
-                if node is None:
-                    message = f"GitHub withheld a repository of {namespace!r}."
-                    raise ConcordatError(message)
-                records.append(_record(node, failures.get(index)))
-            if not page["pageInfo"]["hasNextPage"]:
+            records.extend(_page_records(body, namespace))
+            info = _owner_page(body, namespace)["pageInfo"]
+            if not info["hasNextPage"]:
                 return records
-            cursor = page["pageInfo"]["endCursor"]
+            cursor = info["endCursor"]
 
     def _send(self, variables: cabc.Mapping[str, object]) -> dict[str, typ.Any]:
         """Send the query, retrying a server error, and return the body."""

@@ -237,14 +237,27 @@ def ls(
 
     # A plain listing needs no document, and so no token.
     if query == Query() and output_format != "json":
-        urls = list_namespace_repositories(effective_namespaces, token=resolved_token)
-        for url in urls:
-            print(url if output_format == "url" else _repository_name(url))
+        _print_listing(effective_namespaces, resolved_token, output_format)
         return 0
+    return _print_answer(effective_namespaces, query, resolved_token, output_format)
 
-    answer = query_repositories(
-        effective_namespaces, query, GraphqlRepositoryGateway(resolved_token)
-    )
+
+def _print_listing(
+    namespaces: tuple[str, ...], token: str | None, output_format: OutputFormat
+) -> None:
+    """Print every repository of *namespaces* by URL or name."""
+    for url in list_namespace_repositories(namespaces, token=token):
+        print(url if output_format == "url" else _repository_name(url))
+
+
+def _print_answer(
+    namespaces: tuple[str, ...],
+    query: Query,
+    token: str | None,
+    output_format: OutputFormat,
+) -> int:
+    """Print the answer to *query* and return the exit code."""
+    answer = query_repositories(namespaces, query, GraphqlRepositoryGateway(token))
     for line in render(answer, output_format):
         print(line)
     for problem in answer.problems:

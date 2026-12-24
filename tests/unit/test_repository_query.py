@@ -43,10 +43,14 @@ RECORDS = (
 class _Gateway:
     """Serve fixed records."""
 
+    def __init__(self, records: cabc.Sequence[RepositoryRecord] = RECORDS) -> None:
+        """Hold the records to serve."""
+        self.records = records
+
     def repositories(self, namespace: str) -> cabc.Sequence[RepositoryRecord]:
         """Return the fixed records."""
         assert namespace == "acme"
-        return RECORDS
+        return self.records
 
 
 def _names(query: Query) -> tuple[list[str], list[str]]:
@@ -87,6 +91,22 @@ def test_query_filters_and_reports(
 ) -> None:
     """Each filter selects from declarations and names what it cannot judge."""
     assert _names(query) == (matches, problems)
+
+
+@pytest.mark.parametrize(
+    "language",
+    [
+        "  rust:\n    surfaces:\n      - path: Cargo.toml\n",
+        "  primary: rust\n  rust:\n    surfaces: []\n",
+    ],
+)
+def test_query_reports_a_surface_conflict(language: str) -> None:
+    """A declaration that contradicts itself is named, undeclared or not."""
+    record = _record("torn", f"{ENROLLED}language:\n{language}")
+
+    answer = query_repositories(["acme"], Query(undeclared=True), _Gateway([record]))
+
+    assert [line.split(":")[0] for line in answer.problems] == ["acme/torn"]
 
 
 def test_render_json_gives_the_declaration() -> None:

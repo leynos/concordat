@@ -67,10 +67,9 @@ _SIGNIFICANT_SHARE: typ.Final = 0.1
 
 def _is_payload(path: pathlib.PurePosixPath) -> bool:
     """Return whether *path* is a test fixture, vendored or a template payload."""
-    return any(
-        part in _PAYLOAD_DIRECTORIES or "{{" in part or "{%" in part
-        for part in path.parts[:-1]
-    )
+    if any("{{" in part or "{%" in part for part in path.parts):
+        return True
+    return not _PAYLOAD_DIRECTORIES.isdisjoint(path.parts[:-1])
 
 
 def propose_languages(paths: cabc.Iterable[str]) -> tuple[str, ...]:

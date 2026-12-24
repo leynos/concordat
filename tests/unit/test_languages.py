@@ -70,6 +70,18 @@ def test_propose_languages_ignores_fixtures_and_template_payloads() -> None:
     assert propose_languages(paths) == ("python",)
 
 
+@pytest.mark.parametrize("path", ["{{crate_name}}.rs", "src/{% if x %}a{% endif %}.py"])
+def test_propose_languages_ignores_a_templated_filename(path: str) -> None:
+    """Template syntax in the file name marks a payload too."""
+    assert propose_languages([path]) == ()
+
+
+def test_parse_manifest_reports_a_deeply_nested_document() -> None:
+    """Nesting past the recursion limit is malformed, not a crash."""
+    with pytest.raises(ManifestError):
+        parse_manifest("a: " + "[" * 100_000)
+
+
 def test_propose_languages_ranks_manifested_languages_first() -> None:
     """A nested manifest counts, and a stray script is not significant."""
     paths = [f"scripts/{index}.sh" for index in range(3)]

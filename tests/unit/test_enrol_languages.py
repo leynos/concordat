@@ -86,6 +86,88 @@ def test_amending_only_adds_lines(git_repo: GitRepo) -> None:
     assert kept == original.splitlines()
 
 
+@pytest.mark.parametrize(
+    ("others", "asked"),
+    [
+        ("[rust, shell]", ("shell", "rust")),
+        ("[shell, shell]", ("shell",)),
+    ],
+)
+def test_reordered_or_repeated_others_converge(
+    git_repo: GitRepo, others: str, asked: tuple[str, ...]
+) -> None:
+    """The stored list becomes the requested one, so a second run is a no-op."""
+    _track(
+        git_repo,
+        ".concordat",
+        f"enrolled: true\nlanguage:\n  primary: python\n  others: {others}\n",
+    )
+
+    _enrol(git_repo, LanguageRequest(others=asked))
+    second = _enrol(git_repo, LanguageRequest(others=asked))
+
+    assert parse_manifest(_document(git_repo)).others == asked
+    assert second.endswith("already enrolled")
+
+
+def test_amending_keeps_item_comments(git_repo: GitRepo) -> None:
+    """A retained language keeps its comment."""
+    _track(
+        git_repo,
+        ".concordat",
+        "enrolled: true\nlanguage:\n  primary: python\n  others:\n"
+        "  - shell  # hooks\n  - go\n",
+    )
+
+    _enrol(git_repo, LanguageRequest(others=("rust", "shell")))
+
+    assert "- shell  # hooks" in _document(git_repo)
+
+
+def test_amending_an_aliased_list_leaves_the_other_key(git_repo: GitRepo) -> None:
+    """The list is replaced, so a key sharing it keeps its value."""
+    _track(
+        git_repo,
+        ".concordat",
+        "enrolled: true\ncustom: &shared [shell]\n"
+        "language:\n  primary: python\n  others: *shared\n",
+    )
+
+    _enrol(git_repo, LanguageRequest(others=("go",)))
+
+    document = _document(git_repo)
+    assert "custom: [shell]" in document
+    assert parse_manifest(document).others == ("go",)
+
+
+@pytest.mark.parametrize(
+    ("original", "request_"),
+    [
+        (
+            "enrolled: true\ncustom: &shared\n  primary: python\nlanguage: *shared\n",
+            LanguageRequest("go"),
+        ),
+        (
+            "language:\n  primary: rust\n  rust:\n    surfaces: []\n",
+            LanguageRequest("rust"),
+        ),
+        ("language:\n  primary: rust\n  rust:\n    surfaces: []\n", None),
+        ("language:\n  others: [rust]\n  rust:\n    surfaces: []\n", None),
+    ],
+    ids=["aliased-mapping", "explicit-unchanged", "new-unchanged", "no-primary"],
+)
+def test_an_unsafe_or_contradicting_enrolment_writes_nothing(
+    git_repo: GitRepo, original: str, request_: LanguageRequest | None
+) -> None:
+    """Sharing and surface conflicts are refused before anything is written."""
+    _track(git_repo, ".concordat", original)
+
+    with pytest.raises(ConcordatError):
+        _enrol(git_repo, request_)
+
+    assert _document(git_repo) == original
+
+
 def test_enrolled_repository_without_options_is_unchanged(git_repo: GitRepo) -> None:
     """Re-running enrolment never guesses a language into an existing file."""
     _track(git_repo, "src/lib.rs")

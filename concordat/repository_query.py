@@ -30,6 +30,10 @@ class Query:
         """Whether only enrolled, unarchived repositories can match."""
         return self.enrolled or self.undeclared
 
+    def excludes(self, manifest: Manifest) -> bool:
+        """Return whether *manifest* is outside the enrolment filter."""
+        return self.enrolled_only and not manifest.enrolled
+
     def matches(self, manifest: Manifest) -> bool:
         """Return whether *manifest* passes the language filters."""
         if self.undeclared:
@@ -57,6 +61,33 @@ def _problem(manifest: Manifest, query: Query, *, archived: bool) -> str | None:
     return None
 
 
+def _read_declaration(record: RepositoryRecord) -> tuple[Manifest | None, str | None]:
+    """Return the repository's declaration, or why it has none to judge."""
+    if record.unreadable:
+        return None, f"cannot read: {record.unreadable}"
+    if record.text is None:
+        return Manifest(), None
+    try:
+        return parse_manifest(record.text), None
+    except ManifestError as error:
+        return None, f"malformed .concordat: {error}"
+
+
+def _judge(
+    record: RepositoryRecord, query: Query
+) -> tuple[Manifest | None, str | None]:
+    """Return the declaration if the repository matches, and any problem."""
+    if query.enrolled_only and record.archived:
+        return None, None
+    manifest, failure = _read_declaration(record)
+    if manifest is None:
+        return None, failure
+    if query.excludes(manifest):
+        return None, None
+    problem = _problem(manifest, query, archived=record.archived)
+    return (manifest if query.matches(manifest) else None), problem
+
+
 def query_repositories(
     namespaces: cabc.Sequence[str], query: Query, gateway: RepositoryGateway
 ) -> Answer:
@@ -74,24 +105,10 @@ def query_repositories(
     problems: list[str] = []
     for namespace in namespaces:
         for record in gateway.repositories(namespace):
-            if query.enrolled_only and record.archived:
-                continue
-            label = f"{namespace}/{record.name}"
-            if record.unreadable:
-                problems.append(f"{label}: cannot read: {record.unreadable}")
-                continue
-            try:
-                manifest = (
-                    Manifest() if record.text is None else parse_manifest(record.text)
-                )
-            except ManifestError as error:
-                problems.append(f"{label}: malformed .concordat: {error}")
-                continue
-            if query.enrolled_only and not manifest.enrolled:
-                continue
-            if problem := _problem(manifest, query, archived=record.archived):
-                problems.append(f"{label}: {problem}")
-            if query.matches(manifest):
+            manifest, problem = _judge(record, query)
+            if problem:
+                problems.append(f"{namespace}/{record.name}: {problem}")
+            if manifest is not None:
                 matches.append((record, manifest))
     return Answer(tuple(matches), tuple(problems))
 

@@ -89,7 +89,7 @@ def parse_manifest(text: str) -> Manifest:
     yaml.version = (1, 2)
     try:
         document: object = yaml.load(text)
-    except (YAMLError, ValueError) as error:
+    except (YAMLError, ValueError, RecursionError) as error:
         message = f"invalid YAML: {' '.join(str(error).split())}"
         raise ManifestError(message) from error
     if document is None:
@@ -100,44 +100,67 @@ def parse_manifest(text: str) -> Manifest:
     return read_manifest(typ.cast("dict[str, object]", document))
 
 
-def read_manifest(document: cabc.Mapping[str, object]) -> Manifest:
-    """Read the declaration from a decoded `.concordat` document.
-
-    Returns
-    -------
-    Manifest
-        The enrolment flag and the declared languages.
-
-    Raises
-    ------
-    ManifestError
-        If a field this module reads has the wrong shape.
-    """
+def _enrolled_flag(document: cabc.Mapping[str, object]) -> bool:
+    """Return the enrolment flag, which defaults to false."""
     enrolled = document.get("enrolled", False)
     # A round-trip load wraps an anchored boolean in an `int` subclass.
     if not isinstance(enrolled, bool | ScalarBoolean):
         message = "enrolled must be a boolean"
         raise ManifestError(message)
+    return bool(enrolled)
+
+
+def _language_mapping(document: cabc.Mapping[str, object]) -> dict[str, object]:
+    """Return the `language` mapping, empty when there is none."""
     language = document.get("language")
     if language is None:
-        return Manifest(enrolled=bool(enrolled))
+        return {}
     if not isinstance(language, dict):
         message = "language must be a mapping"
         raise ManifestError(message)
-    mapping = typ.cast("dict[str, object]", language)
-    primary = mapping.get("primary")
-    others = mapping.get("others")
-    if others is not None and not isinstance(others, list):
+    return typ.cast("dict[str, object]", language)
+
+
+def _other_languages(language: cabc.Mapping[str, object]) -> tuple[str, ...]:
+    """Return the names in `language.others`."""
+    others = language.get("others")
+    if others is None:
+        return ()
+    if not isinstance(others, list):
         message = "language.others must be a list"
         raise ManifestError(message)
+    return tuple(language_name(item) for item in others)
+
+
+def _surfaces(
+    document: cabc.Mapping[str, object],
+) -> tuple[SurfaceDeclaration, ...] | None:
+    """Return the declared Rust surfaces, checked as the audit checks them."""
     try:
-        surfaces = declared_surface_declarations(dict(document), _DOCUMENT_PATH)
+        return declared_surface_declarations(dict(document), _DOCUMENT_PATH)
     except OperationalRuleError as error:
         raise ManifestError(str(error)) from error
+
+
+def read_manifest(document: cabc.Mapping[str, object]) -> Manifest:
+    """Read the declaration from a decoded `.concordat` document.
+
+    A field of the wrong shape raises `ManifestError` from the helpers.
+
+    Returns
+    -------
+    Manifest
+        The enrolment flag and the declared languages.
+    """
+    enrolled = _enrolled_flag(document)
+    language = _language_mapping(document)
+    others = _other_languages(language)
+    surfaces = _surfaces(document)
+    primary = language.get("primary")
     return Manifest(
-        enrolled=bool(enrolled),
+        enrolled=enrolled,
         primary=None if primary is None else language_name(primary),
-        others=tuple(language_name(item) for item in others or ()),
+        others=others,
         rust_surfaces=surfaces,
     )
 
