@@ -16,6 +16,7 @@ from cyclopts import App, Parameter
 from . import credentials, xdg
 from .auditor.github import DEFAULT_API_URL, GithubClient
 from .enrol import disenrol_repositories, enrol_repositories
+from .enrol_document import LanguageRequest
 from .errors import ConcordatError, OperationalRuleError
 from .estate import (
     DEFAULT_BRANCH as ESTATE_DEFAULT_BRANCH,
@@ -35,9 +36,12 @@ from .estate import (
     set_active_estate,
 )
 from .estate_execution import ExecutionIO, ExecutionOptions, run_apply, run_plan
+from .languages import language_name
 from .listing import list_namespace_repositories
 from .persistence import PersistenceOptions, persist_estate
 from .platform_standards import PlatformStandardsConfig
+from .repository_gateway import GraphqlRepositoryGateway
+from .repository_query import OutputFormat, Query, query_repositories, render
 
 if typ.TYPE_CHECKING:
     from .rules.packages import EnvelopeResolver
@@ -77,6 +81,7 @@ ERROR_MISSING_GITHUB_TOKEN = (
 )
 ERROR_AUTO_APPROVE_REQUIRED = "concordat apply requires --auto-approve to continue."
 ENV_SKIP_PLATFORM_PR = "CONCORDAT_SKIP_PLATFORM_PR"
+ERROR_UNDECLARED_WITH_LANGUAGE = "--undeclared cannot be combined with --language."
 
 
 def _github_token_fallback() -> str | None:
@@ -157,8 +162,13 @@ def enrol(
     platform_standards_branch: str = "main",
     platform_standards_inventory: str = "tofu/inventory/repositories.yaml",
     github_token: str | None = None,
+    primary_language: str | None = None,
+    other_language: typ.Annotated[
+        tuple[str, ...], Parameter(name="--other-language", negative=())
+    ] = (),
 ) -> None:
     """Create the concordat enrolment document in each repository."""
+    languages = LanguageRequest(primary_language, other_language)
     estate = _require_active_estate()
     token = github_token or _github_token_fallback()
 
@@ -182,23 +192,82 @@ def enrol(
         platform_standards=platform_config,
         github_owner=owner_guard,
         force=force,
+        languages=languages,
     )
     for outcome in outcomes:
         print(outcome.render())
 
 
 @app.command()
-def ls(*namespaces: str, token: str | None = None) -> None:
-    """List SSH URLs for GitHub repositories within the given namespaces."""
+def ls(
+    *namespaces: str,
+    token: str | None = None,
+    enrolled: typ.Annotated[bool, Parameter(negative=())] = False,
+    language: typ.Annotated[tuple[str, ...], Parameter(negative=())] = (),
+    undeclared: typ.Annotated[bool, Parameter(negative=())] = False,
+    output_format: typ.Annotated[OutputFormat, Parameter(name="--format")] = "url",
+) -> int:
+    """List the GitHub repositories within the given namespaces.
+
+    The filters read `language.primary` and `language.others` from each
+    `.concordat` on the default branch, and nothing else.
+
+    Exit codes: 0 the answer is complete; 1 the command failed, or the answer
+    may be incomplete and standard error names the repositories concerned.
+
+    Returns
+    -------
+    int
+        The exit code.
+
+    Raises
+    ------
+    ConcordatError
+        If the options conflict or GitHub cannot answer.
+    """
+    if undeclared and language:
+        raise ConcordatError(ERROR_UNDECLARED_WITH_LANGUAGE)
     resolved_token = token or _github_token_fallback()
     effective_namespaces = _resolve_namespaces(tuple(namespaces))
-
-    urls = list_namespace_repositories(
-        effective_namespaces,
-        token=resolved_token,
+    query = Query(
+        enrolled=enrolled,
+        languages=tuple(map(language_name, language)),
+        undeclared=undeclared,
     )
-    for url in urls:
-        print(url)
+
+    # A plain listing needs no document, and so no token.
+    if query == Query() and output_format != "json":
+        _print_listing(effective_namespaces, resolved_token, output_format)
+        return 0
+    return _print_answer(effective_namespaces, query, resolved_token, output_format)
+
+
+def _print_listing(
+    namespaces: tuple[str, ...], token: str | None, output_format: OutputFormat
+) -> None:
+    """Print every repository of *namespaces* by URL or name."""
+    for url in list_namespace_repositories(namespaces, token=token):
+        print(url if output_format == "url" else _repository_name(url))
+
+
+def _print_answer(
+    namespaces: tuple[str, ...],
+    query: Query,
+    token: str | None,
+    output_format: OutputFormat,
+) -> int:
+    """Print the answer to *query* and return the exit code."""
+    answer = query_repositories(namespaces, query, GraphqlRepositoryGateway(token))
+    for line in render(answer, output_format):
+        print(line)
+    for problem in answer.problems:
+        print(f"concordat: {problem}", file=sys.stderr)
+    return 1 if answer.problems else 0
+
+
+def _repository_name(url: str) -> str:
+    """Return the repository name at the end of an SSH URL."""
+    return url.rsplit("/", 1)[-1].removesuffix(".git")
 
 
 @app.command()

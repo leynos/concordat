@@ -54,7 +54,7 @@ def _github_api_error(error: Exception) -> ConcordatError:
     return ConcordatError(message)
 
 
-def _connection_error(error: Exception) -> ConcordatError:
+def connection_error(error: Exception) -> ConcordatError:
     """Wrap a GitHub connection failure with its causes and TLS guidance.
 
     The message follows the chain from each error to its cause, or to its
@@ -133,7 +133,7 @@ def _fetch_namespace(client: _RepositoryClient, namespace: str) -> list[str]:
     _namespace_forbidden_error
         Builds the ConcordatError raised when access to the namespace is
         forbidden.
-    _connection_error
+    connection_error
         Builds the ConcordatError raised when GitHub cannot be contacted.
     _github_api_error
         Builds the ConcordatError raised for any other GitHub API failure.
@@ -159,7 +159,7 @@ def _fetch_namespace(client: _RepositoryClient, namespace: str) -> list[str]:
     except ForbiddenError as error:
         raise _namespace_forbidden_error(namespace) from error
     except GitHubConnectionError as error:
-        raise _connection_error(error) from error
+        raise connection_error(error) from error
     except GitHubError as error:
         raise _github_api_error(error) from error
     return ssh_urls

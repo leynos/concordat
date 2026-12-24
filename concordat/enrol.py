@@ -7,15 +7,18 @@ from __future__ import annotations
 import dataclasses
 import typing as typ
 from contextlib import contextmanager
-from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import pygit2
 from pygit2 import RemoteCallbacks, Repository, Signature
-from ruamel.yaml import YAML, YAMLError
-from ruamel.yaml.scalarbool import ScalarBoolean
 
+from .enrol_document import (
+    CONCORDAT_FILENAME,
+    LanguageRequest,
+    declare_languages,
+    set_enrolled_value,
+)
 from .errors import ConcordatError
 from .gitutils import build_remote_callbacks
 from .platform_standards import (
@@ -26,7 +29,7 @@ from .platform_standards import (
     parse_github_slug,
 )
 
-CONCORDAT_FILENAME = ".concordat"
+LANGUAGE_COMMIT_MESSAGE = "chore: declare repository languages in concordat"
 COMMIT_MESSAGE = "chore: enrol repository with concordat"
 DISENROL_COMMIT_MESSAGE = "chore: disenrol repository with concordat"
 ERROR_NO_REPOSITORIES = "At least one repository must be provided."
@@ -86,12 +89,6 @@ def _push_failed_error(error: Exception) -> ConcordatError:
     return ConcordatError(detail)
 
 
-def _read_error(path: Path, error: Exception) -> ConcordatError:
-    """Return the error for a concordat document that cannot be read."""
-    detail = f"Cannot read {path}: {error}"
-    return ConcordatError(detail)
-
-
 def _unborn_head_error() -> ConcordatError:
     """Return the error for a repository whose HEAD has no commits."""
     return ConcordatError(ERROR_UNBORN_HEAD)
@@ -100,12 +97,6 @@ def _unborn_head_error() -> ConcordatError:
 def _missing_document_error(specification: str) -> ConcordatError:
     """Return the error for a repository without a concordat document."""
     detail = f"Repository {specification!r} does not contain a concordat document."
-    return ConcordatError(detail)
-
-
-def _invalid_document_error(specification: str) -> ConcordatError:
-    """Return the error for a concordat document that is not a valid mapping."""
-    detail = f"Repository {specification!r} has an invalid concordat document."
     return ConcordatError(detail)
 
 
@@ -176,16 +167,24 @@ class EnrollmentOutcome:
     committed: bool
     pushed: bool
     platform_pr: PlatformStandardsResult | None = None
+    language_note: str | None = None
 
     def render(self) -> str:
         """Return a concise human readable summary."""
-        base_message = "already enrolled" if not self.created else "created .concordat"
+        if self.created:
+            base_message = "created .concordat"
+        elif self.committed:
+            base_message = "updated .concordat"
+        else:
+            base_message = "already enrolled"
         status_parts = _build_status_parts(
             base_message,
-            committed=self.committed if self.created else False,
-            pushed=self.pushed if self.created else False,
+            committed=self.committed,
+            pushed=self.pushed,
             platform_pr=self.platform_pr,
         )
+        if self.language_note:
+            status_parts.insert(1, self.language_note)
         return _format_outcome(self.repository, status_parts)
 
 
@@ -235,6 +234,7 @@ def enrol_repositories(
     platform_standards: PlatformStandardsConfig | None = None,
     github_owner: str | None = None,
     force: bool = False,
+    languages: LanguageRequest | None = None,
 ) -> list[EnrollmentOutcome]:
     """Enrol each repository and return the captured outcomes."""
     if not repositories:
@@ -250,6 +250,7 @@ def enrol_repositories(
             platform_standards=platform_standards,
             github_owner=github_owner,
             force=force,
+            languages=languages or LanguageRequest(),
         )
         outcomes.append(outcome)
     return outcomes
@@ -323,7 +324,7 @@ def _disenrol_repository(
         missing_document = False
         updated = False
         if concordat_path.exists():
-            updated = _set_enrolled_value(
+            updated = set_enrolled_value(
                 context.location,
                 value=False,
                 specification=specification,
@@ -377,10 +378,12 @@ def _enrol_repository(
     platform_standards: PlatformStandardsConfig | None,
     github_owner: str | None,
     force: bool,
+    languages: LanguageRequest,
 ) -> EnrollmentOutcome:
     """Write the enrolment document for one repository and commit it.
 
-    An already enrolled repository is left unchanged. When *force* is set, the
+    An already enrolled repository is left unchanged unless *languages* names
+    a language to add or change. When *force* is set, the
     platform inventory PR is still requested, if standards are configured and
     the repository's GitHub slug is known.
 
@@ -396,47 +399,42 @@ def _enrol_repository(
             github_owner,
             specification,
         )
-        created = _set_enrolled_value(
+        declaration = declare_languages(
+            context.location,
+            languages,
+            tracked=[entry.path for entry in context.repository.index],
+            specification=specification,
+        )
+        created = set_enrolled_value(
             context.location, value=True, specification=specification
         )
-        if not created:
-            platform_result = None
-            if force:
-                platform_result = _platform_pr_result(repo_slug, platform_standards)
-            return EnrollmentOutcome(
-                repository=specification,
-                location=context.location,
-                created=False,
-                committed=False,
-                pushed=False,
-                platform_pr=platform_result,
-            )
-
-        _stage_document(context.repository)
-        commit_oid = _commit_document(
-            context.repository,
-            author_name=author_name,
-            author_email=author_email,
-        )
-
-        should_push = context.is_remote or push_remote
+        changed = created or declaration.changed
         pushed = False
-        if should_push:
-            _push_document(context.repository, context.callbacks)
-            pushed = True
+        commit_oid = None
+        if changed:
+            _stage_document(context.repository)
+            commit_oid = _commit_with_message(
+                context.repository,
+                author_name=author_name,
+                author_email=author_email,
+                message=COMMIT_MESSAGE if created else LANGUAGE_COMMIT_MESSAGE,
+            )
+            if context.is_remote or push_remote:
+                _push_document(context.repository, context.callbacks)
+                pushed = True
 
-        platform_result = _platform_pr_result(
-            repo_slug,
-            platform_standards,
-        )
+        platform_result = None
+        if created or force:
+            platform_result = _platform_pr_result(repo_slug, platform_standards)
 
         return EnrollmentOutcome(
             repository=specification,
             location=context.location,
-            created=True,
+            created=created,
             committed=commit_oid is not None,
             pushed=pushed,
             platform_pr=platform_result,
+            language_note=declaration.note,
         )
 
 
@@ -600,21 +598,6 @@ def _stage_document(repository: Repository) -> None:
     index.write()
 
 
-def _commit_document(
-    repository: Repository,
-    *,
-    author_name: str | None,
-    author_email: str | None,
-) -> pygit2.Oid | None:
-    """Commit the enrolment document with the enrolment message."""
-    return _commit_with_message(
-        repository,
-        author_name=author_name,
-        author_email=author_email,
-        message=COMMIT_MESSAGE,
-    )
-
-
 def _commit_disenrol_document(
     repository: Repository,
     *,
@@ -674,34 +657,6 @@ def _push_document(repository: Repository, callbacks: RemoteCallbacks | None) ->
         raise _push_failed_error(error) from error
 
 
-def _set_enrolled_value(location: Path, *, value: bool, specification: str) -> bool:
-    """Update only the enrolment flag, retaining repository policy and comments."""
-    destination = location / CONCORDAT_FILENAME
-    yaml = YAML(typ="rt")
-    yaml.version = (1, 2)
-    yaml.preserve_quotes = True
-    document = _load_yaml(destination, yaml, allow_missing=value)
-    if not isinstance(document, dict):
-        raise _invalid_document_error(specification)
-
-    mapping = typ.cast("dict[str, object]", document)
-    current = mapping.get("enrolled")
-    # Anchored YAML booleans carry metadata on an int subclass.
-    if isinstance(current, ScalarBoolean):
-        current = bool(current)
-    if not value and not isinstance(current, bool):
-        raise _invalid_document_error(specification)
-    if current is value:
-        return False
-
-    mapping["enrolled"] = value
-    # Finish serialization before opening the existing policy for writing.
-    output = StringIO()
-    yaml.dump(mapping, output)
-    destination.write_text(output.getvalue(), encoding="utf-8")
-    return True
-
-
 def _repository_slug(repository: Repository, specification: str) -> str | None:
     """Return the GitHub slug from origin, falling back to *specification*."""
     try:
@@ -747,19 +702,6 @@ def _guard_slug_format(slug: str, specification: str) -> None:
         "Expected format: 'owner/repo'."
     )
     raise ConcordatError(detail)
-
-
-def _load_yaml(path: Path, yaml: YAML, *, allow_missing: bool) -> object:
-    """Treat a blank file as a new mapping without coercing falsy YAML values."""
-    try:
-        source = path.read_text(encoding="utf-8")
-        return yaml.load(source) if source.strip() else {}
-    except FileNotFoundError as error:
-        if allow_missing:
-            return {}
-        raise _read_error(path, error) from error
-    except (OSError, UnicodeError, YAMLError) as error:
-        raise _read_error(path, error) from error
 
 
 def _signature(
