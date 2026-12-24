@@ -72,18 +72,10 @@ def _is_payload(path: pathlib.PurePosixPath) -> bool:
     return not _PAYLOAD_DIRECTORIES.isdisjoint(path.parts[:-1])
 
 
-def propose_languages(paths: cabc.Iterable[str]) -> tuple[str, ...]:
-    """Return the languages the tracked *paths* suggest, the primary one first.
-
-    A language with a manifest ranks above one without; then more source files
-    rank higher. A language without a manifest is listed only when it holds at
-    least a tenth of the source files.
-
-    Returns
-    -------
-    tuple[str, ...]
-        The proposed languages, or empty when there are no source files.
-    """
+def _survey(
+    paths: cabc.Iterable[str],
+) -> tuple[collections.Counter[str], set[str]]:
+    """Count the source files by language and collect the manifested ones."""
     sources: collections.Counter[str] = collections.Counter()
     manifested: set[str] = set()
     for path in map(pathlib.PurePosixPath, paths):
@@ -96,6 +88,22 @@ def propose_languages(paths: cabc.Iterable[str]) -> tuple[str, ...]:
     # A ReScript project's `package.json` installs its compiler and libraries.
     if "rescript" in manifested:
         manifested -= {"javascript", "typescript"}
+    return sources, manifested
+
+
+def propose_languages(paths: cabc.Iterable[str]) -> tuple[str, ...]:
+    """Return the languages the tracked *paths* suggest, the primary one first.
+
+    A language with a manifest ranks above one without; then more source files
+    rank higher. A language without a manifest is listed only when it holds at
+    least a tenth of the source files.
+
+    Returns
+    -------
+    tuple[str, ...]
+        The proposed languages, or empty when there are no source files.
+    """
+    sources, manifested = _survey(paths)
     threshold = sources.total() * _SIGNIFICANT_SHARE
     significant = [
         name
