@@ -79,6 +79,36 @@ def test_propose_languages_ranks_manifested_languages_first() -> None:
     assert propose_languages(paths) == ("python", "rust")
 
 
+def test_propose_languages_ignores_the_rank_of_a_test_harness_manifest() -> None:
+    """A Go test harness does not make an infrastructure repository Go."""
+    paths = [f"infra/{index}.tf" for index in range(9)]
+    paths += ["infra/tests/go.mod", "infra/tests/a_test.go", "infra/tests/b_test.go"]
+
+    assert propose_languages(paths) == ("hcl", "go")
+
+
+@pytest.mark.parametrize(
+    ("path", "language"),
+    [
+        ("policy/deny.rego", "rego"),
+        ("src/Main.res", "rescript"),
+        ("modules/main.tofu", "hcl"),
+        ("Proofs/Basic.lean", "lean"),
+    ],
+)
+def test_propose_languages_knows_the_suffix(path: str, language: str) -> None:
+    """Languages without a package manifest are still recognised."""
+    assert propose_languages([path]) == (language,)
+
+
+def test_propose_languages_ranks_rescript_above_its_output_and_tooling() -> None:
+    """Compiled modules and the package manifest do not make it JavaScript."""
+    paths = ["rescript.json", "package.json", "src/A.res", "src/A.res.mjs"]
+    paths += ["tests/a.test.mjs", "tests/b.test.mjs"]
+
+    assert propose_languages(paths) == ("rescript", "javascript")
+
+
 def test_propose_languages_without_sources_is_empty() -> None:
     """A documentation repository gets no proposal."""
     assert propose_languages(["README.md", "docs/guide.md"]) == ()

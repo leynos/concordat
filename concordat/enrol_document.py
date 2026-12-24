@@ -7,10 +7,12 @@ YAML directive.
 from __future__ import annotations
 
 import dataclasses
+import re
 import typing as typ
 from io import StringIO
 
 from ruamel.yaml import YAML, YAMLError
+from ruamel.yaml.comments import CommentedMap
 from ruamel.yaml.scalarbool import ScalarBoolean
 
 from .errors import ConcordatError
@@ -28,9 +30,12 @@ if typ.TYPE_CHECKING:
     import collections.abc as cabc
     from pathlib import Path
 
-    from ruamel.yaml.comments import CommentedMap
-
 CONCORDAT_FILENAME: typ.Final = ".concordat"
+_DIRECTIVE: typ.Final = re.compile(r"^%YAML", re.MULTILINE)
+# A key that opens a block sequence, to read how far its items are indented.
+_NESTED_SEQUENCE: typ.Final = re.compile(
+    r"^(?P<key> *)[^\s#-][^\n]*:[ \t]*\n(?P<dash> *)- ", re.MULTILINE
+)
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -70,32 +75,52 @@ def _invalid_document_error(
     return ConcordatError(message)
 
 
-def _round_trip_yaml() -> YAML:
-    """Return the loader and dumper that keep a document as it was written."""
+def _round_trip_yaml(source: str) -> YAML:
+    """Return a loader and dumper that keep *source* laid out as it was written.
+
+    Long lines are not refolded, block sequences keep their indentation, and
+    the version directive is written only where there is one, or where there
+    is no document yet.
+
+    Returns
+    -------
+    YAML
+        The configured loader and dumper.
+    """
     yaml = YAML(typ="rt")
-    yaml.version = (1, 2)
     yaml.preserve_quotes = True
+    yaml.width = 1 << 20
+    if not source.strip() or _DIRECTIVE.search(source):
+        yaml.version = (1, 2)
+    if found := _NESTED_SEQUENCE.search(source):
+        offset = len(found["dash"]) - len(found["key"])
+        yaml.indent(mapping=2, sequence=offset + 2, offset=offset)
     return yaml
 
 
 def _load(
-    path: Path, yaml: YAML, specification: str, *, allow_missing: bool
-) -> dict[str, object]:
+    path: Path, specification: str, *, allow_missing: bool
+) -> tuple[YAML, dict[str, object]]:
     """Load the document, treating a blank or permitted missing file as empty."""
     try:
         source = path.read_text(encoding="utf-8")
-        document = yaml.load(source) if source.strip() else {}
     except FileNotFoundError as error:
         if not allow_missing:
             message = f"Cannot read {path}: {error}"
             raise ConcordatError(message) from error
-        document = {}
-    except (OSError, UnicodeError, YAMLError) as error:
+        source = ""
+    except (OSError, UnicodeError) as error:
+        message = f"Cannot read {path}: {error}"
+        raise ConcordatError(message) from error
+    yaml = _round_trip_yaml(source)
+    try:
+        document = yaml.load(source) if source.strip() else {}
+    except YAMLError as error:
         message = f"Cannot read {path}: {error}"
         raise ConcordatError(message) from error
     if not isinstance(document, dict):
         raise _invalid_document_error(specification)
-    return typ.cast("dict[str, object]", document)
+    return yaml, typ.cast("dict[str, object]", document)
 
 
 def _save(path: Path, yaml: YAML, document: dict[str, object]) -> None:
@@ -120,8 +145,7 @@ def set_enrolled_value(location: Path, *, value: bool, specification: str) -> bo
         disenrolled because it is not a mapping with a boolean flag.
     """
     destination = location / CONCORDAT_FILENAME
-    yaml = _round_trip_yaml()
-    mapping = _load(destination, yaml, specification, allow_missing=value)
+    yaml, mapping = _load(destination, specification, allow_missing=value)
     current = mapping.get("enrolled")
     # Anchored YAML booleans carry metadata on an int subclass.
     if isinstance(current, ScalarBoolean):
@@ -171,14 +195,17 @@ def _write_languages(
     """Set the two language fields, editing an existing list in place."""
     language = document.get("language")
     if language is None:
-        language = document["language"] = {}
-    mapping = typ.cast("dict[str, object]", language)
-    if mapping.get("primary") != primary:
+        language = document["language"] = CommentedMap()
+    mapping = typ.cast("CommentedMap", language)
+    # New fields go first: a comment after the block stays after it.
+    if "primary" not in mapping:
+        mapping.insert(0, "primary", primary)
+    elif mapping["primary"] != primary:
         mapping["primary"] = primary
     current = typ.cast("list[str] | None", mapping.get("others"))
     if current is None:
         if others:
-            mapping["others"] = list(others)
+            mapping.insert(1, "others", list(others))
         return
     for index in reversed(range(len(current))):
         if current[index] not in others:
@@ -215,8 +242,7 @@ def declare_languages(
         request disagrees with its declared Rust surfaces. Nothing is written.
     """
     destination = location / CONCORDAT_FILENAME
-    yaml = _round_trip_yaml()
-    document = _load(destination, yaml, specification, allow_missing=True)
+    yaml, document = _load(destination, specification, allow_missing=True)
     try:
         manifest = read_manifest(document)
     except ManifestError as error:

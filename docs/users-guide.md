@@ -88,15 +88,18 @@ raised to the caller rather than being mistaken for a missing extension.
 - Without those options, a new enrolment proposes languages from the files Git
   tracks, writes them and prints them. Check the proposal: from then on the
   committed file is the declaration. Sources are counted by file suffix (`.rs`,
-  `.py`, `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.go` and `.sh`). A
-  language with a `Cargo.toml`, `pyproject.toml`, `setup.py`, `package.json` or
-  `go.mod` ranks first; one without is listed when it holds at least a tenth of
-  the source files. Anything below a fixture directory (`fixtures`, `testdata`,
-  `test-data` and their variants), a vendored or build directory (`vendor`,
-  `third_party`, `node_modules`, `target`) or a template payload (`template`,
-  `templates`, `_templates`, or a directory named with `{{` or `{%`) is
-  ignored. Enrolment never proposes languages for a repository that is already
-  enrolled.
+  `.py`, `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.go`, `.sh`, `.rego`,
+  `.res`, `.resi`, `.tf`, `.tofu` and `.lean`). A language with a `Cargo.toml`,
+  `pyproject.toml`, `setup.py`, `package.json` or `go.mod` outside a `test` or
+  `tests` directory ranks first (a `rescript.json` ranks ReScript, and then
+  `package.json` ranks neither JavaScript nor TypeScript; compiled `.res.js`,
+  `.res.mjs`, `.res.cjs` and `.bs.js` files are ignored); one without is listed
+  when it holds at least a tenth of the source files. Anything below a fixture
+  directory (`fixtures`, `testdata`, `test-data` and their variants), a
+  vendored or build directory (`vendor`, `third_party`, `node_modules`,
+  `target`) or a template payload (`template`, `templates`, `_templates`, or a
+  directory named with `{{` or `{%`) is ignored. Enrolment never proposes
+  languages for a repository that is already enrolled.
 
 - Enrolment adds or updates the top-level `enrolled` flag and preserves other
   settings and comments. If the file contains a list or scalar, the CLI stops

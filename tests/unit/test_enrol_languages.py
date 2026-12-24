@@ -65,6 +65,27 @@ def test_options_amend_an_enrolled_repository(git_repo: GitRepo) -> None:
     assert not git_repo.repository.status()
 
 
+def test_amending_only_adds_lines(git_repo: GitRepo) -> None:
+    """Indentation, long lines and the lack of a directive are all kept."""
+    original = (
+        "language:\n  rust:\n    surfaces:\n      - path: rust/Cargo.toml\n"
+        "    build_defaults:\n      exceptions:\n        - clauses: [BD-002]\n"
+        f"          adr: docs/{'long-' * 30}name.md\n"
+        "          rationale: >-\n            first line\n            second line\n"
+        "# about enrolment\nenrolled: true\n"
+    )
+    _track(git_repo, ".concordat", original)
+
+    _enrol(git_repo, LanguageRequest("python", ("rust",)))
+
+    added = "language:\n  primary: python\n  others:\n"
+    text = _document(git_repo)
+    assert text.startswith(added)
+    kept = [line for line in text.splitlines() if "- rust" not in line]
+    kept = [line for line in kept if line.strip() not in {"primary: python", "others:"}]
+    assert kept == original.splitlines()
+
+
 def test_enrolled_repository_without_options_is_unchanged(git_repo: GitRepo) -> None:
     """Re-running enrolment never guesses a language into an existing file."""
     _track(git_repo, "src/lib.rs")
