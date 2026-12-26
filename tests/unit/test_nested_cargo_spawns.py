@@ -2020,3 +2020,17 @@ def test_fixture_directories_need_both_selectors(tmp_path: pathlib.Path) -> None
 
     manifests = load_manifests(tmp_path, [])
     assert fixture_directories(tmp_path, manifests) == frozenset({"tests/fixtures/a"})
+
+
+@pytest.mark.parametrize(("kind", "count"), [("test", 1), ("bin", 0)])
+def test_explicit_manifest_test_target_sets_whole_file_scope(
+    tmp_path: pathlib.Path, kind: str, count: int
+) -> None:
+    """Only a test target makes an ordinary source file test code throughout."""
+    put(
+        tmp_path,
+        "Cargo.toml",
+        f'[package]\nname="app"\n[[{kind}]]\nname="probe"\npath="src/probe.rs"\n',
+    )
+    put(tmp_path, "src/probe.rs", 'fn run() { Command::new("cargo").arg("build"); }')
+    assert len(evidence(tmp_path).spawns) == count

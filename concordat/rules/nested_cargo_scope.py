@@ -11,7 +11,7 @@ from __future__ import annotations
 import typing as typ
 
 from .nested_cargo_modules import is_crate_root, resolve_declarations, scan_scope
-from .nested_cargo_reach import Reach
+from .nested_cargo_reach import UNSEEN, Reach
 from .nested_cargo_source import (
     RustSource,
     TestScope,
@@ -116,6 +116,25 @@ def _source_for(
     return source
 
 
+def _initial_scopes(
+    sources: list[RustSource], seeds: dict[pathlib.PurePosixPath, Reach]
+) -> dict[pathlib.PurePosixPath, TestScope]:
+    """Count explicit manifest test roots alongside conventional test paths."""
+    # A manifest test target has a named owner even outside tests/.
+    # Library and ordinary binary seeds instead carry an unseen owner.
+    test_targets = {
+        path
+        for path, reach in seeds.items()
+        if any(not owner.startswith(UNSEEN) for owner in reach.roots)
+    }
+    return {
+        source.relative: TestScope(
+            whole_file_scope(source.relative) or source.relative in test_targets
+        )
+        for source in sources
+    }
+
+
 def discover_scope(
     checkout: pathlib.Path,
     fixtures: frozenset[str],
@@ -144,10 +163,7 @@ def discover_scope(
         The scope of every source read, keyed by its root-relative path, and
         how each declared file was reached, including the targets that reach it.
     """
-    scopes = {
-        source.relative: TestScope(whole_file_scope(source.relative))
-        for source in sources
-    }
+    scopes = _initial_scopes(sources, seeds)
     reaches = dict(seeds)
     by_relative = {source.relative: source for source in sources}
     # The scope and reach each file was scanned under. A file's declarations

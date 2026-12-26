@@ -1410,6 +1410,25 @@ def support_checkout(root: pathlib.Path, files: dict[str, str]) -> None:
         ),
         pytest.param(
             {
+                "tests/ui.rs": 'include!("support/mod.rs");\n',
+                "tests/support/mod.rs": SUPPORT_BUILD,
+            },
+            "tests/support/mod.rs",
+            True,
+            id="covered-literal-include",
+        ),
+        pytest.param(
+            {
+                "tests/ui.rs": 'include!("support/mod.rs");\n',
+                "tests/other.rs": 'include!("support/mod.rs");\n',
+                "tests/support/mod.rs": SUPPORT_BUILD,
+            },
+            "tests/support/mod.rs",
+            False,
+            id="uncovered-literal-include",
+        ),
+        pytest.param(
+            {
                 ".config/nextest.toml": SETUP_SCRIPT.format(
                     filter="package(=a)", setup="prepare-nested"
                 ),
