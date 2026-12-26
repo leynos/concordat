@@ -56,16 +56,17 @@ An uploader names the token only in two kinds of place:
   check step's command and in the `access-token` input of a CodeScene action
   step (any mode is accepted, as the policy does not read the mode, when the
   value is exactly the secret; an upload step may itself be the workflow's
-  explicit upload). Secret names are read without regard to case. Every key and
-  scalar of the document is read, case-folded, and each other reference is
-  reported by its document path. That covers `env` at workflow, job or step
-  level, any other `run` body, another action's input, and a condition. A `run`
-  body interpolating the secret puts it in a shell process that checked-out
-  code can read. An `env` binding reaches every step beneath it, and another
-  action's input hands the secret across a boundary nobody approved.
-  Static-analysis tools flagged the token in `env` repeatedly, which is what
-  this clause settles. A direct `cs-coverage upload` command that names the
-  token fails it, because the command line reads the token from its
+  explicit upload). Secret names are read without regard to case, including in
+  the two sanctioned forms. The shell command and output variable remain
+  case-sensitive. Every key and scalar of the document is read, case-folded,
+  and each other reference is reported by its document path. That covers `env`
+  at workflow, job or step level, any other `run` body, another action's input,
+  and a condition. A `run` body interpolating the secret puts it in a shell
+  process that checked-out code can read. An `env` binding reaches every step
+  beneath it, and another action's input hands the secret across a boundary
+  nobody approved. Static-analysis tools flagged the token in `env` repeatedly,
+  which is what this clause settles. A direct `cs-coverage upload` command that
+  names the token fails it, because the command line reads the token from its
   environment; upload through the action.
 
 The token's environment is outside this rule. The `codescene` environment and
@@ -106,13 +107,14 @@ reports what it could not see rather than a verdict.
 - A job that calls a workflow of the same repository
   (`uses: ./.github/workflows/<file>`, no `@ref`) is read as that workflow's
   jobs, under the caller's triggers (a `workflow_call` document has none of its
-  own), to three levels. Findings name the caller, which is the document that
-  runs. A call that cannot be resolved stays reported by name: another
-  repository's workflow, a file the checkout does not hold, a loop, or a chain
-  deeper than three levels. The indeterminacy is scoped to that job, so the
-  workflow's other jobs are still evaluated. A scheduled support workflow that
-  calls a shared automation workflow cannot affect this contract and is left
-  alone.
+  own), to three levels. The caller secret mapping and the called workflow
+  environment remain visible at every level. Findings name the caller, which is
+  the document that runs. A call that cannot be resolved stays reported by
+  name: another repository's workflow, a file the checkout does not hold, a
+  loop, or a chain deeper than three levels. The indeterminacy is scoped to
+  that job, so the workflow's other jobs are still evaluated. A scheduled
+  support workflow that calls a shared automation workflow cannot affect this
+  contract and is left alone.
 - A coverage job's `runs-on` is classified from its literal labels; a label
   list is a conjunction and is read as one runner's description. A label
   written as an expression is classified from the literals in value position,

@@ -639,7 +639,8 @@ It requires that:
 Malformed YAML is reported as indeterminate rather than assumed to comply. A
 job that calls a workflow of the same repository
 (`uses: ./.github/workflows/<file>`) is read as that workflow's jobs under the
-caller's triggers, to three levels; a call that cannot be resolved (another
+caller's triggers, to three levels. The audit keeps forwarded secrets and each
+called workflow's environment. A call that cannot be resolved (another
 repository, a missing file, a loop or a deeper chain) is reported by name,
 while the workflow's other jobs are still evaluated. A coverage job's runner
 platform is read from its literal labels; a label written as an expression is

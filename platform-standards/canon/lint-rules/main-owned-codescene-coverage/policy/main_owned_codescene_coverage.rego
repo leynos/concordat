@@ -83,18 +83,29 @@ local_call_path(job) := path if {
   path := trim_prefix(uses, "./")
 }
 
-callee_jobs(pool, path) := jobs if {
+callee_jobs(pool, path, caller) := jobs if {
   some candidate in pool
   is_object(candidate)
   object.get(candidate, "path", null) == path
-  jobs := workflow_jobs(candidate)
+  # Carry evidence across every hop without overwriting the called job's env.
+  context := {
+    "parent": object.get(caller, "_call_context", {}),
+    "secrets": object.get(caller, "secrets", {}),
+    "env": object.get(workflow_parsed(candidate), "env", {}),
+  }
+  jobs := {name: object.union(job, {"_call_context": context}) |
+    some name, job in workflow_jobs(candidate)
+    is_object(job)
+  }
+  count(jobs) == count(workflow_jobs(candidate))
+  count(jobs) > 0
 }
 
 resolved_calls(workflow, pool) := {name: jobs |
   caller_jobs := workflow_jobs(workflow)
   some name, job in caller_jobs
   path := local_call_path(job)
-  jobs := callee_jobs(pool, path)
+  jobs := callee_jobs(pool, path, job)
 }
 
 expand_workflow(workflow, pool) := workflow if {
@@ -127,13 +138,33 @@ expand_workflow(workflow, pool) := expanded if {
   expanded := object.union(object.remove(workflow, ["parsed"]), {"parsed": parsed})
 }
 
-expand_all(pool) := [expand_workflow(workflow, pool) | some workflow in pool]
+expand_all(pool) := [expand_workflow(workflow, raw_workflows) | some workflow in pool]
 
 workflows_level_one := expand_all(raw_workflows) if is_array(raw_workflows)
 
 workflows_level_two := expand_all(workflows_level_one) if is_array(raw_workflows)
 
-workflows := expand_all(workflows_level_two) if is_array(raw_workflows)
+called_paths := {path |
+  some workflow in raw_workflows
+  some _, job in workflow_jobs(workflow)
+  path := local_call_path(job)
+}
+
+call_only(workflow) if workflow_on(workflow) == "workflow_call"
+
+call_only(workflow) if workflow_on(workflow) == ["workflow_call"]
+
+call_only(workflow) if object.keys(workflow_on(workflow)) == {"workflow_call"}
+
+inlined_only(workflow) if {
+  workflow_path(workflow) in called_paths
+  call_only(workflow)
+}
+
+workflows := [workflow |
+  some workflow in expand_all(workflows_level_two)
+  not inlined_only(workflow)
+] if is_array(raw_workflows)
 
 workflows := raw_workflows if not is_array(raw_workflows)
 
@@ -466,9 +497,21 @@ has_ratcheting_coverage(workflow) if {
 }
 
 # A step whose ratchet is on, or switched by the matrix, carries a baseline.
-ratchet_candidate_step(step) if ratcheting_coverage_step(step)
+ratchet_candidate_step(step, _) if ratcheting_coverage_step(step)
 
-ratchet_candidate_step(step) if matrix_ratchet_key(step)
+ratchet_candidate_step(step, job) if {
+  key := matrix_ratchet_key(step)
+  some leg in matrix_legs(job)
+  is_object(leg)
+  object.get(leg, key, null) in {true, "true"}
+}
+
+baseline_steps(workflow) := {step |
+  some _, job in workflow_jobs(workflow)
+  some step in job.steps
+  is_coverage_step(step)
+  ratchet_candidate_step(step, job)
+}
 
 # A step whose `if` is the literal false, or the expression `${{ false }}`,
 # never runs, so its ratchet is not one.
@@ -575,6 +618,11 @@ has_token_input(inputs) if {
 }
 
 workflow_exposes_token(workflow) if {
+  some _, job in workflow_jobs(workflow)
+  has_token_reference(job._call_context)
+}
+
+workflow_exposes_token(workflow) if {
   parsed := workflow_parsed(workflow)
   has_token(object.get(parsed, "env", {}))
 }
@@ -629,16 +677,12 @@ qualifying_main_coverage_publisher(workflow) if {
 coverage_identity_published(step) if {
   some workflow in workflows
   qualifying_main_coverage_publisher(workflow)
-  some publisher_step in workflow_steps(workflow)
-  is_coverage_step(publisher_step)
-  ratchet_candidate_step(publisher_step)
+  some publisher_step in baseline_steps(workflow)
   coverage_identity(publisher_step) == coverage_identity(step)
 }
 
 has_unmatched_pr_coverage_identity(workflow) if {
-  some step in workflow_steps(workflow)
-  is_coverage_step(step)
-  ratchet_candidate_step(step)
+  some step in baseline_steps(workflow)
   not coverage_identity_published(step)
 }
 
@@ -698,13 +742,15 @@ token_check_step(step) if {
   not "env" in object.keys(step)
   run := object.get(step, "run", null)
   is_string(run)
-  trim_space(run) == token_availability_run
+  regex.replace(trim_space(run), `(?i)cs_access_token`, "CS_ACCESS_TOKEN") == token_availability_run
 }
 
 passes_token_secret(step) if {
   inputs := object.get(step, "with", {})
   is_object(inputs)
-  object.get(inputs, "access-token", "") == token_secret_input
+  value := object.get(inputs, "access-token", "")
+  is_string(value)
+  regex.replace(value, `(?i)cs_access_token`, "CS_ACCESS_TOKEN") == token_secret_input
 }
 
 # Clause 5: an uploader names the token only in two kinds of place, the check
@@ -1065,12 +1111,7 @@ job_has_ratcheting_coverage(job) if {
   some step in steps
   is_object(step)
   is_coverage_step(step)
-  key := matrix_ratchet_key(step)
-  legs := object.get(object.get(object.get(job, "strategy", {}), "matrix", {}), "include", [])
-  is_array(legs)
-  some leg in legs
-  is_object(leg)
-  object.get(leg, key, null) in {true, "true"}
+  ratchet_candidate_step(step, job)
 }
 
 ratcheting_coverage_jobs(workflow) := {name |
@@ -1122,11 +1163,6 @@ unclassified_ratchet_jobs(workflow) := {name |
 repository_has_coverage_lane if {
   some workflow in workflows
   has_coverage_step(workflow)
-}
-
-repository_has_coverage_lane if {
-  some workflow in workflows
-  has_codescene_step(workflow)
 }
 
 deny contains f if {
