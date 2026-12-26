@@ -35,10 +35,12 @@ def _checkout(tmp_path: pathlib.Path, sources: dict[str, str]) -> pathlib.Path:
 
 
 def _envelope(
-    tmp_path: pathlib.Path, sources: dict[str, str]
+    tmp_path: pathlib.Path,
+    sources: dict[str, str],
+    parameters: dict[str, typ.Any] = PARAMETERS,
 ) -> NestedCargoColdEnvelope:
     """Build the rule's envelope over a scratch checkout of ``sources``."""
-    return build_nested_cargo_cold_envelope(_checkout(tmp_path, sources), PARAMETERS)
+    return build_nested_cargo_cold_envelope(_checkout(tmp_path, sources), parameters)
 
 
 DETACHED: typ.Final = """
@@ -250,3 +252,37 @@ def test_an_ancestor_named_preparation_excludes_nothing(
     assert [fact["path"] for fact in bounded] == [f"{crate}/tests/rebuild.rs"], (
         f"the crate's name must not hide its limit, got {bounded}"
     )
+
+
+@pytest.mark.parametrize(
+    ("mention", "reported"),
+    [("    fn fn_prepare() {}\n", 1), ("    fn_prepare();\n", 0)],
+    ids=["definition", "call"],
+)
+def test_a_gate_named_like_the_keyword_is_told_from_its_definition(
+    tmp_path: pathlib.Path, mention: str, reported: int
+) -> None:
+    """Only the `fn` keyword marks a definition, not a name that starts so."""
+    source = DETACHED.replace("    run();", mention + "    run();")
+    gates = PARAMETERS["preparation_gates"] | {"functions": ["fn_prepare"]}
+
+    detached = _envelope(
+        tmp_path, {"tests/target.rs": source}, {"preparation_gates": gates}
+    )["detached"]
+
+    assert len(detached) == reported, f"expected {reported}, got {detached}"
+
+
+@pytest.mark.parametrize(
+    ("program", "reported"),
+    [('"echo"', 0), ('"/bin/sh"', 1), ('"make"', 1), ("tool()", 1)],
+)
+def test_only_a_program_that_may_build_makes_a_test_detached(
+    tmp_path: pathlib.Path, program: str, reported: int
+) -> None:
+    """A literal program that cannot build compiles nothing anywhere."""
+    source = DETACHED.replace("Command::new(tool())", f"Command::new({program})")
+
+    detached = _envelope(tmp_path, {"tests/target.rs": source})["detached"]
+
+    assert len(detached) == reported, f"expected {reported}, got {detached}"

@@ -47,6 +47,21 @@ _COMPILE_ARGUMENT: typ.Final = re.compile(
     rf"\.args?\(\s*(?:&?\s*\[\s*)?{_SUBCOMMAND}"
     rf"|(?<![\w\])])\[\s*{_SUBCOMMAND}\s*[,\]]"
 )
+# A command, with its program when that is written as a literal.
+_COMMAND: typ.Final = re.compile(r'Command::new\(\s*(?:"(?P<program>[^"]*)"\s*\))?')
+# Programs that are Cargo or may run it.
+_MAY_BUILD: typ.Final = frozenset({
+    "cargo",
+    "make",
+    "just",
+    "sh",
+    "bash",
+    "zsh",
+    "cmd",
+    "pwsh",
+    "env",
+    "nice",
+})
 # A command built for a named program other than Cargo.
 _OTHER_PROGRAM: typ.Final = re.compile(r'Command::new\(\s*"(?!cargo")[^"]*"')
 _CARGO_COMMAND: typ.Final = re.compile(
@@ -133,9 +148,11 @@ def _functions(source: RustSource) -> list[_Function]:
 def _calls_gate(masked: str, gates: Gates) -> bool:
     """Report whether masked text calls a gate; defining one is not a call."""
     return any(
-        not match.group().startswith("fn")
+        match["keyword"] is None
         for gate in gates.functions
-        for match in re.finditer(rf"(?<!\w)(?:fn\s+)?{re.escape(gate)}\s*\(", masked)
+        for match in re.finditer(
+            rf"(?<!\w)(?P<keyword>fn\s+)?{re.escape(gate)}\s*\(", masked
+        )
     )
 
 
@@ -164,11 +181,21 @@ def _reached(start: str, bodies: cabc.Mapping[str, str]) -> set[str]:
     return seen
 
 
+def _may_run_cargo(code: str) -> bool:
+    """Report whether any command in *code* could be Cargo or run it."""
+    programs = [match["program"] for match in _COMMAND.finditer(code)]
+    return not programs or any(
+        program is None or program.rsplit("/", 1)[-1] in _MAY_BUILD
+        for program in programs
+    )
+
+
 def _runs_a_builder(code: str) -> bool:
     """Report whether *code* runs a child process that may build.
 
-    `cargo metadata` builds nothing, and a re-run of the test binary is not a
-    build tool.
+    `cargo metadata` builds nothing, a re-run of the test binary is not a
+    build tool, and neither is a literal program that cannot run Cargo. A
+    computed program, or a command built elsewhere, may be one.
 
     Returns
     -------
@@ -179,6 +206,7 @@ def _runs_a_builder(code: str) -> bool:
         _RUNS_CHILD.search(code) is not None
         and '"metadata"' not in code
         and "current_exe" not in code
+        and _may_run_cargo(code)
     )
 
 
