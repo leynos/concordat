@@ -131,6 +131,9 @@ jobs:
       - name: Dead-code gate
         uses: leynos/shared-actions/.github/actions/df12-skylos@a0519a1476ab769ca7b8badfa794f3751213f1ea
 
+      - name: Check pytest parallelism
+        run: make check-test-parallelism
+
       - name: Run typechecker
         run: make typecheck
 

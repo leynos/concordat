@@ -199,7 +199,9 @@ def _mark_quoted_assignment(words: list[str], raw: list[str]) -> list[str]:
     return marked
 
 
-def lex_segments(command: str) -> list[list[str]] | None:
+def lex_segments(
+    command: str, *, paired_quotes: bool = False
+) -> list[list[str]] | None:
     """Split a shell command into simple commands, or ``None`` if it won't lex.
 
     Command substitution is rewritten to a parenthesised group first, so an
@@ -212,8 +214,14 @@ def lex_segments(command: str) -> list[list[str]] | None:
     list[list[str]] | None
         The words of each simple command, or ``None`` when the lexer refuses.
     """
-    flattened = re.sub(rf'"?{SHELL_DOLLAR}\(', " ( ", command)
-    flattened = re.sub(r'\)"', " ) ", flattened)
+    if paired_quotes:
+        # Strip the quotes only on a paired substitution. A diagnostic such as
+        # echo "install (nextest)" must keep its closing quote.
+        flattened = re.sub(rf'"{SHELL_DOLLAR}\(([^()]*)\)"', r" ( \1 ) ", command)
+        flattened = flattened.replace(f"{SHELL_DOLLAR}(", " ( ")
+    else:
+        flattened = re.sub(rf'"?{SHELL_DOLLAR}\(', " ( ", command)
+        flattened = re.sub(r'\)"', " ) ", flattened)
     flattened = re.sub(r"\$([({])", rf"{UNRESOLVED_MARK} \1", flattened)
     words = _tokens(flattened, is_posix=True)
     if words is None:

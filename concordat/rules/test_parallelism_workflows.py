@@ -5,8 +5,8 @@ filled in. A step's environment is the workflow's, then the job's, then the
 step's own: `PYTEST_ADDOPTS` there reaches every pytest command in the step,
 and `NEXTEST_TEST_THREADS: 1` pins the step's tests to one thread.
 
-A job whose matrix is computed by an expression cannot be filled in; if it
-looks like it runs tests it is a problem fact rather than a silent skip.
+When a matrix is computed, literal commands remain visible. References to
+unknown matrix values stay unresolved.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import typing as typ
 
 from .checkout_reader import within_checkout
 from .gate_scope_matrix import fill
-from .gate_scope_workflow_model import Place, StepRun, places, step_runs
+from .gate_scope_workflow_model import Place, StepRun, is_never, places, step_runs
 from .interrogate_invocation import lex_segments
 from .make_commands import blank_references
 from .makefile_expansion import joined
@@ -180,20 +180,53 @@ def _step_uses(context: _Context, run: StepRun) -> list[Use]:
     ]
 
 
+_COVERAGE = "leynos/shared-actions/.github/actions/generate-coverage@"
+
+
+def _worker_input(step: object) -> str | None:
+    """Read only explicit overrides on the shared coverage generator."""
+    if not isinstance(step, dict) or is_never(step.get("if")):
+        return None
+    if not str(step.get("uses", "")).startswith(_COVERAGE):
+        return None
+    inputs = step.get("with")
+    if not isinstance(inputs, dict) or "pytest-workers" not in inputs:
+        return None
+    value = inputs.get("pytest-workers")
+    return "" if value is None else str(value).strip()
+
+
+def _coverage_uses(context: _Context) -> list[Use]:
+    """Read the action input as an explicit xdist count, independent of addopts."""
+    path = context.workflow["path"]
+    place = context.place
+    steps = place.steps if isinstance(place.steps, list) else []
+    found: list[Use] = []
+    for number, step in enumerate(steps, 1):
+        raw = _worker_input(step)
+        if raw is None:
+            continue
+        count = fill(raw, context.combination).removeprefix("-n").strip() or "0"
+        where = Where(_site(path, place), f"{path} ({place.label}, step {number})")
+        found.extend(
+            uses_in(
+                [["pytest", "-n", count]],
+                where,
+                Config(pytest_parallel=False, pylint_jobs=False),
+            )
+        )
+    return found
+
+
 def _place_uses(
     workflow: WorkflowFile, place: Place, config: _Settings, problems: list[str]
 ) -> list[Use]:
     """Return the uses in one job or action, once per matrix combination."""
-    if place.combinations is None:
-        if RUNS_TESTS.search(repr(place.steps)):
-            problems.append(
-                f"{workflow['path']} ({place.label}): the matrix is computed by an "
-                "expression, so its commands cannot be filled in"
-            )
-        return []
     found: list[Use] = []
-    for combination in place.combinations:
+    combinations = [{}] if place.combinations is None else place.combinations
+    for combination in combinations:
         context = _Context(workflow, place, combination, config, problems)
+        found.extend(_coverage_uses(context))
         found.extend(
             use
             for run in step_runs(place, combination)

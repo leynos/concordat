@@ -407,7 +407,7 @@ artifacts:
     path: platform-standards/canon/lint-rules/test-parallelism/rule.yaml
     description: >-
       Rule package manifest for the test-parallelism audit.
-    sha256: 1b7627a7c4781299bf849c9270950818b7b3f0f1f15e9b557fc8edc839272237
+    sha256: 7821c930504fe88052d1defabb32d903684f274bfe49452d18f74da2abdd3697
   - id: lint-rule-rust-lint-tables
     type: opa-policy
     path: platform-standards/canon/lint-rules/rust-lint-tables/policy/rust_lint_tables.rego
