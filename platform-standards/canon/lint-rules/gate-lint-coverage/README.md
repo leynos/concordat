@@ -70,8 +70,8 @@ Clippy at all).
   `--exclude`, a command at a member's manifest selects that member (`-p` and
   `--exclude` take glob patterns such as `b*`), and a bare command at the root
   selects the `default-members` (the root package of a workspace that has one,
-  every member of a virtual workspace). A `default-members` pattern is not
-  expanded, so a bare run there is EN-001.
+  every member of a virtual workspace). A `default-members` glob selects
+  matching member directories. An unmatched pattern leaves the run EN-001.
 - **Warnings** are denied by `-D warnings` in `RUSTFLAGS` on the command or
   exported by the Makefile, after `--` for Clippy, or in `.cargo/config.toml`
   `build.rustflags`; `cargo doc` needs `RUSTDOCFLAGS` (rustdoc does not read
