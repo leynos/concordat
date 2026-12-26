@@ -16,9 +16,19 @@ the repository's `.config/nextest.toml` provides:
 It also records, per top-level `tests/<stem>.rs` spawner, whether a grouped
 override's filter names the binary or one of its tests; the other
 spawners (helpers under `src/` or `tests/support/`) are judged at repository
-level only. The scan for spawners lives in `nested_cargo_spawn` and is
-conservative by design. A configuration that cannot be decoded stays a fact, so
-the policy answers indeterminate.
+level only. A predicate the filter negates (`not(binary(ui))`, `!test(ui)`)
+excludes that name rather than selecting it, so it does not count as naming
+the spawner; a group of predicates inside one negation
+(`!(binary(ui) | binary(other))`) excludes every name it holds. Parentheses
+are balanced rather than matched lazily, and a matcher's `/regex/` text is
+skipped while they are counted, because a regex holds brackets of its own
+(`!(test(/foo[)]/) | binary(ui))`). A `/` opens a regex only at the first
+non-space character of a matcher's argument, so a slash in a `~contains`
+argument (`test(~src/foo)`) is data and does not hide the group's brackets or
+the names beside it. The scan for
+spawners lives in `nested_cargo_spawn` and is conservative by design. A
+configuration that cannot be decoded stays a fact, so the policy answers
+indeterminate.
 """
 
 from __future__ import annotations
@@ -182,29 +192,227 @@ def _nextest(checkout: pathlib.Path) -> tuple[Nextest, list[str]]:
     return _facts(document)
 
 
-PREDICATE: typ.Final = re.compile(r"\b(?:binary|binary_id|test)\(")
+# The predicates whose argument can name a binary or a test function. Another
+# predicate's argument names something else (a package, a platform), so it is
+# not read for the spawner's name however it is written.
+NAMING_PREDICATES: typ.Final = frozenset({"binary", "binary_id", "test"})
+# The filterset's operators as one character each, and as words. `-` is set
+# difference, which selects its left operand and excludes its right one.
+_OPERATOR_CHARS: typ.Final = {
+    "!": "not",
+    "-": "diff",
+    "&": "and",
+    "|": "or",
+    "+": "or",
+    "(": "open",
+    ")": "close",
+}
+_OPERATOR_WORDS: typ.Final = {"and": "and", "or": "or", "not": "not"}
+_WORD: typ.Final = re.compile(r"\w+")
+
+
+class _FilterToken(typ.NamedTuple):
+    """One structural token of a filterset expression.
+
+    Attributes
+    ----------
+    kind:
+        `predicate`, `not`, `and`, `or`, `diff`, `open`, `close` or `unknown`.
+    name:
+        The predicate's name, or an empty string for any other token.
+    argument:
+        The text between a predicate's parentheses, or an empty string.
+    """
+
+    kind: str
+    name: str
+    argument: str
+
+
+def _balanced_close(text: str, open_at: int) -> int:
+    r"""Return the offset of the `)` that balances the `(` at *open_at*.
+
+    A filter argument is either bare or a `/regex/` matcher. A `/regex/` may
+    hold parentheses and brackets of its own (`test(/foo[)]/)`), so it is
+    skipped whole, with `\\/` read as an escaped slash rather than as its end.
+    A bare matcher ends at the first unescaped `)`; a `(` written inside it
+    (`test(~foo()`) is matcher data, not a nested group. An escape pair is
+    skipped wherever it is written (`test(=other\))`). A `/` opens a matcher
+    only where a matcher begins, at the first non-space character after the
+    predicate's `(`; elsewhere it is data, as in the contains matchers
+    `test(~src/foo)` and `test(~bar/baz)`, whose slashes would otherwise pair
+    and swallow the group between them.
+
+    Returns
+    -------
+    int
+        The offset of the balancing `)`, or -1 when the text has none.
+    """
+    # The predicate's own parenthesis begins the argument list; any later `(`
+    # is part of a bare matcher (`test(~foo()`) and ends nothing.
+    start = _argument_start(text, open_at + 1)
+    if start < len(text) and text[start] == "/":
+        closing = _closing(text, start + 1, "/")
+        return -1 if closing < 0 else _closing(text, closing + 1, ")")
+    return _closing(text, start, ")")
+
+
+def _argument_start(text: str, index: int) -> int:
+    """Return the first argument character, skipping spaces and escapes.
+
+    Returns
+    -------
+    int
+        The offset of the first character that could open a matcher, or the
+        text's end.
+    """
+    while index < len(text):
+        if text[index] == "\\":
+            index += 2
+            continue
+        if not text[index].isspace():
+            return index
+        index += 1
+    return len(text)
+
+
+def _closing(text: str, index: int, closer: str) -> int:
+    """Return the offset of the first unescaped *closer* at or after *index*.
+
+    Returns
+    -------
+    int
+        The offset of *closer*, or -1 when none follows.
+    """
+    while index < len(text):
+        char = text[index]
+        if char == "\\":
+            index += 2
+        elif char == closer:
+            return index
+        else:
+            index += 1
+    return -1
+
+
+def _after_space(text: str, index: int) -> int:
+    """Return the offset of the next non-space character at or after *index*.
+
+    Returns
+    -------
+    int
+        The offset, or the text's end when only whitespace follows.
+    """
+    while index < len(text) and text[index].isspace():
+        index += 1
+    return index
+
+
+def _filter_tokens(text: str) -> typ.Iterator[_FilterToken]:
+    """Yield the structural tokens of a filterset expression.
+
+    A predicate's parentheses hold bare or `/regex/` matchers and escapes, so
+    each argument is skipped whole rather than tokenised: a `!` or a `-` in a
+    test name is data, not an operator. The operators `and`, `or` and `not`
+    can be written as words, so a name is read as an operator before it is
+    read as a predicate.
+
+    Yields
+    ------
+    _FilterToken
+        Each token in source order.
+    """
+    index = 0
+    while index < len(text):
+        found = _token_at(text, index)
+        if found is None:
+            index += 1
+            continue
+        token, index = found
+        yield token
+
+
+def _token_at(text: str, index: int) -> tuple[_FilterToken, int] | None:
+    """Return the token at *index* and the offset that follows it.
+
+    Returns
+    -------
+    tuple[_FilterToken, int] | None
+        The token and the next offset, or None at whitespace.
+    """
+    if text[index].isspace():
+        return None
+    kind = _OPERATOR_CHARS.get(text[index])
+    if kind is not None:
+        return _FilterToken(kind, "", ""), index + 1
+    word = _WORD.match(text, index)
+    if word is None:
+        return _FilterToken("unknown", "", ""), index + 1
+    return _word_token(text, word)
+
+
+def _word_token(text: str, word: re.Match[str]) -> tuple[_FilterToken, int]:
+    """Return the token a word begins and the offset that follows it.
+
+    Returns
+    -------
+    tuple[_FilterToken, int]
+        The operator or predicate token, or an unknown one when neither
+        applies, and the next offset.
+    """
+    name = word.group()
+    operator = _OPERATOR_WORDS.get(name)
+    if operator is not None:
+        return _FilterToken(operator, "", ""), word.end()
+    open_at = _after_space(text, word.end())
+    if open_at < len(text) and text[open_at] == "(":
+        close_at = _balanced_close(text, open_at)
+        if close_at >= 0:
+            return (
+                _FilterToken("predicate", name, text[open_at + 1 : close_at]),
+                close_at + 1,
+            )
+    return _FilterToken("unknown", "", ""), word.end()
 
 
 def _predicate_arguments(text: str) -> list[str]:
-    """Return the arguments of every `binary(..)`, `binary_id(..)` and `test(..)`.
+    """Return the arguments of the predicates a filter selects.
 
-    The parentheses are balanced rather than matched lazily, because a regex
-    argument such as `/^name($|::)/` holds parentheses of its own.
+    A predicate is excluded by an odd number of exclusions around it: a `!` or
+    `not` before it, or the right operand of a difference (`all() -
+    binary(ui)`). The exclusions compose through nesting, so `!binary(ui)` and
+    `!(binary(ui))` exclude `ui` while `!(!binary(ui))` selects it again.
+    Exclusions are read from the filter's structure rather than from its text:
+    a predicate's argument is skipped whole, so a `!` or a `-` in a test name
+    selects nothing of its own.
 
     Returns
     -------
     list[str]
-        The text between each predicate's parentheses.
+        The text between the parentheses of each selected predicate.
     """
-    found: list[str] = []
-    for match in PREDICATE.finditer(text):
-        depth, start = 1, match.end()
-        for offset, char in enumerate(text[start:], start):
-            depth += (char == "(") - (char == ")")
-            if depth == 0:
-                found.append(text[start:offset])
-                break
-    return found
+    selected: list[str] = []
+    stack: list[tuple[bool, bool]] = []
+    flipped = False
+    pending = False
+    for token in _filter_tokens(text):
+        match token.kind:
+            case "not" | "diff":
+                pending = not pending
+            case "open":
+                stack.append((flipped, pending))
+                flipped = flipped != pending
+                pending = False
+            case "close":
+                flipped, _ = stack.pop() if stack else (False, False)
+                pending = False
+            case "predicate":
+                if token.name in NAMING_PREDICATES and flipped == pending:
+                    selected.append(token.argument)
+                pending = False
+            case _:
+                pending = False
+    return selected
 
 
 def _mentions(argument: str, name: str) -> bool:
@@ -227,8 +435,9 @@ def _named(spawner: Spawner, filters: list[str]) -> bool:
 
     A spawner that is not a top-level test binary has nothing to name and is
     judged by the repository-level facts alone. A name counts only inside a
-    `binary(..)`, `binary_id(..)` or `test(..)` predicate and only as a whole
-    word, so a filter on `ui_extra` does not name `ui`.
+    `binary(..)`, `binary_id(..)` or `test(..)` predicate, only when that
+    predicate selects rather than excludes, and only as a whole word, so a
+    filter on `ui_extra` does not name `ui` and neither does `not(binary(ui))`.
 
     Returns
     -------
