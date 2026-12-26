@@ -30,7 +30,7 @@ from ruamel.yaml.error import YAMLError
 from .errors import ConcordatError
 from .owner_settings import normalise_owner
 from .owner_settings import validate_owner as validate_owner
-from .settings_yaml import settings_yaml
+from .settings_yaml import replace_settings, settings_lock, settings_yaml
 
 APP_DIRNAME: typ.Final = "concordat"
 OWNERS_DIRNAME: typ.Final = "owners"
@@ -169,9 +169,8 @@ def set_active_owner(owner: str, env: EnvMapping | None = None) -> None:
     grow additional settings without this writer discarding them.
     """
     validate_owner(owner)
-    data = _load_headline(env)
-    data[ACTIVE_OWNER_KEY] = owner
     path = headline_config_path(env)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as handle:
-        settings_yaml(headline=True).dump(data, handle)
+    with settings_lock(path):
+        data = _load_headline(env)
+        data[ACTIVE_OWNER_KEY] = owner
+        replace_settings(path, data, headline=True)

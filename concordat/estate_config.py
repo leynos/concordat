@@ -9,6 +9,7 @@ without a circular import.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import typing as typ
 
@@ -22,9 +23,10 @@ from .estate_errors import (
     EstateNotConfiguredError,
 )
 from .owner_settings import normalise_owner
-from .settings_yaml import settings_yaml
+from .settings_yaml import replace_settings, settings_lock, settings_yaml
 
 if typ.TYPE_CHECKING:
+    import collections.abc as cabc
     from pathlib import Path
 
 DEFAULT_BRANCH = "main"
@@ -123,17 +125,15 @@ def _load_legacy_migration() -> (
 def _write_owner_estate_config(owner: str, estate_section: dict[str, typ.Any]) -> None:
     """Write the estate section into the owner-namespaced config file."""
     owner_path = xdg.owner_config_path(owner)
-    owner_path.parent.mkdir(parents=True, exist_ok=True)
-    with owner_path.open("w", encoding="utf-8") as handle:
-        settings_yaml().dump({ESTATE_SECTION: estate_section}, handle)
+    with settings_lock(owner_path):
+        replace_settings(owner_path, {ESTATE_SECTION: estate_section})
 
 
 def _remove_legacy_estate_section(legacy: Path, data: dict[str, typ.Any]) -> None:
     """Drop the estate section from the legacy file, rewriting or removing it."""
     remaining = {key: value for key, value in data.items() if key != ESTATE_SECTION}
     if remaining:
-        with legacy.open("w", encoding="utf-8") as handle:
-            settings_yaml().dump(remaining, handle)
+        replace_settings(legacy, remaining)
     else:
         legacy.unlink()
 
@@ -207,13 +207,14 @@ def migrate_legacy_config() -> None:
     and a later run leaves the stale legacy section in place. Duplicated but
     reachable beats complete but invisible.
     """
-    migration = _load_legacy_migration()
-    if migration is None:
-        return
-    legacy, data, estate_section, owner = migration
-    _write_owner_estate_config(owner, estate_section)
-    xdg.set_active_owner(owner)
-    _remove_legacy_estate_section(legacy, _current_legacy_data(legacy, data))
+    with settings_lock(xdg.headline_config_path()):
+        migration = _load_legacy_migration()
+        if migration is None:
+            return
+        legacy, data, estate_section, owner = migration
+        _write_owner_estate_config(owner, estate_section)
+        xdg.set_active_owner(owner)
+        _remove_legacy_estate_section(legacy, _current_legacy_data(legacy, data))
 
 
 def _derive_owner_from_estates(estate_section: dict[str, typ.Any]) -> str | None:
@@ -267,21 +268,33 @@ def get_active_estate(config_path: Path | None = None) -> EstateRecord | None:
     return estates.get(active_alias)
 
 
+@contextlib.contextmanager
+def _locked_config(config_path: Path | None) -> cabc.Iterator[Path]:
+    """Resolve the active path under the same lock that protects migration."""
+    with contextlib.ExitStack() as locks:
+        if config_path is None:
+            locks.enter_context(settings_lock(xdg.headline_config_path()))
+            config_path = default_config_path()
+        locks.enter_context(settings_lock(config_path))
+        yield config_path
+
+
 def set_active_estate(
     alias: str,
     *,
     config_path: Path | None = None,
 ) -> EstateRecord:
     """Mark the provided alias as the active estate."""
-    estates = load_estates(config_path)
-    record = estates.get(alias)
-    if not record:
-        raise EstateNotConfiguredError(alias)
-    data = _load_config(config_path)
-    estate_section = _estate_section(data)
-    estate_section[ACTIVE_ESTATE_KEY] = alias
-    _write_config(data, config_path)
-    return record
+    with _locked_config(config_path) as path:
+        estates = load_estates(path)
+        record = estates.get(alias)
+        if not record:
+            raise EstateNotConfiguredError(alias)
+        data = _load_config(path)
+        estate_section = _estate_section(data)
+        estate_section[ACTIVE_ESTATE_KEY] = alias
+        _write_config(data, path)
+        return record
 
 
 def register_estate(
@@ -291,22 +304,23 @@ def register_estate(
     set_active_if_missing: bool = True,
 ) -> None:
     """Persist a new estate entry and optionally set it active."""
-    data = _load_config(config_path)
-    estate_section = _estate_section(data)
-    estates = _estate_collection(estate_section)
-    if record.alias in estates:
-        raise DuplicateEstateAliasError(record.alias)
-    entry = {
-        "repo_url": record.repo_url,
-        "branch": record.branch,
-        "inventory_path": record.inventory_path,
-    }
-    if record.github_owner:
-        entry["github_owner"] = record.github_owner
-    estates[record.alias] = entry
-    if set_active_if_missing and not estate_section.get(ACTIVE_ESTATE_KEY):
-        estate_section[ACTIVE_ESTATE_KEY] = record.alias
-    _write_config(data, config_path)
+    with _locked_config(config_path) as path:
+        data = _load_config(path)
+        estate_section = _estate_section(data)
+        estates = _estate_collection(estate_section)
+        if record.alias in estates:
+            raise DuplicateEstateAliasError(record.alias)
+        entry = {
+            "repo_url": record.repo_url,
+            "branch": record.branch,
+            "inventory_path": record.inventory_path,
+        }
+        if record.github_owner:
+            entry["github_owner"] = record.github_owner
+        estates[record.alias] = entry
+        if set_active_if_missing and not estate_section.get(ACTIVE_ESTATE_KEY):
+            estate_section[ACTIVE_ESTATE_KEY] = record.alias
+        _write_config(data, path)
 
 
 def _load_config(config_path: Path | None) -> dict[str, typ.Any]:
@@ -320,9 +334,7 @@ def _load_config(config_path: Path | None) -> dict[str, typ.Any]:
 def _write_config(data: dict[str, typ.Any], config_path: Path | None) -> None:
     """Write ``data`` as YAML to ``config_path``, creating parent directories."""
     path = config_path or default_config_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as handle:
-        settings_yaml().dump(data, handle)
+    replace_settings(path, data)
 
 
 def _estate_record_from_payload(

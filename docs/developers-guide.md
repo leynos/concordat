@@ -374,6 +374,15 @@ the pinned version via `uv tool run` instead of being expected to already be on
 
 ## XDG layout and owner namespaces
 
+Configuration writers use the `filelock` package for advisory locks beside the
+YAML files. Lock the headline before resolving the active owner, then lock the
+selected estate file. Explicit paths lock just that file. Migration holds the
+headline lock from the initial check through cleanup and reuses it when
+publishing the owner. Each writer flushes a private temporary file in the
+destination directory before replacing the old file. Readers see a complete
+document even if serialization fails. This protects each file individually.
+Recovery across files still depends on the migration order.
+
 `concordat/xdg.py` is the single source of truth for where concordat reads and
 writes. Three roots are resolved from the XDG base-directory environment
 variables, each falling back to the conventional default when the variable is
