@@ -583,17 +583,16 @@ reverse:
   and `concordat ls`: remote probing, inventory collection from a clone, and
   template bootstrapping for a new estate. It knows nothing about the GitHub
   API or the estate-init decision flow.
-- **`concordat/estate_github.py`** — the GitHub API calls concordat makes
-  when an estate repository must be created, and the translation of github3's
-  authentication failures into the estate error taxonomy. It knows nothing
-  about git or the estate-init decision flow.
+- **`concordat/estate_github.py`** — `RepositoryGateway` owns the GitHub
+  connection and translates lookup and provisioning errors. The façade supplies
+  one lazy gateway per initialization so a lookup and subsequent creation reuse
+  the same authenticated client.
 - **`concordat/estate_repository.py`** — the *decisions*
   `concordat estate init` makes (which owner an estate belongs to, whether its
   remote needs provisioning), delegating the *how* to `estate_github` and
-  `estate_git`. Its imports are deliberate, not incidental: it is the single
-  lookup site the `concordat.estate` façade calls through, and the single seam
-  the test suite monkeypatches (see
-  [Module-level monkeypatch seams](#module-level-monkeypatch-seams)).
+  `estate_git`. The `RepositoryAccess` protocol describes the remote operations.
+  `RepositoryPlan` contains only the decision and repository identity, so it
+  can be inspected without a live connection.
 
 ## `concordat artefact rule run`
 
@@ -2137,11 +2136,8 @@ module:
 - **`concordat.estate_repository._probe_remote`** — `estate_repository.py`
   imports `_probe_remote` from `concordat.estate_git` and calls it as a bare
   name, so patching `concordat.estate_git._probe_remote` would leave
-  `estate_repository`'s already-bound reference untouched. A comment above the
-  import states explicitly that tests must patch
-  `estate_repository._probe_remote` (along with `._build_client` and
-  `._create_repository`) — the name as it appears in `estate_repository`'s own
-  namespace.
+  `estate_repository`’s already-bound reference untouched. Tests patch the
+  GitHub helpers in `concordat.estate_github`, where the gateway looks them up.
 - **`scripts.parabellum_sweep.resolve_head`** — `resolve_head` is defined
   directly in `parabellum_sweep.py`, so there is no import indirection to worry
   about: tests import the module (commonly aliased `sweep`) and monkeypatch

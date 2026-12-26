@@ -5,10 +5,7 @@ estate belongs to, and whether its remote needs provisioning — and delegates
 the *how* to :mod:`concordat.estate_github` (GitHub API) and
 :mod:`concordat.estate_git` (git operations).
 
-The names imported below are deliberate, not incidental. They keep this module
-the single lookup site the façade calls through (``estate_repository.<name>``)
-and the single seam the test suite monkeypatches, so the split stays invisible
-to both. :mod:`concordat.estate` imports this module, never the reverse.
+The façade supplies a repository gateway for one initialization.
 """
 
 from __future__ import annotations
@@ -16,11 +13,8 @@ from __future__ import annotations
 import dataclasses
 import typing as typ
 
-from github3 import exceptions as github3_exceptions
-
 from .estate_errors import (
     EstateCreationAbortedError,
-    GitHubAuthenticationError,
     GitHubOwnerConfirmationAbortedError,
     MissingGitHubOwnerError,
     NonEmptyRepositoryError,
@@ -32,7 +26,7 @@ from .estate_errors import (
 )
 
 # Used directly below; also the seam tests patch as
-# ``estate_repository._probe_remote`` / ``._build_client`` / ``._create_repository``.
+# ``estate_repository._probe_remote``.
 from .estate_git import (
     RemoteProbe,
     _probe_remote,
@@ -54,15 +48,27 @@ from .estate_git import (
 from .estate_git import (
     default_template_root as default_template_root,
 )
-from .estate_github import _build_client, _create_repository
 
 # `init_estate` builds its push callbacks through this façade lookup site too;
 # re-exported from `gitutils` exactly as before the GitHub/git split.
 from .gitutils import build_remote_callbacks as build_remote_callbacks
 from .owner_settings import normalise_owner
 
-if typ.TYPE_CHECKING:
-    import github3
+
+class RepositoryAccess(typ.Protocol):
+    """Operations the provisioning decision requires from its remote."""
+
+    def authenticate(self) -> None:
+        """Check credentials before prompting for creation."""
+        ...
+
+    def exists(self, repo_url: str, owner: str, name: str) -> bool:
+        """Distinguish a missing repository from an inaccessible one."""
+        ...
+
+    def create(self, owner: str, name: str) -> None:
+        """Create the approved repository."""
+        ...
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -78,7 +84,6 @@ class RepositoryPlan:
     slug: str | None
     owner: str | None
     name: str | None
-    client: github3.GitHub | None
 
 
 def resolve_and_confirm_owner(
@@ -113,8 +118,7 @@ def _split_slug(slug: str) -> tuple[str, str]:
 def prepare_repository(
     repo_url: str,
     slug: str | None,
-    github_token: str | None,
-    client_factory: typ.Callable[[str | None], github3.GitHub] | None,
+    gateway: RepositoryAccess,
 ) -> RepositoryPlan:
     """Probe the remote repository and decide whether provisioning is required."""
     probe = _probe_remote(repo_url)
@@ -124,8 +128,7 @@ def prepare_repository(
         return _plan_unreachable_repository(
             repo_url,
             slug,
-            github_token,
-            client_factory,
+            gateway,
         )
     return _plan_reachable_repository(repo_url, probe)
 
@@ -140,7 +143,6 @@ def _plan_missing_repository(slug: str | None) -> RepositoryPlan:
         slug=slug,
         owner=owner,
         name=name,
-        client=None,
     )
 
 
@@ -153,15 +155,13 @@ def _plan_reachable_repository(repo_url: str, probe: RemoteProbe) -> RepositoryP
         slug=None,
         owner=None,
         name=None,
-        client=None,
     )
 
 
 def _plan_unreachable_repository(
     repo_url: str,
     slug: str | None,
-    github_token: str | None,
-    client_factory: typ.Callable[[str | None], github3.GitHub] | None,
+    gateway: RepositoryAccess,
 ) -> RepositoryPlan:
     """Plan an unreachable remote by asking GitHub whether it exists."""
     if not slug:
@@ -169,42 +169,19 @@ def _plan_unreachable_repository(
     # Identity first, matching `ensure_repository_exists`: a malformed slug
     # is a local error and must not cost a round trip or a credential.
     owner, name = _split_slug(slug)
-    client = _build_client(github_token, client_factory)
-    if _lookup_repository(client, repo_url, owner, name):
+    if gateway.exists(repo_url, owner, name):
         raise RepositoryInaccessibleError(repo_url)
     return RepositoryPlan(
         needs_creation=True,
         slug=slug,
         owner=owner,
         name=name,
-        client=client,
     )
-
-
-def _lookup_repository(
-    client: github3.GitHub,
-    repo_url: str,
-    owner: str,
-    name: str,
-) -> object | None:
-    """Return the GitHub repository *owner*/*name*, or ``None`` when absent."""
-    try:
-        return client.repository(owner, name)
-    except github3_exceptions.NotFoundError:
-        return None
-    except (
-        github3_exceptions.AuthenticationFailed,
-        github3_exceptions.ForbiddenError,
-    ) as error:
-        raise GitHubAuthenticationError from error
-    except github3_exceptions.GitHubException as error:
-        raise RepositoryUnreachableError(repo_url) from error
 
 
 def ensure_repository_exists(
     plan: RepositoryPlan,
-    github_token: str | None,
-    client_factory: typ.Callable[[str | None], github3.GitHub] | None,
+    gateway: RepositoryAccess,
     confirmer: typ.Callable[[str], bool],
 ) -> None:
     """Create the GitHub repository described by *plan*.
@@ -214,10 +191,10 @@ def ensure_repository_exists(
     and nothing is created until the prompt is accepted.
     """
     slug = _require_repository_slug(plan.slug)
-    client = plan.client or _build_client(github_token, client_factory)
+    gateway.authenticate()
     _confirm_repository_creation(slug, confirmer)
     owner, name = _require_repository_identity(plan)
-    _create_repository(client, owner, name)
+    gateway.create(owner, name)
 
 
 def _require_repository_slug(slug: str | None) -> str:

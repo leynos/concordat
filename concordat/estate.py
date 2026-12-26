@@ -12,7 +12,7 @@ from __future__ import annotations
 import typing as typ
 from pathlib import Path
 
-from . import estate_repository, xdg
+from . import estate_github, estate_repository, xdg
 
 # Configuration persistence and migration live in `estate_config`; these names
 # are imported so `concordat.estate` stays the public façade. Names used only
@@ -119,9 +119,6 @@ from .estate_repository import (
 )
 from .platform_standards import parse_github_slug
 
-if typ.TYPE_CHECKING:
-    import github3
-
 
 def list_enrolled_repositories(
     alias: str | None = None,
@@ -151,7 +148,7 @@ def init_estate(
     github_token: str | None = None,
     template_root: Path | None = None,
     confirm: typ.Callable[[str], bool] | None = None,
-    client_factory: typ.Callable[[str | None], github3.GitHub] | None = None,
+    client_factory: estate_github.ClientFactory | None = None,
     config_path: Path | None = None,
 ) -> EstateRecord:
     """Initialise an estate repository from the bundled template."""
@@ -168,20 +165,18 @@ def init_estate(
         config_path,
         estate_owner,
     )
-    records = load_estates(resolved_config_path)
-    if alias in records:
+    if alias in load_estates(resolved_config_path):
         raise DuplicateEstateAliasError(alias)
+    gateway = estate_github.RepositoryGateway(github_token, client_factory)
     repository_plan = estate_repository.prepare_repository(
         repo_url,
         slug,
-        github_token,
-        client_factory,
+        gateway,
     )
     if repository_plan.needs_creation:
         estate_repository.ensure_repository_exists(
             repository_plan,
-            github_token,
-            client_factory,
+            gateway,
             confirmer,
         )
 
