@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 import typing as typ
 
+from .checkout_reader import within_checkout
 from .gate_scope_matrix import fill
 from .gate_scope_workflow_model import Place, StepRun, places, step_runs
 from .interrogate_invocation import lex_segments
@@ -28,10 +29,12 @@ from .test_parallelism_commands import (
     Where,
     uses_in,
 )
+from .test_parallelism_files import read_config
 from .test_parallelism_make import distinct
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
+    import pathlib
 
     from .checkout_reader import WorkflowFile
 
@@ -69,13 +72,45 @@ def _raw_step(place: Place, run: StepRun) -> object:
     return steps[int(matched.group(1)) - 1]
 
 
+class _Settings(typ.NamedTuple):
+    """Cache tool settings by the working directory selected by Actions."""
+
+    root: pathlib.Path
+    cache: dict[pathlib.Path, Config]
+    problems: list[str]
+
+    def for_step(self, run: StepRun) -> Config:
+        """Look up the nearest configuration without leaving the checkout."""
+        path = self.root / (run.directory or ".")
+        if not within_checkout(self.root, path, "read-test-settings"):
+            self.problems.append(f"{run.source}: cannot resolve working directory")
+            return Config(pytest_parallel=False, pylint_jobs=False)
+        directory = path.resolve()
+        names = (
+            "pytest.ini",
+            ".pytest.ini",
+            "pytest.toml",
+            ".pytest.toml",
+            "pyproject.toml",
+            "setup.cfg",
+            "tox.ini",
+        )
+        while directory != self.root and not any(
+            (directory / name).is_file() for name in names
+        ):
+            directory = directory.parent
+        if directory not in self.cache:
+            self.cache[directory] = read_config(directory, self.problems)
+        return self.cache[directory]
+
+
 class _Context(typ.NamedTuple):
     """One workflow job or action in one matrix combination."""
 
     workflow: WorkflowFile
     place: Place
     combination: dict[str, object]
-    config: Config
+    config: _Settings
     problems: list[str]
 
 
@@ -140,13 +175,13 @@ def _step_uses(context: _Context, run: StepRun) -> list[Use]:
     segments = _segments(run, where.source, context.problems)
     addopts = env.get("PYTEST_ADDOPTS", "")
     return [
-        *uses_in(segments, where, context.config, addopts),
+        *uses_in(segments, where, context.config.for_step(run), addopts),
         *_serial_environment(env, where, segments),
     ]
 
 
 def _place_uses(
-    workflow: WorkflowFile, place: Place, config: Config, problems: list[str]
+    workflow: WorkflowFile, place: Place, config: _Settings, problems: list[str]
 ) -> list[Use]:
     """Return the uses in one job or action, once per matrix combination."""
     if place.combinations is None:
@@ -168,7 +203,7 @@ def _place_uses(
 
 
 def workflow_uses(
-    files: cabc.Iterable[WorkflowFile], config: Config, problems: list[str]
+    files: cabc.Iterable[WorkflowFile], root: pathlib.Path, problems: list[str]
 ) -> list[Use]:
     """Return the test and lint commands in every workflow and action given.
 
@@ -178,6 +213,7 @@ def workflow_uses(
         One entry per recognised command, deduplicated.
     """
     found: list[Use] = []
+    config = _Settings(root, {}, problems)
     for workflow in files:
         if workflow["error"] is not None:
             problems.append(f"{workflow['path']}: {workflow['error']}")

@@ -23,7 +23,7 @@ import typing as typ
 
 from .interrogate_invocation import lex_segments
 from .make_commands import blank_references
-from .makefile_expansion import Assignments, expand_readings, joined
+from .makefile_expansion import Assignments, expand, expand_readings, joined
 from .test_parallelism_commands import RUNS_TESTS, Config, Use, Where, uses_in
 
 if typ.TYPE_CHECKING:
@@ -190,6 +190,18 @@ def _is_conditional(variable: MakeVariable) -> bool:
     return bool(conditions) or bool(variable.get("define_block", False))
 
 
+def _assign_immediate(
+    values: dict[str, str], unknown: set[str], name: str, raw: str
+) -> None:
+    """Freeze the value before any following assignment can affect it."""
+    known = {key: value for key, value in values.items() if key not in unknown}
+    frozen = expand(raw, known)
+    if frozen.is_resolved:
+        values[name] = frozen.text
+    else:
+        unknown.add(name)
+
+
 def _assign(values: dict[str, str], unknown: set[str], variable: MakeVariable) -> None:
     """Fold one assignment into *values*, or mark its name as having no value."""
     name = str(variable.get("name", ""))
@@ -197,6 +209,8 @@ def _assign(values: dict[str, str], unknown: set[str], variable: MakeVariable) -
     raw = joined(str(variable.get("raw_value", ""))).replace("\\#", "#")
     if _is_conditional(variable) or operator_ == "!=":
         unknown.add(name)
+    elif operator_ in {":=", "::="}:
+        _assign_immediate(values, unknown, name, raw)
     elif operator_ == "?=":
         values.setdefault(name, raw)
     elif operator_ == "+=":

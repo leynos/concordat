@@ -25,6 +25,7 @@ from .dependency_family_coverage import mapping
 from .fs_probe import probe_file
 from .nested_cargo import read_toml
 from .nested_cargo_spawn import MAX_BYTES, SKIPPED_DIRECTORIES
+from .rust_source import mask_literals
 from .test_parallelism_commands import (
     KIND_SERIAL_LANE,
     SERIAL,
@@ -327,9 +328,9 @@ def _serial_keys(lines: list[str]) -> tuple[int, list[SerialKey]]:
     """Return the count of unkeyed `#[serial]` and each keyed one with its reason."""
     unkeyed = 0
     keyed: list[SerialKey] = []
-    for number, line in enumerate(lines, start=1):
-        if line.lstrip().startswith("//"):
-            continue
+    # Match only code, but keep the original comments for the reason window.
+    code = mask_literals("\n".join(lines))
+    for number, line in enumerate(code.splitlines(), start=1):
         keys = [
             (matched.group("key") or "").strip()
             for matched in _SERIAL_ATTRIBUTE.finditer(line)

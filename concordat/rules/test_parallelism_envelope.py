@@ -130,7 +130,7 @@ def build_test_parallelism_envelope(
     uses: list[Use] = []
     if has_makefile:
         uses.extend(makefile_uses(Reader(checkout, root, inspect, problems), config))
-    uses.extend(workflow_uses(workflows, config, problems))
+    uses.extend(workflow_uses(workflows, root, problems))
     if within_checkout(root, checkout / NEXTEST_CONFIG, OPERATION_READ_NEXTEST):
         uses.extend(nextest_uses(checkout, problems))
     return {
