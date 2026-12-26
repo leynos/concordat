@@ -368,20 +368,22 @@ class _Walk:
         reader: MakefileReader,
     ) -> list[Prepared]:
         """Walk the one plain rule of a target, or report that it is not read."""
-        if len(rules) != 1 or not is_plain_rule(rules[0]):
+        recipes = [rule for rule in rules if rule["recipes"]]
+        if len(recipes) > 1 or not all(map(is_plain_rule, rules)):
             reason = f"target {name} has several or conditional rules"
             return self._unreadable(name, rules, reason, reader)
-        rule = rules[0]
-        names = reader.plain_prerequisites(rule)
-        if names is None:
+        dependencies = reader.dependencies(rules)
+        if dependencies is None:
             reason = f"a prerequisite of {name} is not a plain name"
             return self._unreadable(name, rules, reason, reader)
-        # Siblings are unordered: each prerequisite sees only what ran before
-        # the rule, and the recipe sees all of them.
         produced: list[Prepared] = []
-        for needed in names:
-            produced.extend(self.target(needed, visible, reader))
-        for recipe in rule["recipes"]:
+        for needed, normal in dependencies.items():
+            # Walk order-only targets for their own passes, without using
+            # them as evidence that this target has been warmed.
+            preparations = self.target(needed, visible, reader)
+            if normal:
+                produced.extend(preparations)
+        for recipe in recipes[0]["recipes"] if recipes else []:
             produced.extend(self._line(recipe, (*visible, *produced), reader))
         return produced
 

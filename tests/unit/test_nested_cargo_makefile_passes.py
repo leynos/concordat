@@ -748,3 +748,33 @@ def test_guarded_prerequisite_can_prepare_a_later_pass(
         CARGO_TEST,
     )
     assert statuses(tmp_path)[-1][1] == expected
+
+
+@pytest.mark.parametrize(
+    ("prerequisite", "expected"),
+    [("warm", "compiled"), ("| warm", "unprepared")],
+)
+def test_shared_prerequisites_are_not_a_second_recipe(
+    tmp_path: pathlib.Path, prerequisite: str, expected: str
+) -> None:
+    """An order-only dependency orders recipes without certifying a warm-up."""
+    checkout(
+        tmp_path,
+        ".PHONY: test a b warm\n"
+        f"a b: {prerequisite}\n"
+        "warm:\n\tcargo test --no-run\n"
+        "a:\n\tcargo test\n"
+        "test: a\n",
+        CARGO_TEST,
+    )
+    assert [status for _, status in statuses(tmp_path)] == [expected]
+
+
+def test_multiple_double_colon_recipes_remain_indeterminate(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Double-colon clauses are independent even if one only adds prerequisites."""
+    checkout(
+        tmp_path, "test:: warm\ntest::\n\tcargo test\nwarm:\n\tcargo test --no-run\n"
+    )
+    assert [status for _, status in statuses(tmp_path)] == ["indeterminate"]

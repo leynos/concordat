@@ -214,6 +214,19 @@ class MakefileReader:
             names.extend(readings[0].text.split())
         return names
 
+    def dependencies(self, rules: list[MakeRule]) -> dict[str, bool] | None:
+        """Merge plain prerequisites, giving normal edges priority over order-only."""
+        result: dict[str, bool] = {}
+        for rule in rules:
+            names = self.plain_prerequisites(rule)
+            if names is None or names.count("|") > 1:
+                return None
+            split = names.index("|") if "|" in names else len(names)
+            result.update(dict.fromkeys(names[:split], True))
+            for name in names[split + 1 :]:
+                result.setdefault(name, False)
+        return result
+
     def rules_prepare(self, rules: list[MakeRule]) -> bool:
         """Return whether the rules of one target prepare, read as a unit.
 

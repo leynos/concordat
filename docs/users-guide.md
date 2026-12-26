@@ -1149,8 +1149,10 @@ detecting a cold build afterwards. It reports:
   exists only inside the suite, under the harness's own timeout, is a warning
   whatever `severity` says. An unresolved argument can hide `--no-run` even
   when both commands use the same variable. A guarded prerequisite may also
-  have prepared the build. The reader reports those cases as indeterminate. The
-  package README lists the exact forms the reader models.
+  have prepared the build. The reader reports those cases as indeterminate. A
+  plain prerequisite-only rule can share a target with a recipe. An order-only
+  prerequisite orders commands without certifying preparation. The package
+  README lists the exact forms the reader models.
 - **EN-001** (indeterminate): a compiling command sets its target from a value
   the reader cannot follow, such as a function in another file, or a file could
   not be decoded. The rule says it does not know rather than guessing.
