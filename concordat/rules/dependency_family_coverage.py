@@ -1,24 +1,78 @@
 """Read how Dependabot's configuration treats a published package.
 
-The coverage fact answers three questions for one package in one directory:
+The coverage fact answers four questions for one package in one directory:
 which `updates` entry covers the directory, which group takes the package first
-(document order is part of the configuration's meaning, so a narrow group must
-precede a catch-all), whether an `ignore` rule names it, and which
-multi-ecosystem group, if any, the entry joins for it. Python names are
-compared in their PEP 503 form, as Dependabot does for pip and uv.
+for each update class (document order is part of the configuration's meaning,
+so a narrow group must precede a catch-all), whether an `ignore` rule protects
+it, and which multi-ecosystem group, if any, the entry joins for it. Python
+names are compared in their PEP 503 form, as Dependabot does for pip and uv.
+
+`update-types` is evaluated per class because Dependabot files a pre-1.0 Cargo
+`0.y` bump as a major update while the same transition is a minor update for a
+Python project. A group that takes only minor and patch updates does not take
+the bump that can break the family.
+
+Dependabot builds one job per `updates` entry. When several entries cover a
+declaration's applicable directories, the grouping facts of every job that can
+update the package are recorded, not only one handling entry: a job that joins
+a multi-ecosystem group runs only that group over the dependencies its
+`patterns` take, and an entry that ignores the package skips it for the classes
+it lists. Grouping is therefore judged for every job, so a grouped member job
+cannot hide an ungrouped workspace-root job that can split the family. Because
+each job applies its own `ignore` rules, a package is held back for an update
+class only when every job that reaches it ignores it for that class; the fact
+records that answer per class.
 """
 
 from __future__ import annotations
 
-import fnmatch
 import pathlib
-import re
 import typing as typ
+
+from .dependency_family_branch_scope import (
+    entry_covers,
+    has_unknown_branch_entry,
+)
+from .dependency_family_group_matching import (
+    GroupMatch,
+    _covering_directory,
+    _first_group,
+    _matching_groups,
+    _MatchQuery,
+    _multi_ecosystem_match,
+    _multi_group,
+    _MultiTarget,
+    _narrow_for_type,
+)
+from .dependency_family_ignores import IgnoreRule, ignore_rules, is_ignored
+from .dependency_family_shapes import mapping as mapping
+from .dependency_family_shapes import normalise as normalise
+from .dependency_family_shapes import sequence as sequence
+from .dependency_family_update_types import (
+    UPDATE_TYPES,
+    breaking_update_type,
+)
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
     from .dependabot_envelope import ConfigFile
+
+
+class JobCoverage(typ.TypedDict):
+    """One covering Dependabot job's grouping and ignore facts.
+
+    A job is one `updates` entry. A declaration can be reached by several jobs
+    (for example a workspace member and its workspace root), and each job
+    selects groups and applies ignore rules independently, so the policy needs
+    every job's facts for the update classes.
+    """
+
+    entry: int
+    ignored_by_update_type: dict[str, bool]
+    by_update_type: dict[str, GroupMatch | None]
+    matching_narrow_by_update_type: dict[str, list[GroupMatch]]
+    multi_group: str | None
 
 
 class Coverage(typ.TypedDict):
@@ -30,99 +84,24 @@ class Coverage(typ.TypedDict):
     matching: list[str]
     matching_narrow: list[str]
     ignored: bool
+    held_back_by_breaking: bool
+    held_back_by_update_type: dict[str, bool]
     multi_group: str | None
     reason: str | None
-
-
-def mapping(value: object) -> dict[str, object] | None:
-    """Return *value* as a string-keyed mapping, or None when it is not one."""
-    return typ.cast("dict[str, object]", value) if isinstance(value, dict) else None
-
-
-def sequence(value: object) -> list[object] | None:
-    """Return *value* as a list, or None when it is not one."""
-    return typ.cast("list[object]", value) if isinstance(value, list) else None
-
-
-def normalise(name: str) -> str:
-    """Return a Python package name in its comparison form (PEP 503)."""
-    return re.sub(r"[-_.]+", "-", name).lower()
-
-
-def _directory_matches(pattern: str, directory: str) -> bool:
-    """Return whether a Dependabot directory glob covers *directory*.
-
-    `*` stays within one path segment and `**` spans segments, as Dependabot
-    reads them; a leading or trailing slash is optional in the configuration.
-
-    Returns
-    -------
-    bool
-        Whether the glob covers the directory.
-    """
-    wanted = "/" + directory.strip("/")
-    glob = "/" + pattern.strip("/")
-    tokens = {"**/": "(?:.*/)?", "**": ".*", "*": "[^/]*"}
-    regex = "".join(
-        tokens.get(part, re.escape(part)) for part in re.split(r"(\*\*/|\*\*|\*)", glob)
-    )
-    return re.fullmatch(regex, wanted) is not None
-
-
-def _entry_directories(entry: dict[str, object]) -> list[str]:
-    """Return the directories one `updates` entry lists."""
-    listed = sequence(entry.get("directories"))
-    if listed is not None:
-        return [str(item) for item in listed]
-    single = entry.get("directory")
-    return [str(single)] if single is not None else []
-
-
-def _group_takes(group: dict[str, object], package: str) -> bool:
-    """Return whether *group* takes a version update of *package*."""
-    if group.get("applies-to", "version-updates") != "version-updates":
-        return False
-    patterns = sequence(group.get("patterns"))
-    if patterns is None:
-        return False
-    excluded = sequence(group.get("exclude-patterns")) or []
-    excludes = [str(item) for item in excluded]
-    if any(fnmatch.fnmatchcase(package, pattern) for pattern in excludes):
-        return False
-    return any(fnmatch.fnmatchcase(package, str(pattern)) for pattern in patterns)
-
-
-def _ignore_names(entry: dict[str, object]) -> list[str]:
-    """Return the `dependency-name` values of an entry's `ignore` rules."""
-    names = (
-        (mapping(rule) or {}).get("dependency-name")
-        for rule in sequence(entry.get("ignore")) or []
-    )
-    return [name for name in names if isinstance(name, str)]
-
-
-def is_ignored(entry: dict[str, object], package: str, *, python: bool) -> bool:
-    """Return whether an `ignore` rule of *entry* names *package*.
-
-    Dependabot reads `dependency-name` as a pattern in which `*` spans any
-    characters, and compares Python names in their normalised form.
-
-    Returns
-    -------
-    bool
-        Whether a rule's name or pattern covers the package.
-    """
-    return any(
-        fnmatch.fnmatchcase(package, normalise(name) if python else name)
-        for name in _ignore_names(entry)
-    )
+    by_update_type: dict[str, GroupMatch | None]
+    matching_narrow_by_update_type: dict[str, list[GroupMatch]]
+    breaking_update_type: str | None
+    multi_ecosystem_group: GroupMatch | None
+    jobs: list[JobCoverage]
 
 
 def directories_of(manifest: str) -> list[str]:
     """Return a manifest's directory and each ancestor, as Dependabot directories.
 
     A workspace member is updated through its workspace root, so a covering
-    entry for an ancestor directory covers the member too.
+    entry for an ancestor directory covers the member too. The Cargo caller
+    narrows this list to ancestors whose workspace actually lists the member;
+    this function supplies the unfiltered chain.
 
     Returns
     -------
@@ -134,59 +113,182 @@ def directories_of(manifest: str) -> list[str]:
     return ["/" + str(item).strip("./") if str(item) != "." else "/" for item in chain]
 
 
-def _missing_coverage(reason: str) -> Coverage:
-    """Return the coverage fact for a package no group configuration reaches."""
-    return {
-        "entry": None,
-        "group": None,
-        "catch_all": False,
-        "matching": [],
-        "matching_narrow": [],
-        "ignored": False,
-        "multi_group": None,
-        "reason": reason,
-    }
+_PRODUCTION_GROUPS: typ.Final = frozenset({
+    "default",
+    "install_requires",
+    "dependencies",
+})
 
 
-def _entry_covers(entry: object, ecosystem: str, directory: str) -> bool:
-    """Return whether an `updates` entry updates *ecosystem* in *directory*."""
-    table = mapping(entry)
-    return (
-        table is not None
-        and table.get("package-ecosystem") == ecosystem
-        and any(_directory_matches(p, directory) for p in _entry_directories(table))
-    )
+class Target(typ.NamedTuple):
+    """The published package one declaration is matched as.
+
+    `version` is the resolved or declared representative release, which
+    identifies the update class that can break the current line, and `kind` is
+    the dependency type Dependabot reads for the declaration, which a group's
+    `dependency-type` filters on. Either may be unknown.
+    """
+
+    package: str
+    version: str | None = None
+    kind: str | None = None
+
+
+class CoverageContext(typ.NamedTuple):
+    """The Dependabot configuration and audited branch one lookup reads.
+
+    Configuration and branch travel together through every coverage fact, so
+    they are held as one value rather than passed beside each other.
+    """
+
+    config: ConfigFile | None
+    branch: str | None = None
+
+
+def declaration_type(ecosystem: str, section: str) -> str | None:
+    """Return the dependency type one manifest section records for pip.
+
+    Dependabot decides a pip dependency's type from the group its parser
+    recorded, and its production check names only `default`, `install_requires`
+    and `dependencies`. A PEP 621 runtime dependency is therefore production,
+    while a dependency-group entry, whose group is its own name, is
+    development. `build-system.requires` is not a production group either.
+
+    An optional dependency is read as Dependabot's implementation reads it:
+    `optional-dependencies` members are recorded under their extra's name, and
+    the pip production check treats `default`, `install_requires` and
+    `dependencies` as production groups, so an extra named any of those is
+    production and every other extra is development. The documentation calls
+    all optional dependencies production, and that disagreement is an open bug
+    (dependabot-core#10606); until it is fixed, the implementation is what the
+    service does.
+
+    This is the per-section input to the collector's project-wide effective
+    kind: Dependabot merges a package's requirements in one project into one
+    dependency whose groups are the union, so the collector applies production
+    to every declaration of a package that is production anywhere in the
+    project. Cargo and uv groups do not support `dependency-type` grouping, so
+    those declarations match any group.
+
+    Returns
+    -------
+    str | None
+        ``production``, ``development``, or None for an ecosystem whose groups
+        do not filter by type.
+    """
+    if ecosystem != "pip":
+        return None
+    name = section.split(":", 1)[0]
+    extra = section.split(":", 1)[1] if ":" in section else None
+    if name == "dependencies" or extra in _PRODUCTION_GROUPS:
+        return "production"
+    return "development"
 
 
 def coverage(
-    config: ConfigFile | None,
+    context: CoverageContext,
     ecosystem: str,
     directories: cabc.Sequence[str],
-    package: str,
+    target: Target,
 ) -> Coverage:
     """Return how Dependabot's configuration treats one published package.
+
+    Parameters
+    ----------
+    context:
+        The decoded Dependabot configuration or None, and the branch under
+        audit used to compare each entry's `target-branch` (None when the
+        checkout's branch cannot be established).
+    ecosystem:
+        The declaration's ecosystem, which selects the entry.
+    directories:
+        The directories that may cover the manifest, nearest first.
+    target:
+        The published package name Dependabot matches, the resolved or
+        declared representative version, and the dependency type it reads for
+        the declaration.
 
     Returns
     -------
     Coverage
-        The covering entry, the first group that takes the package, whether
-        that group is a catch-all, and whether an `ignore` rule names it; or
-        the reason none could be established.
+        The covering entry, the group that takes the package for each update
+        class, whether the first group is a catch-all, ignore-rule protection,
+        and the reason when none could be established.
     """
+    config, branch = context
+    breaking = breaking_update_type(ecosystem, target.version)
     if config is None or config["error"] is not None:
-        return _missing_coverage("no decodable Dependabot configuration")
+        return _missing_coverage("no decodable Dependabot configuration", breaking)
     updates = sequence((mapping(config["parsed"]) or {}).get("updates"))
     if updates is None:
-        return _missing_coverage("the Dependabot configuration has no updates")
+        return _missing_coverage(
+            "the Dependabot configuration has no updates", breaking
+        )
     python = ecosystem in {"pip", "uv"}
-    covering = _covering_entries(updates, ecosystem, directories)
+    if has_unknown_branch_entry(updates, ecosystem, directories, branch):
+        return _missing_coverage(
+            f"the audited branch is unknown, so a target-branch {ecosystem} "
+            f"entry covering {directories[0]} cannot be compared",
+            breaking,
+        )
+    covering = _covering_entries(updates, ecosystem, directories, branch)
     if not covering:
-        return _missing_coverage(f"no {ecosystem} entry covers {directories[0]}")
-    index, table = _handling_entry(config, covering, package, python=python)
+        return _missing_coverage(
+            f"no {ecosystem} entry covers {directories[0]}", breaking
+        )
+    query = _EntryQuery(ecosystem, directories, target, breaking, None)
+    jobs = _job_facts(config, covering, query)
+    held_back = _held_back_by_update_type(jobs)
+    index, table = _handling_entry(config, covering, target.package, python=python)
     return {
-        **_entry_coverage(config, index, table, package),
-        "ignored": _is_held_back(config, covering, package, python=python),
-        "multi_group": _multi_group(config, table, package, python=python),
+        **_entry_coverage(config, index, table, query),
+        "ignored": _is_held_back(config, covering, target.package, python=python),
+        "held_back_by_breaking": (breaking is not None and held_back[breaking]),
+        "held_back_by_update_type": held_back,
+        "jobs": jobs,
+    }
+
+
+def _ignores_class(rules: list[IgnoreRule], update_type: str) -> bool:
+    """Return whether a job's matching `ignore` rules hold back *update_type*.
+
+    A rule with no `update-types` covers every class. A rule that also lists
+    `versions` is partial evidence: it ignores only the versions it names, so
+    it does not establish that the whole class is held back.
+
+    Returns
+    -------
+    bool
+        Whether one non-partial rule names the package and covers the class.
+    """
+    return any(
+        rule["partial"] is False
+        and (not rule["update_types"] or update_type in rule["update_types"])
+        for rule in rules
+    )
+
+
+def _held_back_by_update_type(jobs: list[JobCoverage]) -> dict[str, bool]:
+    """Return whether every job that reaches *package* ignores it per class.
+
+    Dependabot builds one job per covering entry and each job applies its own
+    `ignore` rules. The relevant jobs are the same ones the grouping facts
+    record: a job that can update a member, including through an entry-level
+    group on a multi-ecosystem entry, prevents the member from being reported
+    held back. A member is held back for a class only when every relevant job
+    ignores it for that class.
+
+    Returns
+    -------
+    dict[str, bool]
+        One answer per update class, false when the package is not in any
+        job's scope.
+    """
+    if not jobs:
+        return dict.fromkeys(UPDATE_TYPES, False)
+    return {
+        update_type: all(job["ignored_by_update_type"][update_type] for job in jobs)
+        for update_type in UPDATE_TYPES
     }
 
 
@@ -212,25 +314,59 @@ def _is_held_back(
     return any(is_ignored(entry, package, python=python) for _, entry in covering)
 
 
+def _empty_types() -> dict[str, GroupMatch | None]:
+    """Return a per-update-class map with every class unclaimed."""
+    return dict.fromkeys(UPDATE_TYPES)
+
+
+def _missing_coverage(reason: str, breaking: str | None) -> Coverage:
+    """Return the coverage fact for a package no group configuration reaches."""
+    return {
+        "entry": None,
+        "group": None,
+        "catch_all": False,
+        "matching": [],
+        "matching_narrow": [],
+        "ignored": False,
+        "held_back_by_breaking": False,
+        "held_back_by_update_type": dict.fromkeys(UPDATE_TYPES, False),
+        "multi_group": None,
+        "reason": reason,
+        "by_update_type": _empty_types(),
+        "matching_narrow_by_update_type": {kind: [] for kind in UPDATE_TYPES},
+        "breaking_update_type": breaking,
+        "multi_ecosystem_group": None,
+        "jobs": [],
+    }
+
+
 def _covering_entries(
-    updates: list[object], ecosystem: str, directories: cabc.Sequence[str]
+    updates: list[object],
+    ecosystem: str,
+    directories: cabc.Sequence[str],
+    branch: str | None = None,
 ) -> list[tuple[int, dict[str, object]]]:
-    """Return the entries covering the nearest directory that any entry covers.
+    """Return every entry covering any applicable directory, without duplicates.
+
+    A workspace member can be reached by a job for the member directory and a
+    job for its workspace root, both of which may update the same dependency;
+    the nearest job must not hide the other from holdback checks. Iterating
+    the entries once also keeps a single entry whose globs match several
+    directories from being counted twice.
 
     Returns
     -------
     list[tuple[int, dict[str, object]]]
         Index and entry, in document order; empty when none covers a directory.
     """
-    for directory in directories:
-        found = [
-            (index, typ.cast("dict[str, object]", entry))
-            for index, entry in enumerate(updates)
-            if _entry_covers(entry, ecosystem, directory)
-        ]
-        if found:
-            return found
-    return []
+    return [
+        (index, typ.cast("dict[str, object]", entry))
+        for index, entry in enumerate(updates)
+        if any(
+            entry_covers(entry, ecosystem, directory, branch)
+            for directory in directories
+        )
+    ]
 
 
 def _handling_entry(
@@ -268,66 +404,157 @@ def _processes(
     return not is_ignored(entry, package, python=python)
 
 
-def _joined_group(config: ConfigFile, entry: dict[str, object]) -> str | None:
-    """Return the defined multi-ecosystem group *entry* names, if any."""
-    name = entry.get("multi-ecosystem-group")
-    defined = mapping((mapping(config["parsed"]) or {}).get("multi-ecosystem-groups"))
-    if defined is None or not isinstance(name, str):
-        return None
-    return name if name in defined else None
+class _EntryQuery(typ.NamedTuple):
+    """The declaration facts one covering entry is judged against."""
+
+    ecosystem: str
+    directories: cabc.Sequence[str]
+    target: Target
+    breaking: str | None
+    multi: GroupMatch | None
 
 
-def _multi_group(
-    config: ConfigFile, entry: dict[str, object], package: str, *, python: bool
-) -> str | None:
-    """Return the multi-ecosystem group *entry* joins for *package*, if any.
+def _type_maps(
+    config: ConfigFile,
+    index: int,
+    entry: dict[str, object],
+    query: _EntryQuery,
+) -> tuple[dict[str, GroupMatch | None], dict[str, list[GroupMatch]]]:
+    """Return the group that takes each update class and the narrow matches."""
+    order = config["group_order"][index] if index < len(config["group_order"]) else None
+    directory = _covering_directory(entry, query.directories)
+    bodies = {
+        name: table
+        for name, raw in (mapping(entry.get("groups")) or {}).items()
+        if (table := mapping(raw)) is not None
+    }
+    by_type: dict[str, GroupMatch | None] = {}
+    narrow_by_type: dict[str, list[GroupMatch]] = {}
+    for update_type in UPDATE_TYPES:
+        match = _MatchQuery(
+            order,
+            bodies,
+            query.target.package,
+            update_type,
+            index,
+            directory,
+            query.target.kind,
+        )
+        by_type[update_type] = _first_group(match) or query.multi
+        narrow_by_type[update_type] = _narrow_for_type(match, query.multi)
+    return by_type, narrow_by_type
 
-    Dependabot folds the updates of every entry that names one group into a
-    single pull request, so the name is a fact only when the whole chain holds:
-    the entry names a group the file defines at the top level, and the entry's
-    `patterns` take the package. A named but undefined group, or patterns that
-    miss the package, leave it outside the group.
+
+def _job_coverage(
+    config: ConfigFile,
+    index: int,
+    entry: dict[str, object],
+    query: _EntryQuery,
+) -> JobCoverage:
+    """Return one covering job's grouping and ignore facts for a declaration.
 
     Returns
     -------
-    str | None
-        The group name, or None when the package is not in a defined group.
+    JobCoverage
+        The job's selected groups, narrow matches and multi-ecosystem group
+        for each update class, plus whether this job ignores the package per
+        class.
     """
-    name = _joined_group(config, entry)
-    if name is None:
-        return None
-    wanted = normalise(package) if python else package
-    patterns = [str(pattern) for pattern in sequence(entry.get("patterns")) or []]
-    comparable = [normalise(pattern) if python else pattern for pattern in patterns]
-    taken = any(fnmatch.fnmatchcase(wanted, pattern) for pattern in comparable)
-    return name if taken else None
+    facts = _entry_coverage(config, index, entry, query)
+    rules = ignore_rules(
+        entry,
+        query.target.package,
+        python=query.ecosystem in {"pip", "uv"},
+    )
+    return {
+        "entry": index,
+        "ignored_by_update_type": {
+            update_type: _ignores_class(rules, update_type)
+            for update_type in UPDATE_TYPES
+        },
+        "by_update_type": facts["by_update_type"],
+        "matching_narrow_by_update_type": facts["matching_narrow_by_update_type"],
+        "multi_group": facts["multi_group"],
+    }
 
 
-def _matching_groups(
-    groups: dict[str, object] | None, order: list[str] | None, package: str
-) -> tuple[list[str], list[str]]:
-    """Return the groups that take *package*, and those that are not catch-alls."""
-    matching: list[str] = []
-    narrow: list[str] = []
-    for name in order or []:
-        group = mapping((groups or {}).get(name))
-        if group is None or not _group_takes(group, package):
-            continue
-        matching.append(name)
-        if group.get("patterns") != ["*"]:
-            narrow.append(name)
-    return matching, narrow
+def _job_may_update(entry: dict[str, object], job: JobCoverage) -> bool:
+    """Return whether a covering entry's job can update the package at all.
+
+    A plain entry always attempts every dependency in its directories. An
+    entry that joins a multi-ecosystem group runs only dependencies its
+    patterns take, or one its entry-level groups take; a job that does neither
+    cannot update the package and is not relevant to a family finding.
+
+    Returns
+    -------
+    bool
+        Whether the job can select or update the package in some class.
+    """
+    if entry.get("multi-ecosystem-group") is None:
+        return True
+    return job["multi_group"] is not None or any(
+        match is not None for match in job["by_update_type"].values()
+    )
+
+
+def _job_facts(
+    config: ConfigFile,
+    covering: list[tuple[int, dict[str, object]]],
+    query: _EntryQuery,
+) -> list[JobCoverage]:
+    """Return the grouping facts of every covering job that can reach a package.
+
+    Returns
+    -------
+    list[JobCoverage]
+        One fact per relevant covering entry, in document order. A
+        multi-ecosystem entry whose patterns miss the package is kept when its
+        entry-level groups still take it, because the policy compares every
+        job's selection rather than one handling entry.
+    """
+    jobs = [_job_coverage(config, index, entry, query) for index, entry in covering]
+    return [
+        job
+        for (_, entry), job in zip(covering, jobs, strict=True)
+        if _job_may_update(entry, job)
+    ]
 
 
 def _entry_coverage(
     config: ConfigFile,
     index: int,
     entry: dict[str, object],
-    package: str,
+    query: _EntryQuery,
 ) -> Coverage:
-    """Return the group coverage of *package* in one covering entry."""
+    """Return the group coverage of a package in one covering entry.
+
+    Returns
+    -------
+    Coverage
+        The coverage fields for the entry, without the cross-entry `ignored`
+        fact.
+    """
     order = config["group_order"][index] if index < len(config["group_order"]) else None
-    matching, narrow = _matching_groups(mapping(entry.get("groups")), order, package)
+    matching, narrow, _ = _matching_groups(
+        mapping(entry.get("groups")),
+        order,
+        query.target.package,
+        query.target.kind,
+    )
+    directory = _covering_directory(entry, query.directories)
+    multi = _multi_ecosystem_match(
+        config,
+        index,
+        entry,
+        _MultiTarget(
+            directory,
+            query.target.package,
+            query.ecosystem in {"pip", "uv"},
+        ),
+    )
+    query = query._replace(multi=multi)
+    by_type, narrow_by_type = _type_maps(config, index, entry, query)
     first = matching[0] if matching else None
     return {
         "entry": index,
@@ -336,6 +563,13 @@ def _entry_coverage(
         "matching": matching,
         "matching_narrow": narrow,
         "ignored": False,
-        "multi_group": None,
+        "held_back_by_breaking": False,
+        "held_back_by_update_type": dict.fromkeys(UPDATE_TYPES, False),
+        "multi_group": multi["group"] if multi is not None else None,
         "reason": None,
+        "by_update_type": by_type,
+        "matching_narrow_by_update_type": narrow_by_type,
+        "breaking_update_type": query.breaking,
+        "multi_ecosystem_group": multi,
+        "jobs": [],
     }

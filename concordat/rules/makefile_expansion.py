@@ -98,6 +98,9 @@ def joined(text: str) -> str:
     return re.sub(r"\\\n[ \t]*", " ", text)
 
 
+_EAGER_OPERATORS: typ.Final = frozenset({":=", "::=", ":::="})
+
+
 def _is_plain(variable: MakeVariable, count: int) -> bool:
     """Return whether *variable* is assigned once, unconditionally, outside `define`.
 
@@ -114,6 +117,49 @@ def _is_plain(variable: MakeVariable, count: int) -> bool:
     is_shell = variable.get("operator") == "!="
     is_plain = not variable.get("define_block", False) and not has_conditions
     return count == 1 and is_plain and not is_shell
+
+
+def _references(text: str) -> set[str]:
+    """Return the variable names *text* references."""
+    return {
+        match.group(1) or match.group(2) for match in _VARIABLE_REFERENCE.finditer(text)
+    }
+
+
+def _is_eager_ahead(variable: MakeVariable, later: cabc.Collection[str]) -> bool:
+    """Return whether an eager value references a variable Make had not defined.
+
+    Make substitutes a `:=`, `::=` or `:::=` value as it reads the line, so a
+    variable defined further down the file was still empty then. Keeping the
+    raw text and expanding it against the whole file later would give the
+    variable a value Make never gave it.
+
+    Returns
+    -------
+    bool
+        True for an eager value that names a variable assigned after it.
+    """
+    if variable.get("operator") not in _EAGER_OPERATORS:
+        return False
+    return bool(_references(str(variable.get("raw_value", ""))) & set(later))
+
+
+def _value(variable: MakeVariable, later: cabc.Sequence[str]) -> str | None:
+    """Return one assignment's value, or None when Make's value is unknowable.
+
+    A lazy `=` value keeps its raw text, which the caller expands at the point
+    of use. An eager value that references a variable defined later is dropped
+    rather than replayed: the raw text would expand to something Make never
+    assigned. An eager value whose references are all already defined keeps its
+    raw text too, so a `$(if $(shell …),…)` probe still forks into readings.
+
+    Returns
+    -------
+    str | None
+        The value, or None when the assignment cannot be substituted.
+    """
+    raw = joined(str(variable.get("raw_value", ""))).replace("\\#", "#")
+    return None if _is_eager_ahead(variable, later) else raw
 
 
 class Assignments(collections.UserDict[str, str]):
@@ -149,11 +195,13 @@ def single_assignments(variables: cabc.Sequence[MakeVariable]) -> Assignments:
         Variable name to its raw value, remembering every name assigned.
     """
     names = [str(variable.get("name", "")) for variable in variables]
-    values = {
-        name: joined(str(variable.get("raw_value", ""))).replace("\\#", "#")
-        for name, variable in zip(names, variables, strict=True)
-        if _is_plain(variable, names.count(name))
-    }
+    values: dict[str, str] = {}
+    for index, (name, variable) in enumerate(zip(names, variables, strict=True)):
+        if not _is_plain(variable, names.count(name)):
+            continue
+        value = _value(variable, names[index + 1 :])
+        if value is not None:
+            values[name] = value
     return Assignments(values, names)
 
 

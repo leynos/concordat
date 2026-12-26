@@ -30,11 +30,15 @@ class EstateEntry:
     excluded:
         The operator-supplied reason this repository is skipped, or
         ``None`` when it is to be audited.
+    revision:
+        The full commit SHA to audit instead of the default-branch head,
+        or ``None`` when the sweep should resolve the head itself.
 
     """
 
     name: str
     excluded: str | None = None
+    revision: str | None = None
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -62,6 +66,10 @@ _OWNER_PATTERN: typ.Final = re.compile(
     r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$"
 )
 _REPO_NAME_PATTERN: typ.Final = re.compile(r"^(?=.*[^.])[A-Za-z0-9._-]{1,100}$")
+# A pilot must reproduce the exact tree it audited, so a pin is a full,
+# lowercase commit SHA rather than a branch, tag or abbreviated prefix. GitHub
+# still serves SHA-1 object names, so 40 hexadecimal characters is the length.
+_REVISION_PATTERN: typ.Final = re.compile(r"^[0-9a-f]{40}$")
 
 
 def _validated_identifier(
@@ -106,27 +114,52 @@ def _manifest_error(path: pathlib.Path, detail: str) -> OperationalRuleError:
     )
 
 
-def _repository_entry(item: object, path: pathlib.Path) -> EstateEntry:
-    """Decode one repository entry from an estate manifest."""
+def _entry_mapping(item: object, path: pathlib.Path) -> dict[str, object]:
+    """Return a repository entry's mapping, or refuse the manifest."""
     if not isinstance(item, dict):
         raise _manifest_error(path, f"has a non-mapping repository entry: {item!r}")
     entry = typ.cast("dict[str, object]", item)
     if "name" not in entry:
         raise _manifest_error(path, "has a repository entry missing key 'name'")
+    return entry
+
+
+def _exclusion(entry: dict[str, object], path: pathlib.Path) -> str | None:
+    """Return a repository's exclusion reason, refusing a non-string."""
     excluded = entry.get("excluded")
     # An exclusion reason is prose the ledger records verbatim. Dropping a
-    # non-string would silently un-exclude the repository and audit it, so
-    # the manifest is refused instead.
+    # non-string would silently un-exclude the repository and audit it, so the
+    # manifest is refused instead.
     if excluded is not None and not isinstance(excluded, str):
         raise _manifest_error(
             path,
             f"has a non-string exclusion reason: {excluded!r}",
         )
+    return excluded
+
+
+def _revision(entry: dict[str, object], path: pathlib.Path) -> str | None:
+    """Return a repository's pinned revision, refusing anything but a full SHA."""
+    # A pin that is not a full SHA would silently audit a different tree than
+    # the one the pilot names, so it is refused rather than coerced to text.
+    match entry.get("revision"):
+        case None:
+            return None
+        case str() as pinned if _REVISION_PATTERN.fullmatch(pinned):
+            return pinned
+        case invalid:
+            raise _manifest_error(path, f"has an invalid revision: {invalid!r}")
+
+
+def _repository_entry(item: object, path: pathlib.Path) -> EstateEntry:
+    """Decode one repository entry from an estate manifest."""
+    entry = _entry_mapping(item, path)
     return EstateEntry(
         name=_validated_identifier(
             entry["name"], _REPO_NAME_PATTERN, "repository name", path
         ),
-        excluded=excluded,
+        excluded=_exclusion(entry, path),
+        revision=_revision(entry, path),
     )
 
 

@@ -67,12 +67,22 @@ def repository(tmp_path: pathlib.Path) -> pathlib.Path:
     return tmp_path
 
 
+def _lock() -> str:
+    """Return a lock for the member's PyO3 edge, as the workspace root holds."""
+    return (
+        'version = 4\n\n[[package]]\nname = "native"\nversion = "0.1.0"\n'
+        'dependencies = ["pyo3 0.28.3"]\n\n'
+        '[[package]]\nname = "pyo3"\nversion = "0.28.3"\n'
+    )
+
+
 def test_a_listed_member_is_read_and_is_not_a_problem(
     repository: pathlib.Path,
 ) -> None:
     """The root workspace names `native`, so its PyO3 edge is a declaration."""
     _write(repository, "Cargo.toml", _workspace('["native"]'))
     _write(repository, "native/Cargo.toml", _member())
+    _write(repository, "Cargo.lock", _lock())
 
     envelope = build_dependency_family_envelope(repository)
 
@@ -133,6 +143,7 @@ def test_a_declared_workspace_root_brings_its_members_too(
     )
     _write(repository, "rust/Cargo.toml", _workspace('["native"]'))
     _write(repository, "rust/native/Cargo.toml", _member())
+    _write(repository, "rust/Cargo.lock", _lock())
 
     envelope = build_dependency_family_envelope(repository)
 
@@ -246,3 +257,185 @@ def test_a_malformed_member_entry_is_ignored_not_fatal(
     envelope = build_dependency_family_envelope(repository)
 
     assert "native/Cargo.toml" in {d["manifest"] for d in envelope["declarations"]}
+
+
+def test_an_implicit_path_dependency_member_uses_the_owning_workspace(
+    repository: pathlib.Path,
+) -> None:
+    """Cargo makes a member's path dependency a member, so the root governs it."""
+    _write(
+        repository,
+        ".concordat",
+        "language:\n  rust:\n    surfaces:\n      - path: tools/helper/Cargo.toml\n",
+    )
+    _write(repository, "Cargo.toml", _workspace('["native"]'))
+    _write(
+        repository,
+        "native/Cargo.toml",
+        _member(dependencies='helper = { path = "../tools/helper" }'),
+    )
+    _write(repository, "tools/helper/Cargo.toml", _member(name="helper"))
+    _write(
+        repository,
+        "Cargo.lock",
+        'version = 4\n\n[[package]]\nname = "helper"\nversion = "0.1.0"\n'
+        'dependencies = ["pyo3 0.28.3"]\n\n'
+        '[[package]]\nname = "pyo3"\nversion = "0.28.3"\n',
+    )
+
+    envelope = build_dependency_family_envelope(repository)
+    declared = next(
+        d
+        for d in envelope["declarations"]
+        if d["manifest"] == "tools/helper/Cargo.toml"
+    )
+
+    assert declared["resolved"]["lock"] == "Cargo.lock"
+    assert declared["resolved"]["package_id"] == "pyo3 0.28.3"
+    assert declared["coverage"]["entry"] is not None
+
+
+def test_a_member_glob_does_not_match_a_path_suffix(
+    repository: pathlib.Path,
+) -> None:
+    """`packages/*` selects `packages/demo`, not `extras/packages/demo`."""
+    _write(repository, "Cargo.toml", _workspace('["packages/*"]'))
+    _write(repository, "packages/demo/Cargo.toml", _member(name="demo"))
+    _write(repository, "extras/packages/demo/Cargo.toml", _member(name="demo"))
+
+    manifests = _manifests(repository)
+
+    assert "packages/demo/Cargo.toml" in manifests
+    assert "extras/packages/demo/Cargo.toml" not in manifests
+
+
+def test_an_exclude_glob_does_not_match_a_path_suffix(
+    repository: pathlib.Path,
+) -> None:
+    """An exclude for `packages/demo` does not drop `extras/packages/demo`."""
+    _write(
+        repository,
+        "Cargo.toml",
+        _workspace(
+            '["packages/*", "extras/packages/*"]', 'exclude = ["packages/demo"]\n'
+        ),
+    )
+    _write(repository, "packages/demo/Cargo.toml", _member(name="demo"))
+    _write(repository, "extras/packages/demo/Cargo.toml", _member(name="demo"))
+
+    manifests = _manifests(repository)
+
+    assert "packages/demo/Cargo.toml" not in manifests
+    assert "extras/packages/demo/Cargo.toml" in manifests
+
+
+def test_an_implicit_path_member_is_read_as_a_member(
+    repository: pathlib.Path,
+) -> None:
+    """A listed member's in-tree path dependency is read, not called ungoverned."""
+    _write(repository, "Cargo.toml", _workspace('["native"]'))
+    _write(
+        repository,
+        "native/Cargo.toml",
+        _member(dependencies='helper = { path = "../tools/helper" }'),
+    )
+    _write(repository, "tools/helper/Cargo.toml", _member(name="helper"))
+    _write(repository, "Cargo.lock", _lock())
+
+    envelope = build_dependency_family_envelope(repository)
+
+    assert "tools/helper/Cargo.toml" in {
+        d["manifest"] for d in envelope["declarations"]
+    }
+    assert not [
+        p for p in envelope["problems"] if p.startswith("tools/helper/Cargo.toml")
+    ]
+
+
+def test_a_member_outside_the_workspace_tree_is_covered_by_its_root(
+    repository: pathlib.Path,
+) -> None:
+    """A listed `../tools` member is updated through the workspace root."""
+    _write(
+        repository,
+        ".concordat",
+        "language:\n  rust:\n    surfaces:\n      - path: tools/Cargo.toml\n",
+    )
+    _write(repository, "rust/Cargo.toml", _workspace('["../tools"]'))
+    _write(
+        repository,
+        "tools/Cargo.toml",
+        '[package]\nname = "tool"\nversion = "0.1.0"\nworkspace = "../rust"\n\n'
+        '[dependencies]\npyo3 = "0.28.3"\n',
+    )
+    _write(
+        repository,
+        "rust/Cargo.lock",
+        'version = 4\n\n[[package]]\nname = "tool"\nversion = "0.1.0"\n'
+        'dependencies = ["pyo3 0.28.3"]\n\n'
+        '[[package]]\nname = "pyo3"\nversion = "0.28.3"\n',
+    )
+    _write(
+        repository,
+        ".github/dependabot.yml",
+        "version: 2\nupdates:\n  - package-ecosystem: cargo\n    directory: /rust\n"
+        "    schedule:\n      interval: daily\n    groups:\n"
+        "      minor-and-patch:\n        patterns: ['*']\n"
+        "        update-types: [minor, patch]\n",
+    )
+
+    envelope = build_dependency_family_envelope(repository)
+    declared = next(
+        item
+        for item in envelope["declarations"]
+        if item["manifest"] == "tools/Cargo.toml" and item["package"] == "pyo3"
+    )
+
+    assert declared["resolved"]["lock"] == "rust/Cargo.lock"
+    assert declared["coverage"]["entry"] is not None
+
+
+def test_a_dotted_workspace_directory_keeps_its_name(
+    repository: pathlib.Path,
+) -> None:
+    """Stripping `.` and `/` from a root would rename `.workspace` to `workspace`."""
+    _write(repository, ".workspace/Cargo.toml", _workspace("[]"))
+    _write(
+        repository,
+        "native/Cargo.toml",
+        '[package]\nname = "native"\nversion = "0.1.0"\nworkspace = "../.workspace"\n\n'
+        '[dependencies]\npyo3 = "0.28.3"\n',
+    )
+    _write(
+        repository,
+        ".workspace/Cargo.lock",
+        'version = 4\n\n[[package]]\nname = "native"\nversion = "0.1.0"\n'
+        'dependencies = ["pyo3 0.28.3"]\n\n'
+        '[[package]]\nname = "pyo3"\nversion = "0.28.3"\n',
+    )
+    _write(
+        repository,
+        ".concordat",
+        "language:\n  rust:\n    surfaces:\n      - path: native/Cargo.toml\n",
+    )
+    _write(
+        repository,
+        ".github/dependabot.yml",
+        "version: 2\nupdates:\n  - package-ecosystem: cargo\n"
+        "    directory: /.workspace\n"
+        "    schedule:\n      interval: daily\n    groups:\n"
+        "      minor-and-patch:\n        patterns: ['*']\n"
+        "        update-types: [minor, patch]\n",
+    )
+
+    envelope = build_dependency_family_envelope(repository)
+    declared = next(
+        item
+        for item in envelope["declarations"]
+        if item["manifest"] == "native/Cargo.toml" and item["package"] == "pyo3"
+    )
+
+    assert declared["resolved"]["lock"] == ".workspace/Cargo.lock"
+    # The named root is not an ancestor of the member, so it is covered by its
+    # own directory; the lock it reads is the named workspace's.
+    assert declared["resolved"]["package_id"] == "pyo3 0.28.3"
