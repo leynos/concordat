@@ -798,3 +798,16 @@ def test_plain_python_helper_records_the_complete_interrogate_run(
             "guarded": False,
         }
     ]
+
+
+@pytest.mark.parametrize("lookup", ["$(shell command -v uv)", "$(UNKNOWN)"])
+def test_unknown_uv_launcher_is_indeterminate(
+    tmp_path: pathlib.Path, lookup: str
+) -> None:
+    """A tool hidden behind an unresolved command word is not absent."""
+    runs = _runs(
+        tmp_path,
+        f"UV ?= {lookup}\nINTERROGATE = $(UV) tool run interrogate\n"
+        "lint:\n\t$(INTERROGATE) -f 100 pkg\n",
+    )
+    assert [run["resolved"] for run in runs] == [False]
