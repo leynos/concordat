@@ -449,7 +449,7 @@ def test_the_envelope_records_each_place_and_each_job(tmp_path: pathlib.Path) ->
     )
     (fact,) = build_nested_cargo_wiring_envelope(tmp_path)["workflows"]
     assert [(s["where"], s["value"]) for s in fact["target_settings"]] == [
-        ("env", "/tmp/a"),  # noqa: S108 - the value under test
+        ("env", "/tmp/a"),  # ruff: ignore[hardcoded-temp-file] - the value under test
         ("step test/2 run", "$RUNNER_TEMP/t"),
     ]
     assert fact["jobs"] == [

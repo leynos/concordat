@@ -102,7 +102,7 @@ def captured_client_kwargs(
                     "AWS_SECRET_ACCESS_KEY": "aws-secret",
                 },
                 access_key="aws-access",
-                secret_key="aws-secret",  # ruff: ignore[hardcoded-password-func-arg] - synthetic test credential
+                secret_key="aws-secret",  # ruff: ignore[hardcoded-password-argument] - synthetic test credential
             ),
             id="aws_credentials",
         ),
@@ -110,7 +110,7 @@ def captured_client_kwargs(
             CredentialsCase(
                 env={"SCW_ACCESS_KEY": "scw-access", "SCW_SECRET_KEY": "scw-secret"},
                 access_key="scw-access",
-                secret_key="scw-secret",  # ruff: ignore[hardcoded-password-func-arg] - synthetic test credential
+                secret_key="scw-secret",  # ruff: ignore[hardcoded-password-argument] - synthetic test credential
             ),
             id="scw_credentials",
         ),
@@ -121,7 +121,7 @@ def captured_client_kwargs(
                     "SPACES_SECRET_ACCESS_KEY": "spaces-secret",
                 },
                 access_key="spaces-access",
-                secret_key="spaces-secret",  # ruff: ignore[hardcoded-password-func-arg] - synthetic test credential
+                secret_key="spaces-secret",  # ruff: ignore[hardcoded-password-argument] - synthetic test credential
             ),
             id="spaces_credentials",
         ),
@@ -162,7 +162,7 @@ def test_default_s3_client_factory_maps_environment_credentials(
                     "SCW_SECRET_KEY": "scw-secret",
                 },
                 access_key="aws-access",
-                secret_key="aws-secret",  # ruff: ignore[hardcoded-password-func-arg] - synthetic test credential
+                secret_key="aws-secret",  # ruff: ignore[hardcoded-password-argument] - synthetic test credential
             ),
             id="aws-precedes-scw",
         ),
@@ -174,7 +174,7 @@ def test_default_s3_client_factory_maps_environment_credentials(
                     "AWS_SESSION_TOKEN": "   ",
                 },
                 access_key="scw-access",
-                secret_key="scw-secret",  # ruff: ignore[hardcoded-password-func-arg] - synthetic test credential
+                secret_key="scw-secret",  # ruff: ignore[hardcoded-password-argument] - synthetic test credential
                 # Stated rather than defaulted: a token *is* present in the
                 # environment here, and the expectation is that it is dropped.
                 session_token=None,
@@ -189,8 +189,8 @@ def test_default_s3_client_factory_maps_environment_credentials(
                     "AWS_SESSION_TOKEN": "session-token",
                 },
                 access_key="scw-access",
-                secret_key="scw-secret",  # ruff: ignore[hardcoded-password-func-arg] - synthetic test credential
-                session_token="session-token",  # ruff: ignore[hardcoded-password-func-arg] - synthetic test credential
+                secret_key="scw-secret",  # ruff: ignore[hardcoded-password-argument] - synthetic test credential
+                session_token="session-token",  # ruff: ignore[hardcoded-password-argument] - synthetic test credential
             ),
             id="session-token-is-forwarded",
         ),

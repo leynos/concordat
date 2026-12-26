@@ -181,7 +181,7 @@ def _excluded_paths(reader: Reader, workspace: dict[str, object]) -> set[pathlib
     return {
         _member_path(reader, name)
         for pattern in strings(workspace.get("exclude"))
-        for name in glob.glob(pattern, root_dir=reader.checkout, recursive=True)  # noqa: PTH207 - Path.glob rejects "."
+        for name in glob.glob(pattern, root_dir=reader.checkout, recursive=True)  # ruff: ignore[glob] - Path.glob rejects "."
     }
 
 

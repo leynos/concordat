@@ -7,7 +7,7 @@ import pytest
 from concordat.rules.nested_cargo_pass_signature import read_invocation
 
 
-def _signature(text: str):  # noqa: ANN202 - the type is the module's own
+def _signature(text: str):  # ruff: ignore[missing-return-annotation-for-private-function] - the type is the module's own
     """Return the signature of a command that must be a test or build."""
     invocation = read_invocation(text)
     assert invocation is not None, text

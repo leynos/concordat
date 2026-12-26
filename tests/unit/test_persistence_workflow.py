@@ -107,7 +107,7 @@ def test_persist_estate_prefers_explicit_github_token_over_env(
         input_func=lambda _: next(ctx.prompts),
         s3_client_factory=lambda region, endpoint: ctx.stub_s3(),
         pr_opener=pr_opener,
-        github_token="explicit-token",  # ruff: ignore[hardcoded-password-func-arg]
+        github_token="explicit-token",  # ruff: ignore[hardcoded-password-argument]
     )
 
     persistence.persist_estate(ctx.record, options)

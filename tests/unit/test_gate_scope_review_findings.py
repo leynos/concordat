@@ -253,9 +253,9 @@ class TestReviewFindings:
         self, tmp_path: pathlib.Path
     ) -> None:
         """An exemption names `owner/name`, so the envelope carries the origin's."""
-        subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)  # noqa: S607
+        subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)  # ruff: ignore[start-process-with-partial-path]
         subprocess.run(
-            ["git", "remote", "add", "origin", "git@github.com:leynos/example.git"],  # noqa: S607
+            ["git", "remote", "add", "origin", "git@github.com:leynos/example.git"],  # ruff: ignore[start-process-with-partial-path]
             cwd=tmp_path,
             check=True,
         )
