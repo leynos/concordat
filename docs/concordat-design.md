@@ -3550,6 +3550,13 @@ vendored crates need no entry, and an unknown name is stale. The findings group
 by exclusion key, so thirty test crates under one key are one decision to
 review. The rule ships at `warning` severity as a survey.
 
+##### Single-shell Make recipes
+
+MK-010 reads the existing root Makefile facts in the Rust baseline package. A
+literal error and pipeline guard is an interim control. The preferred remedy
+remains a tested script under the scripting standards. The rule does not infer
+shell capabilities or evaluate Make expressions.
+
 ##### Test parallelism
 
 `test-parallelism` (TP-001 to TP-005) holds a repository's tests and linters to
