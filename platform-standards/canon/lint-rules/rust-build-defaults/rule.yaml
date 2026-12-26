@@ -23,7 +23,7 @@ description: >-
   `.concordat`; the exception waives clauses only while its route still carries
   the standard's flags and its decision record exists (BD-010).
   Audit-only: this rule declares no mutations.
-version: 0.4.0
+version: 0.4.1
 sensor:
   type: conftest
   input: policy-input/rust-build-defaults

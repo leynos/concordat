@@ -12,6 +12,7 @@ the policy still asks for by its old name fails here rather than in the field.
 from __future__ import annotations
 
 import pathlib
+import shutil
 import typing as typ
 
 import pytest
@@ -202,3 +203,48 @@ def test_a_substituted_resolver_is_the_one_used() -> None:
     assert reported == {"EN-001"}, (
         f"the policy must answer about the substituted envelope, got {reported}"
     )
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("forbidden", "compile", '[profile.dev]\ncodegen-backend = "cranelift"', True),
+        ("required", "compile", '[profile.dev]\ncodegen-backend = "cranelift"', False),
+        (
+            "forbidden",
+            "compile",
+            '[build]\nrustflags = ["-Zcodegen-backend=cranelift"]',
+            True,
+        ),
+        ("forbidden", "compile", '# codegen-backend = "cranelift"', False),
+        ("forbidden", "unused", '[profile.dev]\ncodegen-backend = "cranelift"', False),
+        ("optional", "compile", '[profile.dev]\ncodegen-backend = "cranelift"', False),
+    ],
+)
+def test_make_config_backend(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    case: tuple[str, str, str, bool],
+) -> None:
+    """Read backend selections only from fragments the gate reaches."""
+    policy, target, fragment, expected = case
+    original = runner._rule_parameters
+
+    def with_policy(rule_dir: pathlib.Path) -> dict[str, object]:
+        """Exercise the selected backend policy."""
+        return {**original(rule_dir), "cranelift_policy": policy}
+
+    monkeypatch.setattr(runner, "_rule_parameters", with_policy)
+    shutil.copytree(checkout("commented-backend"), tmp_path, dirs_exist_ok=True)
+    (tmp_path / "fast.toml").write_text(fragment, encoding="utf-8")
+    (tmp_path / "Makefile").write_text(
+        "CONFIG := fast.toml\nDEV := --config $(CONFIG)\nbuild: compile\n"
+        f"{target}:\n\tcargo $(DEV) build\n",
+        encoding="utf-8",
+    )
+    findings = [
+        f for f in run_rule(RULE_ID, tmp_path).findings if f.rule_id == "BD-004"
+    ]
+    assert bool(findings) is expected
+    if expected:
+        assert findings[0].path == "fast.toml"

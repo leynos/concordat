@@ -354,6 +354,37 @@ deny contains f if {
 }
 
 # -- BD-004 to BD-006: the codegen backend ---------------------------------
+selected_configs contains config if {
+	some site in object.get(input, "make_configs", [])
+	some [_, _, recipe, _] in gate_recipe_sites
+	recipe.location.start_line == site.line
+	config := site.config
+}
+
+backend_configured if {
+	some config in selected_configs
+	some backend in config.backends
+	backend.backend == codegen_backend
+	fragment_dev_selection(backend)
+}
+
+deny contains f if {
+	applicable
+	cranelift_forbidden
+	some config in selected_configs
+	some backend in config.backends
+	backend.backend == codegen_backend
+	f := finding("BD-004", "noncompliant", config.path,
+		sprintf("a Make gate selects the forbidden %q backend", [codegen_backend]))
+}
+
+fragment_dev_selection(backend) if backend.scope == "rustflags"
+
+fragment_dev_selection(backend) if {
+	backend.scope == "profile"
+	backend.profile == "dev"
+}
+
 
 backends := input.cargo_config.backends if config_readable
 
