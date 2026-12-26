@@ -11,7 +11,10 @@ syntax.
 - **FP-003** (error): the root `Makefile` must exist and define each of
   the required targets (`build`, `test`, `lint` by default) unconditionally — a
   target wrapped entirely in `ifdef`/`ifeq` blocks does not count.
-- **QG-001** (error): the lint gate must be binding. The policy follows the
+- **QG-001** (error): the lint gate must be binding.
+  A quoted assignment before the gate may refer to a Make variable only when
+  its definitions cannot break the quoting or inject shell operators. Doubled
+  dollar signs continue to denote shell expansions. The policy follows the
   complete static prerequisite and literal `$(MAKE) target` closure from
   `lint`. A recursive edge is proven only for a complete sequence of literal
   `$(MAKE) target` commands joined by `&&`; a textual reference, or a command

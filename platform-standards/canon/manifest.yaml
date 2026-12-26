@@ -93,14 +93,14 @@ artifacts:
     description: >
       Sensor policy for the rust-makefile-baseline rule package: FP-003
       canonical Make targets and QG-001 binding Whitaker lint gate.
-    sha256: 8f0af2470051d3705f63cf1ccc64dbf68c161f51722aff93b09e8d2e6e536f02
+    sha256: c386340fa7bd4de3e8139f3d7ab3d776d490b4ae68a811b16324faf936162367
   - id: lint-rule-rust-makefile-baseline-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/rust-makefile-baseline/rule.yaml
     description: >
       Rule package manifest (sensor wiring, parameters, defaults) for
       rust-makefile-baseline.
-    sha256: 61367772cb3386c4c4ffe450c21f4813d7a27633f2b96e164bba298a89a8a2e7
+    sha256: 54b290cd3a1674110f7459ff63d283e1551132e4e8e18aa49bfb1edfde3d80e3
   - id: markdown-markdownlint-config
     type: lint-config
     path: platform-standards/canon/lint/markdown/.markdownlint-cli2.jsonc
