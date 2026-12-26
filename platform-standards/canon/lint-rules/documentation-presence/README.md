@@ -56,9 +56,11 @@ interrogate:
     is not a relaxation, because Ruff forbids a docstring on them;
   - nothing is excluded except paths matching `exempt_pattern` (test data under
     `fixtures`, vendored and cached trees);
-  - every owned Python file (all `*.py` outside the pruned trees, including
+  - every owned Python file (all `*.py` and `*.pyi` outside the pruned trees,
+    including
     `.github/**`) is under one run's paths and not excluded from it. Files under
-    an `exempt_pattern` path are not required.
+    an `exempt_pattern` path are not required. A run covers type stubs only
+    with `--ext pyi` or `ext = ["pyi"]` in its interrogate configuration.
 - **DG-002** (error): the run is exact. interrogate rounds its percentage to one
   decimal, so `--fail-under 100` passes a lone gap in a repository with
   thousands of definitions (cuprum passed with three). The run must print every
