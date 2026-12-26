@@ -11,9 +11,9 @@ description: >-
   outside a maintenance target (UV-005); every tool spec is pinned to an exact
   version or a full commit, or to a release tag for a tool whose own rule
   requires one (UV-006); and Git dependencies are pinned to a full commit
-  (UV-007). A repository that does not use uv is out of scope.
+  (UV-007). Pull requests check lock freshness (UV-008). A repository that does not use uv is out of scope.
   Audit-only: this rule declares no mutations.
-version: 0.1.1
+version: 0.2.0
 sensor:
   type: conftest
   input: policy-input/uv-gate-baseline

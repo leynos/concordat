@@ -193,6 +193,7 @@ def pyproject(extra: str) -> str:
 
 SCENARIOS: typ.Final[dict[str, Scenario]] = {
     "compliant": Scenario(),
+    "unchecked_lock": Scenario({".github/workflows/lock.yml": None}),
     "not_applicable": Scenario({
         "Makefile": "build:\n\tcc -o x x.c\n",
         "scripts/uv_gate.py": None,
@@ -674,6 +675,12 @@ def lay_out(scenario: Scenario, checkout: Path) -> None:
         An existing empty directory to lay the files out in.
     """
     files = {**BASE, **scenario.files}
+    if files.get("uv.lock"):
+        files.setdefault(
+            ".github/workflows/lock.yml",
+            "on: pull_request\njobs:\n  lock:\n    runs-on: ubuntu-latest\n"
+            "    steps:\n      - run: uv lock --check\n",
+        )
     for relative, text in files.items():
         if text is None:
             continue
