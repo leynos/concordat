@@ -16,6 +16,7 @@ certainty it carries.
 from __future__ import annotations
 
 import dataclasses
+import itertools
 import operator
 import re
 import typing as typ
@@ -23,6 +24,7 @@ import typing as typ
 from .nested_cargo_preparation import owning_crate
 from .nested_cargo_source import brace_pairs
 from .nested_cargo_spawn import TEST_PATH
+from .rust_source import blank_comments
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -40,10 +42,13 @@ _TARGET_REMOVED: typ.Final = re.compile(
     r"|\b\w*without_target_dir\w*\s*\("
 )
 _RUNS_CHILD: typ.Final = re.compile(r"\.\s*(?:output|status|spawn)\s*\(\s*\)")
+_SUBCOMMAND: typ.Final = r'"(?:build|check|test|clippy|nextest)"'
 _COMPILE_ARGUMENT: typ.Final = re.compile(
-    r'\.args?\(\s*(?:\[\s*)?"(?:build|check|test|clippy|nextest)"'
-    r'|\["(?:build|check|test)",'
+    rf"\.args?\(\s*(?:&?\s*\[\s*)?{_SUBCOMMAND}"
+    rf"|(?<![\w\])])\[\s*{_SUBCOMMAND}\s*[,\]]"
 )
+# A command built for a named program other than Cargo.
+_OTHER_PROGRAM: typ.Final = re.compile(r'Command::new\(\s*"(?!cargo")[^"]*"')
 _CARGO_COMMAND: typ.Final = re.compile(
     r'Command::new\(\s*(?:"cargo"|env!\("CARGO"\)|cargo\w*\b)'
     r'|\bcargo_command\s*\(|var(?:_os)?\("CARGO"\)'
@@ -79,19 +84,20 @@ class BoundedFact(typ.TypedDict):
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class _Function:
-    """One function with a body: its name, first line, text and test marker."""
+    """One function with a body: its name, first line and test marker.
+
+    `code` is the body with comments blanked; `masked` also blanks literals.
+    """
 
     name: str
     line: int
-    body: str
+    code: str
+    masked: str
     is_test: bool
 
 
 def _functions(source: RustSource) -> list[_Function]:
     """Return every function with a body, cut from the source by line.
-
-    Masking keeps line breaks but not offsets within a line, so bodies are
-    taken from the text as whole lines.
 
     Returns
     -------
@@ -99,7 +105,8 @@ def _functions(source: RustSource) -> list[_Function]:
         The functions in source order.
     """
     masked = source.masked
-    lines = source.text.split("\n")
+    code_lines = blank_comments(source.text).split("\n")
+    masked_lines = masked.split("\n")
     pairs = sorted(brace_pairs(masked))
     found: list[_Function] = []
     for match in _FUNCTION.finditer(masked):
@@ -115,11 +122,28 @@ def _functions(source: RustSource) -> list[_Function]:
             _Function(
                 match["name"],
                 first + 1,
-                "\n".join(lines[first : last + 1]),
+                "\n".join(code_lines[first : last + 1]),
+                "\n".join(masked_lines[first : last + 1]),
                 _TEST_ATTRIBUTE.search(masked, boundary + 1, match.start()) is not None,
             )
         )
     return found
+
+
+def _calls_gate(masked: str, gates: Gates) -> bool:
+    """Report whether masked text calls a gate; defining one is not a call."""
+    return any(
+        not match.group().startswith("fn")
+        for gate in gates.functions
+        for match in re.finditer(rf"(?<!\w)(?:fn\s+)?{re.escape(gate)}\s*\(", masked)
+    )
+
+
+def _is_preparation_test(function: _Function, gates: Gates) -> bool:
+    """Report whether *function* is a configured preparation test."""
+    return function.is_test and any(
+        pattern.search(function.name) for pattern in gates.tests
+    )
 
 
 def _reached(start: str, bodies: cabc.Mapping[str, str]) -> set[str]:
@@ -140,8 +164,8 @@ def _reached(start: str, bodies: cabc.Mapping[str, str]) -> set[str]:
     return seen
 
 
-def _runs_a_builder(body: str) -> bool:
-    """Report whether *body* runs a child process that may build.
+def _runs_a_builder(code: str) -> bool:
+    """Report whether *code* runs a child process that may build.
 
     `cargo metadata` builds nothing, and a re-run of the test binary is not a
     build tool.
@@ -152,38 +176,38 @@ def _runs_a_builder(body: str) -> bool:
         True when the body runs such a child.
     """
     return (
-        _RUNS_CHILD.search(body) is not None
-        and '"metadata"' not in body
-        and "current_exe" not in body
+        _RUNS_CHILD.search(code) is not None
+        and '"metadata"' not in code
+        and "current_exe" not in code
+    )
+
+
+def _leaves_the_folder(reached: cabc.Sequence[_Function], gates: Gates) -> bool:
+    """Report whether these functions build elsewhere without asking a gate."""
+    return (
+        any(_TARGET_REMOVED.search(function.code) for function in reached)
+        and any(_runs_a_builder(function.code) for function in reached)
+        and not _calls_gate("\n".join(function.masked for function in reached), gates)
     )
 
 
 def _detached_in(source: RustSource, gates: Gates) -> list[DetachedFact]:
     """Return the tests of one source that leave the prepared folder."""
-    functions = _functions(source)
-    bodies = {function.name: function.body for function in functions}
-    found: list[DetachedFact] = []
-    for function in functions:
-        if not function.is_test or any(
-            pattern.search(function.name) for pattern in gates.tests
-        ):
-            continue
-        reached = [bodies[name] for name in _reached(function.name, bodies)]
-        closure = "\n".join(reached)
-        if (
-            _TARGET_REMOVED.search(closure)
-            and any(_runs_a_builder(body) for body in reached)
-            and not any(
-                re.search(rf"\b{re.escape(gate)}\s*\(", closure)
-                for gate in gates.functions
-            )
-        ):
-            found.append({
-                "path": source.relative.as_posix(),
-                "line": function.line,
-                "test": function.name,
-            })
-    return found
+    functions = {function.name: function for function in _functions(source)}
+    masked = {name: function.masked for name, function in functions.items()}
+    return [
+        {
+            "path": source.relative.as_posix(),
+            "line": test.line,
+            "test": test.name,
+        }
+        for test in functions.values()
+        if test.is_test
+        and not _is_preparation_test(test, gates)
+        and _leaves_the_folder(
+            [functions[name] for name in _reached(test.name, masked)], gates
+        )
+    ]
 
 
 def detached_tests(
@@ -225,7 +249,21 @@ def _group(path: str) -> str:
     return match["group"] if match else path
 
 
-def _is_warmed(members: cabc.Sequence[RustSource], gates: Gates) -> bool:
+def _is_preparation(path: str) -> bool:
+    """Report whether a source is a preparation module of its test target."""
+    return "preparation" in path.split("tests/", 1)[-1]
+
+
+def _declares_preparation(member: RustSource, gates: Gates) -> bool:
+    """Report whether a source declares a preparation test or calls a gate."""
+    return _calls_gate(member.masked, gates) or any(
+        _is_preparation_test(function, gates) for function in _functions(member)
+    )
+
+
+def _is_warmed(
+    members: cabc.Sequence[RustSource], code: cabc.Mapping[str, str], gates: Gates
+) -> bool:
     """Report whether the target's preparation accounts for its compiles.
 
     A target that declares a preparation gate or test, and does nothing that
@@ -236,23 +274,70 @@ def _is_warmed(members: cabc.Sequence[RustSource], gates: Gates) -> bool:
     bool
         True when the compile is declared to be warm.
     """
-    declares = any(
-        any(
-            function.is_test
-            and any(pattern.search(function.name) for pattern in gates.tests)
-            for function in _functions(member)
-        )
-        or any(
-            re.search(rf"\b{re.escape(gate)}\s*\(", member.masked)
-            for gate in gates.functions
-        )
-        for member in members
+    return any(_declares_preparation(member, gates) for member in members) and not any(
+        _FORCES_REBUILD.search(text)
+        for path, text in code.items()
+        if not _is_preparation(path)
     )
-    return declares and not any(
-        _FORCES_REBUILD.search(member.text)
-        for member in members
-        if "preparation" not in member.relative.as_posix()
+
+
+def _compiles(code: str) -> bool:
+    """Report whether *code* passes a compiling subcommand to Cargo.
+
+    An argument of a command built in the same statement for another program
+    is that program's, not Cargo's.
+
+    Returns
+    -------
+    bool
+        True when such an argument is present.
+    """
+    return any(
+        _OTHER_PROGRAM.search(
+            code,
+            max(code.rfind(";", 0, match.start()), code.rfind("{", 0, match.start()))
+            + 1,
+            match.start(),
+        )
+        is None
+        for match in _COMPILE_ARGUMENT.finditer(code)
     )
+
+
+def _compiling_source(code: cabc.Mapping[str, str]) -> str | None:
+    """Return the source that compiles, when the target also runs Cargo."""
+    if not any(_CARGO_COMMAND.search(text) for text in code.values()):
+        return None
+    return next((path for path, text in code.items() if _compiles(text)), None)
+
+
+def _fixed_limits(
+    code: cabc.Mapping[str, str], compiles_in: str
+) -> cabc.Iterator[BoundedFact]:
+    """Return the fixed limits of a target's sources outside preparation."""
+    lines = (
+        (path, number, line)
+        for path, text in code.items()
+        if not _is_preparation(path)
+        for number, line in enumerate(text.split("\n"), 1)
+    )
+    return (
+        {"path": path, "line": number, "compiles_in": compiles_in}
+        for path, number, line in lines
+        if _FIXED_LIMIT.search(line) and "PREPARATION" not in line
+    )
+
+
+def _target_limits(
+    members: cabc.Sequence[RustSource], gates: Gates
+) -> cabc.Iterator[BoundedFact]:
+    """Yield the limits of one test target that may count a cold compile."""
+    code = {
+        member.relative.as_posix(): blank_comments(member.text) for member in members
+    }
+    compiles_in = _compiling_source(code)
+    if compiles_in is not None and not _is_warmed(members, code, gates):
+        yield from _fixed_limits(code, compiles_in)
 
 
 def bounded_compiles(
@@ -275,29 +360,8 @@ def bounded_compiles(
         path = source.relative.as_posix()
         if TEST_PATH.search(path):
             groups.setdefault(_group(path), []).append(source)
-    found: list[BoundedFact] = []
-    for members in groups.values():
-        if _is_warmed(members, gates) or not any(
-            _CARGO_COMMAND.search(member.text) for member in members
-        ):
-            continue
-        compiles_in = next(
-            (
-                member.relative.as_posix()
-                for member in members
-                if _COMPILE_ARGUMENT.search(member.text)
-            ),
-            None,
-        )
-        if compiles_in is None:
-            continue
-        for member in members:
-            path = member.relative.as_posix()
-            if "preparation" in path:
-                continue
-            found.extend(
-                {"path": path, "line": number, "compiles_in": compiles_in}
-                for number, line in enumerate(member.text.split("\n"), 1)
-                if _FIXED_LIMIT.search(line) and "PREPARATION" not in line
-            )
-    return sorted(found, key=operator.itemgetter("path", "line"))
+    limits = (_target_limits(members, gates) for members in groups.values())
+    return sorted(
+        itertools.chain.from_iterable(limits),
+        key=operator.itemgetter("path", "line"),
+    )

@@ -228,7 +228,7 @@ artifacts:
       directory, and a test that compiles in a timed body to have its
       preparation declared outside it, and reporting a test that leaves the
       prepared folder or bounds a compile with a fixed limit.
-    sha256: d7fbdad95c3432b7ff1fdfc62bc580f0ebc8485f28f95e5c87d8e9951b0214e4
+    sha256: 09ffcb2934a1e293c520420cade4a61c4b868cf0e8960a54679706477c030cbb
   - id: lint-rule-nested-cargo-cold-build-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/nested-cargo-cold-build/rule.yaml

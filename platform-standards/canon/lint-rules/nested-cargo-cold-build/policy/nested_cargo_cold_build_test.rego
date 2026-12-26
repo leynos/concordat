@@ -564,3 +564,14 @@ test_bounded_compile_is_only_ever_a_warning if {
 	finding.rule_id == "NC-015"
 	finding.severity == "warning"
 }
+
+test_a_malformed_timed_fact_is_reported if {
+	broken := object.union(timed_input, {
+		"detached": [{"path": "tests/target.rs", "line": 3}],
+		"bounded": ["tests/process.rs"],
+	})
+	found := policy.deny with input as broken
+		with data.parameters as {"exemptions": []}
+	{f.rule_id | some f in found} == {"EN-001"}
+	count(found) == 2
+}

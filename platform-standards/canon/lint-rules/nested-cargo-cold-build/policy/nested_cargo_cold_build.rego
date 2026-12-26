@@ -481,9 +481,10 @@ _well_formed_pass(pass) if {
 deny contains finding("NC-010", severity, "indeterminate", fact.path, fact.line, msg) if {
 	envelope_ok
 	some fact in object.get(input, "detached", [])
+	_well_formed_detached(fact)
 	not is_exempt(fact.path)
 	msg := sprintf(
-		"%s:%d test `%s` takes CARGO_TARGET_DIR away from a child process and does not call the crate's preparation gate, so if the child builds, it builds into a folder nothing prepared and the test's deadline pays for it. Call the gate, or keep the child in the prepared folder, or observe the folder with `cargo metadata`, which compiles nothing",
+		"%s:%d test `%s` takes CARGO_TARGET_DIR away from a child process and does not call the crate's preparation gate, so if the child builds, it builds into a folder nothing prepared and the test's deadline pays for it. Keep the child in the prepared folder, or pass it the folder the gate prepares and call the gate, or observe the folder with `cargo metadata`, which compiles nothing",
 		[fact.path, fact.line, fact.test],
 	)
 }
@@ -495,6 +496,7 @@ deny contains finding("NC-010", severity, "indeterminate", fact.path, fact.line,
 deny contains finding("NC-015", "warning", "noncompliant", fact.path, fact.line, msg) if {
 	envelope_ok
 	some fact in object.get(input, "bounded", [])
+	_well_formed_bounded(fact)
 	not is_exempt(fact.path)
 	msg := sprintf(
 		"%s:%d sets a fixed wall-clock limit on a test that compiles (%s runs the compiling command), so the limit also counts the wait for a compile slot on a busy host. Move the compile into a preparation entry outside the timed test, or observe the result without compiling",
@@ -524,6 +526,30 @@ deny contains finding("EN-001", "error", "indeterminate", "", 0, msg) if {
 	envelope_ok
 	some build in input.builds
 	some msg in _malformed_build(build)
+}
+
+deny contains finding("EN-001", "error", "indeterminate", "", 0, msg) if {
+	envelope_ok
+	some fact in object.get(input, "detached", [])
+	not _well_formed_detached(fact)
+	msg := sprintf("a detached fact is missing required fields: %v", [fact])
+}
+
+deny contains finding("EN-001", "error", "indeterminate", "", 0, msg) if {
+	envelope_ok
+	some fact in object.get(input, "bounded", [])
+	not _well_formed_bounded(fact)
+	msg := sprintf("a bounded fact is missing required fields: %v", [fact])
+}
+
+_well_formed_detached(fact) if {
+	is_object(fact)
+	count(_missing_fields(fact, [["path", "string"], ["line", "number"], ["test", "string"]])) == 0
+}
+
+_well_formed_bounded(fact) if {
+	is_object(fact)
+	count(_missing_fields(fact, [["path", "string"], ["line", "number"], ["compiles_in", "string"]])) == 0
 }
 
 _malformed_spawn(spawn) := msg if {

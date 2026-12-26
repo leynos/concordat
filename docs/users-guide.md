@@ -1152,8 +1152,9 @@ detecting a cold build afterwards. It reports:
 - **NC-010, the prepared folder left** (indeterminate): in a crate that
   declares a preparation gate or test, a test takes `CARGO_TARGET_DIR` away
   from a child process and calls no gate, so a child that builds does so in an
-  unprepared folder. Call the gate, keep the child in the prepared folder, or
-  ask `cargo metadata`, which builds nothing.
+  unprepared folder. Keep the child in the prepared folder, or pass it the
+  folder the gate prepares and call the gate, or ask `cargo metadata`, which
+  builds nothing. Calling the gate alone leaves the child's folder cold.
 - **NC-015** (always a warning): a test target that runs a compiling `cargo`
   command also fixes its own wall-clock limit, which counts the wait for a
   compile slot. A target whose preparation leaves the compile warm is not

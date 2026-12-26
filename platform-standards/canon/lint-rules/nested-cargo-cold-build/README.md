@@ -85,6 +85,21 @@ target's preparation leaves out is not reported. rstest-bdd's `prelude_fixture`
 is one: its preparation skips the compile-fail fixture, whose own targets are
 then compiled inside the limit.
 
+Reading text has further limits, accepted because NC-015 only ever warns:
+
+- the folder is read as taken only when it is named (`env_remove`,
+  `remove_var` or a filter): `env_clear` also wraps children that build
+  nothing, as rstest-bdd's `baseline_output` tests do, and a
+  `.env("CARGO_TARGET_DIR", ..)` override may name the prepared folder;
+- functions are matched by name within one file, so two inline modules that
+  define the same name are read as one function;
+- a test target is taken from the path (`tests/<stem>`), not from its `mod`
+  imports, so a module shared from `tests/common` is judged on its own;
+- `cargo metadata` or `current_exe` anywhere in a function excuses every child
+  that function runs; and
+- another program's argument is discounted only when its command is built with
+  a literal name in the same statement.
+
 Both are text readers. They match the limit and the command per test target,
 and follow calls within one file only.
 

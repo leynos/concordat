@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import typing as typ
 
+import pytest
+
 from concordat.rules.nested_cargo_cold_envelope import (
     NestedCargoColdEnvelope,
     build_nested_cargo_cold_envelope,
@@ -160,4 +162,91 @@ def test_a_gate_in_another_target_covers_nothing(tmp_path: pathlib.Path) -> None
 
     assert [fact["path"] for fact in bounded] == ["tests/rebuild.rs"], (
         f"an uncovered target must be reported, got {bounded}"
+    )
+
+
+@pytest.mark.parametrize(
+    "mention",
+    [
+        "    // ensure_prepared();\n    run();",
+        "    fn ensure_prepared() {}\n    run();",
+    ],
+    ids=["comment", "definition"],
+)
+def test_a_gate_that_is_only_mentioned_does_not_gate_a_detached_test(
+    tmp_path: pathlib.Path, mention: str
+) -> None:
+    """Neither a comment nor a definition is a call."""
+    source = DETACHED.replace("    run();", mention)
+
+    detached = _envelope(tmp_path, {"tests/target.rs": source})["detached"]
+
+    assert len(detached) == 1, f"an ungated test must be reported, got {detached}"
+
+
+@pytest.mark.parametrize(
+    "mention",
+    ["// ensure_prepared();\n", "fn ensure_prepared() {}\n"],
+    ids=["comment", "definition"],
+)
+def test_a_gate_that_is_only_mentioned_warms_nothing(
+    tmp_path: pathlib.Path, mention: str
+) -> None:
+    """A target that never calls its gate is not prepared."""
+    source = {"tests/rebuild.rs": LIMIT + mention + COMPILE}
+
+    bounded = _envelope(tmp_path, source)["bounded"]
+
+    assert len(bounded) == 1, f"an unprepared target must be reported, got {bounded}"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        '// Command::new("cargo").arg("build").status();\n',
+        (
+            'fn lists() {\n    Command::new("cargo").arg("metadata").status();\n'
+            '    Command::new("echo").arg("test").status();\n}\n'
+        ),
+    ],
+    ids=["comment", "another programs argument"],
+)
+def test_no_compile_evidence_means_no_bounded_fact(
+    tmp_path: pathlib.Path, body: str
+) -> None:
+    """A commented command, or another program's argument, compiles nothing."""
+    bounded = _envelope(tmp_path, {"tests/rebuild.rs": LIMIT + body})["bounded"]
+
+    assert bounded == [], f"nothing compiles here, got {bounded}"
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    ['&["build"]', '&["nextest", "run"]', '&["clippy", "--all-targets"]'],
+)
+def test_a_borrowed_argument_array_is_compile_evidence(
+    tmp_path: pathlib.Path, arguments: str
+) -> None:
+    """Borrowing the array changes nothing about what Cargo does."""
+    source = LIMIT + COMPILE.replace('["test", "--offline"]', arguments)
+
+    bounded = _envelope(tmp_path, {"tests/rebuild.rs": source})["bounded"]
+
+    assert len(bounded) == 1, f"expected a bounded compile, got {bounded}"
+
+
+def test_an_ancestor_named_preparation_excludes_nothing(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Only a preparation module below `tests` is left out."""
+    crate = "crates/preparation-tools"
+    sources = {
+        f"{crate}/Cargo.toml": MANIFEST,
+        f"{crate}/tests/rebuild.rs": LIMIT + COMPILE,
+    }
+
+    bounded = _envelope(tmp_path, sources)["bounded"]
+
+    assert [fact["path"] for fact in bounded] == [f"{crate}/tests/rebuild.rs"], (
+        f"the crate's name must not hide its limit, got {bounded}"
     )
