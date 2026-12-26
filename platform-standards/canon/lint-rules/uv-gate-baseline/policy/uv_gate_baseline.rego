@@ -450,7 +450,7 @@ deny contains f if {
 # word after `uvx` or the helper's `tool` command when there is no `--from`.
 # A quoted value may hold spaces (`--from 'pkg[extra] @ git+URL@sha'`), so the
 # quotes, not the whitespace, end it; exactly one of the three groups is set.
-from_pattern := `--from[ =](?:"([^"]*)"|'([^']*)'|([^"'[:space:]]+))`
+from_pattern := `--from(?:=|[[:space:]]+)(?:"([^"]*)"|'([^']*)'|([^"'[:space:]]+))`
 
 uvx_positional := `(^|[^A-Za-z0-9_.$-])uvx[[:space:]]+((--python[ =][^[:space:]]+|-[^[:space:]]+)[[:space:]]+)*([^-[:space:]]["']?[^"'[:space:]]*)`
 

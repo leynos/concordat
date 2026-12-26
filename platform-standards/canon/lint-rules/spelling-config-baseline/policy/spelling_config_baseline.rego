@@ -267,9 +267,13 @@ replacements := object.union_n([
 	{sprintf("${%s}", [name]): value | some name, value in variable_value},
 ])
 
+# makeutil has already stripped the recipe prefix on the next line.
+# The shell removes the pair but preserves any remaining indentation.
+recipe_text(text) := regex.replace(text, `\\\n`, "")
+
 expand(text) := strings.replace_n(
 	replacements,
-	strings.replace_n(replacements, strings.replace_n(replacements, joined(text))),
+	strings.replace_n(replacements, strings.replace_n(replacements, recipe_text(text))),
 )
 
 unresolved_references(text) := {name |
@@ -499,8 +503,7 @@ floor_version := release_version(builder_floor)
 # request such as `3.14`, `3.14.1`, `3.14t`, `cpython-3.14.2-linux-x86_64-gnu` or
 # `>=3.14` is a version; `3`, `python3` or a path is not.
 
-# `--python=` may be followed by whitespace: a continuation inside the option, which
-# the shell removes, reaches the policy as a space. The whole option may be quoted.
+# The whole option may be quoted.
 python_option_pattern := `(?:^|[[:space:]])["']?(?:--python(?:=[[:space:]]*|[[:space:]]+)|-p[[:space:]]*)["']?([^"'[:space:]]+)["']?`
 
 python_requests(invocation) := [m[1] |

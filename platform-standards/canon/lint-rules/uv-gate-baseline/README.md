@@ -1,5 +1,8 @@
 # uv-gate-baseline
 
+A continued Make assignment can separate `--from` and its quoted tool spec with
+several spaces. UV-006 still checks the entire spec.
+
 Audits a checkout's use of [uv](https://docs.astral.sh/uv/) against the vendored
 `uv_gate` helper, the canonical copy of which lives at `uv_gate/uv_gate.py` in
 leynos/shared-actions. The helper runs uv from a cleaned environment and the

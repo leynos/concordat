@@ -1,5 +1,8 @@
 # spelling-config-baseline
 
+Recipe continuations join without a space, so a split interpreter version keeps
+its digits together. Variable assignments fold continuations to spaces.
+
 Audits a checkout's spelling gate against the design of
 [typos-config-builder](https://github.com/leynos/typos-config-builder) 0.1.x.
 The sensor is a Conftest/Rego policy evaluated over a

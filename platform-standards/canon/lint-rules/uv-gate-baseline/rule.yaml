@@ -13,7 +13,7 @@ description: >-
   requires one (UV-006); and Git dependencies are pinned to a full commit
   (UV-007). A repository that does not use uv is out of scope.
   Audit-only: this rule declares no mutations.
-version: 0.1.0
+version: 0.1.1
 sensor:
   type: conftest
   input: policy-input/uv-gate-baseline
