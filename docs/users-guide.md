@@ -269,9 +269,12 @@ Object Storage) is unaffected by this layout.
 directly into `$XDG_CONFIG_HOME/concordat/config.yaml` — the same path the
 headline config now occupies. A file found there carrying an `estate` section
 is therefore a legacy configuration: its estates are moved into
-`owners/<owner>/config.yaml` automatically the first time the owner can be
-derived from those records, and the headline file is rewritten with only its
-`github_owner` key and any other non-estate settings.
+`owners/<owner>/config.yaml` when a mutating command first runs and the owner
+can be derived from those records, and the headline file is rewritten with only
+its `github_owner` key and any other non-estate settings.
+
+Read-only commands such as `estate ls` read the flat file in place. Run
+`estate use <alias>` to migrate and select an existing estate.
 
 ## Managing estates
 

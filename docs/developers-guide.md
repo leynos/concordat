@@ -429,7 +429,9 @@ headline config are the same `config.yaml`** — migration does not move data
 between files so much as separate two concerns that used to share one file.
 
 `concordat.estate_config.migrate_legacy_config` is the explicit, side-effecting
-migration step, invoked once at CLI bootstrap (`concordat.cli.main`) so that
+migration step. The `concordat.bootstrap.mutating_command` decorator runs it
+after Cyclopts parses enrol, disenrol, estate init, use or persist, owner use,
+or apply. Listing, inspection, planning, rule runs and help skip migration so
 `default_config_path` stays a pure read-only query for every command. It is a
 no-op once an active owner is already configured or once the flat file has no
 `estate` section. If the estate section cannot be attributed to exactly one
