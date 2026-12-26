@@ -44,8 +44,8 @@ deny contains msg if {
 deny contains msg if {
   change := input.resource_changes[_]
   change.type == "github_repository"
-  merge_strategy_requirements[attr_key]
-  expected := merge_strategy_requirements[attr_key]
+  # Matching a bare boolean would discard the two required false values.
+  some attr_key, expected in merge_strategy_requirements
   actual := bool_setting(change, attr_key, expected)
   actual != expected
   template_id := merge_strategy_template_ids[attr_key]
