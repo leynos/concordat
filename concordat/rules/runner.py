@@ -26,6 +26,7 @@ import tempfile
 import typing as typ
 
 from concordat.errors import OperationalRuleError
+from concordat.operations import Operation, observe
 
 from .packages import (
     EnvelopeResolver,
@@ -527,22 +528,24 @@ def run_rule(
         Conftest cannot be run or produces no usable output.
 
     """
-    _rule_package_dir(rule_id)
-    if not checkout.is_dir():
-        message = f"checkout path {checkout} is not a directory"
-        raise OperationalRuleError(
-            message,
-            operation="audit-checkout",
-            resource=checkout,
+    with observe(Operation.RULE) as outcome:
+        _rule_package_dir(rule_id)
+        if not checkout.is_dir():
+            message = f"checkout path {checkout} is not a directory"
+            raise OperationalRuleError(
+                message,
+                operation="audit-checkout",
+                resource=checkout,
+            )
+        envelope = envelope_builder(rule_id, checkout)
+        results = _invoke_conftest(rule_id, envelope)
+        findings = _findings_from_results(results)
+        outcome.verdict = _overall_verdict(findings)
+        return RuleRunResult(
+            rule_package=rule_id,
+            verdict=outcome.verdict,
+            findings=findings,
         )
-    envelope = envelope_builder(rule_id, checkout)
-    results = _invoke_conftest(rule_id, envelope)
-    findings = _findings_from_results(results)
-    return RuleRunResult(
-        rule_package=rule_id,
-        verdict=_overall_verdict(findings),
-        findings=findings,
-    )
 
 
 def render_table(result: RuleRunResult) -> str:
