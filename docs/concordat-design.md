@@ -3550,6 +3550,13 @@ vendored crates need no entry, and an unknown name is stale. The findings group
 by exclusion key, so thirty test crates under one key are one decision to
 review. The rule ships at `warning` severity as a survey.
 
+##### Ubicloud runner toggle
+
+UR-001 reuses the decoded workflow envelope of CV-005. It checks literal runner
+choices in jobs and reusable calls regardless of trigger or repository
+visibility. Choosing which jobs use Ubicloud remains a separate placement
+decision. The reader needs neither network access nor variable values.
+
 ##### Test parallelism
 
 `test-parallelism` (TP-001 to TP-005) holds a repository's tests and linters to

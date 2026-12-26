@@ -1,0 +1,66 @@
+"""Exercise the runner toggle through the decoded workflow envelope."""
+
+from __future__ import annotations
+
+import typing as typ
+
+import pytest
+
+from concordat.rules import runner
+
+if typ.TYPE_CHECKING:
+    import pathlib
+
+TOGGLE = "vars.UBICLOUD_RUNNERS == 'off'"
+FORK = "github.event.pull_request.head.repo.fork"
+BOT = "github.actor == 'dependabot[bot]'"
+REMOTE = "ubicloud-standard-2"
+
+
+def _choice(guard: str) -> str:
+    """Return a runner choice with the supplied guard."""
+    return "${{ " + guard + " && 'ubuntu-latest' || 'ubicloud-standard-2' }}"
+
+
+@pytest.mark.parametrize(
+    ("setting", "expected"),
+    [
+        ("runs-on: ubuntu-latest", "compliant"),
+        (f"runs-on: {REMOTE}", "noncompliant"),
+        (f"runs-on: [{REMOTE}, linux]", "noncompliant"),
+        (f"runs-on: {_choice(TOGGLE)}", "compliant"),
+        (f"runs-on: {_choice(f'({FORK} || {BOT} || {TOGGLE})')}", "compliant"),
+        (f"runs-on: {_choice(f'({TOGGLE} || {FORK})')}", "noncompliant"),
+        (f"runs-on: {_choice(f'({FORK} && {TOGGLE})')}", "noncompliant"),
+        (f"runs-on: {_choice(BOT)}", "noncompliant"),
+        (
+            "uses: ./ci.yml\n    with:\n      runner: ubicloud-standard-4",
+            "noncompliant",
+        ),
+        (f"uses: ./ci.yml\n    with:\n      runner: {_choice(TOGGLE)}", "compliant"),
+        (
+            "runs-on: ubuntu-latest\n    steps:\n      - run: echo ubicloud-standard-4",
+            "compliant",
+        ),
+        (
+            (
+                "runs-on: ${{ matrix.runner }}\n"
+                "    strategy:\n      matrix:\n        runner: "
+                "[ubuntu-latest, ubicloud-standard-2]"
+            ),
+            "noncompliant",
+        ),
+        ("runs-on: [", "indeterminate"),
+    ],
+)
+def test_runner_toggle(tmp_path: pathlib.Path, setting: str, expected: str) -> None:
+    """Check runner choices without searching unrelated workflow strings."""
+    path = tmp_path / ".github/workflows/ci.yml"
+    path.parent.mkdir(parents=True)
+    path.write_text(f"on: push\njobs:\n  check:\n    {setting}\n", encoding="utf-8")
+    result = runner.run_rule("ubicloud-runner-toggle", tmp_path)
+    assert result.verdict == expected
+    if expected != "compliant":
+        assert {finding.path for finding in result.findings} == {
+            ".github/workflows/ci.yml"
+        }

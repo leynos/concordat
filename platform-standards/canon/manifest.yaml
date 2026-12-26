@@ -451,6 +451,19 @@ artifacts:
     description: >
       Rule package manifest for the main-owned CodeScene coverage policy.
     sha256: db33d09f4cc1df50a5922b2042589f9f62785656f1279337000561562f8c359a
+  - id: lint-rule-ubicloud-runner-toggle
+    type: opa-policy
+    path: >-
+      platform-standards/canon/lint-rules/ubicloud-runner-toggle/policy/ubicloud_runner_toggle.rego
+    description: >
+      Check the hosted fallback for each Ubicloud runner label.
+    sha256: ebcf6d17b5dfccf88edb0559a35d8fcd0fae3adf1e46863a6f71c4aba6d4ceb3
+  - id: lint-rule-ubicloud-runner-toggle-manifest
+    type: lint-config
+    path: platform-standards/canon/lint-rules/ubicloud-runner-toggle/rule.yaml
+    description: >
+      Rule manifest for the Ubicloud runner toggle check.
+    sha256: 0f9ad1b3246124c31040784153397f0811a8803d7222e7282a1154a006b027c6
   - id: lint-rule-pr-run-cancellation
     type: opa-policy
     path: >-
