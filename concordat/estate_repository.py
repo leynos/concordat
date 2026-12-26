@@ -18,7 +18,6 @@ import typing as typ
 
 from github3 import exceptions as github3_exceptions
 
-from .estate_config import _normalise_owner
 from .estate_errors import (
     EstateCreationAbortedError,
     GitHubAuthenticationError,
@@ -40,17 +39,17 @@ from .estate_git import (
 )
 
 # Re-exported for the façade to call and for tests to patch: `init_estate`
-# invokes `estate_repository._bootstrap_template` / `.default_template_root` /
+# invokes `estate_repository.bootstrap_template` / `.default_template_root` /
 # `.TemplateBootstrap`, and `list_enrolled_repositories` invokes
-# `estate_repository._collect_inventory`.
+# `estate_repository.collect_inventory`.
 from .estate_git import (
     TemplateBootstrap as TemplateBootstrap,
 )
 from .estate_git import (
-    _bootstrap_template as _bootstrap_template,
+    bootstrap_template as bootstrap_template,
 )
 from .estate_git import (
-    _collect_inventory as _collect_inventory,
+    collect_inventory as collect_inventory,
 )
 from .estate_git import (
     default_template_root as default_template_root,
@@ -60,6 +59,7 @@ from .estate_github import _build_client, _create_repository
 # `init_estate` builds its push callbacks through this façade lookup site too;
 # re-exported from `gitutils` exactly as before the GitHub/git split.
 from .gitutils import build_remote_callbacks as build_remote_callbacks
+from .owner_settings import normalise_owner
 
 if typ.TYPE_CHECKING:
     import github3
@@ -81,7 +81,7 @@ class RepositoryPlan:
     client: github3.GitHub | None
 
 
-def _resolve_and_confirm_owner(
+def resolve_and_confirm_owner(
     slug: str | None,
     github_owner: str | None,
     confirmer: typ.Callable[[str], bool],
@@ -110,7 +110,7 @@ def _split_slug(slug: str) -> tuple[str, str]:
     return owner, name
 
 
-def _prepare_repository(
+def prepare_repository(
     repo_url: str,
     slug: str | None,
     github_token: str | None,
@@ -166,7 +166,7 @@ def _plan_unreachable_repository(
     """Plan an unreachable remote by asking GitHub whether it exists."""
     if not slug:
         raise RepositoryUnreachableError(repo_url)
-    # Identity first, matching `_ensure_repository_exists`: a malformed slug
+    # Identity first, matching `ensure_repository_exists`: a malformed slug
     # is a local error and must not cost a round trip or a credential.
     owner, name = _split_slug(slug)
     client = _build_client(github_token, client_factory)
@@ -201,7 +201,7 @@ def _lookup_repository(
         raise RepositoryUnreachableError(repo_url) from error
 
 
-def _ensure_repository_exists(
+def ensure_repository_exists(
     plan: RepositoryPlan,
     github_token: str | None,
     client_factory: typ.Callable[[str | None], github3.GitHub] | None,
@@ -245,7 +245,7 @@ def _require_repository_identity(
     return plan.owner, plan.name
 
 
-def _prompt_yes_no(message: str) -> bool:
+def prompt_yes_no(message: str) -> bool:
     """Return whether the operator answered *message* affirmatively."""
     response = input(message)
     return response.strip().lower() in {"y", "yes"}
@@ -256,7 +256,7 @@ def _owner_from_slug(slug: str | None) -> str | None:
     if not slug:
         return None
     owner, _, _ = slug.partition("/")
-    return _normalise_owner(owner)
+    return normalise_owner(owner)
 
 
 def _resolve_github_owner(
@@ -265,13 +265,13 @@ def _resolve_github_owner(
 ) -> str | None:
     """Return the explicit owner when given, else the one inferred from *slug*."""
     if explicit_owner is not None:
-        if owner := _normalise_owner(explicit_owner):
+        if owner := normalise_owner(explicit_owner):
             return owner
         raise MissingGitHubOwnerError
     return _owner_from_slug(slug)
 
 
-def _require_owner(owner: str | None) -> str:
+def require_owner(owner: str | None) -> str:
     """Return *owner* or reject the estate as having no resolvable owner."""
     if not owner:
         raise MissingGitHubOwnerError

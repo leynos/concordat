@@ -420,6 +420,11 @@ validation before they are joined into a filesystem path, so a malformed owner
 argument fails fast rather than producing a path that quietly bypasses
 namespacing.
 
+Owner names and optional whitespace normalization live in
+`concordat.owner_settings`. The XDG and estate readers obtain a fresh codec from
+`concordat.settings_yaml` for each operation, keeping headline ordering
+separate from safe estate decoding.
+
 ### Legacy-flat migration
 
 Before owner namespacing existed, concordat wrote estates directly into the

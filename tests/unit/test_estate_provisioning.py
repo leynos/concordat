@@ -46,7 +46,7 @@ def init_estate_error_setup(
         "_probe_remote",
         return_value=RemoteProbe(reachable=False, exists=False, empty=True, error=None),
     )
-    mocker.patch.object(estate_repository, "_bootstrap_template")
+    mocker.patch.object(estate_repository, "bootstrap_template")
 
     fake_client = mocker.Mock()
     fake_client.repository.return_value = None
