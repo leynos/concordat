@@ -512,7 +512,7 @@ class _RepositoryContext:
 @contextmanager
 def _repository_context(
     specification: str,
-) -> typ.Iterator[_RepositoryContext]:
+) -> typ.Generator[_RepositoryContext]:
     """Yield an open working copy for a local path or a remote URL.
 
     Remote URLs are cloned into a temporary directory that is removed when

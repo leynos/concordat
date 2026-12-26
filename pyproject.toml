@@ -31,7 +31,7 @@ dev = [
     "pytest-bdd>=9.0.1",
     "pytest-asyncio",
     "pytest-mock",
-    "ruff",
+    "ruff>=0.17.7",
     "pyright",
     "pytest-timeout",
     "betamax",
@@ -46,6 +46,7 @@ typeCheckingMode = "strict"
 include = ["concordat"]
 
 [tool.ruff]
+required-version = ">=0.17.7"
 line-length = 88
 preview = true
 target-version = "py313"
@@ -117,8 +118,8 @@ select = [
     "ANN",
 ]
 ignore = [
-    "incorrect-blank-line-before-class",  # Conflicts with D211; keep class summaries adjacent to the class.
-    "multi-line-summary-second-line",  # Conflicts with D212; keep summaries on the first docstring line.
+    "incorrect-blank-line-before-class-docstring",  # Conflicts with D211; keep class summaries adjacent to the class.
+    "multiline-docstring-summary-on-first-line",  # Conflicts with D212; keep summaries on the first docstring line.
     # S404 only reports importing subprocess. Every process boundary remains
     # subject to S603/S607, whose call-site checks establish the real security
     # invariant: fixed argv and an intentional executable-resolution policy.

@@ -45,7 +45,7 @@ def _is_crate(path: pathlib.Path) -> bool:
 
 def _expand(reader: Reader, pattern: str) -> list[pathlib.Path]:
     """Return the paths a workspace glob matches that stay inside the checkout."""
-    names = sorted(glob.glob(pattern, root_dir=reader.checkout, recursive=True))  # noqa: PTH207 - Path.glob rejects "."
+    names = sorted(glob.glob(pattern, root_dir=reader.checkout, recursive=True))  # ruff: ignore[glob] - Path.glob rejects "."
     return [
         path
         for path in (reader.checkout / name for name in names)

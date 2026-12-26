@@ -174,7 +174,7 @@ def estate_workspace(
     cache_directory: Path | None = None,
     keep_workdir: bool = False,
     prefix: str = "plan",
-) -> cabc.Iterator[Path]:
+) -> cabc.Generator[Path]:
     """Yield a throwaway working tree populated from the estate cache.
 
     Normal execution always resolves an owner: :func:`ensure_estate_cache`

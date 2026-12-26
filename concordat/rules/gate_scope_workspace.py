@@ -94,7 +94,7 @@ def _default_directories(
     matched = {
         reader.checkout / name
         for pattern in strings(workspace.get("default-members"))
-        for name in glob.glob(pattern, root_dir=reader.checkout, recursive=True)  # noqa: PTH207 - Path.glob rejects "."
+        for name in glob.glob(pattern, root_dir=reader.checkout, recursive=True)  # ruff: ignore[glob] - Path.glob rejects "."
     }
     return sorted(
         path

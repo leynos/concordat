@@ -80,7 +80,7 @@ class FakeSource:
         return self.digests.get(sha)
 
 
-def _source(**overrides: typ.Any) -> FakeSource:  # noqa: ANN401  # test overrides.
+def _source(**overrides: typ.Any) -> FakeSource:  # ruff: ignore[any-type]  # test overrides.
     """Return a source where `a`, `b` and `c` are the interesting commits."""
     base: dict[str, typ.Any] = {
         "on_branch": {FLOOR, "a" * 40, "b" * 40, "c" * 40},
@@ -332,7 +332,7 @@ def test_the_api_form_digest_equals_the_clone_form(history: History) -> None:
     tree = history.repository[commit.tree[DIRECTORY].id]
     entries: list[tuple[str, str, str]] = []
 
-    def walk(node: typ.Any, prefix: str = "") -> None:  # noqa: ANN401  # pygit2 tree.
+    def walk(node: typ.Any, prefix: str = "") -> None:  # ruff: ignore[any-type]  # pygit2 tree.
         """Collect every blob below *node* as the trees API lists it."""
         for entry in node:
             if entry.filemode == 0o040000:
@@ -421,7 +421,7 @@ def test_each_distinct_revision_is_certified_once(tmp_path: pathlib.Path) -> Non
     _write_pin(tmp_path, "a" * 40, "two.yml")
     asked: list[str] = []
 
-    def certifier(sha: str) -> typ.Any:  # noqa: ANN401  # a stand-in verdict.
+    def certifier(sha: str) -> typ.Any:  # ruff: ignore[any-type]  # a stand-in verdict.
         """Record *sha* and certify it."""
         asked.append(sha)
         return {"status": STATUS_CERTIFIED, "floor": TAG, "reason": None}
