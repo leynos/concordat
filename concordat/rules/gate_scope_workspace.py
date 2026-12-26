@@ -23,7 +23,7 @@ from __future__ import annotations
 import glob
 import typing as typ
 
-from .markdown_envelope import within_checkout
+from .checkout_reader import within_checkout
 from .test_environment_members import member_directories
 from .test_environment_types import (
     CARGO_MANIFEST,

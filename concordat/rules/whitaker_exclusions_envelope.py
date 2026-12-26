@@ -25,8 +25,7 @@ import typing as typ
 
 from concordat.errors import OperationalRuleError
 
-from .documentation_rust import RUST_PRUNED_DIRECTORIES
-from .markdown_envelope import (
+from .checkout_reader import (
     Repository,
     is_symlink,
     raise_walk_error,
@@ -34,6 +33,7 @@ from .markdown_envelope import (
     resolved_root,
     within_checkout,
 )
+from .documentation_rust import RUST_PRUNED_DIRECTORIES
 from .nested_cargo import origin_slug
 from .test_environment_types import Reader, strings
 from .whitaker_exclusions_crates import (

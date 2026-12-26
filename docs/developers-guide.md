@@ -1000,7 +1000,7 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
   `data.json` differs from regeneration. `pathspec` is the one runtime
   dependency this envelope adds.
 - `policy-input/uv-gate-baseline` — `uv_gate_envelope.build_uv_gate_envelope`.
-  It reuses `markdown_envelope`'s containment guard and readers: the same
+  It reuses `checkout_reader`'s containment guard and readers: the same
   `makeutil` report for the root `Makefile` and the same decoded workflows,
   plus the decoded composite actions under `.github/actions`, the SHA-256 of
   `scripts/uv_gate.py`, `pyproject.toml` decoded with `tomllib` (with its
@@ -1016,8 +1016,8 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
 
 - `policy-input/documentation-presence` —
   `documentation_envelope.build_documentation_envelope`. It reuses
-  `markdown_envelope`'s containment guard and readers: the same `makeutil`
-  report for the root `Makefile`, `pyproject.toml` (or a TOML file named by an
+  `checkout_reader`'s containment guard and readers: the same `makeutil` report
+  for the root `Makefile`, `pyproject.toml` (or a TOML file named by an
   invocation's `--config`) decoded with `tomllib` for its `[tool.interrogate]`
   table, and a walk of the tree, pruned like the Markdown scan plus `vendor`,
   `site-packages` and `venv`, for the Python files. Unlike the other envelopes
@@ -1096,7 +1096,7 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
   rules in the same package.
 
 - `policy-input/spelling-config-baseline` —
-  `spelling_envelope.build_spelling_envelope`. It reuses `markdown_envelope`'s
+  `spelling_envelope.build_spelling_envelope`. It reuses `checkout_reader`'s
   containment guard and readers: the same `makeutil` report for the root
   `Makefile` and the same decoded workflows, plus `typos.local.toml` decoded
   with `tomllib`, the root `.gitignore` as its stripped non-blank lines, the
@@ -1110,16 +1110,16 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
   `parameters`, so the Rego suite compares against the runner's text.
 
 - `policy-input/yaml-lint-baseline` —
-  `yaml_lint_envelope.build_yaml_lint_envelope`. It reuses
-  `markdown_envelope`'s containment guard and readers: the same `makeutil`
-  report for the root `Makefile` and the same decoded workflows, plus the
-  SHA-256 of `.yamllint-estate.yml` (the baseline wants the canonical bytes, so
-  no decoding), `.yamllint.yml` and the actionlint configuration decoded as
-  YAML, and the alternate yamllint configuration names present. Applicability
-  is whether any YAML file exists outside the pruned directories. The package
-  is registered by identifier and declares its kind; every other input reaches
-  the policy as manifest parameters. The accepted base digests are
-  `base_sha256s`, and the canonical files ship under `canon/lint/yaml/`: editing
+  `yaml_lint_envelope.build_yaml_lint_envelope`. It reuses `checkout_reader`'s
+  containment guard and readers: the same `makeutil` report for the root
+  `Makefile` and the same decoded workflows, plus the SHA-256 of
+  `.yamllint-estate.yml` (the baseline wants the canonical bytes, so no
+  decoding), `.yamllint.yml` and the actionlint configuration decoded as YAML,
+  and the alternate yamllint configuration names present. Applicability is
+  whether any YAML file exists outside the pruned directories. The package is
+  registered by identifier and declares its kind; every other input reaches the
+  policy as manifest parameters. The accepted base digests are `base_sha256s`,
+  and the canonical files ship under `canon/lint/yaml/`: editing
   `.yamllint-estate.yml` changes its digest, so add the new digest to the
   manifest defaults (keep the old one while consumers catch up) and regenerate
   the fixtures. YL-005 requires
@@ -1408,13 +1408,13 @@ auto-discover, and the Makefile and workflows whose builds replace them:
   `exception_documents` parameter, listing the sections whose heading names the
   backend and the channel spellings each section's body contains.
 - `makefile` — the root Makefile's `makeutil` report, read through
-  `markdown_envelope`'s containment guard, or `None` when there is none.
+  `checkout_reader`'s containment guard, or `None` when there is none.
 - `makefile_error` — why `makeutil` refused the Makefile, or `None`. A refusal
   is carried rather than raised, because only BD-007 and BD-008 read the
   Makefile; raising would make BD-001 to BD-006 unrunnable against that
   checkout too. A Makefile that resolves outside the checkout still raises.
 - `workflows` — every `.github/workflows` file decoded as YAML 1.2, or its
-  decoding error, from `markdown_envelope`'s public `load_workflows`. Each fact
+  decoding error, from `checkout_reader`'s public `load_workflows`. Each fact
   also carries `decode_category`, a fixed word for why it did not decode
   (`invalid YAML`, `not UTF-8 text`, `not a mapping` or `unreadable`), set by
   the envelope builder so the policy never depends on the reader's wording.
@@ -1430,13 +1430,12 @@ BD-006 off, or on (`required`), or turns BD-004 into a refusal of any Cranelift
 selection (`forbidden`). The clause code stays so a review flips one value;
 ADR-0004 records the decision and the 14 May 2027 review.
 
-### The shared checkout readers in `markdown_envelope`
+### The shared checkout readers in `checkout_reader`
 
 The Markdown, spelling, uv gate, YAML lint and build-defaults envelope builders
 read the same files through one guarded set of functions in
-`concordat/rules/markdown_envelope.py`. Import them by name; they are public
-because five builders share them, and a private-name import across modules is
-the pattern concordat#264 removes.
+`concordat/rules/checkout_reader.py`. Import the public readers directly so
+that each rule can use them independently of the Markdown policy.
 
 - `resolved_root(checkout)` returns the checkout with every symbolic link in
   its own path resolved. It raises `OperationalRuleError` (operation

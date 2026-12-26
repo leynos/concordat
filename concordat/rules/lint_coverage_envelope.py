@@ -23,11 +23,7 @@ from __future__ import annotations
 import fnmatch
 import typing as typ
 
-from .lint_coverage_commands import Run
-from .lint_coverage_gate import GateRuns, read_gate_runs
-from .lint_coverage_surfaces import Surface, read_surfaces, surface_of
-from .makefile_facts import MakefileInspector, inspect_makefile
-from .markdown_envelope import (
+from .checkout_reader import (
     OPERATION_PROBE_PATH,
     OPERATION_READ_MAKEFILE,
     Repository,
@@ -35,6 +31,10 @@ from .markdown_envelope import (
     resolved_root,
     within_checkout,
 )
+from .lint_coverage_commands import Run
+from .lint_coverage_gate import GateRuns, read_gate_runs
+from .lint_coverage_surfaces import Surface, read_surfaces, surface_of
+from .makefile_facts import MakefileInspector, inspect_makefile
 from .nested_cargo import origin_slug
 from .test_environment_types import Reader
 

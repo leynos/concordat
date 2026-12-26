@@ -41,18 +41,18 @@ import typing as typ
 
 from concordat.errors import OperationalRuleError
 
+from .checkout_reader import (
+    OPERATION_READ_MAKEFILE,
+    is_file,
+    load_workflows,
+    resolved_root,
+)
 from .makefile_expansion import expand, shown, single_assignments
 from .makefile_facts import (
     MakefileInspector,
     MakefileRefusedError,
     MakeutilReport,
     inspect_makefile,
-)
-from .markdown_envelope import (
-    OPERATION_READ_MAKEFILE,
-    is_file,
-    load_workflows,
-    resolved_root,
 )
 from .toolchain_literal_refs import has_missing_reference
 from .toolchain_literal_scan import shell_commands

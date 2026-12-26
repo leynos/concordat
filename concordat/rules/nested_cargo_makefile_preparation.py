@@ -38,11 +38,11 @@ from __future__ import annotations
 import re
 import typing as typ
 
+from .checkout_reader import within_checkout
 from .makefile_conditions import Scope, judged_index
 from .makefile_expansion import expand_readings, single_assignments
 from .makefile_facts import MakefileRefusedError, inspect_makefile
 from .makefile_tool_paths import read_tool_paths
-from .markdown_envelope import within_checkout
 from .nested_cargo_makefile_lines import rules_by_target
 from .nested_cargo_makefile_names import (
     UNSAFE_SPECIAL_TARGETS,
