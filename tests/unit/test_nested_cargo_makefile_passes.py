@@ -234,16 +234,16 @@ def test_a_prerequisite_prepares_the_recipe_that_follows_it(
     assert statuses(tmp_path) == [(2, "compiled")]
 
 
-def test_a_unresolved_reference_that_is_the_same_on_both_sides_matches(
+def test_a_shared_unknown_word_can_hide_no_run(
     tmp_path: pathlib.Path,
 ) -> None:
-    """The same `$(FLAGS)` in both commands reads as the same build."""
+    """An unresolved word can make both commands compile only."""
     checkout(
         tmp_path,
         "test:\n\tcargo test --no-run $(FLAGS)\n\tcargo test $(FLAGS)\n",
         CARGO_TEST,
     )
-    assert statuses(tmp_path) == [(3, "compiled")]
+    assert statuses(tmp_path) == [(3, "indeterminate")]
 
 
 def test_an_unresolved_reference_that_differs_is_indeterminate(
@@ -677,7 +677,7 @@ def test_a_rule_under_a_guard_on_an_unknown_variable_stays_conditional(
         "test: pytest\n\tcargo test\n",
         CARGO_TEST,
     )
-    assert [status for _line, status in statuses(tmp_path)] == ["unprepared"]
+    assert [status for _line, status in statuses(tmp_path)] == ["indeterminate"]
 
 
 def test_a_guard_above_its_variable_keeps_the_rule_conditional(
@@ -692,7 +692,7 @@ def test_a_guard_above_its_variable_keeps_the_rule_conditional(
         "test: pytest\n\tcargo test\n",
         CARGO_TEST,
     )
-    assert [status for _line, status in statuses(tmp_path)] == ["unprepared"]
+    assert [status for _line, status in statuses(tmp_path)] == ["indeterminate"]
 
 
 def test_a_bare_unresolved_word_with_no_earlier_build_stays_indeterminate(
@@ -730,3 +730,21 @@ def test_a_target_name_with_text_beside_a_tool_search_may_be_special(
         CARGO_TEST,
     )
     assert [status for _line, status in statuses(tmp_path)] == ["indeterminate"]
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [("cargo test", "indeterminate"), ("echo ready", "unprepared")],
+)
+def test_guarded_prerequisite_can_prepare_a_later_pass(
+    tmp_path: pathlib.Path, command: str, expected: str
+) -> None:
+    """Keep a parsed conditional prerequisite distinct from a missing rule."""
+    checkout(
+        tmp_path,
+        ".PHONY: test warm\nOTHER = yes\n"
+        "ifneq ($(strip $(FROM_ENVIRONMENT)),)\n"
+        f"warm:\n\t{command}\nendif\ntest: warm\n\tcargo test\n",
+        CARGO_TEST,
+    )
+    assert statuses(tmp_path)[-1][1] == expected

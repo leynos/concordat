@@ -170,6 +170,8 @@ def _unreadable_reason(command: ScriptCommand, reader: MakefileReader) -> str | 
 
 def _status(signature: Signature, seen: tuple[Prepared, ...]) -> tuple[str, str]:
     """Return what, among *seen*, prepared a pass of *signature*, and why if unsure."""
+    if signature.has_unknown_word:
+        return INDETERMINATE, _UNREADABLE_SIGNATURE
     matching = [item for item in seen if item.signature == signature]
     if any(item.is_warmed for item in matching):
         return WARMED, ""
@@ -250,6 +252,18 @@ class _Walk:
         """Hold the rule index the walk follows targets through, and its text."""
         self.index = index
         self.text = text
+        # makeutil 0.1.2 can absorb a guarded target into a preceding
+        # .PHONY declaration. An unaccounted command cannot prove a warm-up.
+        reported = {
+            recipe["location"]["start_line"]
+            for rules in index.values()
+            for rule in rules
+            for recipe in rule["recipes"]
+        }
+        self.unreported_runner = any(
+            line.startswith("\t") and number not in reported and _RUNNER.search(line)
+            for number, line in enumerate(text.splitlines(), 1)
+        )
         self.uncertain = False  # an unread implicit rule may have prepared
         self.facts: list[PassFact] = []
         self.active: set[str] = set()
@@ -290,6 +304,8 @@ class _Walk:
             return []
         self._note_implicit_rules(name, rules, reader)
         if not rules:
+            if name in reader.phony and self.unreported_runner:
+                self.uncertain = True
             return []
         self.active.add(name)
         try:
@@ -333,6 +349,7 @@ class _Walk:
     ) -> list[Prepared]:
         """Report a target the walk cannot follow when it may run tests."""
         if reader.target_tests(name):
+            self.uncertain = True
             self.facts.append({
                 "path": MAKEFILE,
                 "line": rules[0]["location"]["start_line"],
