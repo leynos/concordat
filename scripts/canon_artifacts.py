@@ -8,6 +8,7 @@ outdated or missing artifacts.
 from __future__ import annotations
 
 import dataclasses
+import sys
 import typing as typ
 from pathlib import (
     Path,  # ruff: ignore[typing-only-standard-library-import]  # Runtime annotations require this import.
@@ -264,7 +265,7 @@ def tui(
 def main() -> int:  # pragma: no cover - exercised via CLI
     """Entrypoint for `python -m scripts.canon_artifacts`."""
     try:
-        result = app()
+        result = app(sys.argv[1:])
     except CanonArtifactsError as error:
         print(f"canon_artifacts: {error}")
         return 1

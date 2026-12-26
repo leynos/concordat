@@ -12,7 +12,8 @@ import pygit2
 import pytest
 import pytest_bdd.parsers as parsers
 import requests
-from betamax import Betamax
+from betamax.adapter import BetamaxAdapter
+from betamax.cassette import Cassette
 from pytest_bdd import given, scenarios, then, when
 from ruamel.yaml import YAML
 
@@ -35,8 +36,16 @@ def betamax_recorder() -> typ.Iterator[typ.Callable[[str, requests.Session], Non
 
         def start(name: str, session: requests.Session) -> None:
             """Start the named Betamax cassette on the session until teardown."""
-            recorder = Betamax(session, cassette_library_dir=str(CASSETTE_DIR))
-            stack.enter_context(recorder.use_cassette(name))
+            # Replay never needs the age-based cassette refresh or a network.
+            cassette = Cassette(
+                name, "json", cassette_library_dir=str(CASSETTE_DIR), record_mode="none"
+            )
+            cassette.match_options.update(("method", "uri"))
+            adapter = BetamaxAdapter()
+            adapter.cassette = cassette
+            stack.enter_context(session)
+            session.mount("https://", adapter)
+            session.mount("http://", adapter)
 
         yield start
 
