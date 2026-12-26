@@ -728,3 +728,15 @@ test_python_quoted_option if {
   findings := policy.deny with input as data.fixtures.python_quoted_option
   count(findings) == 0
 }
+
+test_gitignore_generated if {
+  findings := policy.deny with input as data.fixtures.gitignore_generated
+  profile(findings) == {
+    ["PD-011", "noncompliant", 0, ".gitignore ignores typos.toml, which must be committed"],
+  }
+}
+
+test_gitignore_reincluded if {
+  findings := policy.deny with input as data.fixtures.gitignore_reincluded
+  count(findings) == 0
+}

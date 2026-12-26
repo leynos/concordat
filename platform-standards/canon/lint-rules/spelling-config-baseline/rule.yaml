@@ -8,13 +8,14 @@ description: >-
   legacy Typos or builder pins or helper targets remain (PD-008); no vendored
   generator or phrase checker remains (PD-009); CI neither runs Typos
   directly nor drift-checks the regenerated typos.toml (PD-010); the
-  builder's cache is ignored (PD-011); typos.local.toml exists at schema 1
+  builder's cache is ignored while typos.toml remains trackable (PD-011);
+  typos.local.toml exists at schema 1
   (PD-012); and AGENTS.md carries the builder's canonical spelling block
   for the pinned release (PD-013); and the builder's uv runner names an
   interpreter at or above the floor, since the builder needs Python 3.14
   (PD-014). A repository with no spelling setup is out of scope.
   Audit-only: this rule declares no mutations.
-version: 0.2.3
+version: 0.2.4
 sensor:
   type: conftest
   input: policy-input/spelling-config-baseline
