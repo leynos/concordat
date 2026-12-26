@@ -476,6 +476,32 @@ _well_formed_pass(pass) if {
 	pass.status in {"warmed", "compiled", "unprepared", "indeterminate"}
 }
 
+# -- NC-010: a test that leaves the prepared folder ----------------------------
+
+deny contains finding("NC-010", severity, "indeterminate", fact.path, fact.line, msg) if {
+	envelope_ok
+	some fact in object.get(input, "detached", [])
+	not is_exempt(fact.path)
+	msg := sprintf(
+		"%s:%d test `%s` takes CARGO_TARGET_DIR away from a child process and does not call the crate's preparation gate, so if the child builds, it builds into a folder nothing prepared and the test's deadline pays for it. Call the gate, or keep the child in the prepared folder, or observe the folder with `cargo metadata`, which compiles nothing",
+		[fact.path, fact.line, fact.test],
+	)
+}
+
+# -- NC-015: a fixed limit that also counts the wait to compile ----------------
+
+# Always a warning: the reader cannot show that the limit will be missed, only
+# that it covers a compile.
+deny contains finding("NC-015", "warning", "noncompliant", fact.path, fact.line, msg) if {
+	envelope_ok
+	some fact in object.get(input, "bounded", [])
+	not is_exempt(fact.path)
+	msg := sprintf(
+		"%s:%d sets a fixed wall-clock limit on a test that compiles (%s runs the compiling command), so the limit also counts the wait for a compile slot on a busy host. Move the compile into a preparation entry outside the timed test, or observe the result without compiling",
+		[fact.path, fact.line, fact.compiles_in],
+	)
+}
+
 # -- evidence the reader could not establish -----------------------------------
 
 deny contains finding("EN-001", severity, "indeterminate", "", 0, msg) if {

@@ -61,6 +61,33 @@ recorded in `docs/roadmap.md` (DF12-109).
   needs. This says the rule could not run, not that the repository is unsafe,
   so the `severity` parameter cannot turn it off.
 
+- **NC-010, the prepared folder left** (same severity, indeterminate): in a
+  crate that declares a preparation gate or preparation test, a test takes
+  `CARGO_TARGET_DIR` away from a child process (`env_remove`, `remove_var`, or
+  a filter that drops the variable), in its own body or a function of the same
+  file, runs a child, and calls no gate. The child may be a tool that builds, as
+  `cargo-bdd` is in <https://github.com/leynos/rstest-bdd/issues/1072>. A
+  child that only asks `cargo metadata`, and a re-run of the test binary, are
+  not reported.
+- **NC-015** (always `warning`): a test target runs a compiling `cargo` command
+  and fixes a wall-clock limit of its own, so the limit also counts the wait
+  for a compile slot (<https://github.com/leynos/rstest-bdd/issues/1087>). A
+  preparation module is not reported. Nor is a target that declares a
+  preparation gate or test and does nothing to make Cargo compile again (moving
+  a source time, `cargo clean`, a fresh `tempdir_in` directory). The remedy is
+  to move the compile into preparation, or to observe the result without
+  compiling.
+
+The skip is decided per test target: the gate call or preparation test must be
+in the target that compiles. A gate elsewhere in the crate covers nothing. The
+reader cannot tell which builds a preparation makes, so a compile that the
+target's preparation leaves out is not reported. rstest-bdd's `prelude_fixture`
+is one: its preparation skips the compile-fail fixture, whose own targets are
+then compiled inside the limit.
+
+Both are text readers. They match the limit and the command per test target,
+and follow calls within one file only.
+
 ## What counts as a private target (NC-009)
 
 The reader replays the calls a test makes on one command. Within one source of

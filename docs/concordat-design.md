@@ -3197,17 +3197,25 @@ promotion to `error` follows once they are clean.
 
 ##### Nested cargo cold build
 
-The audit-only `nested-cargo-cold-build` package owns NC-009 and NC-010. It
-answers the symptom the other nested-cargo packages leave: a timed test that
-compiles every dependency inside its own deadline. The first draft followed
-whitaker's RFC 0006, which wanted a lint for a temporary `CARGO_TARGET_DIR`.
-The three tests of leynos/rstest-bdd#910 showed that is only half the defect:
-none of them built into a temporary directory. Each built into a shared or
-crate-local target, or into trybuild's own `<target>/tests/trybuild` tree, that
-the timed body was the first to fill. So the package has two checks. NC-009
-reports a private target (a temporary or per-run directory), which can never be
-warm. NC-010 reports a test source that compiles in a timed test with no
-preparation declared outside it, which is the #910 shape.
+The audit-only `nested-cargo-cold-build` package owns NC-009, NC-010 and
+NC-015. It answers the symptom the other nested-cargo packages leave: a timed
+test that compiles every dependency inside its own deadline. The first draft
+followed whitaker's RFC 0006, which wanted a lint for a temporary
+`CARGO_TARGET_DIR`. The three tests of leynos/rstest-bdd#910 showed that is
+only half the defect: none of them built into a temporary directory. Each built
+into a shared or crate-local target, or into trybuild's own
+`<target>/tests/trybuild` tree, that the timed body was the first to fill. So
+the package has two checks. NC-009 reports a private target (a temporary or
+per-run directory), which can never be warm. NC-010 reports a test source that
+compiles in a timed test with no preparation declared outside it, which is the
+shape of issue 910.
+
+Two later failures passed both checks, so NC-010 has one more clause and the
+package has NC-015. In leynos/rstest-bdd#1072 a test removed `CARGO_TARGET_DIR`
+from a child that builds, leaving the prepared folder; NC-010 reports that as
+indeterminate, because the reader cannot show the child compiles. In
+leynos/rstest-bdd#1087 a compile ran under a fixed limit that also counted the
+wait for a compile slot; NC-015 warns, and never proposes a longer limit.
 
 NC-010 is a declaration rule, not a cold-build detector. A text scan cannot
 know what an earlier step left in a target directory, so asking "is it cold?"

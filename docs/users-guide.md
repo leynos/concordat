@@ -1149,6 +1149,16 @@ detecting a cold build afterwards. It reports:
   exists only inside the suite, under the harness's own timeout, is a warning
   whatever `severity` says. The package README lists the exact forms the reader
   models.
+- **NC-010, the prepared folder left** (indeterminate): in a crate that
+  declares a preparation gate or test, a test takes `CARGO_TARGET_DIR` away
+  from a child process and calls no gate, so a child that builds does so in an
+  unprepared folder. Call the gate, keep the child in the prepared folder, or
+  ask `cargo metadata`, which builds nothing.
+- **NC-015** (always a warning): a test target that runs a compiling `cargo`
+  command also fixes its own wall-clock limit, which counts the wait for a
+  compile slot. A target whose preparation leaves the compile warm is not
+  reported. Move the compile into preparation, or observe the result without
+  compiling.
 - **EN-001** (indeterminate): a compiling command sets its target from a value
   the reader cannot follow, such as a function in another file, or a file could
   not be decoded. The rule says it does not know rather than guessing.
@@ -1156,7 +1166,7 @@ detecting a cold build afterwards. It reports:
 Both checks are `warning` in the shipped parameters, so the estate is surveyed
 before the rule blocks; `severity: error` promotes them. An exemption names a
 repository, an exact file, a rationale and a review trigger, and suppresses
-NC-009 and NC-010 for that file only.
+NC-009, NC-010 and NC-015 for that file only.
 
 ### Auditing why a test spends a real compile
 
