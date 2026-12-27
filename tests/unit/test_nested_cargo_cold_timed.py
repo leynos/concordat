@@ -275,12 +275,12 @@ def test_a_gate_named_like_the_keyword_is_told_from_its_definition(
 
 @pytest.mark.parametrize(
     ("program", "reported"),
-    [('"echo"', 0), ('"/bin/sh"', 1), ('"make"', 1), ("tool()", 1)],
+    [('"echo"', 0), ('"cargo-bdd"', 1), ('"/bin/sh"', 1), ("tool()", 1)],
 )
-def test_only_a_program_that_may_build_makes_a_test_detached(
+def test_only_a_program_known_not_to_build_is_skipped(
     tmp_path: pathlib.Path, program: str, reported: int
 ) -> None:
-    """A literal program that cannot build compiles nothing anywhere."""
+    """Any other program, a CLI that runs Cargo included, may build."""
     source = DETACHED.replace("Command::new(tool())", f"Command::new({program})")
 
     detached = _envelope(tmp_path, {"tests/target.rs": source})["detached"]

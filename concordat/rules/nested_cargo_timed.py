@@ -49,18 +49,16 @@ _COMPILE_ARGUMENT: typ.Final = re.compile(
 )
 # A command, with its program when that is written as a literal.
 _COMMAND: typ.Final = re.compile(r'Command::new\(\s*(?:"(?P<program>[^"]*)"\s*\))?')
-# Programs that are Cargo or may run it.
-_MAY_BUILD: typ.Final = frozenset({
-    "cargo",
-    "make",
-    "just",
-    "sh",
-    "bash",
-    "zsh",
-    "cmd",
-    "pwsh",
-    "env",
-    "nice",
+# Programs known not to build. Any other may: a CLI can run Cargo itself.
+_NEVER_BUILDS: typ.Final = frozenset({
+    "cat",
+    "echo",
+    "false",
+    "git",
+    "ls",
+    "printf",
+    "sleep",
+    "true",
 })
 # A command built for a named program other than Cargo.
 _OTHER_PROGRAM: typ.Final = re.compile(r'Command::new\(\s*"(?!cargo")[^"]*"')
@@ -181,11 +179,11 @@ def _reached(start: str, bodies: cabc.Mapping[str, str]) -> set[str]:
     return seen
 
 
-def _may_run_cargo(code: str) -> bool:
-    """Report whether any command in *code* could be Cargo or run it."""
+def _may_build(code: str) -> bool:
+    """Report whether any command in *code* could compile something."""
     programs = [match["program"] for match in _COMMAND.finditer(code)]
     return not programs or any(
-        program is None or program.rsplit("/", 1)[-1] in _MAY_BUILD
+        program is None or program.rsplit("/", 1)[-1] not in _NEVER_BUILDS
         for program in programs
     )
 
@@ -194,8 +192,8 @@ def _runs_a_builder(code: str) -> bool:
     """Report whether *code* runs a child process that may build.
 
     `cargo metadata` builds nothing, a re-run of the test binary is not a
-    build tool, and neither is a literal program that cannot run Cargo. A
-    computed program, or a command built elsewhere, may be one.
+    build tool, and neither is a literal program known not to build. Any
+    other program, a computed one or a command built elsewhere may be one.
 
     Returns
     -------
@@ -206,7 +204,7 @@ def _runs_a_builder(code: str) -> bool:
         _RUNS_CHILD.search(code) is not None
         and '"metadata"' not in code
         and "current_exe" not in code
-        and _may_run_cargo(code)
+        and _may_build(code)
     )
 
 
