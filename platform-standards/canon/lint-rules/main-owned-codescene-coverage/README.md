@@ -32,6 +32,10 @@ Pull-request lanes keep coverage local:
   the rule reads the token in `env` at workflow, job or step level, as an
   action input, and in a `run` body. The token-placement clause below applies
   as well when the same workflow has an explicit upload.
+- The uploader's `mode: install` is not contact with CodeScene: it fetches the
+  command-line tool and publishes nothing. It is still held to the token
+  clause, so a pull-request install step given the token, or any `access-token`
+  input, is reported.
 
 One main-owned publisher writes the baseline and uploads:
 
@@ -56,21 +60,25 @@ One main-owned publisher writes the baseline and uploads:
 An uploader names the token only in two kinds of place:
 
 - A workflow that uploads to CodeScene may name `CS_ACCESS_TOKEN` only in the
-  check step's command and in the `access-token` input of a CodeScene action
-  step (any mode is accepted, as the policy does not read the mode, when the
-  value is exactly the secret; an upload step may itself be the workflow's
-  explicit upload). Secret names are read without regard to case, including in
-  the two sanctioned forms. The shell command and output variable remain
-  case-sensitive. Every key and scalar of the document is read, case-folded,
-  and each other reference is reported by its document path. That covers `env`
-  at workflow, job or step level, any other `run` body, another action's input,
-  and a condition. A `run` body interpolating the secret puts it in a shell
-  process that checked-out code can read. An `env` binding reaches every step
-  beneath it, and another action's input hands the secret across a boundary
-  nobody approved. Static-analysis tools flagged the token in `env` repeatedly,
-  which is what this clause settles. A direct `cs-coverage upload` command that
-  names the token fails it, because the command line reads the token from its
-  environment; upload through the action.
+  check step and in the `access-token` input of a CodeScene action step (any
+  mode is accepted, as the policy does not read the mode, when the value is
+  exactly the secret; an upload step may itself be the workflow's explicit
+  upload). Secret names are read without regard to case. The check step has an
+  `id`, no `if:` and no `env`, and its script compares the secret with the
+  empty string (`${{ secrets.CS_ACCESS_TOKEN != '' }}`, or `==`). GitHub
+  evaluates that before the shell starts, so the script may go on to log or
+  branch on the result. Any other expression naming the token in that script,
+  and any shell expansion of it, is reported. Every key and scalar of the
+  document is read, case-folded, and each other reference is reported by its
+  document path. That covers `env` at workflow, job or step level, any other
+  `run` body, another action's input, and a condition. A `run` body
+  interpolating the secret puts it in a shell process that checked-out code can
+  read. An `env` binding reaches every step beneath it, and another action's
+  input hands the secret across a boundary nobody approved. Static-analysis
+  tools flagged the token in `env` repeatedly, which is what this clause
+  settles. A direct `cs-coverage upload` command that names the token fails it,
+  because the command line reads the token from its environment; upload through
+  the action.
 
 The token's environment is outside this rule. The `codescene` environment and
 its branch policy are repository settings, which a checkout cannot show; the
@@ -135,8 +143,17 @@ reports what it could not see rather than a verdict.
   entries alone (an axis or an `exclude` is not expanded, so it stays
   `indeterminate`). Only the ratcheting legs count: every leg when a coverage
   step ratchets unconditionally, otherwise each leg that sets some ratchet
-  switch true. A relevant leg whose value cannot be resolved, or legs that
-  disagree, stay `indeterminate`.
+  switch true. A `matrix.<key>` beside a comparison is an operand of a
+  condition, not a runner. Where `runs-on` is exactly `${{ matrix.<key> }}`,
+  legs may name different platforms, and the trunk owes each of them; inside
+  any larger expression they must agree. A relevant leg whose value cannot be
+  resolved, or one leg whose value could be either of two platforms, stays
+  `indeterminate`.
+- A leg is left out of the ratchet only where a coverage step's `if` proves
+  the step skips it: a plain `&&` conjunction with a term such as
+  `matrix.<key> == false`, where the leg sets the key to a boolean. A condition
+  with `||` or parentheses, or a key the leg leaves unset, proves nothing, and
+  the step is taken to run.
 
 ### Named exemptions
 

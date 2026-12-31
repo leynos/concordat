@@ -459,7 +459,10 @@ is_codescene_cli_step(step) if {
   regex.match(codescene_cli_command_pattern, run)
 }
 
-is_codescene_step(step) if step_uses(step, "codescene")
+is_codescene_step(step) if {
+  step_uses(step, "codescene")
+  not installs_cli_only(step)
+}
 
 is_codescene_step(step) if is_codescene_cli_step(step)
 
@@ -608,6 +611,14 @@ codescene_action_mode(step) := mode if {
   mode := object.get(inputs, "mode", "upload")
 }
 
+# The uploader's `install` mode fetches the command-line tool and stops: it
+# publishes nothing and needs no token. A token handed to such a step is still
+# caught, by the token clause.
+installs_cli_only(step) if {
+  step_uses(step, "upload-codescene-coverage")
+  codescene_action_mode(step) == "install"
+}
+
 is_upload_step(step) if {
   is_codescene_action_step(step)
   codescene_action_mode(step) == "upload"
@@ -688,7 +699,7 @@ workflow_exposes_token(workflow) if {
 
 workflow_exposes_token(workflow) if {
   some step in workflow_steps(workflow)
-  is_codescene_step(step)
+  is_codescene_action_step(step)
   inputs := object.get(step, "with", {})
   is_object(inputs)
   "access-token" in object.keys(inputs)
@@ -785,13 +796,15 @@ has_publishing_coverage(workflow) if {
 # only in the credential-check step and the upload's access-token input.
 # --------------------------------------------------------------------------
 
-# The credential-check step is one of the two places that may name the token:
-# GitHub evaluates the expression below before the shell starts, so the token
-# enters no process and no step's `env`. The rule does not require such a
-# step or a guard on the upload; it only recognises the step so that its
-# command is not reported as a stray reference. The step carries no `if:` and
-# no `env`.
-token_availability_run := `echo "available=${{ secrets.CS_ACCESS_TOKEN != '' }}" >> "$GITHUB_OUTPUT"`
+# The credential-check step is one of the two places that may name the token.
+# GitHub evaluates a comparison of the secret with the empty string before the
+# shell starts, so only `true` or `false` enters the process, wherever in the
+# script it is written. Any other expression naming the token puts the value
+# in the script, and so does a shell expansion of it. The step carries no
+# `if:` and no `env`.
+token_comparison := `(?i)\$\{\{\s*secrets\.cs_access_token\s*(!=|==)\s*''\s*\}\}`
+
+token_interpolation := `(?i)\$\{\{(?:[^}]|\}[^}])*cs_access_token|\$\{?cs_access_token`
 
 token_secret_input := "${{ secrets.CS_ACCESS_TOKEN }}"
 
@@ -804,7 +817,8 @@ token_check_step(step) if {
   not "env" in object.keys(step)
   run := object.get(step, "run", null)
   is_string(run)
-  regex.replace(trim_space(run), `(?i)cs_access_token`, "CS_ACCESS_TOKEN") == token_availability_run
+  regex.match(token_comparison, run)
+  not regex.match(token_interpolation, regex.replace(run, token_comparison, "compared"))
 }
 
 passes_token_secret(step) if {
@@ -1025,20 +1039,21 @@ job_has_literal_ratchet(job) if {
   ratcheting_coverage_step(step)
 }
 
-# A leg ratchets when any coverage step does: an unconditional ratchet covers
-# every leg; otherwise a leg ratchets when it sets any switch key true.
+# A leg ratchets when a coverage step that runs on it does: an unconditional
+# ratchet covers every such leg; a switched one covers the legs that set its
+# key true.
 platform_legs(job) := [leg |
   some leg in matrix_legs(job)
   is_object(leg)
   leg_ratchets(job, leg)
 ]
 
-leg_ratchets(job, _) if job_has_literal_ratchet(job)
-
 leg_ratchets(job, leg) if {
-  not job_has_literal_ratchet(job)
-  some key in ratchet_switch_keys(job)
-  object.get(leg, key, null) in {true, "true"}
+  some step in object.get(job, "steps", [])
+  is_object(step)
+  is_coverage_step(step)
+  step_ratchets_leg(step, leg)
+  not step_skips_leg(step, leg)
 }
 
 leg_ratchets(job, _) if {
@@ -1046,12 +1061,50 @@ leg_ratchets(job, _) if {
   count(ratchet_switch_keys(job)) == 0
 }
 
+step_ratchets_leg(step, _) if ratcheting_coverage_step(step)
+
+step_ratchets_leg(step, leg) if {
+  key := matrix_ratchet_key(step)
+  object.get(leg, key, null) in {true, "true"}
+}
+
+# A step skips a leg only where its `if` proves it: a plain `&&` conjunction
+# with a term comparing a matrix key, which the leg sets to a boolean, to the
+# other boolean. An `||`, a parenthesis or a key the leg leaves unset (GitHub
+# coerces null) proves nothing, so the step is taken to run.
+step_skips_leg(step, leg) if {
+  some term in conjuncts(object.get(step, "if", null))
+  parts := regex.find_all_string_submatch_n(`^\s*matrix\.([A-Za-z_][A-Za-z0-9_-]*)\s*(==|!=)\s*(true|false)\s*$`, term, 1)
+  value := object.get(leg, parts[0][1], null)
+  is_boolean(value)
+  comparison_fails(value, parts[0][2], parts[0][3] == "true")
+}
+
+comparison_fails(value, "==", wanted) if value != wanted
+
+comparison_fails(value, "!=", wanted) if value == wanted
+
+# The whole condition may be wrapped in one `${{ }}`. A string that only
+# begins with one is text to GitHub, not a conjunction.
+conjuncts(condition) := split(body, "&&") if {
+  is_string(condition)
+  body := trim_suffix(trim_prefix(trim_space(condition), "${{"), "}}")
+  every token in ["||", "(", "${{", "}}"] {
+    not contains(body, token)
+  }
+}
+
 matrix_value_literals(raw) := expression_literals(raw) if contains(raw, "${{")
 
 matrix_value_literals(raw) := {lower(raw)} if not contains(raw, "${{")
 
+# A matrix value beside a comparison is an operand of a condition, not a
+# runner the expression can select.
+compared_matrix_value := `matrix\.[A-Za-z_][A-Za-z0-9_-]*[[:space:]]*(==|!=|<=|>=|<|>)`
+
 matrix_refs(label) := {key |
-  some match in regex.find_all_string_submatch_n(`(?:&&|\|\||\$\{\{)\s*matrix\.([A-Za-z_][A-Za-z0-9_-]*)`, label, -1)
+  selectable := regex.replace(label, compared_matrix_value, "compared ")
+  some match in regex.find_all_string_submatch_n(`(?:&&|\|\||\$\{\{)\s*matrix\.([A-Za-z_][A-Za-z0-9_-]*)`, selectable, -1)
   key := match[1]
 }
 
@@ -1144,6 +1197,41 @@ job_platform(job) := platform if {
   some platform in platforms
 }
 
+# The platforms a job's ratchet runs on. Usually one. A job whose runner is
+# exactly one matrix value runs each leg on its own value, so its legs may
+# span platforms, each of which the trunk must then cover.
+job_platforms(job) := {platform} if {
+  platform := job_platform(job)
+} else := matrix_runner_platforms(job)
+
+matrix_runner_platforms(job) := platforms if {
+  labels := runner_labels(job)
+  count(labels) == 1
+  parts := regex.find_all_string_submatch_n(`^\s*\$\{\{\s*matrix\.([A-Za-z_][A-Za-z0-9_-]*)\s*\}\}\s*$`, labels[0], 1)
+  key := parts[0][1]
+  legs := platform_legs(job)
+  count(legs) > 0
+  every leg in legs {
+    leg_platform(leg, key)
+  }
+  platforms := {platform | some leg in legs; platform := leg_platform(leg, key)}
+}
+
+leg_platform(leg, key) := platform if {
+  raw := object.get(leg, key, null)
+  is_string(raw)
+  not contains(raw, "matrix.")
+  label_selects_literals(raw)
+  values := matrix_value_literals(raw)
+  count(values) > 0
+  every value in values {
+    label_platform(value)
+  }
+  platforms := {candidate | some value in values; candidate := label_platform(value)}
+  count(platforms) == 1
+  some platform in platforms
+}
+
 job_has_ratcheting_coverage(job) if {
   is_object(job)
   steps := object.get(job, "steps", null)
@@ -1196,14 +1284,14 @@ pr_ratcheted_platforms := {platform |
   some workflow in workflows
   pr_ratchet_workflow(workflow)
   some name in ratcheting_coverage_jobs(workflow)
-  platform := job_platform(workflow_jobs(workflow)[name])
+  some platform in job_platforms(workflow_jobs(workflow)[name])
 }
 
 trunk_ratcheted_platforms := {platform |
   some workflow in workflows
   trunk_ratchet_workflow(workflow)
   some name in ratcheting_coverage_jobs(workflow)
-  platform := job_platform(workflow_jobs(workflow)[name])
+  some platform in job_platforms(workflow_jobs(workflow)[name])
 }
 
 ratchet_scope_workflow(workflow) if pr_ratchet_workflow(workflow)
@@ -1214,7 +1302,7 @@ unclassified_ratchet_jobs(workflow) := unplaced | unresolved if {
   unplaced := {name |
     ratchet_scope_workflow(workflow)
     some name in ratcheting_coverage_jobs(workflow)
-    not job_platform(workflow_jobs(workflow)[name])
+    not job_platforms(workflow_jobs(workflow)[name])
   }
   unresolved := {name |
     ratchet_scope_workflow(workflow)
