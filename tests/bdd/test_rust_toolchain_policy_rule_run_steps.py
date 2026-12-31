@@ -117,6 +117,18 @@ def given_excepted_pin(toolchain_checkout: pathlib.Path) -> None:
     )
 
 
+@given("a checkout pinned to a fresh nightly from a Wednesday")
+def given_wednesday_pin(toolchain_checkout: pathlib.Path) -> None:
+    """Write a recent pin dated the day before a Thursday nightly."""
+    thursday = dt.date.fromisoformat(_nightly(7).removeprefix("nightly-"))
+    wednesday = thursday - dt.timedelta(days=1)
+    _write(toolchain_checkout, "Cargo.toml", _MANIFEST)
+    _write(
+        toolchain_checkout, "rust-toolchain.toml", _pin(f"nightly-{wednesday:%Y-%m-%d}")
+    )
+    _write(toolchain_checkout, ".github/dependabot.yml", _DEPENDABOT)
+
+
 @given("a fresh pin whose workflow names the pinned date")
 def given_restated_pin_in_a_workflow(toolchain_checkout: pathlib.Path) -> None:
     """Write a fresh pin and a workflow that spells the same date out."""

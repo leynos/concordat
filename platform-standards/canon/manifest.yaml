@@ -491,7 +491,8 @@ artifacts:
     description: >
       Audit-only DB-005 policy holding Dependabot to daily updates, one
       minor-and-patch catch-all per entry, and covered local actions. A
-      registered private repository may run weekly on Monday instead.
+      registered private repository may run weekly on Monday instead, and a
+      rust-toolchain entry may run weekly on Thursday at 09:00 UTC.
     sha256: cb439ac80303ea951dea19fcf973dcd87e9560f4d886e5e9d5c6da50058259fd
   - id: lint-rule-dependabot-update-shape-manifest
     type: lint-config
