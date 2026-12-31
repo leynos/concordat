@@ -27,6 +27,11 @@ pytest-timeout, betamax, hypothesis, textual, and the pinned
 `Makefile`'s `build` target runs `uv sync --group dev` as part of setting up
 the virtual environment.
 
+`make lint` first runs `make yamllint`, which lints every tracked YAML file
+strictly, and `make actionlint`; `.yamllint.yml` extends the estate base and
+skips the rule fixtures. CI installs both tools with the shared
+`install-yaml-lint` action.
+
 `make lint` runs the source and snapshot checks sequentially. Ruff provides the
 fast source-wide style and correctness pass, including preview, asynchronous,
 and NumPy-docstring rules. A pinned Pylint then runs the selected Lading policy

@@ -287,7 +287,7 @@ artifacts:
     path: platform-standards/canon/lint-rules/nested-cargo-ci-wiring/rule.yaml
     description: >-
       Rule package manifest for the nested cargo CI wiring audit.
-    sha256: 311b0035ffbb8cb574f977d490b1294678338de61bd8f65133b718d39e598d0a
+    sha256: aeafac8476169b46397efcfc2358eb55eb70c44b4dd587884be8b231569b522b
   - id: lint-rule-rust-consumer-compatibility
     type: opa-policy
     path: platform-standards/canon/lint-rules/rust-consumer-compatibility/policy/rust_consumer_compatibility.rego
@@ -465,7 +465,7 @@ artifacts:
     path: platform-standards/canon/lint-rules/pr-run-cancellation/rule.yaml
     description: >-
       Rule package manifest for the pull-request run cancellation audit.
-    sha256: 35b08ac71017d3151617e6008e64b8b2166da08ba25f543e88cb046a47f95f35
+    sha256: 7e5a5ecd2514e4a4c63979143149421d840a982323c8761c5f38d9e83cbf7f77
   - id: lint-rule-tool-acquisition
     type: opa-policy
     path: >-
@@ -535,7 +535,8 @@ artifacts:
     path: >-
       platform-standards/canon/lint-rules/yaml-lint-baseline/policy/yaml_lint_baseline.rego
     description: >
-      Audit-only YL-001 to YL-005 policy holding the lint gate to strict yamllint over tracked YAML and actionlint, the estate base and thin local yamllint configuration, the actionlint runner labels, and the pinned CI installer.
+      Audit-only YL-001 to YL-005 policy holding the lint gate to strict yamllint over tracked YAML and actionlint, the
+      estate base and thin local yamllint configuration, the actionlint runner labels, and the pinned CI installer.
     sha256: 2d9e216c0662261cec27dd20c184867ac6fcc72d35cf66f66d0f2afe9da46774
   - id: lint-rule-yaml-lint-baseline-manifest
     type: lint-config
@@ -563,7 +564,8 @@ artifacts:
     path: >-
       platform-standards/canon/lint/yaml/actionlint.yaml
     description: >
-      Canonical actionlint configuration declaring the estate's self-hosted runner labels, copied to .github/actionlint.yaml.
+      Canonical actionlint configuration declaring the estate's self-hosted runner labels, copied to
+      .github/actionlint.yaml.
     sha256: 5ae6fd1d7dbf58bb2dd5f779fbb6fa0dff37cb5b21e69bef8255a29696793765
   - id: lint-rule-uv-gate-baseline
     type: opa-policy
@@ -622,7 +624,8 @@ artifacts:
     path: >-
       platform-standards/canon/lint-rules/dependency-family-contracts/policy/dependency_family_contracts.rego
     description: >
-      Report-only DF-001 to DF-003 and DF-006 policy checking recorded dependency relationships against Dependabot grouping.
+      Report-only DF-001 to DF-003 and DF-006 policy checking recorded dependency relationships against Dependabot
+      grouping.
     sha256: c104b3242b9f289be52ff8d300193b806a52f9c61fe2a45951aae3e16e2390db
   - id: lint-rule-dependency-family-contracts-manifest
     type: lint-config
@@ -636,5 +639,6 @@ artifacts:
     path: >-
       platform-standards/canon/data/dependency-families.yaml
     description: >
-      Versioned relationships between dependencies, with owner and provenance, read by the dependency-family contracts rule.
-    sha256: 78eda80370f0a3ba41b1bd915769b11d9ae476abab459a9f67bc2349134e3a3a
+      Versioned relationships between dependencies, with owner and provenance, read by the dependency-family contracts
+      rule.
+    sha256: 51b4dcdc17c5a848064386262d6955d9bd6bcd248230f004f943e5ec62e51689

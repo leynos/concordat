@@ -125,6 +125,8 @@ jobs:
         with:
           globs: '**/*.md'
 
+      - name: Install the YAML lint tools
+        uses: leynos/shared-actions/.github/actions/install-yaml-lint@20f4777cfc7619634408ce15b3761ec1f244d7ef
       - name: Run lint and dead-code detection
         run: make lint
 
