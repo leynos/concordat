@@ -266,6 +266,43 @@ def test_only_a_check_that_fails_on_a_match_is_a_guard(
     assert runs[0]["guarded"] is expected
 
 
+_NEGATED_PIPELINE = (
+    "interrogate -f 100 pkg\n"
+    "\t@{negate}interrogate -vv pkg | grep '| *MISSED *|' >/dev/null "
+    "|| {{ echo gap >&2; exit {code}; }}\n"
+)
+_SAVED_STATUS = (
+    '@report="$$(interrogate -vv -f 100 pkg)"; \\\n'
+    "\t  found=0; \\\n"
+    "\t  printf '%s' \"$$report\" | grep '| *MISSED *|' >/dev/null "
+    "|| found=$$?; \\\n"
+    '\t  if test "$$found" {test} 1; then \\\n'
+    "\t    echo gap >&2; \\\n"
+    "\t    exit {code}; \\\n"
+    "\t  fi\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("recipe", "expected"),
+    [
+        (_NEGATED_PIPELINE.format(negate="! ", code=1), True),
+        (_NEGATED_PIPELINE.format(negate="! ", code=0), False),
+        (_NEGATED_PIPELINE.format(negate="", code=1), False),
+        (_SAVED_STATUS.format(test="-ne", code=1), True),
+        (_SAVED_STATUS.format(test="-ne", code=0), False),
+        (_SAVED_STATUS.format(test="-eq", code=1), False),
+    ],
+)
+def test_guards_that_read_the_pipeline_status(
+    tmp_path: pathlib.Path, recipe: str, *, expected: bool
+) -> None:
+    """A negated pipeline or a saved grep status guards only when it fails."""
+    runs = _runs(tmp_path, f"lint:\n\t{recipe}")
+
+    assert runs[0]["guarded"] is expected
+
+
 def test_a_redirection_destination_is_not_a_scanned_path(
     tmp_path: pathlib.Path,
 ) -> None:
