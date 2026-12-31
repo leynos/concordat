@@ -415,16 +415,6 @@ def safe_directories(
     return listed.split("\0")[:-1] if status == 0 else []
 
 
-def _fetching_environment(env: cabc.Mapping[str, str]) -> dict[str, str]:
-    """Return the environment for a fetching step, saying what could not be kept."""
-    trusted: list[str] = []
-    try:
-        trusted = safe_directories(env)
-    except GateError as exc:
-        say(f"cannot read safe.directory, so none is carried over: {exc}.")
-    return isolated_git_environment(env, trusted)
-
-
 def isolated_git_environment(
     env: cabc.Mapping[str, str], trusted: cabc.Sequence[str]
 ) -> dict[str, str]:
@@ -564,13 +554,24 @@ class Context:
 
     def __init__(self, env: dict[str, str], uv: str, cache: Path) -> None:
         """Hold the resolved execution context."""
+        self.run_git = _run_git  # how Git is asked; a test sets a shorter wait
         self.env = env
         self.uv = uv
         self.cache = cache
         self._shim_dir: str | None = None
 
-    def with_env(self, env: dict[str, str]) -> Context:
-        """Return a context that runs uv in ``env``; this one keeps the shim."""
+    def for_fetching(self) -> Context:
+        """Return a context for a step that may fetch; this one keeps the shim.
+
+        The policy for an unreadable ``safe.directory`` is here: say so, carry
+        none over, and go on, since most fetching steps need none.
+        """
+        try:
+            trusted = safe_directories(self.env, self.run_git)
+        except GateError as exc:
+            say(f"cannot read safe.directory, so none is carried over: {exc}.")
+            trusted = []
+        env = isolated_git_environment(self.env, trusted)
         return Context(env, self.uv, self.cache)
 
     def install_git_shim(self) -> None:
@@ -895,7 +896,7 @@ def prepare(ctx: Context, sync_args: cabc.Sequence[str]) -> int:
         uv's exit status.
     """
     return _offline_then_online(
-        ctx.with_env(_fetching_environment(ctx.env)),
+        ctx.for_fetching(),
         [ctx.uv, "sync", "--locked", "--offline", *sync_args],
         [ctx.uv, "sync", "--locked", *sync_args],
         "running one online `uv sync --locked`",
@@ -1048,7 +1049,7 @@ def tool(
     base = [ctx.uv, "tool", "run"]
     probe = [*_probe_options(tool_args, spec), "--", "python", "-I", "-c", "pass"]
     status = _offline_then_online(
-        ctx.with_env(_fetching_environment(ctx.env)),
+        ctx.for_fetching(),
         [*base, "--offline", *probe],
         [*base, *probe],
         f"warming {describe_spec(spec)} online once",
