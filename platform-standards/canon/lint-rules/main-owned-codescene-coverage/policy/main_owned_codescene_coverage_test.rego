@@ -761,12 +761,10 @@ test_the_ratcheting_leg_decides_the_matrix_platform if {
   count(findings) == 0
 }
 
-# Without a switch every leg ratchets, so Linux and Windows disagree.
-test_unswitched_mixed_matrix_platforms_stay_indeterminate if {
+# Without a switch every leg ratchets, so the trunk owes each platform.
+test_unswitched_mixed_matrix_platforms_each_need_a_trunk_lane if {
   findings := policy.deny with input as data.fixtures.pr_matrix_runner_mixed_platforms_unswitched
-  profile(findings) == {
-    ["indeterminate", ".github/workflows/ci.yml", "coverage job coverage has no recognized runner platform"],
-  }
+  profile(findings) == {windows_without_trunk}
 }
 
 # A reference no leg defines names no runner, so it is not guessed.
@@ -859,10 +857,129 @@ test_sanctioned_input_folds_the_secret_name if {
   policy.passes_token_secret({"with": {"access-token": "${{ secrets.cs_access_token }}"}})
 }
 
-test_sanctioned_check_folds_only_the_secret_name if {
-  command := replace(policy.token_availability_run, "CS_ACCESS_TOKEN", "cs_access_token")
-  policy.token_check_step({"id": "check", "run": command})
-  not policy.token_check_step({"id": "check", "run": lower(command)})
+test_sanctioned_check_folds_the_secret_name if {
+  policy.token_check_step({"id": "check", "run": "echo ${{ secrets.cs_access_token != '' }}"})
+}
+
+# --------------------------------------------------------------------------
+# Issue 542: four shapes the rule misread, each beside the violation that must
+# still be caught.
+# https://github.com/leynos/concordat/issues/542
+# --------------------------------------------------------------------------
+
+unrecognized_runner(job) := [
+  "indeterminate",
+  ".github/workflows/ci.yml",
+  sprintf("coverage job %s has no recognized runner platform", [job]),
+]
+
+windows_without_trunk := [
+  "noncompliant",
+  ".github/workflows",
+  "pull requests ratchet coverage on Windows with no Windows lane on the trunk push",
+]
+
+test_a_compared_matrix_value_does_not_select_a_runner if {
+  findings := policy.deny with input as data.fixtures.pr_runner_condition_compares_a_matrix_value
+  count(findings) == 0
+}
+
+test_disagreeing_runner_arms_stay_indeterminate if {
+  findings := policy.deny with input as data.fixtures.pr_runner_condition_arms_disagree
+  profile(findings) == {unrecognized_runner("build-test")}
+}
+
+test_matrix_legs_may_span_platforms_the_trunk_also_runs if {
+  findings := policy.deny with input as data.fixtures.pr_matrix_legs_span_two_platforms_both_on_the_trunk
+  count(findings) == 0
+}
+
+test_a_ratcheting_leg_platform_missing_on_the_trunk_is_noncompliant if {
+  findings := policy.deny with input as data.fixtures.pr_matrix_legs_span_two_platforms_one_off_the_trunk
+  profile(findings) == {windows_without_trunk}
+}
+
+test_a_leg_the_coverage_step_excludes_owes_no_trunk_lane if {
+  findings := policy.deny with input as data.fixtures.pr_coverage_step_excluded_from_the_windows_leg
+  count(findings) == 0
+}
+
+test_a_leg_the_coverage_step_runs_on_owes_a_trunk_lane if {
+  findings := policy.deny with input as data.fixtures.pr_coverage_step_runs_on_the_windows_leg
+  profile(findings) == {windows_without_trunk}
+}
+
+# Only a plain conjunction can prove a step skips a leg.
+test_a_condition_with_an_or_excludes_no_leg if {
+  findings := policy.deny with input as data.fixtures.pr_coverage_step_condition_with_an_or
+  profile(findings) == {windows_without_trunk}
+}
+
+# A leg that does not set the key compares as null, which GitHub coerces.
+test_a_condition_on_an_unset_leg_key_excludes_no_leg if {
+  findings := policy.deny with input as data.fixtures.pr_coverage_step_condition_on_an_unset_leg_key
+  profile(findings) == {windows_without_trunk}
+}
+
+# Legs may differ only where the leg value alone is the runner.
+test_platforms_may_not_differ_inside_a_larger_runner_expression if {
+  findings := policy.deny with input as data.fixtures.pr_matrix_runner_inside_a_larger_expression
+  profile(findings) == {unrecognized_runner("build-test")}
+}
+
+test_installing_the_cli_on_a_pull_request_is_not_contact if {
+  findings := policy.deny with input as data.fixtures.pr_installs_codescene_cli
+  count(findings) == 0
+}
+
+test_installing_the_cli_off_main_is_not_publication if {
+  findings := policy.deny with input as data.fixtures.dispatch_installs_codescene_cli
+  count(findings) == 0
+}
+
+test_uploading_on_a_pull_request_is_still_contact if {
+  findings := policy.deny with input as data.fixtures.pr_uploads_from_the_side
+  profile(findings) == {["noncompliant", ".github/workflows/side.yml", "pull-request workflow invokes CodeScene"]}
+}
+
+test_an_install_step_must_not_receive_the_token if {
+  findings := policy.deny with input as data.fixtures.pr_installs_codescene_cli_with_token
+  profile(findings) == {["noncompliant", ".github/workflows/side.yml", "pull-request workflow receives CS_ACCESS_TOKEN"]}
+}
+
+test_an_install_step_must_not_be_passed_an_access_token if {
+  findings := policy.deny with input as data.fixtures.pr_installs_codescene_cli_with_token_input
+  profile(findings) == {["noncompliant", ".github/workflows/side.yml", "pull-request workflow receives CS_ACCESS_TOKEN"]}
+}
+
+stray_in_check_step := ["noncompliant", ".github/workflows/coverage-main.yml", concat("", [
+  "CodeScene uploader names CS_ACCESS_TOKEN outside the check step's command ",
+  "and the upload's access-token input, at jobs.coverage-upload.steps.1.run",
+])]
+
+test_a_check_step_may_log_after_comparing_the_token if {
+  findings := policy.deny with input as data.fixtures.check_step_logs_after_comparing
+  count(findings) == 0
+}
+
+test_a_check_step_may_not_interpolate_the_token if {
+  findings := policy.deny with input as data.fixtures.check_step_interpolates_the_token
+  profile(findings) == {stray_in_check_step}
+}
+
+test_a_check_step_may_not_read_the_token_from_the_shell if {
+  findings := policy.deny with input as data.fixtures.check_step_reads_a_shell_variable
+  profile(findings) == {stray_in_check_step}
+}
+
+test_a_check_step_may_not_format_the_token if {
+  findings := policy.deny with input as data.fixtures.check_step_formats_the_token
+  profile(findings) == {stray_in_check_step}
+}
+
+test_a_check_step_may_not_compare_the_token_with_a_value if {
+  findings := policy.deny with input as data.fixtures.check_step_compares_with_a_value
+  profile(findings) == {stray_in_check_step}
 }
 
 # A matrix with an axis beside its `include` entries is not expanded here, so a
@@ -880,7 +997,10 @@ matrix_switched(input_document, workflow) := json.patch(input_document, [
   },
 ])
 
-unresolved_at(path) := ["indeterminate", path, "coverage job coverage has no recognized runner platform"]
+unresolved_at(path) := [
+  "indeterminate", path,
+  "coverage job coverage has a matrix-switched ratchet this audit cannot resolve",
+]
 
 test_an_unresolved_pull_request_ratchet_is_not_reported_as_missing if {
   findings := policy.deny with input as matrix_switched(data.fixtures.compliant, 0)
@@ -944,4 +1064,98 @@ test_an_unresolved_uploader_may_match_beside_a_proven_publisher if {
   ])
   findings := policy.deny with input as document
   profile(findings) == {unresolved_at(".github/workflows/coverage-other.yml")}
+}
+
+# The other shells the step may run in expand a variable their own way.
+test_a_check_step_may_not_read_the_token_in_any_shell if {
+  expansions := ["$env:CS_ACCESS_TOKEN", "${env:CS_ACCESS_TOKEN}", "%CS_ACCESS_TOKEN%", "!CS_ACCESS_TOKEN!", "%cs_access_token:~0,4%"]
+  accepted := [expansion |
+    some expansion in expansions
+    policy.token_check_step({"id": "check", "run": sprintf("echo ${{ secrets.CS_ACCESS_TOKEN != '' }} %s", [expansion])})
+  ]
+  accepted == []
+}
+
+test_a_check_step_may_not_hide_the_token_behind_quoted_braces if {
+  run := "echo ${{ secrets.CS_ACCESS_TOKEN != '' }}\necho ${{ format('}}{0}', secrets.CS_ACCESS_TOKEN) }}"
+  not policy.token_check_step({"id": "check", "run": run})
+}
+
+# `&&` inside a quoted literal joins no terms.
+test_a_quoted_conjunction_proves_no_skip if {
+  step := {"if": "matrix.note == 'x&&matrix.smoke==false&&y'"}
+  not policy.step_skips_leg(step, {"note": "x&&matrix.smoke==false&&y", "smoke": true})
+  policy.step_skips_leg({"if": "matrix.smoke == false && github.ref == 'a&&b'"}, {"smoke": true})
+}
+
+# A matrix that expands and skips every leg ratchets on no platform, which is
+# an answer rather than an unrecognized runner.
+test_a_coverage_step_skipped_on_every_leg_owes_no_platform if {
+  document := json.patch(data.fixtures.compliant, [
+    {"op": "replace", "path": "/workflows/0/parsed/jobs/coverage/runs-on", "value": "${{ matrix.os }}"},
+    {
+      "op": "add",
+      "path": "/workflows/0/parsed/jobs/coverage/strategy",
+      "value": {"matrix": {"include": [{"os": "ubuntu-latest", "enabled": false}]}},
+    },
+    {"op": "add", "path": "/workflows/0/parsed/jobs/coverage/steps/0/if", "value": "matrix.enabled == true"},
+  ])
+  findings := policy.deny with input as document
+  count(findings) == 0
+}
+
+# A leg's fallback literal does not say what a bare variable arm selects.
+test_a_leg_with_a_bare_variable_arm_stays_indeterminate if {
+  document := json.patch(data.fixtures.compliant, [
+    {"op": "replace", "path": "/workflows/0/parsed/jobs/coverage/runs-on", "value": "${{ matrix.os }}"},
+    {
+      "op": "add",
+      "path": "/workflows/0/parsed/jobs/coverage/strategy",
+      "value": {"matrix": {"include": [{"os": "${{ vars.RUNNER || 'ubuntu-latest' }}"}]}},
+    },
+  ])
+  findings := policy.deny with input as document
+  profile(findings) == {unrecognized_runner("coverage")}
+}
+
+test_a_ratchet_skipped_on_every_leg_does_not_cover_a_step_that_runs if {
+  document := json.patch(data.fixtures.compliant, [
+    {
+      "op": "add",
+      "path": "/workflows/0/parsed/jobs/coverage/strategy",
+      "value": {"matrix": {"include": [{"enabled": false}]}},
+    },
+    {"op": "add", "path": "/workflows/0/parsed/jobs/coverage/steps/0/if", "value": "matrix.enabled == true"},
+    {
+      "op": "add",
+      "path": "/workflows/0/parsed/jobs/coverage/steps/1",
+      "value": {
+        "uses": "leynos/shared-actions/.github/actions/generate-coverage@pin",
+        "with": {"publish-artefact": "false"},
+      },
+    },
+  ])
+  findings := policy.deny with input as document
+  profile(findings) == {["noncompliant", ".github/workflows/ci.yml", "pull-request workflow lacks ratcheting coverage generation"]}
+}
+
+# A trunk job whose runner is known cannot stand in for another platform, even
+# while its ratchet is unresolved. It still reports its own finding.
+test_an_unresolved_linux_trunk_job_does_not_cover_windows if {
+  windows := json.patch(data.fixtures.compliant, [
+    {"op": "replace", "path": "/workflows/0/parsed/jobs/coverage/runs-on", "value": "windows-latest"},
+  ])
+  findings := policy.deny with input as matrix_switched(windows, 1)
+  profile(findings) == {windows_without_trunk, unresolved_at(".github/workflows/coverage-main.yaml")}
+}
+
+test_an_unresolved_trunk_job_on_an_unknown_runner_may_cover_any_platform if {
+  windows := json.patch(data.fixtures.compliant, [
+    {"op": "replace", "path": "/workflows/0/parsed/jobs/coverage/runs-on", "value": "windows-latest"},
+  ])
+  document := json.patch(matrix_switched(windows, 1), [
+    {"op": "replace", "path": "/workflows/1/parsed/jobs/coverage/runs-on", "value": "${{ matrix.os }}"},
+  ])
+  findings := policy.deny with input as document
+  profile(findings) == {unresolved_at(".github/workflows/coverage-main.yaml")}
 }
