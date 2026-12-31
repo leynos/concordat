@@ -543,7 +543,7 @@ artifacts:
       platform-standards/canon/lint-rules/mutation-testing-baseline/rule.yaml
     description: >
       Rule package manifest for the mutation-testing baseline policy.
-    sha256: 85b034ffe2e8267f3188b353065d2af375102ae2f2a4154c73209da7981e4f8f
+    sha256: 9a4e93b5a5524d1ea4378d633c593a1217145437a8eb00e8b965ad8dfd9cf74d
   - id: lint-rule-yaml-lint-baseline
     type: opa-policy
     path: >-

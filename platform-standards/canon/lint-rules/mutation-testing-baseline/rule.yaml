@@ -81,6 +81,33 @@ parameters:
         reason: >-
           No working caller: the Python is compiled into the Rust extension with
           `include_str!`, so mutants of the source files never reach the tests.
+      - repository: leynos/cupcake
+        reason: >-
+          A fork of an upstream project.
+      - repository: leynos/klingy-mcp
+        reason: >-
+          One test: there is nothing to measure yet.
+      - repository: leynos/setwork
+        reason: >-
+          One test: there is nothing to measure yet.
+      - repository: leynos/df12-documentation-skills
+        reason: >-
+          The product is documents; the Python is tooling.
+      - repository: leynos/hotline-protocol-docs
+        reason: >-
+          The product is documents; the Python is tooling.
+      - repository: leynos/python-skill
+        reason: >-
+          The product is documents; the Python is tooling.
+      - repository: leynos/rust-skill
+        reason: >-
+          The product is documents; the Python is tooling.
+      - repository: leynos/typescript-skill
+        reason: >-
+          The product is documents; the Python is tooling.
+      - repository: leynos/vtcode
+        reason: >-
+          Too large for a nightly run; the user decides.
       - repository: leynos/whitaker-dylint
         reason: >-
           A fork of upstream Dylint, kept as close to upstream as possible.

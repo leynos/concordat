@@ -665,6 +665,42 @@
         "repository": "leynos/tei-rapporteur"
       },
       {
+        "reason": "A fork of an upstream project.",
+        "repository": "leynos/cupcake"
+      },
+      {
+        "reason": "One test: there is nothing to measure yet.",
+        "repository": "leynos/klingy-mcp"
+      },
+      {
+        "reason": "One test: there is nothing to measure yet.",
+        "repository": "leynos/setwork"
+      },
+      {
+        "reason": "The product is documents; the Python is tooling.",
+        "repository": "leynos/df12-documentation-skills"
+      },
+      {
+        "reason": "The product is documents; the Python is tooling.",
+        "repository": "leynos/hotline-protocol-docs"
+      },
+      {
+        "reason": "The product is documents; the Python is tooling.",
+        "repository": "leynos/python-skill"
+      },
+      {
+        "reason": "The product is documents; the Python is tooling.",
+        "repository": "leynos/rust-skill"
+      },
+      {
+        "reason": "The product is documents; the Python is tooling.",
+        "repository": "leynos/typescript-skill"
+      },
+      {
+        "reason": "Too large for a nightly run; the user decides.",
+        "repository": "leynos/vtcode"
+      },
+      {
         "reason": "A fork of upstream Dylint, kept as close to upstream as possible.",
         "repository": "leynos/whitaker-dylint"
       }
