@@ -1,0 +1,41 @@
+schema_version: 1
+id: rust-consumer-compatibility
+name: Rust consumer compatibility
+description: >-
+  Audits that every publicly distributed Rust library says so where a consumer
+  check can read it (FC-001). A library is public when its manifest carries
+  `[package.metadata.df12.consumer]` or `publish` names a registry. Such a
+  library declares that table and a `rust-version`. A library that leaves
+  `publish` unset and has no table is asked to say which it is, `publish =
+  false` contradicts the table, and each excluded feature gives a reason.
+  Workspace members are walked from each governed Cargo surface, so
+  `.concordat` need not list them. An exception is recorded per package under
+  `language.rust.consumer.exceptions` with a reason, an issue link and a review
+  date, and reports once that date has passed. Every finding is advisory.
+  Audit-only: this rule declares no mutations.
+version: 0.1.0
+sensor:
+  type: conftest
+  input: policy-input/rust-consumer-compatibility
+  policy: policy/
+  tests:
+    - policy/
+  data:
+    - fixtures/data.json
+parameters:
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      exception_clauses:
+        type: array
+        items:
+          type: string
+        description: >-
+          Clauses an exception may name. FC-002 and FC-003 are not judged yet,
+          and are listed so that an exception recorded early stays valid.
+  defaults:
+    exception_clauses:
+      - FC-001
+      - FC-002
+      - FC-003
