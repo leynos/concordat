@@ -864,3 +864,41 @@ test_sanctioned_check_folds_only_the_secret_name if {
   policy.token_check_step({"id": "check", "run": command})
   not policy.token_check_step({"id": "check", "run": lower(command)})
 }
+
+# A matrix with an axis beside its `include` entries is not expanded here, so a
+# ratchet it switches is unresolved: neither proven nor absent.
+matrix_switched(input_document, workflow) := json.patch(input_document, [
+  {
+    "op": "add",
+    "path": sprintf("/workflows/%d/parsed/jobs/coverage/strategy", [workflow]),
+    "value": {"matrix": {"os": ["ubuntu-latest"], "include": [{"ratchet": true}]}},
+  },
+  {
+    "op": "add",
+    "path": sprintf("/workflows/%d/parsed/jobs/coverage/steps/0/with/with-ratchet", [workflow]),
+    "value": "${{ matrix.ratchet }}",
+  },
+])
+
+unresolved_at(path) := ["indeterminate", path, "coverage job coverage has no recognized runner platform"]
+
+test_an_unresolved_pull_request_ratchet_is_not_reported_as_missing if {
+  findings := policy.deny with input as matrix_switched(data.fixtures.compliant, 0)
+  profile(findings) == {unresolved_at(".github/workflows/ci.yml")}
+}
+
+# The same holds on the trunk: nothing may claim the baseline writer or the
+# platform lane is absent when it only cannot be resolved.
+test_an_unresolved_main_ratchet_is_not_reported_as_missing if {
+  findings := policy.deny with input as matrix_switched(data.fixtures.compliant, 1)
+  profile(findings) == {unresolved_at(".github/workflows/coverage-main.yaml")}
+}
+
+test_an_unresolved_ratchet_on_both_sides_is_only_indeterminate if {
+  document := matrix_switched(matrix_switched(data.fixtures.compliant, 0), 1)
+  findings := policy.deny with input as document
+  profile(findings) == {
+    unresolved_at(".github/workflows/ci.yml"),
+    unresolved_at(".github/workflows/coverage-main.yaml"),
+  }
+}

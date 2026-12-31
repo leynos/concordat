@@ -553,6 +553,23 @@ has_unratcheted_coverage(workflow) if {
   some name in object.keys(jobs)
   job_has_coverage_step(jobs[name])
   not job_has_ratcheting_coverage(jobs[name])
+  not job_ratchet_unresolved(jobs[name])
+}
+
+# A ratchet is proven, absent or unresolved. It is unresolved when the matrix
+# switches it and the matrix cannot be expanded here (an axis, an `exclude` or
+# an expression). Such a job is reported as indeterminate, and nothing may be
+# concluded from the ratchet being missing.
+unresolved_ratchet_step(step, job) if {
+  is_coverage_step(step)
+  matrix_ratchet_key(step)
+  not matrix_legs(job)
+}
+
+job_ratchet_unresolved(job) if {
+  not job_has_ratcheting_coverage(job)
+  some step in job.steps
+  unresolved_ratchet_step(step, job)
 }
 
 has_codescene_step(workflow) if {
@@ -684,11 +701,38 @@ coverage_identity_published(step) if {
 has_unmatched_pr_coverage_identity(workflow) if {
   some step in baseline_steps(workflow)
   not coverage_identity_published(step)
+  not coverage_identity_possibly_published(step)
+}
+
+coverage_identity_possibly_published(step) if {
+  some workflow in workflows
+  qualifying_main_coverage_publisher(workflow)
+  some _, job in workflow_jobs(workflow)
+  some publisher_step in job.steps
+  unresolved_ratchet_step(publisher_step, job)
+  coverage_identity(publisher_step) == coverage_identity(step)
 }
 
 main_coverage_publisher_exists if {
   some workflow in workflows
   main_coverage_publisher(workflow)
+}
+
+# A main-only uploader whose ratchet is unresolved may be the publisher.
+main_coverage_publisher_unresolved if {
+  some workflow in workflows
+  main_only_trigger(workflow)
+  has_explicit_upload(workflow)
+  some _, job in workflow_jobs(workflow)
+  job_ratchet_unresolved(job)
+}
+
+# A trunk job with an unresolved ratchet may cover any platform.
+trunk_ratchet_unresolved if {
+  some workflow in workflows
+  trunk_ratchet_workflow(workflow)
+  some _, job in workflow_jobs(workflow)
+  job_ratchet_unresolved(job)
 }
 
 # --------------------------------------------------------------------------
@@ -1148,10 +1192,17 @@ ratchet_scope_workflow(workflow) if pr_ratchet_workflow(workflow)
 
 ratchet_scope_workflow(workflow) if trunk_ratchet_workflow(workflow)
 
-unclassified_ratchet_jobs(workflow) := {name |
-  ratchet_scope_workflow(workflow)
-  some name in ratcheting_coverage_jobs(workflow)
-  not job_platform(workflow_jobs(workflow)[name])
+unclassified_ratchet_jobs(workflow) := unplaced | unresolved if {
+  unplaced := {name |
+    ratchet_scope_workflow(workflow)
+    some name in ratcheting_coverage_jobs(workflow)
+    not job_platform(workflow_jobs(workflow)[name])
+  }
+  unresolved := {name |
+    ratchet_scope_workflow(workflow)
+    some name, job in workflow_jobs(workflow)
+    job_ratchet_unresolved(job)
+  }
 }
 
 # --------------------------------------------------------------------------
@@ -1231,6 +1282,7 @@ deny contains f if {
   envelope_ok
   repository_has_coverage_lane
   not main_coverage_publisher_exists
+  not main_coverage_publisher_unresolved
   f := finding("noncompliant", ".github/workflows", "no main-only workflow writes the ratchet baseline and explicitly uploads CodeScene coverage")
 }
 
@@ -1299,6 +1351,7 @@ deny contains f if {
   envelope_ok
   some platform in pr_ratcheted_platforms
   not platform in trunk_ratcheted_platforms
+  not trunk_ratchet_unresolved
   f := finding("noncompliant", ".github/workflows", sprintf("pull requests ratchet coverage on %v with no %v lane on the trunk push", [platform, platform]))
 }
 

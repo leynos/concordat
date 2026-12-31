@@ -20,7 +20,10 @@ Pull-request lanes keep coverage local:
   switched by the matrix (`with-ratchet: ${{ matrix.key }}`) counts when at
   least one `include` leg sets that key true; the platform that must also run
   on the trunk is then the one those legs name, read from `matrix.<key>`
-  references in `runs-on`.
+  references in `runs-on`. Where the matrix cannot be expanded (an axis, an
+  `exclude` or an expression), a switched ratchet is unresolved rather than
+  absent: the job is `indeterminate`, and the rule does not report its ratchet,
+  its publisher or its trunk lane as missing.
 - Every `generate-coverage` step in a pull-request workflow sets
   `publish-artefact: 'false'`. The action defaults that input to `"true"`, so a
   lane that omits it publishes the report; the rule reads the effective value.
