@@ -1995,7 +1995,9 @@ concordat artefact rule run test-parallelism --repo /path/to/checkout
 ```
 
 - **TP-001**: a `pytest` run has no xdist workers. Add `-n auto` (or the
-  repository's `PYTEST_XDIST_ARGS`), or set `addopts = "-n auto"`.
+  repository's `PYTEST_XDIST_ARGS`), or set `addopts = "-n auto"`. The shared
+  coverage generator defaults to parallel execution. An empty `pytest-workers`
+  input, zero or one selects a serial run.
 - **TP-002**: a Rust test run is pinned to one thread (`--test-threads=1`,
   `NEXTEST_TEST_THREADS=1`, a nextest test group with `max-threads = 1`).
   Remove the cap, or name an exemption with the shared resource.
@@ -2004,7 +2006,8 @@ concordat artefact rule run test-parallelism --repo /path/to/checkout
   attribute cannot be exempted.
 - **TP-004**: a `pylint` run has no `--jobs`. Pass `--jobs 0` or set `jobs = 0`.
 - **TP-005** (indeterminate): a file, include or matrix the audit could not
-  read. A command with a word the audit could not resolve is indeterminate
+  read. A computed matrix is not enough on its own: the commands are still
+  checked. A command with a word the audit could not resolve is indeterminate
   under its own id.
 
 Name an exemption in the `exemptions` parameter with the `repository`, the
@@ -2013,6 +2016,13 @@ Name an exemption in the `exemptions` parameter with the `repository`, the
 `serial(<key>)`) and a `reason` naming what the run shares. A blank reason
 voids the entry. The rule ships at `warning` severity. See the
 [rule reference](../platform-standards/canon/lint-rules/test-parallelism/README.md).
+
+Concordat CI runs `make check-test-parallelism`. This requires `jq` and blocks
+TP-001, TP-005 and envelope failures while leaving other survey findings
+visible. The isolated policy suite and its two coverage runs share a CPU budget
+under OPA's five-second deadline and have named exemptions. For a computed
+matrix the reader checks literal commands and marks unknown worker counts
+indeterminate.
 
 ### Auditing Rust lint tables
 

@@ -130,6 +130,9 @@ jobs:
       - name: Run lint and dead-code detection
         run: make lint
 
+      - name: Check pytest parallelism
+        run: make check-test-parallelism
+
       - name: Run typechecker
         run: make typecheck
 

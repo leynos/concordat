@@ -45,6 +45,10 @@ is parallel whatever follows.
 - Every `.rs` file outside `target`, `vendor`, hidden and similar trees, for
   `#[serial]`. A `//` comment line is not an attribute.
 
+For the shared `generate-coverage` action, an explicit `pytest-workers` input
+overrides the default of `auto`. Empty, zero and one are serial. A computed
+matrix leaves literal commands readable and unknown counts indeterminate.
+
 Doctest-only runs and `-p no:xdist` runs are not exempt.
 
 ## Exemptions
