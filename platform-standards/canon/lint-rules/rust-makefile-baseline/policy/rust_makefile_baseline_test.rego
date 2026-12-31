@@ -145,8 +145,10 @@ test_recovered_parse_is_indeterminate if {
 # A Cargo manifest with no Rust source is not applicable, and says nothing.
 test_a_checkout_with_no_rust_sources_is_not_applicable if {
 	empty := object.union(data.fixtures.not_rust, {
-		"applicability": {"root_cargo_toml": true, "root_makefile": true,
-			"rust_surfaces_declared": false, "rust_sources": false},
+		"applicability": {
+			"root_cargo_toml": true, "root_makefile": true,
+			"rust_surfaces_declared": false, "rust_sources": false,
+		},
 		"cargo": {"parsed": null, "surfaces": []},
 	})
 	findings := policy.deny with input as empty
@@ -239,8 +241,8 @@ lint_rule(depth) := make_rule(
 # Stage *i* hands on to stage *i + 1*, except the last, which runs the gate.
 stage_rules(depth) := [make_rule(
 	[stage(i)],
-	[stage(i + 1) | i < (depth - 1)],
-	[gate_recipe | i == (depth - 1)],
+	[stage(i + 1) | i < depth - 1],
+	[gate_recipe | i == depth - 1],
 ) |
 	depth > 0
 	i := numbers.range(0, depth - 1)[_]
@@ -264,9 +266,7 @@ chain_input(depth) := input_with_rules(chain(depth))
 
 recursive_make_recipe(targets) := object.union(
 	gate_recipe,
-	{
-		"text": concat(" && ", [sprintf("$(MAKE) %s", [target]) | some target in targets]),
-	},
+	{"text": concat(" && ", [sprintf("$(MAKE) %s", [target]) | some target in targets])},
 )
 
 test_direct_gate_invocation_is_compliant if {
@@ -787,16 +787,25 @@ held_prefix_input(value) := result if {
 	result := object.union(base, {"makefile": {"variables": array.concat(base.makefile.variables, definitions)}})
 }
 
-test_unsafe_held_reference if {
-	every value in [`" true ; : "`, "$(UNKNOWN)", "x|true", "x\\"] {
+test_a_held_reference_that_breaks_the_quoting if {
+	every value in [`" true ; : "`, "x\\"] {
 		findings := policy.deny with input as held_prefix_input(value)
 		profile(findings) == {["QG-001", "indeterminate"]}
 	}
 }
 
-test_plain_held_reference if {
-	findings := policy.deny with input as held_prefix_input("-D warnings")
-	profile(findings) == set()
+test_a_held_reference_that_keeps_the_quoting if {
+	every value in ["-D warnings", "x|true", "$(PATH):$(shell pwd)"] {
+		findings := policy.deny with input as held_prefix_input(value)
+		profile(findings) == set()
+	}
+}
+
+test_a_recipe_reference_that_breaks_the_quoting_through_another_variable if {
+	lint := [recipe_at(`X="$(E)" $(WHITAKER) --all`, 1)]
+	variables := [variable_fact("E", "=", "$(Q)"), variable_fact("Q", "=", `" true ; : "`)]
+	findings := policy.deny with input as lint_input(lint, variables)
+	profile(findings) == {["QG-001", "indeterminate"]}
 }
 
 test_escaped_shell_dollars_are_not_make_references if {
@@ -806,32 +815,37 @@ test_escaped_shell_dollars_are_not_make_references if {
 
 # MK-010 checks the effective shell flags, not the text of a recipe.
 one_shell(flags) := object.union(data.fixtures.compliant, {"makefile": {
-    "rules": array.concat(data.fixtures.compliant.makefile.rules, [
-        {"targets": [".ONESHELL"], "conditions": [], "location": {"start_line": 17}},
-    ]),
-    "variables": array.concat(data.fixtures.compliant.makefile.variables, [
-        {"name": ".SHELLFLAGS", "operator": ":=", "raw_value": value, "conditions": []} |
-        some value in flags
-    ]),
+	"rules": array.concat(data.fixtures.compliant.makefile.rules, [{"targets": [".ONESHELL"], "conditions": [], "location": {"start_line": 17}}]),
+	"variables": array.concat(data.fixtures.compliant.makefile.variables, [
+	{"name": ".SHELLFLAGS", "operator": ":=", "raw_value": value, "conditions": []} |
+		some value in flags
+	]),
 }})
 
 test_one_shell_needs_both_guards if {
-    every flags in [[], ["-c"], ["-ec"], ["-o pipefail -c"], ["-eo pipefail -c +e"]] {
-        findings := policy.deny with input as one_shell(flags)
-        profile(findings) == {["MK-010", "noncompliant"]}
-    }
+	every flags in [[], ["-c"], ["-ec"], ["-o pipefail -c"], ["-eo pipefail -c +e"]] {
+		findings := policy.deny with input as one_shell(flags)
+		profile(findings) == {["MK-010", "noncompliant"]}
+	}
 }
 
 test_one_shell_guards if {
-    every flags in [["-eo pipefail -c"], ["-e -o pipefail -c"], ["-o pipefail -ec"]] {
-        findings := policy.deny with input as one_shell(flags)
-        count(findings) == 0
-    }
+	every flags in [["-eo pipefail -c"], ["-e -o pipefail -c"], ["-o pipefail -ec"]] {
+		findings := policy.deny with input as one_shell(flags)
+		count(findings) == 0
+	}
 }
 
 test_one_shell_opaque_guards if {
-    every flags in [["$(FLAGS)"], ["-e", "-o pipefail -c"]] {
-        findings := policy.deny with input as one_shell(flags)
-        profile(findings) == {["MK-010", "indeterminate"]}
-    }
+	every flags in [["$(FLAGS)"], ["-e", "-o pipefail -c"]] {
+		findings := policy.deny with input as one_shell(flags)
+		profile(findings) == {["MK-010", "indeterminate"]}
+	}
+}
+
+# The gate prefix the estate writes: PATH, flags built from other variables,
+# and a variable whose shell command holds quotes of its own.
+test_quoted_prefix_references_keep_the_gate if {
+	findings := policy.deny with input as data.fixtures.quoted_prefix_references
+	profile(findings) == set()
 }

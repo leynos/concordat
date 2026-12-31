@@ -93,7 +93,7 @@ artifacts:
     description: >
       Sensor policy for the rust-makefile-baseline rule package: FP-003
       canonical Make targets and QG-001 binding Whitaker lint gate.
-    sha256: fa0a31347a84fc7766b55f7038cadc830b9c6adf2d2d61e3ebc778228b4d158f
+    sha256: 9ee8ebd63fd6098057d6e10b59a26fd439c3477f287a1b906948efb79f525cfa
   - id: lint-rule-rust-makefile-baseline-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/rust-makefile-baseline/rule.yaml
@@ -226,14 +226,15 @@ artifacts:
     description: >-
       Sensor requiring a test's nested build to avoid a private target
       directory, and a test that compiles in a timed body to have its
-      preparation declared outside it.
-    sha256: 54ebef63881615a2aa24dbbb394e2424f38a5b6cc18e3efb6530cb32198255c3
+      preparation declared outside it, and reporting a test that leaves the
+      prepared folder or bounds a compile with a fixed limit.
+    sha256: 09ffcb2934a1e293c520420cade4a61c4b868cf0e8960a54679706477c030cbb
   - id: lint-rule-nested-cargo-cold-build-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/nested-cargo-cold-build/rule.yaml
     description: >-
       Rule package manifest for the nested cargo cold build audit.
-    sha256: 88801ba3fb504bb6919313f84a87769e8f9ac8d749182babd2852f50f7c98385
+    sha256: 270b448f7ebdccfb687d3619885f00dd2a0034cc92b5609ccb58dc9ab34ecdef
   - id: lint-rule-nested-cargo-test-builds
     type: opa-policy
     path: platform-standards/canon/lint-rules/nested-cargo-test-builds/policy/nested_cargo_test_builds.rego
@@ -287,6 +288,19 @@ artifacts:
     description: >-
       Rule package manifest for the nested cargo CI wiring audit.
     sha256: 311b0035ffbb8cb574f977d490b1294678338de61bd8f65133b718d39e598d0a
+  - id: lint-rule-rust-consumer-compatibility
+    type: opa-policy
+    path: platform-standards/canon/lint-rules/rust-consumer-compatibility/policy/rust_consumer_compatibility.rego
+    description: >-
+      Advisory FC-001 sensor for how a public Rust library declares itself to a
+      fresh-consumer check.
+    sha256: 07448e9004d60fc188855ad218b60078f2925cc8258a391dd5ab34acc9cb2b50
+  - id: lint-rule-rust-consumer-compatibility-manifest
+    type: lint-config
+    path: platform-standards/canon/lint-rules/rust-consumer-compatibility/rule.yaml
+    description: >-
+      Rule package manifest for the rust-consumer-compatibility audit.
+    sha256: 03751d2c94a62e61b63ced1f0e35a075b5469a9271e281f114f26f0da847caba
   - id: lint-rule-rust-prover-tooling
     type: opa-policy
     path: platform-standards/canon/lint-rules/rust-prover-tooling/policy/rust_prover_tooling.rego
@@ -431,13 +445,13 @@ artifacts:
       platform-standards/canon/lint-rules/main-owned-codescene-coverage/policy/main_owned_codescene_coverage.rego
     description: >
       Audit-only CV-005 policy keeping CodeScene coverage publication on main.
-    sha256: fda915694589bae1eb428617decd80181b6d5bb2e5148d34faca27543aa5f63d
+    sha256: 246f7b206e5dc8361dcfc38aab52adf465c207f78226999e88350cb2fb117371
   - id: lint-rule-main-owned-codescene-coverage-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/main-owned-codescene-coverage/rule.yaml
     description: >
       Rule package manifest for the main-owned CodeScene coverage policy.
-    sha256: db33d09f4cc1df50a5922b2042589f9f62785656f1279337000561562f8c359a
+    sha256: d975cb3d835e0961052433e09c4319812f581ccbc43f5ab07d9e336797f14370
   - id: lint-rule-pr-run-cancellation
     type: opa-policy
     path: >-

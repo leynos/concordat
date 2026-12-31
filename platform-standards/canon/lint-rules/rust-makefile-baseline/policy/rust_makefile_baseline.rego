@@ -333,31 +333,45 @@ gate_variable_is_simple if regex.match(`^[A-Za-z_][A-Za-z0-9_]*$`, gate_variable
 # expansion or a backslash: `X=1;true` runs `true`, and `X=$T` splits on spaces
 # when `env` receives it. The prefix keeps one
 # capture group (the assignment value), as the target extraction counts groups.
-# Make expands references before shell quoting. Only simple references
-# whose definitions cannot terminate the quoted word are safe. Doubled
-# dollars belong to the shell.
-safe_reference_names contains "MAKE" if count(variable_value_definitions("MAKE")) == 0
+gate_assignment_prefix := `(?:env[[:space:]]+(?:-u[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]+)*|[A-Za-z_][A-Za-z0-9_]*=("[^"\\]*"|'[^']*'|[^[:space:];&|<>()\x60$\\]*)[[:space:]]+)`
 
-safe_reference_names contains name if {
-	some variable in input.makefile.variables
-	name := variable.name
-	regex.match(`^[A-Za-z_][A-Za-z0-9_]*$`, name)
-	definitions := variable_value_definitions(name)
-	count(definitions) > 0
-	every definition in definitions {
-		definition.operator in {"=", ":=", "::=", "?="}
-		not regex.match(`["';&|<>()\x60$\\\r\n]`, definition.raw_value)
-	}
+# Make expands references before the shell reads the quoting, so a variable
+# whose value holds a quote, or ends in a backslash, can end a quoted prefix
+# value early (`E = " true ; : "` in `X="$(E)"`). The same is true of a
+# variable that refers to one. Other references, including environment
+# variables the Makefile never assigns, are left as they are. So is a value
+# that runs a shell: its quotes belong to that command, not to what it prints.
+quote_breaking_variable(name) if {
+	some definition in variable_value_definitions(name)
+	regex.match(`["']|\\$`, definition.raw_value)
+	not regex.match(`\$[({]shell[[:space:]]`, definition.raw_value)
 }
 
-safe_dollar := concat("|", array.concat(
-	[`\$\$`],
-	[sprintf(`\$(?:\(%s\)|\{%s\})`, [name, name]) | some name in safe_reference_names],
-))
+variable_references[name] := {match[1] |
+	some definition in variable_value_definitions(name)
+	some match in regex.find_all_string_submatch_n(`\$[({]([A-Za-z_][A-Za-z0-9_]*)[)}]`, definition.raw_value, -1)
+} if {
+	some variable in input.makefile.variables
+	name := variable.name
+}
 
-quoted_assignment := sprintf(`"(?:[^"$\\]|%[1]s)*"|'(?:[^'$]|%[1]s)*'`, [safe_dollar])
+quote_breaking_names contains variable.name if {
+	some variable in input.makefile.variables
+	regex.match(`^[A-Za-z_][A-Za-z0-9_]*$`, variable.name)
+	some reached in graph.reachable(variable_references, {variable.name})
+	quote_breaking_variable(reached)
+}
 
-gate_assignment_prefix := sprintf(`(?:env[[:space:]]+(?:-u[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]+)*|[A-Za-z_][A-Za-z0-9_]*=(%s|[^[:space:];&|<>()\x60$\\]*)[[:space:]]+)`, [quoted_assignment])
+# Only a reference inside a quoted assignment value can end that quote early.
+# The same variable standing on its own (`$(GATE_RUSTFLAGS) $(GATE)`) is a
+# whole prefix, and is read by `env_prefix_variables`.
+breaks_a_quote(text) if {
+	count(quote_breaking_names) > 0
+	regex.match(
+		sprintf(`=("[^"]*|'[^']*)\$[({](%s)[)}]`, [concat("|", quote_breaking_names)]),
+		text,
+	)
+}
 
 # Running the gate is not enough: its exit status has to reach make, or a
 # failing gate does not fail the build. Make checks the status of the whole
@@ -392,7 +406,9 @@ gate_binding_tail := `(([[:space:]][^;|&]*)?(&&[^;|&]*)*)$`
 gate_command_pattern := sprintf(
 	`(^|[;&(]|[^|]\|)[[:space:]]*[-@+]*[[:space:]]*(%s)*(\$\(%s\)|\$\{%s\})%s`,
 	[gate_command_prefix, gate_variable, gate_variable, gate_binding_tail],
-) if gate_variable_is_simple
+) if {
+	gate_variable_is_simple
+}
 
 # A recipe line whose first word is `#` is a shell comment: the whole line is
 # discarded, including any separator inside it. Without this, `# note; $(GATE)`
@@ -403,6 +419,7 @@ recipe_is_comment(recipe) if regex.match(`^[[:space:]]*[-@+]*[[:space:]]*#`, rec
 recipe_invokes_gate(recipe) if {
 	gate_variable_is_simple
 	not recipe_is_comment(recipe)
+	not breaks_a_quote(recipe.text)
 	regex.match(gate_command_pattern, recipe.text)
 }
 
@@ -469,6 +486,7 @@ direct_manifest_path(recipe, manifest_path) if {
 		1,
 	)
 	count(matches) == 1
+
 	# The prefix grammar carries its own groups, so the path is read as the
 	# last group rather than by a fixed index.
 	captured_path := matches[0][count(matches[0]) - 1]
@@ -486,6 +504,7 @@ direct_manifest_path(recipe, manifest_path) if {
 		1,
 	)
 	count(matches) == 1
+
 	# The prefix grammar carries its own groups, so the path is read as the
 	# last group rather than by a fixed index.
 	captured_path := matches[0][count(matches[0]) - 1]
@@ -673,7 +692,6 @@ deny contains f if {
 	)
 }
 
-
 deny contains f if {
 	gate_provable
 	not gate_mentioned_somewhere
@@ -754,7 +772,7 @@ deny contains f if {
 # (`A\ -u true` is one word), which can change the command word.
 env_value_separator := `(?:[[:space:]]|\\\n)`
 
-env_value_assignment := sprintf(`[A-Za-z_][A-Za-z0-9_]*=(?:%s|[^[:space:];&|<>()\x60$\\]*)`, [quoted_assignment])
+env_value_assignment := `[A-Za-z_][A-Za-z0-9_]*=(?:"[^"\\]*"|'[^']*'|[^[:space:];&|<>()\x60$\\]*)`
 
 env_assignment_value_pattern := sprintf(`^%[1]s*(?:%[2]s%[1]s*)+$`, [env_value_separator, env_value_assignment])
 
@@ -791,9 +809,15 @@ env_prefix_variables := {name |
 	}
 }
 
-env_prefix_value(value) if regex.match(env_assignment_value_pattern, value)
+env_prefix_value(value) if {
+	not breaks_a_quote(value)
+	regex.match(env_assignment_value_pattern, value)
+}
 
-env_prefix_value(value) if regex.match(env_unset_value_pattern, value)
+env_prefix_value(value) if {
+	not breaks_a_quote(value)
+	regex.match(env_unset_value_pattern, value)
+}
 
 gate_command_prefix := concat("|", array.concat(
 	[gate_assignment_prefix],
