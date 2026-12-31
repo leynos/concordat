@@ -17,12 +17,15 @@ description: >-
   in the Makefile or the suite: a pass needs a preparation of its own package
   selection, features, target, profile and RUSTFLAGS ahead of it, and a
   compile alone (`--no-run`) does not warm a trybuild or macrotest family.
+  NC-010 also reports, as indeterminate, a test that takes CARGO_TARGET_DIR
+  away from a child process without calling its crate's preparation gate.
+  NC-015 warns where a test target that compiles fixes its own wall-clock limit.
   Exemptions name a repository and an
-  exact file path, suppress only NC-009 and NC-010, and must carry a rationale
+  exact file path, suppress only NC-009, NC-010 and NC-015, and must carry a rationale
   and a review trigger. The rule ships at `warning` severity so the estate can
   be surveyed before it blocks; the `severity` parameter raises it to `error`
   without a code change. Audit-only: this rule declares no mutations.
-version: 0.1.0
+version: 0.2.0
 sensor:
   type: conftest
   input: policy-input/nested-cargo-cold-build
@@ -102,7 +105,7 @@ parameters:
           relative file path, the rationale and the review trigger. Both text
           fields must be non-blank; the policy ignores an entry that leaves
           either blank, because an exemption nobody must revisit is not a
-          record. An exemption suppresses NC-009 and NC-010 only: evidence the
+          record. An exemption suppresses NC-009, NC-010 and NC-015 only: evidence the
           reader could not establish stays reported.
   defaults:
     severity: warning

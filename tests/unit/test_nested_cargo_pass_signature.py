@@ -14,7 +14,7 @@ from concordat.rules.nested_cargo_pass_signature import Action, read_invocation
 from concordat.rules.nested_cargo_pass_words import has_unresolved_command_word
 
 
-def signature(text: str):  # noqa: ANN201 - the type is the module's own
+def signature(text: str):  # ruff: ignore[missing-return-annotation-for-public-function] - the type is the module's own
     """Return the signature of a command that must be a test or build."""
     invocation = read_invocation(text)
     assert invocation is not None, text

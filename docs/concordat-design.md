@@ -1611,19 +1611,31 @@ The formal schema for this file is defined below.
 
 #### Table 2: Schema for `.concordat`
 
-| **Field Path**              | **Data Type** | **Requirement**                      | **Description**                                                                                                                                                                                                                                                                                                                                                                                         |
-| --------------------------- | ------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `enrolled`                  | Boolean       | Required                             | Must be set to `true` to signal that the repository is under Concordat/OpenTofu management.                                                                                                                                                                                                                                                                                                             |
-| `language.primary`          | String        | Required                             | The primary programming language of the repository. Must be a lowercase string (e.g., `python`, `go`, `typescript`). This value drives the selection of language-specific linting, and CI rules.                                                                                                                                                                                                        |
-| `language.others`           | Array         | Optional                             | A list of other significant languages present in the repository (e.g., `shell`, `make`).                                                                                                                                                                                                                                                                                                                |
-| `language.rust.surfaces`    | Array[Object] | Optional                             | Governed Rust surfaces as `{path, role}` entries (`path` names a `Cargo.toml` relative to the repository root; `role` is optional and, when supplied, `workspace` or `crate` (inferred from the parsed manifest when omitted)). Authoritative when present, including the empty list ("no governed Rust"). Absent: a root `Cargo.toml` implies a single root surface. Introduced in v0.3.0; see §2.2.1. |
-| `infrastructure.opentofu`   | Boolean       | Optional                             | Set to `true` if the repository contains OpenTofu/Terraform code. This enables checks for `Makefile` targets like `tf-plan`. Defaults to `false`.                                                                                                                                                                                                                                                       |
-| `infrastructure.kubernetes` | Boolean       | Optional                             | Set to `true` if the repository contains Kubernetes manifests. This enables Kubernetes-specific validation rules. Defaults to `false`.                                                                                                                                                                                                                                                                  |
-| `docs.style`                | String        | Optional                             | Legacy Vale style name, corresponding to a directory in `platform-standards/canon/docs/Styles/`. Example: `your-house`. Retained for optional use; it does not enable a standard gate.                                                                                                                                                                                                                  |
-| `libraries`                 | Array[Object] | Optional                             | A list of critical internal libraries consumed by this repository, used for guide parity checks.                                                                                                                                                                                                                                                                                                        |
-| `libraries.name`            | String        | Required (if `libraries` is present) | The name of the consumed library repository (e.g., `acme-lib`).                                                                                                                                                                                                                                                                                                                                         |
-| `libraries.version_tag`     | String        | Required (if `libraries` is present) | The Git tag of the library version being used (e.g., `v2.4.1`). The Auditor uses this to fetch the correct version of the library's user guide for comparison.                                                                                                                                                                                                                                          |
-| `ci.needs_release_workflow` | Boolean       | Optional                             | Set to `true` if the repository should be configured with the canonical release workflow. Defaults to `false`.                                                                                                                                                                                                                                                                                          |
+| **Field Path**              | **Data Type** | **Requirement**                      | **Description**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| --------------------------- | ------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `enrolled`                  | Boolean       | Required                             | Must be set to `true` to signal that the repository is under Concordat/OpenTofu management.                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `language.primary`          | String        | Required                             | The primary programming language of the repository, a lowercase name (e.g., `python`, `go`, `typescript`). It drives the selection of language-specific linting and CI rules. A repository without it is *undeclared*.                                                                                                                                                                                                                                                                                 |
+| `language.others`           | Array         | Optional                             | A list of other significant languages, as lowercase names (e.g., `shell`, `make`).                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `language.rust.surfaces`    | Array[Object] | Optional                             | Governed Rust surfaces as `{path, role}` entries (`path` names a `Cargo.toml` relative to the repository root; `role` is optional and, when supplied, `workspace` or `crate` (inferred from the parsed manifest when omitted)). Authoritative when present, including the empty list ("no governed Rust"). Absent: a root `Cargo.toml` implies a single root surface. Introduced in v0.3.0; see §2.2.1. Entries require `rust` in `primary` or `others`; naming `rust` with an empty list is an error. |
+| `infrastructure.opentofu`   | Boolean       | Optional                             | Set to `true` if the repository contains OpenTofu/Terraform code. This enables checks for `Makefile` targets like `tf-plan`. Defaults to `false`.                                                                                                                                                                                                                                                                                                                                                      |
+| `infrastructure.kubernetes` | Boolean       | Optional                             | Set to `true` if the repository contains Kubernetes manifests. This enables Kubernetes-specific validation rules. Defaults to `false`.                                                                                                                                                                                                                                                                                                                                                                 |
+| `docs.style`                | String        | Optional                             | Legacy Vale style name, corresponding to a directory in `platform-standards/canon/docs/Styles/`. Example: `your-house`. Retained for optional use; it does not enable a standard gate.                                                                                                                                                                                                                                                                                                                 |
+| `libraries`                 | Array[Object] | Optional                             | A list of critical internal libraries consumed by this repository, used for guide parity checks.                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `libraries.name`            | String        | Required (if `libraries` is present) | The name of the consumed library repository (e.g., `acme-lib`).                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `libraries.version_tag`     | String        | Required (if `libraries` is present) | The Git tag of the library version being used (e.g., `v2.4.1`). The Auditor uses this to fetch the correct version of the library's user guide for comparison.                                                                                                                                                                                                                                                                                                                                         |
+| `ci.needs_release_workflow` | Boolean       | Optional                             | Set to `true` if the repository should be configured with the canonical release workflow. Defaults to `false`.                                                                                                                                                                                                                                                                                                                                                                                         |
+
+**Declarations are the only source for queries.** `concordat ls` answers
+questions about languages from `language.primary` and `language.others` alone,
+read for a whole namespace in one paginated GraphQL query. It does not guess
+from repository contents. A query by language that meets an enrolled repository
+without a primary language, or any unreadable or malformed manifest, names it
+and fails, because the answer may be incomplete.
+
+`concordat enrol` records the declaration. It writes the languages given to it,
+or for a new enrolment proposes them from the tracked files, leaving out
+fixtures, vendored code and template payloads. The proposal is a convenience:
+only the committed file is the declaration.
 
 #### 2.2.1. Nested Rust surfaces and gate reachability
 
@@ -1662,16 +1674,17 @@ language:
 ```
 
 Resolution order: a declared list is authoritative, including the empty list,
-which states "no governed Rust here" (agent-template-rust's case — its
-Jinja-templated crate is governed by template rules, not by the Rust baseline).
-When the block is absent, a root `Cargo.toml` implies a single root surface
-(today's behaviour), and its absence remains an AP-001 finding — which thereby
-becomes an onboarding prompt to declare surfaces rather than a dead end.
-Discovery may propose a surfaces list from observed `**/Cargo.toml` paths
-(excluding fixture and template directories) during bootstrap, but only an
-accepted manifest makes it authoritative. The policy-input envelope carries the
-resolved list additively as `cargo.surfaces[] = {path, role, parsed}` alongside
-the existing root fields, so the envelope stays at `schema_version: 1`.
+which states "no governed Rust here" and so excludes `rust` from the declared
+languages (agent-template-rust's case — its Jinja-templated crate is governed
+by template rules, not by the Rust baseline). When the block is absent, a root
+`Cargo.toml` implies a single root surface (today's behaviour), and its absence
+remains an AP-001 finding — which thereby becomes an onboarding prompt to
+declare surfaces rather than a dead end. Discovery may propose a surfaces list
+from observed `**/Cargo.toml` paths (excluding fixture and template
+directories) during bootstrap, but only an accepted manifest makes it
+authoritative. The policy-input envelope carries the resolved list additively as
+`cargo.surfaces[] = {path, role, parsed}` alongside the existing root fields,
+so the envelope stays at `schema_version: 1`.
 
 **Transitive gate reachability.** QG-001's delegation proof widens from one
 prerequisite hop to a full static closure over the parsed Makefile: the
@@ -1978,6 +1991,7 @@ the dependency-pin actionability checks.
 | RT-026       | Every declared MSRV is exercised by CI: a workflow installs that toolchain, a job or step runs cargo-msrv or is named for the MSRV, a step selects the toolchain from `rust-version`, or the pin is that version.                                                                                                                                                                                                                                                                                                                                                                                                                   | Toolchain Baseline              | OPA/Conftest + workflow parse (`rust-toolchain-policy`)             | error                | 4                        |
 | RT-027       | CI names no dated nightly other than the one `rust-toolchain.toml` pins, so the file and the workflows cannot disagree about the toolchain.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Toolchain Baseline              | OPA/Conftest + workflow parse (`rust-toolchain-policy`)             | error                | 4                        |
 | RT-028       | Where the repository pins its channel (the root `rust-toolchain.toml`, or one beside a governed Rust surface when the root file is absent), no workflow or root `Makefile` restates a dated nightly literal instead of reading that pin: the channel comes from the file, or the literal is declared deliberately separate by binding it to a named variable or reaching it through a workflow `env` entry. With no pin the clause is silent; RT-022 reports the missing pin.                                                                                                                                                       | Toolchain Baseline              | OPA/Conftest + workflow and Makefile parse                          | warning              | 4                        |
+| FC-001       | A publicly distributed Rust library declares `[package.metadata.df12.consumer]` and `rust-version`, and the table leaves no optional dependency unchecked without saying why.                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Toolchain Baseline              | OPA/Conftest + TOML parse (`rust-consumer-compatibility`)           | warning              | 4                        |
 | TA-001       | No continuous integration job builds a tool it merely consumes from source. The shipped sensor reports a `cargo install` command that names a tool, in a workflow, composite action, Makefile or script, and a handwritten `cargo binstall` of a tool that has its own shared-actions action; the repository's own crate (`--path`) is exempt, and Whitaker's tools and the provers are left to QG-002 and PT-002.                                                                                                                                                                                                                  | Toolchain Baseline              | Conftest (`tool-acquisition`)                                       | warning              | 4                        |
 | TA-002       | A release archive is verified by a digest computed from the downloaded bytes and compared with the publisher's sidecar before those bytes are executed or extracted.                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Toolchain Baseline              | OPA/Conftest + workflow envelope                                    | error                | 4                        |
 | TA-003       | Every tool pin is a full commit SHA or an exact version, never a branch, a bare tag, or an unpinned Git acquisition.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Toolchain Baseline              | OPA/Conftest + workflow envelope + canon pin data                   | error                | 4                        |
@@ -3183,17 +3197,25 @@ promotion to `error` follows once they are clean.
 
 ##### Nested cargo cold build
 
-The audit-only `nested-cargo-cold-build` package owns NC-009 and NC-010. It
-answers the symptom the other nested-cargo packages leave: a timed test that
-compiles every dependency inside its own deadline. The first draft followed
-whitaker's RFC 0006, which wanted a lint for a temporary `CARGO_TARGET_DIR`.
-The three tests of leynos/rstest-bdd#910 showed that is only half the defect:
-none of them built into a temporary directory. Each built into a shared or
-crate-local target, or into trybuild's own `<target>/tests/trybuild` tree, that
-the timed body was the first to fill. So the package has two checks. NC-009
-reports a private target (a temporary or per-run directory), which can never be
-warm. NC-010 reports a test source that compiles in a timed test with no
-preparation declared outside it, which is the #910 shape.
+The audit-only `nested-cargo-cold-build` package owns NC-009, NC-010 and
+NC-015. It answers the symptom the other nested-cargo packages leave: a timed
+test that compiles every dependency inside its own deadline. The first draft
+followed whitaker's RFC 0006, which wanted a lint for a temporary
+`CARGO_TARGET_DIR`. The three tests of leynos/rstest-bdd#910 showed that is
+only half the defect: none of them built into a temporary directory. Each built
+into a shared or crate-local target, or into trybuild's own
+`<target>/tests/trybuild` tree, that the timed body was the first to fill. So
+the package has two checks. NC-009 reports a private target (a temporary or
+per-run directory), which can never be warm. NC-010 reports a test source that
+compiles in a timed test with no preparation declared outside it, which is the
+shape of issue 910.
+
+Two later failures passed both checks, so NC-010 has one more clause and the
+package has NC-015. In leynos/rstest-bdd#1072 a test removed `CARGO_TARGET_DIR`
+from a child that builds, leaving the prepared folder; NC-010 reports that as
+indeterminate, because the reader cannot show the child compiles. In
+leynos/rstest-bdd#1087 a compile ran under a fixed limit that also counted the
+wait for a compile slot; NC-015 warns, and never proposes a longer limit.
 
 NC-010 is a declaration rule, not a cold-build detector. A text scan cannot
 know what an earlier step left in a target directory, so asking "is it cold?"
@@ -3358,6 +3380,19 @@ stored), so a job that opts out and scopes the wrapper itself passes.
 Temporary-path patterns and exemptions are rule parameters. No estate workflow
 trips the rule today, so its proof is synthetic; the corpus holds no real bad
 instance.
+
+##### Consumer compatibility
+
+A library's own CI builds against its lockfile, which a new consumer never
+inherits. `rust-consumer-compatibility` (FC) covers that second path, and is a
+family of its own because RT-026 covers the locked one. FC-001 judges the
+declaration a shared consumer check reads. It lives in the package manifest,
+beside the features it names, and survives packaging. `publish` unset is not
+evidence that a library is public, since most such libraries in the estate are
+parts of applications, so the rule asks rather than assumes. FC-002 and FC-003,
+which require the check to be wired and to gate release, follow when the shared
+action exists; neither will credit a script or a job name, because handwritten
+consumers that resolve `rust-version`-aware pass where a real consumer fails.
 
 ##### Prover tooling
 

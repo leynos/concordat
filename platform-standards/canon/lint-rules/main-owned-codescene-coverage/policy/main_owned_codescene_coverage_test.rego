@@ -807,3 +807,141 @@ test_a_matrix_switched_main_publisher_is_recognized if {
   findings := policy.deny with input as data.fixtures.main_publisher_ratchet_switched_by_the_matrix
   count(findings) == 0
 }
+
+# Each fixture goes through the same expansion as a real local call.
+call_job(name) := {"uses": sprintf("./.github/workflows/%s.yml", [name])}
+
+flow(name, job) := {
+  "path": sprintf(".github/workflows/%s.yml", [name]),
+  "parsed": {"on": "workflow_call", "jobs": {"run": job}},
+}
+
+root_call(job) := {"path": ".github/workflows/ci.yml", "parsed": {"on": "pull_request", "jobs": {"ci": job}}}
+
+test_fourth_call_is_not_expanded if {
+  chain := [root_call(call_job("a")), flow("a", call_job("b")), flow("b", call_job("c")), flow("c", call_job("d")), flow("d", {"steps": []})]
+  expanded := policy.workflows with input as {"workflows": chain}
+  count(policy.reusable_jobs(expanded[0])) == 1
+}
+
+test_forwarded_secret_survives_the_second_call if {
+  forwarded := object.union(call_job("a"), {"secrets": {"renamed": "${{ secrets.CS_ACCESS_TOKEN }}"}})
+  chain := [root_call(forwarded), flow("a", call_job("b")), flow("b", {"steps": []})]
+  expanded := policy.workflows with input as {"workflows": chain}
+  policy.workflow_exposes_token(expanded[0])
+}
+
+test_called_workflow_environment_is_checked_under_the_caller if {
+  callee := object.union(flow("a", {"steps": []}), {"parsed": {"env": {"renamed": "${{ secrets.CS_ACCESS_TOKEN }}"}}})
+  expanded := policy.workflows with input as {"workflows": [root_call(call_job("a")), callee]}
+  count(expanded) == 1
+  policy.workflow_exposes_token(expanded[0])
+}
+
+test_codescene_check_alone_does_not_require_a_baseline if {
+  single := root_call({"steps": [{"uses": "upload-codescene-coverage", "with": {"mode": "check"}}]})
+  policy.has_codescene_step(single)
+  not policy.repository_has_coverage_lane with input as {"workflows": [single]}
+}
+
+test_disabled_matrix_baseline_is_not_compared if {
+  job := data.fixtures.pr_matrix_ratchet_with_no_true_leg.workflows[0].parsed.jobs.coverage
+  not policy.ratchet_candidate_step(job.steps[0], job)
+}
+
+test_an_axis_does_not_turn_a_raw_include_into_a_proven_leg if {
+  job := data.fixtures.pr_matrix_ratchet_with_a_true_leg.workflows[0].parsed.jobs.coverage
+  policy.job_has_ratcheting_coverage(job)
+  not policy.job_has_ratcheting_coverage(object.union(job, {"strategy": {"matrix": {"os": ["linux"]}}}))
+}
+
+test_sanctioned_input_folds_the_secret_name if {
+  policy.passes_token_secret({"with": {"access-token": "${{ secrets.cs_access_token }}"}})
+}
+
+test_sanctioned_check_folds_only_the_secret_name if {
+  command := replace(policy.token_availability_run, "CS_ACCESS_TOKEN", "cs_access_token")
+  policy.token_check_step({"id": "check", "run": command})
+  not policy.token_check_step({"id": "check", "run": lower(command)})
+}
+
+# A matrix with an axis beside its `include` entries is not expanded here, so a
+# ratchet it switches is unresolved: neither proven nor absent.
+matrix_switched(input_document, workflow) := json.patch(input_document, [
+  {
+    "op": "add",
+    "path": sprintf("/workflows/%d/parsed/jobs/coverage/strategy", [workflow]),
+    "value": {"matrix": {"os": ["ubuntu-latest"], "include": [{"ratchet": true}]}},
+  },
+  {
+    "op": "add",
+    "path": sprintf("/workflows/%d/parsed/jobs/coverage/steps/0/with/with-ratchet", [workflow]),
+    "value": "${{ matrix.ratchet }}",
+  },
+])
+
+unresolved_at(path) := ["indeterminate", path, "coverage job coverage has no recognized runner platform"]
+
+test_an_unresolved_pull_request_ratchet_is_not_reported_as_missing if {
+  findings := policy.deny with input as matrix_switched(data.fixtures.compliant, 0)
+  profile(findings) == {unresolved_at(".github/workflows/ci.yml")}
+}
+
+# The same holds on the trunk: nothing may claim the baseline writer or the
+# platform lane is absent when it only cannot be resolved.
+test_an_unresolved_main_ratchet_is_not_reported_as_missing if {
+  findings := policy.deny with input as matrix_switched(data.fixtures.compliant, 1)
+  profile(findings) == {unresolved_at(".github/workflows/coverage-main.yaml")}
+}
+
+test_an_unresolved_ratchet_on_both_sides_is_only_indeterminate if {
+  document := matrix_switched(matrix_switched(data.fixtures.compliant, 0), 1)
+  findings := policy.deny with input as document
+  profile(findings) == {
+    unresolved_at(".github/workflows/ci.yml"),
+    unresolved_at(".github/workflows/coverage-main.yaml"),
+  }
+}
+
+# A proven ratchet beside an unresolved one does not prove the second step's
+# baseline, so a pull request compared against it is not clean.
+test_a_baseline_only_an_unresolved_step_writes_is_indeterminate if {
+  document := json.patch(data.fixtures.compliant, [
+    {
+      "op": "add",
+      "path": "/workflows/0/parsed/jobs/coverage/steps/0/with/baseline-rust-file",
+      "value": "other.rust",
+    },
+    {
+      "op": "add",
+      "path": "/workflows/1/parsed/jobs/coverage/strategy",
+      "value": {"matrix": {"os": ["ubuntu-latest"], "include": [{"ratchet": true}]}},
+    },
+    {
+      "op": "add",
+      "path": "/workflows/1/parsed/jobs/coverage/steps/1",
+      "value": {
+        "uses": "leynos/shared-actions/.github/actions/generate-coverage@pin",
+        "with": {"with-ratchet": "${{ matrix.ratchet }}", "baseline-rust-file": "other.rust"},
+      },
+    },
+  ])
+  findings := policy.deny with input as document
+  profile(findings) == {unresolved_at(".github/workflows/coverage-main.yaml")}
+}
+
+# A second main uploader whose ratchet is unresolved may be the one that
+# writes the pull request's baseline, so no match is not yet proven.
+test_an_unresolved_uploader_may_match_beside_a_proven_publisher if {
+  switched := matrix_switched(data.fixtures.compliant, 1)
+  other := json.patch(switched.workflows[1], [
+    {"op": "add", "path": "/path", "value": ".github/workflows/coverage-other.yml"},
+    {"op": "add", "path": "/parsed/jobs/coverage/steps/0/with/baseline-rust-file", "value": "other.rust"},
+  ])
+  document := json.patch(data.fixtures.compliant, [
+    {"op": "add", "path": "/workflows/0/parsed/jobs/coverage/steps/0/with/baseline-rust-file", "value": "other.rust"},
+    {"op": "add", "path": "/workflows/-", "value": other},
+  ])
+  findings := policy.deny with input as document
+  profile(findings) == {unresolved_at(".github/workflows/coverage-other.yml")}
+}
