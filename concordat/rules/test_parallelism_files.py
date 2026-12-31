@@ -192,6 +192,32 @@ def _ini_parallel(checkout: pathlib.Path, problems: list[str]) -> bool:
     return False
 
 
+def declares_pytest(directory: pathlib.Path) -> bool:
+    """Return whether pytest would stop its configuration search at *directory*.
+
+    A `pyproject.toml`, `tox.ini` or `setup.cfg` without a pytest section does
+    not stop it. A file that cannot be read does, so that the reading reports
+    the problem.
+
+    Returns
+    -------
+    bool
+        Whether this directory holds the pytest configuration.
+    """
+    native = ("pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml")
+    if any((directory / name).is_file() for name in native):
+        return True
+    problems: list[str] = []
+    tool = mapping(_pyproject(directory, problems).get("tool")) or {}
+    parsers = [
+        (_read_ini(directory, name, problems), section) for name, section in _PYTEST_INI
+    ]
+    declared = any(
+        parser and parser.has_section(section) for parser, section in parsers
+    )
+    return declared or "pytest" in tool or bool(problems)
+
+
 def pytest_config_parallel(checkout: pathlib.Path, problems: list[str]) -> bool:
     """Return whether the pytest configuration sets `-n` in `addopts`."""
     tables = _native_pytest_tables(checkout, problems)
