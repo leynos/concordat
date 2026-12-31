@@ -222,8 +222,7 @@ ADVICE = {
     ),
     Kind.AUTH: (
         "authentication failed or the repository is not accessible with the "
-        "current credentials; not retried. The gate ignores global and system Git "
-        "configuration, so a credential helper set there is not used"
+        "current credentials; not retried. Fix the credential, not the gate"
     ),
     Kind.UNKNOWN: "uv failed for a reason the gate does not retry",
 }
@@ -315,54 +314,115 @@ def clean_environment(environ: cabc.Mapping[str, str], home: Path) -> dict[str, 
     return env
 
 
-def safe_directories(env: cabc.Mapping[str, str]) -> list[str]:
+def _capture(
+    argv: list[str],
+    env: cabc.Mapping[str, str],
+    timeout: float,
+    cwd: str | None = None,
+) -> tuple[int, str, str]:
+    """Run a short query and return its status, output and standard error.
+
+    Raises
+    ------
+    OSError
+        When the command cannot be started.
+    subprocess.TimeoutExpired
+        When it does not answer; the process is killed first.
+    """
+    process = subprocess.Popen(  # noqa: S603  # fixed argv, no shell
+        argv,
+        env=dict(env),
+        cwd=cwd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        out, err = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.communicate()
+        raise
+    return process.returncode, out, err
+
+
+def _run_git(
+    env: cabc.Mapping[str, str], timeout: float = CACHE_QUERY_SECONDS
+) -> tuple[int, str]:
+    """List ``safe.directory`` with ``git config``, from the filesystem root.
+
+    Parameters
+    ----------
+    env:
+        The environment Git is found in and runs in.
+    timeout:
+        The longest to wait for Git, in seconds.
+
+    Returns
+    -------
+    tuple[int, str]
+        Git's exit status and NUL-terminated values. A host with no Git reports
+        status 1, Git's own status for an unset key.
+
+    Raises
+    ------
+    OSError
+        When Git cannot be started.
+    subprocess.TimeoutExpired
+        When Git does not answer; the process is killed first.
+    """
+    git = shutil.which("git", path=env.get("PATH"))
+    if git is None:
+        return 1, ""
+    argv = [git, "config", "--null", "--get-all", "safe.directory"]
+    # Run from the filesystem root, so that no repository's settings are read.
+    return _capture(argv, env, timeout, cwd=os.sep)[:2]
+
+
+def safe_directories(
+    env: cabc.Mapping[str, str],
+    run_git: cabc.Callable[[cabc.Mapping[str, str]], tuple[int, str]] = _run_git,
+) -> list[str]:
     """Ask Git which directories the global and system settings trust.
 
-    This runs ``git config`` from the filesystem root. A query that cannot
-    run, fails or does not answer is reported and yields nothing, so that a
-    step which needs no trusted directory still goes ahead.
+    The query writes nothing and prints nothing.
 
     Parameters
     ----------
     env:
         The cleaned environment the query runs in.
+    run_git:
+        Returns Git's exit status and output. Tests inject it.
 
     Returns
     -------
     list[str]
-        The ``safe.directory`` values, in order.
+        The values in order; none when the key is not set.
+
+    Raises
+    ------
+    GateError
+        When the settings cannot be read.
     """
-    git = shutil.which("git", path=env.get("PATH"))
-    if git is None:
-        return []
     try:
-        query = subprocess.Popen(  # noqa: S603  # fixed argv, no shell
-            [git, "config", "--null", "--get-all", "safe.directory"],
-            env=dict(env),
-            cwd=os.sep,  # outside any repository
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            text=True,
-        )
-    except OSError as exc:
+        status, listed = run_git(env)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        message = f"`git config` failed: {exc}"
+        raise GateError(message) from exc
+    if status not in {0, 1}:  # 1 means the key is not set
+        message = f"`git config` exited with status {status}"
+        raise GateError(message)
+    return listed.split("\0")[:-1] if status == 0 else []
+
+
+def _fetching_environment(env: cabc.Mapping[str, str]) -> dict[str, str]:
+    """Return the environment for a fetching step, saying what could not be kept."""
+    trusted: list[str] = []
+    try:
+        trusted = safe_directories(env)
+    except GateError as exc:
         say(f"cannot read safe.directory, so none is carried over: {exc}.")
-        return []
-    try:
-        listed, _ = query.communicate(timeout=CACHE_QUERY_SECONDS)
-    except subprocess.TimeoutExpired:
-        query.kill()
-        query.communicate()
-        say(
-            "cannot read safe.directory, so none is carried over: `git config` "
-            f"did not answer within {CACHE_QUERY_SECONDS} s."
-        )
-        return []
-    if query.returncode not in {0, 1}:  # 1 means the key is not set
-        say(
-            "cannot read safe.directory, so none is carried over: `git config` "
-            f"exited with status {query.returncode}."
-        )
-    return listed.split("\0")[:-1] if query.returncode == 0 else []
+    return isolated_git_environment(env, trusted)
 
 
 def isolated_git_environment(
@@ -397,7 +457,14 @@ def isolated_git_environment(
 
 
 def device_of(path: Path) -> int:
-    """Return the filesystem device number, propagating inspection errors."""
+    """Return the device number (``st_dev``) of ``path``.
+
+    Raises
+    ------
+    OSError
+        When ``path`` cannot be inspected; ``build_context`` turns this into a
+        ``GateError`` at the command boundary.
+    """
     return path.stat().st_dev
 
 
@@ -439,10 +506,29 @@ def needs_copy_mode(
 def probe_link_paths(
     cache: Path, environment_path: Path, repo: Path
 ) -> tuple[Path, Path]:
-    """Resolve the existing environment or repository and the cache for comparison.
+    """Resolve the two directories whose devices decide the link mode.
 
-    A symlinked environment may live on a different filesystem. Resolution
-    errors must be reported before uv attempts to link across devices.
+    The environment's own location is used when it exists, since a ``.venv``
+    may be a symlink to another filesystem; otherwise the repository root is.
+
+    Parameters
+    ----------
+    cache:
+        The global cache directory.
+    environment_path:
+        The project's virtual environment, which may not exist yet.
+    repo:
+        The repository root, used when the environment does not exist.
+
+    Returns
+    -------
+    tuple[Path, Path]
+        The resolved environment (or repository) directory and cache directory.
+
+    Raises
+    ------
+    GateError
+        When a path cannot be inspected or resolved.
     """
     try:
         target = environment_path if environment_path.exists() else repo
@@ -483,6 +569,10 @@ class Context:
         self.cache = cache
         self._shim_dir: str | None = None
 
+    def with_env(self, env: dict[str, str]) -> Context:
+        """Return a context that runs uv in ``env``; this one keeps the shim."""
+        return Context(env, self.uv, self.cache)
+
     def install_git_shim(self) -> None:
         """Put ``/usr/bin/git`` first on ``PATH`` through a one-file shim dir."""
         if not (SYSTEM_GIT.is_file() and os.access(SYSTEM_GIT, os.X_OK)):
@@ -506,27 +596,22 @@ def _query_cache_dir(uv: str, env: dict[str, str]) -> str:
     stripped defensively.
     """
     try:
-        process = subprocess.Popen(  # noqa: S603  # fixed argv, no shell
+        status, stdout, stderr = _capture(
             [uv, "--no-config", "cache", "dir"],
-            env={**env, "NO_COLOR": "1"},
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
+            {**env, "NO_COLOR": "1"},
+            CACHE_QUERY_SECONDS,
         )
-        stdout, stderr = process.communicate(timeout=CACHE_QUERY_SECONDS)
     except OSError as exc:
         message = f"cannot run {uv} to find the cache directory: {exc}"
         raise GateError(message) from exc
     except subprocess.TimeoutExpired as exc:
-        process.kill()
-        process.communicate()
         message = (
             f"`{uv} --no-config cache dir` did not answer within {CACHE_QUERY_SECONDS}s"
         )
         raise GateError(message) from exc
-    if process.returncode != 0 or not stdout.strip():
+    if status != 0 or not stdout.strip():
         message = (
-            f"`{uv} --no-config cache dir` failed with status {process.returncode}: "
+            f"`{uv} --no-config cache dir` failed with status {status}: "
             f"{stderr.strip()}"
         )
         raise GateError(message)
@@ -653,6 +738,18 @@ def _pump(fd: int, tail: bytearray, exited: threading.Event) -> None:
         forwarding = forwarding and not exited.is_set() and _forward_stderr(chunk)
 
 
+def _drain(reader: threading.Thread, exited: threading.Event) -> None:
+    """Wait a bounded time for the last of the child's standard error.
+
+    A detached child can hold the pipe open for ever. Anything written after
+    the wait is neither forwarded nor in the tail, which is said aloud.
+    """
+    reader.join(DRAIN_SECONDS)
+    exited.set()
+    if reader.is_alive():
+        say(f"stderr was not fully read after {DRAIN_SECONDS} s; it may be incomplete.")
+
+
 def _run_streaming(argv: list[str], env: dict[str, str]) -> tuple[int, str]:
     """Run ``argv``, passing standard error through while keeping its tail."""
     tail = bytearray()
@@ -667,8 +764,6 @@ def _run_streaming(argv: list[str], env: dict[str, str]) -> tuple[int, str]:
     if stream is None:  # pragma: no cover - PIPE was requested
         return process.wait(), ""
 
-    # A detached child can hold the pipe open, so the wait for the reader is
-    # bounded. Anything written later than that is missing from the tail.
     exited = threading.Event()
     reader = threading.Thread(
         target=_pump, args=(stream.fileno(), tail, exited), daemon=True
@@ -680,8 +775,7 @@ def _run_streaming(argv: list[str], env: dict[str, str]) -> tuple[int, str]:
         process.terminate()
         raise
     finally:
-        reader.join(DRAIN_SECONDS)
-        exited.set()
+        _drain(reader, exited)
     return status, bytes(tail).decode("utf-8", errors="replace")
 
 
@@ -705,9 +799,14 @@ def describe_spec(spec: str) -> str:
     return found.group(0) if found else "an unnamed tool"
 
 
-def _report(kind: Kind, status: int, *, where: str) -> None:
+def _report(kind: Kind, status: int, *, where: str, fetching: bool = False) -> None:
     """Explain a failure that the helper will not retry."""
     say(f"{kind.value}: {where} failed with status {status}. {ADVICE[kind]}.")
+    if fetching and kind is Kind.AUTH:  # the step read no global or system config
+        say(
+            "fetching steps read no global or system Git configuration, so a "
+            "credential helper set there is not used."
+        )
 
 
 def _is_forbidden_short(name: str) -> bool:
@@ -759,13 +858,12 @@ def _offline_then_online(
     ``UV_GATE_ALLOW_ONLINE=0`` forbids that attempt.
     """
     where = f"uv {online[1]} {online[2]}"
-    env = isolated_git_environment(ctx.env, safe_directories(ctx.env))
-    status, text = _run_streaming(offline, env)
+    status, text = _run_streaming(offline, ctx.env)
     if status == 0:
         return 0
     kind = classify(text)
     if kind not in ONLINE_RECOVERABLE:
-        _report(kind, status, where=f"{where} --offline")
+        _report(kind, status, where=f"{where} --offline", fetching=True)
         return status
     if not _online_allowed(ctx.env):
         say(
@@ -774,16 +872,30 @@ def _offline_then_online(
         )
         return status
     say(f"{kind.value}: {ADVICE[kind]}; {action}.")
-    status, text = _run_streaming(online, env)
+    status, text = _run_streaming(online, ctx.env)
     if status != 0:
-        _report(classify(text), status, where=where)
+        _report(classify(text), status, where=where, fetching=True)
     return status
 
 
 def prepare(ctx: Context, sync_args: cabc.Sequence[str]) -> int:
-    """Prepare the requested dependency groups, warming only on a proven miss."""
+    """Prepare dependencies offline, going online once for a proven miss.
+
+    Parameters
+    ----------
+    ctx:
+        The execution context.
+    sync_args:
+        Extra ``uv sync`` arguments (groups, extras, Python version) that the
+        gates must also use.
+
+    Returns
+    -------
+    int
+        uv's exit status.
+    """
     return _offline_then_online(
-        ctx,
+        ctx.with_env(_fetching_environment(ctx.env)),
         [ctx.uv, "sync", "--locked", "--offline", *sync_args],
         [ctx.uv, "sync", "--locked", *sync_args],
         "running one online `uv sync --locked`",
@@ -793,7 +905,22 @@ def prepare(ctx: Context, sync_args: cabc.Sequence[str]) -> int:
 def run_gate(
     ctx: Context, uv_args: cabc.Sequence[str], command: cabc.Sequence[str]
 ) -> int:
-    """Run the command once with a frozen lock and no network resolution."""
+    """Run ``command`` in the prepared environment, offline and frozen.
+
+    Parameters
+    ----------
+    ctx:
+        The execution context.
+    uv_args:
+        Extra ``uv run`` arguments (groups, extras, Python version).
+    command:
+        The command to run.
+
+    Returns
+    -------
+    int
+        The command's exit status.
+    """
     argv = [ctx.uv, "run", "--frozen", "--offline", *uv_args, "--", *command]
     status, text = _run_streaming(argv, ctx.env)
     if status != 0:
@@ -804,7 +931,25 @@ def run_gate(
 
 
 def tool_spec(tool_args: cabc.Sequence[str], command: cabc.Sequence[str]) -> str:
-    """Return the explicit package or first command word. Refuse empty requests."""
+    """Return the tool specification that ``uv tool run`` would execute.
+
+    Parameters
+    ----------
+    tool_args:
+        Options placed before ``--``; ``--from SPEC`` names the package.
+    command:
+        The words after ``--``; the first is the executable.
+
+    Returns
+    -------
+    str
+        The ``--from`` value, or the executable when ``--from`` is absent.
+
+    Raises
+    ------
+    GateError
+        When there is nothing to run.
+    """
     for index, argument in enumerate(tool_args):
         if argument == "--from" and index + 1 < len(tool_args):
             return tool_args[index + 1]
@@ -879,12 +1024,31 @@ def tool(
     Only the isolated interpreter probe can earn an online attempt. A tool
     can itself invoke uv or print a resolver diagnostic on an unrelated
     failure, so its stderr must never drive a second execution.
+
+    Parameters
+    ----------
+    ctx:
+        The execution context.
+    tool_args:
+        Options for ``uv tool run`` placed before ``--``.
+    command:
+        The executable and its arguments.
+
+    Returns
+    -------
+    int
+        The probe's status when it fails, otherwise the tool's exit status.
+
+    Raises
+    ------
+    GateError
+        When there is nothing to run.
     """
     spec = tool_spec(tool_args, command)
     base = [ctx.uv, "tool", "run"]
     probe = [*_probe_options(tool_args, spec), "--", "python", "-I", "-c", "pass"]
     status = _offline_then_online(
-        ctx,
+        ctx.with_env(_fetching_environment(ctx.env)),
         [*base, "--offline", *probe],
         [*base, *probe],
         f"warming {describe_spec(spec)} online once",

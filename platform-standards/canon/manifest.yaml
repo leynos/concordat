@@ -579,7 +579,7 @@ artifacts:
     path: platform-standards/canon/lint-rules/uv-gate-baseline/rule.yaml
     description: >
       Rule package manifest for the uv gate baseline policy.
-    sha256: 5d416327fc74fef54b3e8a69baf8dbd0ff6bf8cb8afcf86518a0294807ba246e
+    sha256: e3ff77551633356f26637f0f10b5208387476075b1c60711aa3b60deafdd476f
   - id: lint-rule-documentation-presence
     type: opa-policy
     path: >-
