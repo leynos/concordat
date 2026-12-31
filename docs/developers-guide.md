@@ -49,9 +49,9 @@ production `concordat` and `scripts` packages and excludes `tests`, so
 test-only references do not keep production symbols live. It runs through the
 installed `df12-skylos` command from df12-python-lints, provisioned by
 `make skylos` at the commit in `DF12_SKYLOS_SHA` (its `skylos` extra carries
-the one Skylos pin); CI runs the same check through the shared-actions
-`df12-skylos` action. The separate df12 process prevents its CPython dependency
-from changing the PyPy Pylint baseline.
+the one Skylos pin); CI runs the same check through `make lint`. The separate
+df12 process prevents its CPython dependency from changing the PyPy Pylint
+baseline.
 
 Treat each Skylos report as a dead-code candidate. Remove confirmed dead code.
 For a verified dynamic runtime entry point, add a precise rule in
