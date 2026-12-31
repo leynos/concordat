@@ -315,18 +315,72 @@ def clean_environment(environ: cabc.Mapping[str, str], home: Path) -> dict[str, 
     return env
 
 
-def fetch_environment(env: cabc.Mapping[str, str]) -> dict[str, str]:
+def safe_directories(env: cabc.Mapping[str, str]) -> list[str]:
+    """Ask Git which directories the global and system settings trust.
+
+    This runs ``git config`` from the filesystem root. A query that cannot
+    run, fails or does not answer is reported and yields nothing, so that a
+    step which needs no trusted directory still goes ahead.
+
+    Parameters
+    ----------
+    env:
+        The cleaned environment the query runs in.
+
+    Returns
+    -------
+    list[str]
+        The ``safe.directory`` values, in order.
+    """
+    git = shutil.which("git", path=env.get("PATH"))
+    if git is None:
+        return []
+    try:
+        query = subprocess.Popen(  # noqa: S603  # fixed argv, no shell
+            [git, "config", "--null", "--get-all", "safe.directory"],
+            env=dict(env),
+            cwd=os.sep,  # outside any repository
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+    except OSError as exc:
+        say(f"cannot read safe.directory, so none is carried over: {exc}.")
+        return []
+    try:
+        listed, _ = query.communicate(timeout=CACHE_QUERY_SECONDS)
+    except subprocess.TimeoutExpired:
+        query.kill()
+        query.communicate()
+        say(
+            "cannot read safe.directory, so none is carried over: `git config` "
+            f"did not answer within {CACHE_QUERY_SECONDS} s."
+        )
+        return []
+    if query.returncode not in {0, 1}:  # 1 means the key is not set
+        say(
+            "cannot read safe.directory, so none is carried over: `git config` "
+            f"exited with status {query.returncode}."
+        )
+    return listed.split("\0")[:-1] if query.returncode == 0 else []
+
+
+def isolated_git_environment(
+    env: cabc.Mapping[str, str], trusted: cabc.Sequence[str]
+) -> dict[str, str]:
     """Return ``env`` for a step that may fetch: no global or system Git config.
 
     A source must resolve the same way on every machine, so a personal
-    ``url.insteadOf`` or credential helper is not read. ``safe.directory`` is
-    carried over, because it names no source and a build that asks Git for its
-    version needs it in a container.
+    ``url.insteadOf`` or credential helper is not read. ``trusted`` is carried
+    over as ``safe.directory``, because it names no source and a build that
+    asks Git for its version needs it in a container.
 
     Parameters
     ----------
     env:
         The cleaned environment; it is not modified.
+    trusted:
+        The ``safe.directory`` values to keep.
 
     Returns
     -------
@@ -334,30 +388,11 @@ def fetch_environment(env: cabc.Mapping[str, str]) -> dict[str, str]:
         The isolated environment.
     """
     isolated = {**env, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
-    git = shutil.which("git", path=env.get("PATH"))
-    if git is None:
-        return isolated
-    query = subprocess.Popen(  # noqa: S603  # fixed argv, no shell
-        [git, "config", "--null", "--get-all", "safe.directory"],
-        env=dict(env),
-        cwd=os.sep,  # outside any repository: global and system settings only
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        text=True,
-    )
-    try:
-        listed, _ = query.communicate(timeout=CACHE_QUERY_SECONDS)
-    except subprocess.TimeoutExpired as exc:
-        query.kill()
-        query.communicate()
-        message = f"`git config` did not answer within {CACHE_QUERY_SECONDS} s"
-        raise GateError(message) from exc
-    values = listed.split("\0")[:-1] if query.returncode == 0 else []
-    for index, value in enumerate(values):
+    for index, value in enumerate(trusted):
         isolated[f"GIT_CONFIG_KEY_{index}"] = "safe.directory"
         isolated[f"GIT_CONFIG_VALUE_{index}"] = value
-    if values:
-        isolated["GIT_CONFIG_COUNT"] = str(len(values))
+    if trusted:
+        isolated["GIT_CONFIG_COUNT"] = str(len(trusted))
     return isolated
 
 
@@ -632,6 +667,8 @@ def _run_streaming(argv: list[str], env: dict[str, str]) -> tuple[int, str]:
     if stream is None:  # pragma: no cover - PIPE was requested
         return process.wait(), ""
 
+    # A detached child can hold the pipe open, so the wait for the reader is
+    # bounded. Anything written later than that is missing from the tail.
     exited = threading.Event()
     reader = threading.Thread(
         target=_pump, args=(stream.fileno(), tail, exited), daemon=True
@@ -722,7 +759,7 @@ def _offline_then_online(
     ``UV_GATE_ALLOW_ONLINE=0`` forbids that attempt.
     """
     where = f"uv {online[1]} {online[2]}"
-    env = fetch_environment(ctx.env)
+    env = isolated_git_environment(ctx.env, safe_directories(ctx.env))
     status, text = _run_streaming(offline, env)
     if status == 0:
         return 0
@@ -822,6 +859,18 @@ def _is_exact_pin(spec: str, separator: str) -> bool:
     return bool(PINNED_NAME.fullmatch(name) and PINNED_VERSION.fullmatch(version))
 
 
+def _probe_options(tool_args: cabc.Sequence[str], spec: str) -> list[str]:
+    """Return the options that make uv build ``spec``'s environment for the probe."""
+    options = list(tool_args)
+    if not any(arg == "--from" or arg.startswith("--from=") for arg in options):
+        # uv accepts name@version as a command but --from expects a requirement.
+        options += [
+            "--from",
+            spec.replace("@", "==", 1) if _is_exact_pin(spec, "@") else spec,
+        ]
+    return options
+
+
 def tool(
     ctx: Context, tool_args: cabc.Sequence[str], command: cabc.Sequence[str]
 ) -> int:
@@ -833,13 +882,7 @@ def tool(
     """
     spec = tool_spec(tool_args, command)
     base = [ctx.uv, "tool", "run"]
-    options = list(tool_args)
-    if not any(arg == "--from" or arg.startswith("--from=") for arg in options):
-        # uv accepts name@version as a command but --from expects a requirement.
-        options.extend(
-            ["--from", spec.replace("@", "==", 1) if _is_exact_pin(spec, "@") else spec]
-        )
-    probe = [*options, "--", "python", "-I", "-c", "pass"]
+    probe = [*_probe_options(tool_args, spec), "--", "python", "-I", "-c", "pass"]
     status = _offline_then_online(
         ctx,
         [*base, "--offline", *probe],
