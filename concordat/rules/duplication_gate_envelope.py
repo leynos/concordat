@@ -20,7 +20,7 @@ is pruned by name. Only `[tool.nose].exclude` is read; nose also honours
 test tree that is hidden only by one reads as selected (a clean checkout holds
 no gitignored files, so this matters only for a dirty working tree).
 
-The file readers are `markdown_envelope`'s, so every envelope shares one
+The file readers are `checkout_reader`'s, so every envelope shares one
 containment guard: no policy input is read from outside the checkout.
 """
 
@@ -35,7 +35,7 @@ import typing as typ
 import pathspec
 from pathspec.patterns.gitignore.base import GitIgnorePatternError
 
-from .markdown_envelope import (
+from .checkout_reader import (
     Repository,
     is_file,
     is_symlink,

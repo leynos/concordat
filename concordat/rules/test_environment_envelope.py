@@ -19,7 +19,7 @@ not look for calls. It records what decides whether Clippy's verdict stands:
 A file the audit cannot read, or a setting that makes Clippy's configuration
 unknowable (`CLIPPY_CONF_DIR`), is recorded as unreadable, never guessed.
 
-The file readers are `markdown_envelope`'s, so every envelope shares one
+The file readers are `checkout_reader`'s, so every envelope shares one
 containment guard: no policy input is read from outside the checkout.
 """
 
@@ -28,7 +28,7 @@ from __future__ import annotations
 import dataclasses
 import typing as typ
 
-from .markdown_envelope import resolved_root
+from .checkout_reader import resolved_root
 from .test_environment_config import config_suppressions
 from .test_environment_dependencies import (
     DEFAULT_WRAPPERS,

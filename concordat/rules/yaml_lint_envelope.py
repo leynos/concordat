@@ -9,7 +9,7 @@ under `.github/workflows`. Each fact is recorded as it was found: a file that
 exists but cannot be decoded is carried with its `error`, so the policy
 reports an indeterminate verdict rather than reading the file as absent.
 
-The file readers are `markdown_envelope`'s, so every envelope shares one
+The file readers are `checkout_reader`'s, so every envelope shares one
 containment guard: no policy input is read from outside the checkout.
 """
 
@@ -25,8 +25,7 @@ from ruamel.yaml.error import YAMLError
 
 from concordat.errors import OperationalRuleError
 
-from .makefile_facts import MakefileInspector, inspect_makefile
-from .markdown_envelope import (
+from .checkout_reader import (
     OPERATION_PROBE_PATH,
     OPERATION_READ_MAKEFILE,
     PRUNED_DIRECTORIES,
@@ -34,13 +33,14 @@ from .markdown_envelope import (
     WorkflowFile,
     is_file,
     is_symlink,
-    json_safe,
     load_workflows,
     raise_walk_error,
     read_text,
     resolved_root,
     within_checkout,
 )
+from .makefile_facts import MakefileInspector, inspect_makefile
+from .workflow_evidence import json_safe
 
 if typ.TYPE_CHECKING:
     from .makefile_facts import MakeutilReport
@@ -128,7 +128,7 @@ def _has_yaml_files(checkout: pathlib.Path) -> bool:
     """Return whether any YAML file exists outside the pruned directories.
 
     A directory that cannot be listed raises rather than being skipped,
-    through `markdown_envelope`'s walk-error handler.
+    through `checkout_reader`'s walk-error handler.
 
     Returns
     -------

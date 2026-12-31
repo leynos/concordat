@@ -28,6 +28,13 @@ import pathlib
 import re
 import typing as typ
 
+from .checkout_reader import (
+    PRUNED_DIRECTORIES,
+    is_symlink,
+    raise_walk_error,
+    read_text,
+    within_checkout,
+)
 from .gate_scope_commands import (
     FRESH_SHELL,
     Invocation,
@@ -53,20 +60,13 @@ from .makefile_expansion import (
     single_assignments,
 )
 from .makefile_reach import Rule, reachable, rules_by_target
-from .markdown_envelope import (
-    PRUNED_DIRECTORIES,
-    is_symlink,
-    raise_walk_error,
-    read_text,
-    within_checkout,
-)
 from .rust_source import scan_balanced
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
+    from .checkout_reader import WorkflowFile
     from .makefile_facts import MakeutilReport
-    from .markdown_envelope import WorkflowFile
 
 __all__ = [
     "GATE_TARGETS",

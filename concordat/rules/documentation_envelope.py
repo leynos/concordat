@@ -26,7 +26,7 @@ rather than judging text it could not read. The Python files come from a walk
 that never follows symbolic links and prunes the directories that never hold
 owned source.
 
-The file readers are `markdown_envelope`'s, so every envelope shares one
+The file readers are `checkout_reader`'s, so every envelope shares one
 containment guard: no policy input is read from outside the checkout.
 """
 
@@ -39,6 +39,18 @@ import re
 import tomllib
 import typing as typ
 
+from .checkout_reader import (
+    OPERATION_PROBE_PATH,
+    OPERATION_READ_MAKEFILE,
+    PRUNED_DIRECTORIES,
+    Repository,
+    is_file,
+    is_symlink,
+    raise_walk_error,
+    read_text,
+    resolved_root,
+    within_checkout,
+)
 from .clippy_exception import ClippyExceptions, clippy_exceptions
 from .documentation_rust import RustFacts, build_rust_facts
 from .interrogate_invocation import (
@@ -51,18 +63,6 @@ from .makefile_expansion import expand, single_assignments
 from .makefile_facts import MakefileInspector, inspect_makefile
 from .makefile_reach import Rule, RuleIndex, Successors, rules_by_target
 from .makefile_reach import reachable as reachable_targets
-from .markdown_envelope import (
-    OPERATION_PROBE_PATH,
-    OPERATION_READ_MAKEFILE,
-    PRUNED_DIRECTORIES,
-    Repository,
-    is_file,
-    is_symlink,
-    raise_walk_error,
-    read_text,
-    resolved_root,
-    within_checkout,
-)
 from .rust_clippy import ClippyRun, clippy_runs, reachable_lines
 
 if typ.TYPE_CHECKING:

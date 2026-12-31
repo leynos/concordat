@@ -21,7 +21,7 @@ import os
 import pathlib
 import typing as typ
 
-from .markdown_envelope import within_checkout
+from .checkout_reader import within_checkout
 from .test_environment_dependencies import dependencies_of
 from .test_environment_types import (
     CARGO_MANIFEST,

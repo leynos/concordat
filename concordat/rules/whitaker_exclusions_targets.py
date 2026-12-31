@@ -30,7 +30,7 @@ import pathlib
 import posixpath
 import typing as typ
 
-from .markdown_envelope import is_symlink
+from .checkout_reader import is_symlink
 from .test_environment_types import table
 
 if typ.TYPE_CHECKING:

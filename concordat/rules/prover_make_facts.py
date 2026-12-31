@@ -13,8 +13,8 @@ import dataclasses
 import re
 import typing as typ
 
+from .checkout_reader import is_file, within_checkout
 from .makefile_facts import MakefileRefusedError
-from .markdown_envelope import is_file, within_checkout
 from .shell_commands import Argv, commands
 
 if typ.TYPE_CHECKING:

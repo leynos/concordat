@@ -10,7 +10,7 @@ as it was found: a file that exists but cannot be decoded is carried with its
 `error`, so the policy reports an indeterminate verdict rather than reading
 the file as absent.
 
-The file readers are `markdown_envelope`'s, so both envelopes share one
+The file readers are `checkout_reader`'s, so both envelopes share one
 containment guard: no policy input is read from outside the checkout.
 """
 
@@ -22,8 +22,7 @@ import pathlib
 import tomllib
 import typing as typ
 
-from .makefile_facts import MakefileInspector, inspect_makefile
-from .markdown_envelope import (
+from .checkout_reader import (
     OPERATION_PROBE_PATH,
     OPERATION_READ_MAKEFILE,
     PRUNED_DIRECTORIES,
@@ -36,6 +35,7 @@ from .markdown_envelope import (
     resolved_root,
     within_checkout,
 )
+from .makefile_facts import MakefileInspector, inspect_makefile
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -207,7 +207,7 @@ def _vendored_paths(checkout: pathlib.Path, patterns: cabc.Sequence[str]) -> lis
 
     The walk skips the pruned tool and dependency directories and never
     follows symbolic links. A directory that cannot be listed raises rather
-    than being skipped, through `markdown_envelope`'s walk-error handler.
+    than being skipped, through `checkout_reader`'s walk-error handler.
 
     Returns
     -------

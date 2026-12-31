@@ -28,6 +28,7 @@ import re
 import typing as typ
 
 from .cargo_config import inspect_cargo_config
+from .checkout_reader import is_symlink, load_workflows, read_text, within_checkout
 from .gate_scope_shell import FRESH_SHELL, runnable
 from .gate_scope_workflow_model import places, step_runs
 from .interrogate_invocation import lex_segments
@@ -46,23 +47,17 @@ from .makefile_expansion import (
     single_assignments,
 )
 from .makefile_reach import reachable, rules_by_target
-from .markdown_envelope import (
-    is_symlink,
-    load_workflows,
-    read_text,
-    within_checkout,
-)
 from .uv_gate_envelope import load_actions
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
     import pathlib
 
+    from .checkout_reader import WorkflowFile
     from .gate_scope_shell import ShellState
     from .gate_scope_workflow_model import Place, StepRun
     from .makefile_facts import MakefileInspector, MakeutilReport
     from .makefile_reach import Rule
-    from .markdown_envelope import WorkflowFile
 
 __all__ = ["GateRuns", "read_gate_runs"]
 

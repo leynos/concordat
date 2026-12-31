@@ -20,7 +20,7 @@ The envelope records the facts and decides nothing:
 - every file or line the audit could not read, which the policy reports as
   indeterminate instead of guessing.
 
-The file readers are `markdown_envelope`'s, so every envelope shares one
+The file readers are `checkout_reader`'s, so every envelope shares one
 containment guard: no policy input is read from outside the checkout.
 """
 
@@ -28,6 +28,15 @@ from __future__ import annotations
 
 import typing as typ
 
+from .checkout_reader import (
+    OPERATION_PROBE_PATH,
+    OPERATION_READ_MAKEFILE,
+    Repository,
+    is_file,
+    load_workflows,
+    resolved_root,
+    within_checkout,
+)
 from .gate_scope_sources import (
     GATE_TARGETS,
     GateLines,
@@ -37,15 +46,6 @@ from .gate_scope_sources import (
 )
 from .gate_scope_workspace import WorkspaceFact, workspace_fact
 from .makefile_facts import MakefileInspector, inspect_makefile
-from .markdown_envelope import (
-    OPERATION_PROBE_PATH,
-    OPERATION_READ_MAKEFILE,
-    Repository,
-    is_file,
-    load_workflows,
-    resolved_root,
-    within_checkout,
-)
 from .nested_cargo import origin_slug
 from .test_environment_types import CARGO_MANIFEST, Reader
 from .uv_gate_envelope import load_actions

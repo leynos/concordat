@@ -24,6 +24,7 @@ import pathlib
 import re
 import typing as typ
 
+from .checkout_reader import load_workflows
 from .gate_scope_commands import cargo_subcommand_word, without_keywords
 from .gate_scope_shell import FRESH_SHELL, runnable
 from .gate_scope_sources import GATE_TARGETS, makefile_lines, workflow_lines
@@ -32,19 +33,18 @@ from .interrogate_invocation import lex_segments
 from .make_shell_mode import ShellMode, shell_mode
 from .makefile_expansion import expand, single_assignments
 from .makefile_reach import reachable, rules_by_target
-from .markdown_envelope import load_workflows
 from .uv_gate_envelope import load_actions
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
+    from .checkout_reader import WorkflowFile
     from .gate_scope_commands import Invocation
     from .gate_scope_shell import ShellState
     from .gate_scope_workflow_model import Place
     from .makefile_expansion import Expansion
     from .makefile_facts import MakefileInspector, MakeutilReport
     from .makefile_reach import Rule
-    from .markdown_envelope import WorkflowFile
 
 __all__ = ["GateFacts", "MiriFact", "WhitakerRun", "read_gate"]
 

@@ -29,14 +29,10 @@ import typing as typ
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
+from .checkout_reader import WORKFLOW_SUFFIXES, WORKFLOWS_DIRECTORY, within_checkout
 from .makefile_expansion import single_assignments
 from .makefile_facts import MakefileRefusedError, inspect_makefile
 from .makefile_tool_paths import read_tool_paths
-from .markdown_envelope import (
-    WORKFLOW_SUFFIXES,
-    WORKFLOWS_DIRECTORY,
-    within_checkout,
-)
 from .nested_cargo_conditions import (
     condition_proves_order,
     runs_only_after_success,

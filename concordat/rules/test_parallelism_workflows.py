@@ -33,7 +33,7 @@ from .test_parallelism_make import distinct
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
-    from .markdown_envelope import WorkflowFile
+    from .checkout_reader import WorkflowFile
 
 _STEP_NUMBER: typ.Final = re.compile(r"step (\d+)\)$")
 _SERIAL_ENVIRONMENT: typ.Final = ("NEXTEST_TEST_THREADS", "RUST_TEST_THREADS")

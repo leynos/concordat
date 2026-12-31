@@ -31,10 +31,10 @@ from __future__ import annotations
 
 import typing as typ
 
+from .checkout_reader import resolved_root
 from .codescene_coverage_envelope import _load_workflows
 from .fs_probe import regular_file_exists
 from .makefile_facts import MakefileInspector, inspect_makefile
-from .markdown_envelope import resolved_root
 from .nested_cargo import origin_slug
 from .prover_commands import is_installer, is_runner
 from .prover_exceptions import declared_exceptions

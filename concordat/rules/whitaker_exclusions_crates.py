@@ -32,12 +32,8 @@ import pathlib
 import posixpath
 import typing as typ
 
+from .checkout_reader import PRUNED_DIRECTORIES, is_symlink, raise_walk_error
 from .documentation_rust import RUST_PRUNED_DIRECTORIES
-from .markdown_envelope import (
-    PRUNED_DIRECTORIES,
-    is_symlink,
-    raise_walk_error,
-)
 from .test_environment_types import CARGO_MANIFEST, table
 from .whitaker_exclusions_targets import (
     default_targets,

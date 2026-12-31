@@ -16,12 +16,7 @@ import typing as typ
 
 from concordat.errors import OperationalRuleError
 
-from .markdown_envelope import (
-    Repository,
-    is_file,
-    read_text,
-    within_checkout,
-)
+from .checkout_reader import Repository, is_file, read_text, within_checkout
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
