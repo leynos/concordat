@@ -348,7 +348,12 @@ _OUTPUT_GUARD_CASES = st.builds(
     producer_in_upload_job=st.booleans(),
     producer_id_matches=st.booleans(),
     output_name_matches=st.booleans(),
-    producer_command=st.sampled_from(["exact", "block_scalar", "altered"]),
+    producer_command=st.sampled_from([
+        "exact",
+        "block_scalar",
+        "altered",
+        "interpolating",
+    ]),
     credential_source=st.sampled_from(["direct", "indirect", "missing"]),
     has_disjunction=st.booleans(),
 )
@@ -377,6 +382,7 @@ def _output_guard_main_workflow(case: OutputGuardCase) -> dict[str, object]:
         "exact": _AVAILABILITY_COMMAND,
         "block_scalar": _AVAILABILITY_COMMAND + "\n",
         "altered": _AVAILABILITY_COMMAND.replace(">>", "| tee -a"),
+        "interpolating": f'{_AVAILABILITY_COMMAND}\necho "{_CREDENTIAL}"',
     }
     producer: dict[str, object] = {
         "id": "codescene-token" if case.producer_id_matches else "other-token",
@@ -427,9 +433,10 @@ def _output_guard_expected(case: OutputGuardCase) -> set[tuple[str, str, str]]:
 def _output_guard_stray_sites(case: OutputGuardCase) -> set[str]:
     """Locate the token references the item-8 clause must report.
 
-    An altered producer command is no sanctioned check, so its `run` names
-    the token unsanctioned; an indirect `access-token` names it in the input
-    in a form other than the secret itself. Positions follow the layout the
+    A producer command that interpolates the secret is no sanctioned check, so
+    its `run` names the token unsanctioned, while an altered command that only
+    compares the secret stays sanctioned; an indirect `access-token` names it
+    in the input in a form other than the secret itself. Positions follow the layout the
     renderer builds from the same decisions.
 
     Returns
@@ -441,7 +448,7 @@ def _output_guard_stray_sites(case: OutputGuardCase) -> set[str]:
     upload_index = 1 + case.steps_before + case.steps_between
     in_job_before = case.producer_before_upload and case.producer_in_upload_job
     upload_index += int(in_job_before)
-    if case.producer_command == "altered":
+    if case.producer_command == "interpolating":
         if not case.producer_in_upload_job:
             sites.add("jobs.token-check.steps.0.run")
         elif case.producer_before_upload:
