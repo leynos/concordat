@@ -559,6 +559,19 @@ has_unratcheted_coverage(workflow) if {
   not job_ratchet_unresolved(jobs[name])
 }
 
+# A ratchet whose step is skipped on every leg never runs, so a coverage step
+# that does run beside it goes unratcheted.
+has_unratcheted_coverage(workflow) if {
+  jobs := workflow_jobs(workflow)
+  some name in object.keys(jobs)
+  job := jobs[name]
+  every_leg_skipped(job)
+  some step in job.steps
+  is_coverage_step(step)
+  some leg in matrix_legs(job)
+  not step_skips_leg(step, leg)
+}
+
 # A ratchet is proven, absent or unresolved. It is unresolved when the matrix
 # switches it and the matrix cannot be expanded here (an axis, an `exclude` or
 # an expression). Such a job is reported as indeterminate, and nothing may be
@@ -756,13 +769,19 @@ main_coverage_publisher_unresolved if {
   job_ratchet_unresolved(job)
 }
 
-# A trunk job with an unresolved ratchet may cover any platform.
-trunk_ratchet_unresolved if {
+# A trunk job with an unresolved ratchet may cover a platform it may run on:
+# one its runner names, or any where the runner is unknown.
+trunk_ratchet_unresolved(platform) if {
   some workflow in workflows
   trunk_ratchet_workflow(workflow)
   some _, job in workflow_jobs(workflow)
   job_ratchet_unresolved(job)
+  job_may_run_on(job, platform)
 }
+
+job_may_run_on(job, _) if not job_platforms(job)
+
+job_may_run_on(job, platform) if platform in job_platforms(job)
 
 # --------------------------------------------------------------------------
 # Clause 1: a pull-request coverage step keeps its report local.
@@ -1135,6 +1154,7 @@ unresolved_matrix_ref(job) if {
 leg_value_resolves(leg, key) if {
   raw := object.get(leg, key, null)
   is_string(raw)
+  label_selects_literals(raw)
   count(matrix_value_literals(raw)) > 0
 }
 
@@ -1311,17 +1331,16 @@ ratchet_scope_workflow(workflow) if pr_ratchet_workflow(workflow)
 
 ratchet_scope_workflow(workflow) if trunk_ratchet_workflow(workflow)
 
-unclassified_ratchet_jobs(workflow) := unplaced | unresolved if {
-  unplaced := {name |
-    ratchet_scope_workflow(workflow)
-    some name in ratcheting_coverage_jobs(workflow)
-    not job_platforms(workflow_jobs(workflow)[name])
-  }
-  unresolved := {name |
-    ratchet_scope_workflow(workflow)
-    some name, job in workflow_jobs(workflow)
-    job_has_unproven_baseline(job)
-  }
+unclassified_ratchet_jobs(workflow) := {name |
+  ratchet_scope_workflow(workflow)
+  some name in ratcheting_coverage_jobs(workflow)
+  not job_platforms(workflow_jobs(workflow)[name])
+}
+
+unresolved_ratchet_jobs(workflow) := {name |
+  ratchet_scope_workflow(workflow)
+  some name, job in workflow_jobs(workflow)
+  job_has_unproven_baseline(job)
 }
 
 # --------------------------------------------------------------------------
@@ -1470,7 +1489,7 @@ deny contains f if {
   envelope_ok
   some platform in pr_ratcheted_platforms
   not platform in trunk_ratcheted_platforms
-  not trunk_ratchet_unresolved
+  not trunk_ratchet_unresolved(platform)
   f := finding("noncompliant", ".github/workflows", sprintf("pull requests ratchet coverage on %v with no %v lane on the trunk push", [platform, platform]))
 }
 
@@ -1479,4 +1498,11 @@ deny contains f if {
   some workflow in workflows
   some name in unclassified_ratchet_jobs(workflow)
   f := finding("indeterminate", workflow_path(workflow), sprintf("coverage job %v has no recognized runner platform", [name]))
+}
+
+deny contains f if {
+  envelope_ok
+  some workflow in workflows
+  some name in unresolved_ratchet_jobs(workflow)
+  f := finding("indeterminate", workflow_path(workflow), sprintf("coverage job %v has a matrix-switched ratchet this audit cannot resolve", [name]))
 }

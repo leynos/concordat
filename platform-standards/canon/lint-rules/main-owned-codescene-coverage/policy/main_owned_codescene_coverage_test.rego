@@ -997,7 +997,10 @@ matrix_switched(input_document, workflow) := json.patch(input_document, [
   },
 ])
 
-unresolved_at(path) := ["indeterminate", path, "coverage job coverage has no recognized runner platform"]
+unresolved_at(path) := [
+  "indeterminate", path,
+  "coverage job coverage has a matrix-switched ratchet this audit cannot resolve",
+]
 
 test_an_unresolved_pull_request_ratchet_is_not_reported_as_missing if {
   findings := policy.deny with input as matrix_switched(data.fixtures.compliant, 0)
@@ -1099,4 +1102,60 @@ test_a_coverage_step_skipped_on_every_leg_owes_no_platform if {
   ])
   findings := policy.deny with input as document
   count(findings) == 0
+}
+
+# A leg's fallback literal does not say what a bare variable arm selects.
+test_a_leg_with_a_bare_variable_arm_stays_indeterminate if {
+  document := json.patch(data.fixtures.compliant, [
+    {"op": "replace", "path": "/workflows/0/parsed/jobs/coverage/runs-on", "value": "${{ matrix.os }}"},
+    {
+      "op": "add",
+      "path": "/workflows/0/parsed/jobs/coverage/strategy",
+      "value": {"matrix": {"include": [{"os": "${{ vars.RUNNER || 'ubuntu-latest' }}"}]}},
+    },
+  ])
+  findings := policy.deny with input as document
+  profile(findings) == {unrecognized_runner("coverage")}
+}
+
+test_a_ratchet_skipped_on_every_leg_does_not_cover_a_step_that_runs if {
+  document := json.patch(data.fixtures.compliant, [
+    {
+      "op": "add",
+      "path": "/workflows/0/parsed/jobs/coverage/strategy",
+      "value": {"matrix": {"include": [{"enabled": false}]}},
+    },
+    {"op": "add", "path": "/workflows/0/parsed/jobs/coverage/steps/0/if", "value": "matrix.enabled == true"},
+    {
+      "op": "add",
+      "path": "/workflows/0/parsed/jobs/coverage/steps/1",
+      "value": {
+        "uses": "leynos/shared-actions/.github/actions/generate-coverage@pin",
+        "with": {"publish-artefact": "false"},
+      },
+    },
+  ])
+  findings := policy.deny with input as document
+  profile(findings) == {["noncompliant", ".github/workflows/ci.yml", "pull-request workflow lacks ratcheting coverage generation"]}
+}
+
+# A trunk job whose runner is known cannot stand in for another platform, even
+# while its ratchet is unresolved. It still reports its own finding.
+test_an_unresolved_linux_trunk_job_does_not_cover_windows if {
+  windows := json.patch(data.fixtures.compliant, [
+    {"op": "replace", "path": "/workflows/0/parsed/jobs/coverage/runs-on", "value": "windows-latest"},
+  ])
+  findings := policy.deny with input as matrix_switched(windows, 1)
+  profile(findings) == {windows_without_trunk, unresolved_at(".github/workflows/coverage-main.yaml")}
+}
+
+test_an_unresolved_trunk_job_on_an_unknown_runner_may_cover_any_platform if {
+  windows := json.patch(data.fixtures.compliant, [
+    {"op": "replace", "path": "/workflows/0/parsed/jobs/coverage/runs-on", "value": "windows-latest"},
+  ])
+  document := json.patch(matrix_switched(windows, 1), [
+    {"op": "replace", "path": "/workflows/1/parsed/jobs/coverage/runs-on", "value": "${{ matrix.os }}"},
+  ])
+  findings := policy.deny with input as document
+  profile(findings) == {unresolved_at(".github/workflows/coverage-main.yaml")}
 }
