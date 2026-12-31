@@ -239,6 +239,26 @@ def _shown(text: str) -> str:
     return flat[: _SHOWN_COMMAND_LENGTH - 3] + "..."
 
 
+def _has_unreported_runner(text: str, reported: set[int]) -> bool:
+    """Return whether a recipe line outside every parsed recipe names a runner.
+
+    A recipe is reported at its first physical line, so the lines a backslash
+    continues from it belong to it too.
+
+    Returns
+    -------
+    bool
+        Whether some such line names a test runner.
+    """
+    owned = continued = False
+    for number, line in enumerate(text.splitlines(), 1):
+        owned = number in reported or (owned and continued)
+        continued = line.endswith("\\")
+        if not owned and line.startswith("\t") and _RUNNER.search(line):
+            return True
+    return False
+
+
 class _Walk:
     """Walk the `test` target in Make's order, collecting the passes it finds."""
 
@@ -260,10 +280,7 @@ class _Walk:
             for rule in rules
             for recipe in rule["recipes"]
         }
-        self.unreported_runner = any(
-            line.startswith("\t") and number not in reported and _RUNNER.search(line)
-            for number, line in enumerate(text.splitlines(), 1)
-        )
+        self.unreported_runner = _has_unreported_runner(text, reported)
         self.uncertain = False  # an unread implicit rule may have prepared
         self.facts: list[PassFact] = []
         self.active: set[str] = set()

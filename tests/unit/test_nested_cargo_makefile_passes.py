@@ -748,3 +748,34 @@ def test_guarded_prerequisite_can_prepare_a_later_pass(
         CARGO_TEST,
     )
     assert statuses(tmp_path)[-1][1] == expected
+
+
+def test_a_continued_recipe_line_is_not_an_unreported_runner(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Lines a backslash continues belong to the parsed recipe they start in."""
+    checkout(
+        tmp_path,
+        ".PHONY: test fetch other\n"
+        "other:\n\techo one; \\\n\tcargo test\n"
+        "test: fetch\n\tcargo test --no-run\n\tcargo test\n",
+        CARGO_TEST,
+    )
+    assert [status for _line, status in statuses(tmp_path)] == ["compiled"]
+
+
+@pytest.mark.parametrize(
+    ("choice", "expected"),
+    [("--release", "compiled"), ("--no-run", "indeterminate")],
+)
+def test_a_literal_make_choice_hides_no_run_only_when_it_names_it(
+    tmp_path: pathlib.Path, choice: str, expected: str
+) -> None:
+    """`$(if …)` can expand to nothing but its own literal branches."""
+    flag = f"$(if $(filter 1,$(RELEASE)),{choice})"
+    checkout(
+        tmp_path,
+        f"test:\n\tcargo test --no-run {flag}\n\tcargo test {flag}\n",
+        CARGO_TEST,
+    )
+    assert [status for _line, status in statuses(tmp_path)][-1] == expected
