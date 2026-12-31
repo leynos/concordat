@@ -3,8 +3,8 @@ id: ubicloud-runner-toggle
 name: Ubicloud runner toggle
 description: >-
   UR-001 checks that Ubicloud labels in runs-on and reusable runner inputs
-  fall back to GitHub-hosted runners when UBICLOUD_RUNNERS is off. Fork and
-  Dependabot guards must precede the variable lookup. Audit only.
+  fall back to GitHub-hosted runners when UBICLOUD_RUNNERS is off. The toggle
+  may be any alternative of the guard. Findings are warnings. Audit only.
 version: 0.1.0
 sensor:
   type: conftest

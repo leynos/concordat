@@ -458,13 +458,13 @@ artifacts:
       platform-standards/canon/lint-rules/ubicloud-runner-toggle/policy/ubicloud_runner_toggle.rego
     description: >
       Check the hosted fallback for each Ubicloud runner label.
-    sha256: ebcf6d17b5dfccf88edb0559a35d8fcd0fae3adf1e46863a6f71c4aba6d4ceb3
+    sha256: be1337b2edb8f560927dbd944455546fd13e823c338538cad58d570f30c60192
   - id: lint-rule-ubicloud-runner-toggle-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/ubicloud-runner-toggle/rule.yaml
     description: >
       Rule manifest for the Ubicloud runner toggle check.
-    sha256: 0f9ad1b3246124c31040784153397f0811a8803d7222e7282a1154a006b027c6
+    sha256: 094850ce83cfd912d534318155787395487069a7a4936c6dac0e1ed3f41eb799
   - id: lint-rule-pr-run-cancellation
     type: opa-policy
     path: >-

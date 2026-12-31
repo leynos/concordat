@@ -15,6 +15,8 @@ TOGGLE = "vars.UBICLOUD_RUNNERS == 'off'"
 FORK = "github.event.pull_request.head.repo.fork"
 BOT = "github.actor == 'dependabot[bot]'"
 REMOTE = "ubicloud-standard-2"
+PUSH = "github.event_name == 'push'"
+MAIN = "github.ref == 'refs/heads/main'"
 
 
 def _choice(guard: str) -> str:
@@ -30,7 +32,28 @@ def _choice(guard: str) -> str:
         (f"runs-on: [{REMOTE}, linux]", "noncompliant"),
         (f"runs-on: {_choice(TOGGLE)}", "compliant"),
         (f"runs-on: {_choice(f'({FORK} || {BOT} || {TOGGLE})')}", "compliant"),
-        (f"runs-on: {_choice(f'({TOGGLE} || {FORK})')}", "noncompliant"),
+        (f"runs-on: {_choice(f'({TOGGLE} || {FORK})')}", "compliant"),
+        (
+            "runs-on: " + _choice(f"(({TOGGLE} || {PUSH} && {MAIN}) || {FORK})"),
+            "compliant",
+        ),
+        (f"runs-on: {_choice(f'({BOT} && {TOGGLE} || {FORK})')}", "noncompliant"),
+        (f"runs-on: {_choice(f'(({TOGGLE} || {FORK}) && {BOT})')}", "noncompliant"),
+        (f"runs-on: {_choice(f'!({TOGGLE} || {FORK})')}", "noncompliant"),
+        (f"runs-on: {_choice(f'!({TOGGLE})')}", "noncompliant"),
+        (f"runs-on: {_choice(f'{FORK} || {TOGGLE}')}", "noncompliant"),
+        (
+            f"runs-on: {_choice(TOGGLE.replace('==', '!='))}",
+            "noncompliant",
+        ),
+        (f"runs-on: {_choice(TOGGLE.replace('off', 'on'))}", "noncompliant"),
+        (
+            (
+                "runs-on: ${{ " + TOGGLE + " && 'ubicloud-standard-2' "
+                "|| 'ubuntu-latest' }}"
+            ),
+            "noncompliant",
+        ),
         (f"runs-on: {_choice(f'({FORK} && {TOGGLE})')}", "noncompliant"),
         (f"runs-on: {_choice(BOT)}", "noncompliant"),
         (

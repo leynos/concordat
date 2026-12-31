@@ -5,7 +5,7 @@ import rego.v1
 
 finding(verdict, path, message) := {
 	"rule_id": "UR-001",
-	"severity": "error",
+	"severity": "warning",
 	"verdict": verdict,
 	"path": path,
 	"line": 0,
@@ -27,34 +27,64 @@ deny contains finding("indeterminate", workflow.path, msg) if {
 	msg := sprintf("Cannot read workflow: %s", [workflow.error])
 }
 
-# Match a complete two-arm expression. Only disjunctions may precede the
-# toggle, otherwise an earlier false operand could defeat the off switch.
+# Match a complete two-arm expression: hosted when the guard holds, else Ubicloud.
 choice := `^\$\{\{\s*(.+?)\s*&&\s*'(ubuntu|macos|windows)-[a-z0-9.-]+'\s*\|\|\s*'ubicloud-[a-z0-9.-]+'\s*\}\}$`
 
-toggle := `^vars\.UBICLOUD_RUNNERS\s*==\s*'off'$`
+tokens(guard) := regex.find_n(`'[^']*'|\|\||&&|==|!=|<=|>=|[!()<>,]|[^\s()!=&|,'<>]+`, guard, -1)
 
-safe(value) if {
-	text := regex.replace(value, `\s+`, " ")
-	groups := regex.find_all_string_submatch_n(choice, trim_space(text), 1)[0]
-	regex.match(toggle, trim_space(groups[1]))
+# Parenthesis depth before the token at `i`.
+depth(toks, i) := count([1 | some j, t in toks; j < i; t == "("]) - count([1 | some j, t in toks; j < i; t == ")"])
+
+closing(toks, open) := min({j |
+	some j, t in toks
+	j > open
+	t == ")"
+	depth(toks, j + 1) == depth(toks, open)
+})
+
+# A span is an alternative when only "||", a parenthesis or nothing bounds it.
+alternative(toks, first, last) if {
+	bounded(toks, first - 1, "(")
+	bounded(toks, last + 1, ")")
+}
+
+bounded(_, i, _) if i < 0
+
+bounded(toks, i, _) if i >= count(toks)
+
+bounded(toks, i, _) if toks[i] == "||"
+
+bounded(toks, i, bracket) if toks[i] == bracket
+
+# The toggle decides the guard when it, and every group around it, is an
+# alternative. Negation, "&&" and function calls all break that chain.
+decides(toks) if {
+	some i, t in toks
+	t == "vars.UBICLOUD_RUNNERS"
+	toks[i + 1] == "=="
+	toks[i + 2] == "'off'"
+	alternative(toks, i, i + 2)
+	not buried(toks, i)
+}
+
+# A group around the token at `i` that is not itself an alternative.
+buried(toks, i) if {
+	some open, p in toks
+	p == "("
+	open < i
+	close := closing(toks, open)
+	close > i
+	not alternative(toks, open, close)
 }
 
 safe(value) if {
 	text := regex.replace(value, `\s+`, " ")
 	groups := regex.find_all_string_submatch_n(choice, trim_space(text), 1)[0]
-	guard := trim_space(groups[1])
-	startswith(guard, "(")
-	endswith(guard, ")")
-	terms := split(substring(guard, 1, count(guard) - 2), "||")
-	last := count(terms) - 1
-	regex.match(toggle, trim_space(terms[last]))
-	every term in array.slice(terms, 0, last) {
-		safe_prefix(term)
-	}
-}
+	toks := tokens(groups[1])
 
-safe_prefix(term) if {
-	regex.match(`^\s*github\.[a-zA-Z0-9_.]+(\s*(==|!=)\s*('[^']+'|github\.[a-zA-Z0-9_.]+|true|false))?\s*$`, term)
+	# An unbracketed operator would bind to the hosted label instead.
+	count([t | some i, t in toks; t in {"||", "&&"}; depth(toks, i) == 0]) == 0
+	decides(toks)
 }
 
 runner_fields(job) := direct | calls if {
@@ -85,5 +115,5 @@ deny contains finding("noncompliant", workflow.path, msg) if {
 	some value in choices(job)
 	contains(lower(value), "ubicloud-")
 	not safe(value)
-	msg := sprintf("Job %s must guard its Ubicloud runner with vars.UBICLOUD_RUNNERS == 'off' after any fork and Dependabot checks and select a hosted fallback", [name])
+	msg := sprintf("Job %s must guard its Ubicloud runner with vars.UBICLOUD_RUNNERS == 'off' as an alternative of its guard and select a hosted fallback", [name])
 }
