@@ -73,6 +73,11 @@ from .markdown_envelope import (
     with_action_pins,
 )
 from .markdown_envelope import ENVELOPE_KIND as MARKDOWN_ENVELOPE_KIND
+from .mutation_testing_envelope import ENVELOPE_KIND as MUTATION_ENVELOPE_KIND
+from .mutation_testing_envelope import (
+    MutationTestingEnvelope,
+    build_mutation_testing_envelope,
+)
 from .nested_cargo_registry import BY_KIND as NESTED_CARGO_BY_KIND
 from .nested_cargo_registry import BY_PACKAGE as NESTED_CARGO_BY_PACKAGE
 from .nested_cargo_registry import NestedCargoEnvelope
@@ -180,6 +185,7 @@ type RuleEnvelope = (
     | LintCoverageEnvelope
     | WhitakerExclusionsEnvelope
     | ParallelismEnvelope
+    | MutationTestingEnvelope
 )
 type EnvelopeResolver = cabc.Callable[[str, pathlib.Path], RuleEnvelope]
 
@@ -467,6 +473,7 @@ PACKAGE_ENVELOPE_BUILDERS: typ.Final = types.MappingProxyType({
     "whitaker-exclusions": build_whitaker_exclusions_envelope,
     "test-parallelism": _test_parallelism_envelope,
     "rust-consumer-compatibility": _consumer_envelope,
+    "mutation-testing-baseline": build_mutation_testing_envelope,
 })
 
 # The same builders by the envelope kind they produce, so a package whose input
@@ -497,6 +504,7 @@ INPUT_KIND_ENVELOPE_BUILDERS: typ.Final = types.MappingProxyType({
     WHITAKER_EXCLUSIONS_ENVELOPE_KIND: build_whitaker_exclusions_envelope,
     TEST_PARALLELISM_ENVELOPE_KIND: _test_parallelism_envelope,
     CONSUMER_ENVELOPE_KIND: _consumer_envelope,
+    MUTATION_ENVELOPE_KIND: build_mutation_testing_envelope,
 })
 
 
