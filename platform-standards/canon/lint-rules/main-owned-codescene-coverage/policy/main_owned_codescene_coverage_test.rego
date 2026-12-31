@@ -929,3 +929,19 @@ test_a_baseline_only_an_unresolved_step_writes_is_indeterminate if {
   findings := policy.deny with input as document
   profile(findings) == {unresolved_at(".github/workflows/coverage-main.yaml")}
 }
+
+# A second main uploader whose ratchet is unresolved may be the one that
+# writes the pull request's baseline, so no match is not yet proven.
+test_an_unresolved_uploader_may_match_beside_a_proven_publisher if {
+  switched := matrix_switched(data.fixtures.compliant, 1)
+  other := json.patch(switched.workflows[1], [
+    {"op": "add", "path": "/path", "value": ".github/workflows/coverage-other.yml"},
+    {"op": "add", "path": "/parsed/jobs/coverage/steps/0/with/baseline-rust-file", "value": "other.rust"},
+  ])
+  document := json.patch(data.fixtures.compliant, [
+    {"op": "add", "path": "/workflows/0/parsed/jobs/coverage/steps/0/with/baseline-rust-file", "value": "other.rust"},
+    {"op": "add", "path": "/workflows/-", "value": other},
+  ])
+  findings := policy.deny with input as document
+  profile(findings) == {unresolved_at(".github/workflows/coverage-other.yml")}
+}

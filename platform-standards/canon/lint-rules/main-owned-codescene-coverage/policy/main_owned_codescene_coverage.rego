@@ -718,9 +718,13 @@ has_unmatched_pr_coverage_identity(workflow) if {
   not coverage_identity_possibly_published(step)
 }
 
+# Any main-only uploader counts, proven publisher or not: its unresolved
+# ratchet may be the one that writes this baseline.
 coverage_identity_possibly_published(step) if {
   some workflow in workflows
-  qualifying_main_coverage_publisher(workflow)
+  main_only_trigger(workflow)
+  not unsupported_workflow(workflow)
+  has_explicit_upload(workflow)
   some _, job in workflow_jobs(workflow)
   some publisher_step in job.steps
   unresolved_ratchet_step(publisher_step, job)
