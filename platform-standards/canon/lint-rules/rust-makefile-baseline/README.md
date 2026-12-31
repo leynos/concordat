@@ -108,6 +108,7 @@ MK-010 checks the root Makefile when the parser reports `.ONESHELL`. Move
 multi-line logic into a tested script and remove the special target. For an
 interim guard, use `.SHELLFLAGS := -eo pipefail -c` with a shell supporting
 both options. Separate `-e -o pipefail -c` and `-o pipefail -ec` spellings also
-count. A missing guard fails. Dynamic, conditional or repeated assignments
-leave the effective flags indeterminate. This check cannot establish which
-shell a runner actually provides.
+count, as do further short options, as in `-euo pipefail -c`. A missing guard
+fails. Dynamic, conditional or repeated assignments leave the effective flags
+indeterminate. This check cannot establish which shell a runner actually
+provides.

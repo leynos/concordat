@@ -870,9 +870,19 @@ static_shell_flags if {
 	not contains(definition.raw_value, "$")
 }
 
+# `errexit` and `pipefail`, then `-c` last; other short options may join them.
 guarded_shell if {
 	static_shell_flags
-	regex.match(`^\s*(?:-e\s+-o\s+pipefail\s+-c|-eo\s+pipefail\s+-c|-o\s+pipefail\s+-(?:ec|e\s+-c))\s*$`, shell_flags[0].raw_value)
+	words := regex.split(`\s+`, trim_space(shell_flags[0].raw_value))
+	regex.match(`^-[a-zA-Z]*c$`, words[count(words) - 1])
+	some position, value in words
+	value == "pipefail"
+	regex.match(`^-[a-zA-Z]*o$`, words[position - 1])
+	some flag in words
+	regex.match(`^-[a-zA-Z]*e[a-zA-Z]*$`, flag)
+	every word in words {
+		regex.match(`^(-[a-zA-Z]+|pipefail)$`, word)
+	}
 }
 
 shell_unknown(rule) if count(rule.conditions) > 0

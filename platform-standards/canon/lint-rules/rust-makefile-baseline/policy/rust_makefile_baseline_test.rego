@@ -830,7 +830,7 @@ test_one_shell_needs_both_guards if {
 }
 
 test_one_shell_guards if {
-	every flags in [["-eo pipefail -c"], ["-e -o pipefail -c"], ["-o pipefail -ec"]] {
+	every flags in [["-eo pipefail -c"], ["-e -o pipefail -c"], ["-o pipefail -ec"], ["-euo pipefail -c"]] {
 		findings := policy.deny with input as one_shell(flags)
 		count(findings) == 0
 	}
