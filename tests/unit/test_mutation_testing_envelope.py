@@ -41,6 +41,15 @@ PYTHON_TEST = "def test_x():\n    pass\n"
         ),
         pytest.param(
             {
+                "pyproject.toml": '[project]\nname = "x"\n',
+                "tests/test_x.py": "class T:\n    def testAddition(self): ...\n",
+            },
+            False,
+            True,
+            id="unittest-method-prefix",
+        ),
+        pytest.param(
+            {
                 "py/pyproject.toml": '[project]\nname = "x"\n',
                 "py/tests/test_x.py": PYTHON_TEST,
                 "Cargo.toml": "",

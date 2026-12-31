@@ -601,6 +601,25 @@
       "schema_version": 1,
       "workflows": []
     },
+    "unread_project": {
+      "kind": "policy-input/mutation-testing-baseline",
+      "problems": [
+        "cannot read pyproject.toml: Permission denied"
+      ],
+      "python": {
+        "manifests": [],
+        "tests": false
+      },
+      "repository": {
+        "name": "leynos/x"
+      },
+      "rust": {
+        "manifests": [],
+        "tests": false
+      },
+      "schema_version": 1,
+      "workflows": []
+    },
     "unreadable": {
       "kind": "policy-input/mutation-testing-baseline",
       "problems": [],

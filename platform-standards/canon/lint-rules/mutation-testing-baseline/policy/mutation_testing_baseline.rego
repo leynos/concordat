@@ -94,7 +94,9 @@ targets(language) := {remote} | local if {
 
 disabled(job) if job["if"] == false
 
-disabled(job) if trim_space(job["if"]) in {"false", "${{ false }}"}
+disabled(job) if trim_space(job["if"]) == "false"
+
+disabled(job) if regex.match(`^\$\{\{\s*false\s*\}\}$`, trim_space(job["if"]))
 
 calls contains call if {
   some workflow in input.workflows
@@ -180,8 +182,20 @@ unreadable contains [workflow.path, "the document is not a mapping of jobs"] if 
   not is_object(object.get(workflow.parsed, "jobs", null))
 }
 
-unreadable contains [".", problem] if {
+# A project file that could not be read may be the only evidence of a tested
+# language, so it is reported whether or not any language was found.
+wholly_exempt if {
+  some exemption in exemptions
+  exemption.repository == repository_name
+  trim_space(exemption.reason) != ""
+  not "language" in object.keys(exemption)
+}
+
+deny contains finding("warning", "indeterminate", ".", message) if {
+  envelope_ok
+  not wholly_exempt
   some problem in input.problems
+  message := sprintf("cannot tell which languages are tested: %s", [problem])
 }
 
 # -- Findings -------------------------------------------------------------------

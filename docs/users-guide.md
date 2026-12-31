@@ -2076,6 +2076,7 @@ A tool the gate does not run on a surface is not required. The rule ships at
 The `mutation-testing-baseline` package reports a repository whose tests are
 never measured by mutation testing:
 
+<!-- tested-example: audit-mutation-testing -->
 ```shell
 concordat artefact rule run mutation-testing-baseline --repo /path/to/checkout
 ```

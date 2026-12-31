@@ -36,7 +36,8 @@ _RUST_TEST: typ.Final = re.compile(
     r"^\s*#\[\s*(?:(?:\w+::)*(?:test|rstest|test_case|scenario|gtest))\b",
     re.MULTILINE,
 )
-_PYTHON_TEST: typ.Final = re.compile(r"^\s*(?:async\s+)?def\s+test_", re.MULTILINE)
+# pytest collects `test_`; unittest's prefix is `test`, as in `testAddition`.
+_PYTHON_TEST: typ.Final = re.compile(r"^\s*(?:async\s+)?def\s+test", re.MULTILINE)
 
 
 class Repository(typ.TypedDict):

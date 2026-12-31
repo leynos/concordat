@@ -37,6 +37,14 @@ test_branch_and_tag_pins_are_refused if {
   }
 }
 
+test_false_expression_disables_a_call_however_spaced if {
+  every condition in ["false", "${{false}}", "${{  false  }}"] {
+    findings := policy.deny with input as data.fixtures.compliant_rust
+      with input.workflows as [object.union(data.fixtures.compliant_rust.workflows[0], {"parsed": {"jobs": {"cargo": {"if": condition}}}})]
+    count(findings) == 1
+  }
+}
+
 test_local_call_takes_no_ref if {
   count(verdicts("local_call")) == 0
   verdicts("local_call_with_ref") == {["noncompliant", "the Rust mutation call in job cargo is not pinned to a full commit SHA"]}
@@ -75,6 +83,10 @@ test_exemption_without_a_reason_is_void if {
 
 test_nested_manifest_is_in_scope if {
   verdicts("nested_manifest") == {["noncompliant", "no scheduled mutation testing for Rust: no workflow calls mutation-cargo.yml"]}
+}
+
+test_unread_project_file_is_indeterminate_without_a_language if {
+  verdicts("unread_project") == {["indeterminate", "cannot tell which languages are tested: cannot read pyproject.toml: Permission denied"]}
 }
 
 test_every_finding_is_a_warning if {

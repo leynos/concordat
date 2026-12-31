@@ -95,12 +95,12 @@ SCENARIOS: dict[str, tuple[str, dict[str, str]]] = {
 }
 
 
-def envelope(slug: str, files: dict[str, str]) -> object:
+def envelope(slug: str, files: dict[str, str]) -> dict[str, object]:
     """Return the envelope the real builder makes of *files*.
 
     Returns
     -------
-    object
+    dict[str, object]
         The policy input document.
     """
     with tempfile.TemporaryDirectory() as directory:
@@ -111,14 +111,20 @@ def envelope(slug: str, files: dict[str, str]) -> object:
             path = checkout / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
-        return build_mutation_testing_envelope(checkout)
+        return dict(build_mutation_testing_envelope(checkout))
 
 
 def main() -> None:
     """Write every scenario's envelope and the manifest defaults."""
     parameters = rule_parameters(rule_package_dir("mutation-testing-baseline"))
+    # The builder cannot be made to fail a read on every host, so the problem
+    # it would record is written in.
+    unread = envelope("x", {"README.md": "x\n"}) | {
+        "problems": ["cannot read pyproject.toml: Permission denied"]
+    }
     document = {
-        "fixtures": {name: envelope(*scenario) for name, scenario in SCENARIOS.items()},
+        "fixtures": {name: envelope(*scenario) for name, scenario in SCENARIOS.items()}
+        | {"unread_project": unread},
         "parameters": parameters,
     }
     target = pathlib.Path(__file__).with_name("data.json")
