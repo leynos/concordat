@@ -80,6 +80,7 @@ def test_an_elif_chain_needs_every_arm_to_agree(tmp_path: pathlib.Path) -> None:
         "\telse \\\n\t  cargo test -p app; \\\n\tfi\n"
     )
     tests = makefile_invocations(tmp_path, makefile)
+    assert len(tests) == 3, "the reader must see every arm"
     assert not any(_placed(tests)), "the narrow arm makes every arm unplaced"
 
 
@@ -154,3 +155,24 @@ def test_runner_probe_selection(
     found = makefile_invocations(tmp_path, makefile)
     assert found
     assert all(_placed(found)) is placed
+
+
+def test_a_cd_that_may_not_run_does_not_set_a_command_aside(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A `cd` inside an `if` leaves the later command's directory unknown."""
+    files = workspace_files(
+        makefile=(
+            "test:\n\tif [ -f flag ]; then cd tools/probe; fi; \\\n"
+            "\tcargo test --workspace\n"
+        ),
+        extra={
+            "Cargo.toml": (
+                '[package]\nname = "app"\nversion = "0.1.0"\n\n'
+                '[workspace]\nmembers = ["crates/*"]\nexclude = ["tools"]\n'
+            ),
+            "tools/probe/Cargo.toml": '[package]\nname = "probe"\nversion = "0.1.0"\n',
+        },
+    )
+    invocations = build(tmp_path, files)["invocations"]
+    assert [i["changes_directory"] for i in invocations] == [True], "kept, unplaced"

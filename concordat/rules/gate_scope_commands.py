@@ -476,11 +476,12 @@ def _cargo_invocation(
     subcommand, rest = split_cargo_subcommand(arguments)
     tool, own = _cargo_tool(subcommand, rest)
     # Cargo's global `-C <dir>` runs the command in another directory.
-    in_directory = moved or _cargo_changes_directory(arguments, rest)
+    changes = _cargo_changes_directory(arguments, rest)
+    in_directory = moved or changes
     if not tool:
         return None
     # Cargo's own `-C` names no path the reader follows, so it is unknown.
-    where_to = None if in_directory and not moved else directory
+    where_to = None if changes else directory
     return _build((tool, own), where, moved=in_directory, directory=where_to)
 
 
@@ -563,6 +564,9 @@ def read_commands(
         start = command_start(words)
         if words[start : start + 1] == ["cd"]:
             here = _cd(words[start:], here)
+            # A `cd` inside an `if` may not run, so the directory is unknown.
+            if frames:
+                here = here._replace(directory=None)
             continue
         invocation = _invocation_of(
             words, where, moved=here.moved, directory=here.directory
