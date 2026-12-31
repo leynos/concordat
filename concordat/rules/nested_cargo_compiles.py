@@ -210,6 +210,43 @@ def _may_run_compiler(words: list[str | None]) -> bool:
     return any(w is None or _COMPILER_WORD.search(w) for w in words)
 
 
+_VERSION_FLAGS: typ.Final = frozenset({"-V", "-vV", "-Vv", "--version"})
+_VERBOSE_FLAGS: typ.Final = frozenset({"-v", "--verbose"})
+
+
+def _is_version_probe(words: list[str | None]) -> bool:
+    """Report whether a compiler's arguments only ask what it is.
+
+    `rustc -vV` and `rustc --print host-tuple` read the toolchain and compile
+    nothing. Every word must be readable: a version flag, a verbosity flag, or
+    `--print` with its value. A source file, or any other word, may start a
+    compile, so it is not a probe.
+
+    Returns
+    -------
+    bool
+        True when the words hold a version or `--print` request and nothing
+        else.
+    """
+    if not words or any(word is None for word in words):
+        return False
+    literal = typ.cast("list[str]", words)
+    is_asking = False
+    expects_print_value = False
+    for word in literal:
+        if expects_print_value:
+            expects_print_value = False
+            if word.startswith("-") or word.endswith(".rs"):
+                return False
+        elif word in _VERSION_FLAGS or word.startswith("--print="):
+            is_asking = True
+        elif word == "--print":
+            is_asking = expects_print_value = True
+        elif word not in _VERBOSE_FLAGS:
+            return False
+    return is_asking and not expects_print_value
+
+
 def program_compiles(program: str, calls: cabc.Iterable[tuple[str, str]]) -> str | None:
     """Say whether a non-cargo program is a compiler, or a shell that may run one.
 
@@ -221,13 +258,16 @@ def program_compiles(program: str, calls: cabc.Iterable[tuple[str, str]]) -> str
     Returns
     -------
     str | None
-        `yes` for `rustc` or `rustdoc`, `unknown` for such a shell, and None for
+        `yes` for `rustc` or `rustdoc` (`no` for a version or `--print` probe),
+        `unknown` for such a shell, and None for
         any other program, which the reader leaves alone.
     """
     literals = string_literals(program)
     named = literals[0] if literals is not None and len(literals) == 1 else None
     name = _program_name(named) if named is not None else None
     if name in _COMPILER_PROGRAMS:
+        if _is_version_probe(_argument_words(calls)):
+            return COMPILES_NO
         return COMPILES_YES
     if name not in _SHELL_PROGRAMS:
         return None
