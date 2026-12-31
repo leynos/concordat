@@ -27,6 +27,11 @@ pytest-timeout, betamax, hypothesis, textual, and the pinned
 `Makefile`'s `build` target runs `uv sync --group dev` as part of setting up
 the virtual environment.
 
+`make lint` first runs `make yamllint`, which lints every tracked YAML file
+strictly, and `make actionlint`; `.yamllint.yml` extends the estate base and
+skips the rule fixtures. CI installs both tools with the shared
+`install-yaml-lint` action.
+
 `make lint` runs the source and snapshot checks sequentially. Ruff provides the
 fast source-wide style and correctness pass, including preview, asynchronous,
 and NumPy-docstring rules. A pinned Pylint then runs the selected Lading policy
@@ -44,9 +49,9 @@ production `concordat` and `scripts` packages and excludes `tests`, so
 test-only references do not keep production symbols live. It runs through the
 installed `df12-skylos` command from df12-python-lints, provisioned by
 `make skylos` at the commit in `DF12_SKYLOS_SHA` (its `skylos` extra carries
-the one Skylos pin); CI runs the same check through the shared-actions
-`df12-skylos` action. The separate df12 process prevents its CPython dependency
-from changing the PyPy Pylint baseline.
+the one Skylos pin); CI runs the same check through `make lint`. The separate
+df12 process prevents its CPython dependency from changing the PyPy Pylint
+baseline.
 
 Treat each Skylos report as a dead-code candidate. Remove confirmed dead code.
 For a verified dynamic runtime entry point, add a precise rule in
