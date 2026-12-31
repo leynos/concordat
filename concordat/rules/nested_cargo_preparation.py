@@ -271,7 +271,7 @@ def _declares_preparation_test(source: RustSource, gates: Gates) -> bool:
     )
 
 
-def _declared_by_crate(
+def declared_by_crate(
     sources: list[RustSource], preparation: Preparation
 ) -> dict[str, set[str]]:
     """Return the preparation each crate declares in source, by crate directory.
@@ -442,7 +442,7 @@ def collect_builds(
         One fact per path and kind, in path order.
     """
     crates = preparation.crates
-    declared = _declared_by_crate(sources, preparation)
+    declared = declared_by_crate(sources, preparation)
     first = _first_lines(_triggers(evidence, sources, preparation.gates))
     # A command whose subcommand the reader cannot see is a build only where the
     # same crate visibly compiles elsewhere. Anywhere else the arguments are as
