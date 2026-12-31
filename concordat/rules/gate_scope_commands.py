@@ -357,14 +357,14 @@ def _fails_without_separator(tool: str, arguments: list[str]) -> bool:
 
 
 def _build(
-    tool: str,
-    arguments: list[str],
+    selection: tuple[str, list[str]],
     where: tuple[str, str],
     *,
     moved: bool,
     directory: str | None = None,
 ) -> Invocation:
     """Return the invocation a tool's selection arguments describe."""
+    tool, arguments = selection
     cargo_arguments = _cargo_half(tool, arguments)
     packages, excludes, manifest = _selection(cargo_arguments)
     hidden = _may_supply_separator(tool, arguments) or _hides_selection(cargo_arguments)
@@ -393,7 +393,9 @@ def _normal(path: str) -> str | None:
         The normalised path, with ``.`` for the root; ``None`` for an absolute
         path, one that leaves the checkout, or a word with an unresolved part.
     """
-    if not path or _is_unresolved(path) or path.startswith(("/", "~", "-")):
+    if not path or path.startswith(("/", "~", "-")):
+        return None
+    if _is_unresolved(path):
         return None
     plain = posixpath.normpath(path)
     return None if plain == ".." or plain.startswith("../") else plain
@@ -479,7 +481,7 @@ def _cargo_invocation(
         return None
     # Cargo's own `-C` names no path the reader follows, so it is unknown.
     where_to = None if in_directory and not moved else directory
-    return _build(tool, own, where, moved=in_directory, directory=where_to)
+    return _build((tool, own), where, moved=in_directory, directory=where_to)
 
 
 def _invocation_of(
@@ -498,7 +500,7 @@ def _invocation_of(
     if any(word in _INFORMATION_FLAGS for word in arguments):
         return None
     if head == "whitaker" and arguments:
-        return _build("whitaker", arguments, where, moved=moved, directory=directory)
+        return _build(("whitaker", arguments), where, moved=moved, directory=directory)
     if head == "cargo":
         return _cargo_invocation(arguments, where, moved=moved, directory=directory)
     wrapped = _wrapper_tool(head)
