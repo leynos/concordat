@@ -538,3 +538,40 @@ test_the_in_suite_only_advice_is_scoped_to_the_pass_packages if {
 test_a_pass_scoped_to_the_owning_package_still_needs_a_real_run if {
 	{[f.rule_id, f.line] | some f in findings(data.fixtures.pass_scoped_to_owning_package)} == {["NC-010", 12]}
 }
+
+timed_input := {
+	"schema_version": 1,
+	"kind": "policy-input/nested-cargo-cold-build",
+	"repository": {"path": ".", "name": "leynos/app"},
+	"spawns": [],
+	"builds": [],
+	"problems": [],
+	"detached": [{"path": "tests/target.rs", "line": 3, "test": "falls_back"}],
+	"bounded": [{"path": "tests/process.rs", "line": 1, "compiles_in": "tests/rebuild.rs"}],
+}
+
+test_detached_test_is_indeterminate if {
+	found := policy.deny with input as timed_input
+	some finding in found
+	finding.rule_id == "NC-010"
+	finding.verdict == "indeterminate"
+}
+
+test_bounded_compile_is_only_ever_a_warning if {
+	found := policy.deny with input as timed_input
+		with data.parameters.severity as "error"
+	some finding in found
+	finding.rule_id == "NC-015"
+	finding.severity == "warning"
+}
+
+test_a_malformed_timed_fact_is_reported if {
+	broken := object.union(timed_input, {
+		"detached": [{"path": "tests/target.rs", "line": 3}],
+		"bounded": ["tests/process.rs"],
+	})
+	found := policy.deny with input as broken
+		with data.parameters as {"exemptions": []}
+	{f.rule_id | some f in found} == {"EN-001"}
+	count(found) == 2
+}
