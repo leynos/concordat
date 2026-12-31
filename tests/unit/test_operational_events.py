@@ -5,10 +5,12 @@ from __future__ import annotations
 import logging
 import typing as typ
 
+import pygit2
 import pytest
 
-from concordat import credentials, estate_execution
+from concordat import credentials, estate_cache, estate_execution
 from concordat.errors import OperationalRuleError
+from concordat.estate import EstateRecord
 from concordat.rules import run_rule
 from scripts import parabellum_checkout
 from scripts import parabellum_sweep as sweep
@@ -45,6 +47,34 @@ def test_operation_fields_exclude_secrets(
         assert all(len(str(value)) <= 64 for value in event.values())
     for forbidden in (*credentials.CREDENTIAL_KEYS, *environment.values()):
         assert forbidden not in repr(events)
+
+
+def test_cache_refresh_event_hides_the_repository_url(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A cache refresh is reported without the credential in its remote URL."""
+    caplog.set_level(logging.DEBUG, logger="concordat.operations")
+    monkeypatch.setattr(
+        estate_cache,
+        "_open_or_clone_cache",
+        lambda _record, *, destination, callbacks: pygit2.init_repository(
+            str(destination)
+        ),
+    )
+    url = "https://user:private-token@example.invalid/estate.git"
+
+    estate_cache.ensure_estate_cache(
+        EstateRecord(alias="prod", repo_url=url), cache_directory=tmp_path
+    )
+
+    events = [
+        r.__dict__["event"] for r in caplog.records if r.name == "concordat.operations"
+    ]
+    assert [event["operation"] for event in events] == ["prepare-cache"]
+    assert events[0]["repository"]
+    assert "private-token" not in repr(events)
 
 
 def _assert_operation_outcomes(events: list[dict[str, typ.Any]]) -> None:
