@@ -586,6 +586,13 @@ actuators that remediate them. Each check ships as a lint rule package under
   reader's unit tests cover a declared builder, an undeclared spawn, a
   harness-only builder, a scratch crate that uses the harness, a trybuild
   suite, an unreadable spawn and a stale declaration.
+- [x] Ship the consumer declaration clause (FC-001,
+  `rust-consumer-compatibility`, DF12-156): every publicly distributed Rust
+  library declares `[package.metadata.df12.consumer]` and `rust-version`, as a
+  warning. Acceptance: behaviour scenarios cover compliant, internal, mixed,
+  undeclared and excepted repositories through the CLI.
+- [ ] Require the shared fresh-consumer check on pull requests, weekly and
+  before publishing (FC-002, FC-003, DF12-156), once the action has merged.
 - [x] Ship the pull-request run cancellation rule (RC-001, RC-002,
   `pr-run-cancellation`, leynos/concordat#388): every workflow triggered by
   `pull_request` or `pull_request_target` has a cancelling `concurrency` block,

@@ -27,7 +27,7 @@ import re
 import shlex
 import sys
 import typing as typ
-from pathlib import Path  # noqa: TC003  # cyclopts reads the annotation at runtime.
+from pathlib import Path  # ruff: ignore[typing-only-standard-library-import]  # cyclopts reads the annotation at runtime.
 
 import pygit2
 from cyclopts import App

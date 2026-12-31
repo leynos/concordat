@@ -79,7 +79,7 @@ def _run_plan_test(
 
     options = ExecutionOptions(
         github_owner="example",
-        github_token="token",  # ruff: ignore[hardcoded-password-func-arg]
+        github_token="token",  # ruff: ignore[hardcoded-password-argument]
         environment=options_environment,
     )
     io_streams = ExecutionIO(stdout=io.StringIO(), stderr=io.StringIO())
@@ -135,7 +135,7 @@ def test_run_plan_uses_persistence_backend_when_enabled(
     stderr_buffer = io.StringIO()
     options = ExecutionOptions(
         github_owner="example",
-        github_token="token",  # ruff: ignore[hardcoded-password-func-arg]
+        github_token="token",  # ruff: ignore[hardcoded-password-argument]
     )
     io_streams = ExecutionIO(stdout=stdout_buffer, stderr=stderr_buffer)
 
@@ -181,7 +181,7 @@ def test_run_plan_executes_from_tofu_directory_when_present(
 
     options = ExecutionOptions(
         github_owner="example",
-        github_token="token",  # ruff: ignore[hardcoded-password-func-arg]
+        github_token="token",  # ruff: ignore[hardcoded-password-argument]
     )
     io_streams = ExecutionIO(stdout=io.StringIO(), stderr=io.StringIO())
 
@@ -228,7 +228,7 @@ def test_run_plan_sanitizes_inventory_yaml_directives_for_tofu(
 
     options = ExecutionOptions(
         github_owner="example",
-        github_token="token",  # ruff: ignore[hardcoded-password-func-arg]
+        github_token="token",  # ruff: ignore[hardcoded-password-argument]
         keep_workdir=True,
     )
     io_streams = ExecutionIO(stdout=io.StringIO(), stderr=io.StringIO())
@@ -298,7 +298,7 @@ def test_run_plan_surfaces_the_cli_plan_diff_output(
     io_streams = ExecutionIO(stdout=stdout_buffer, stderr=io.StringIO())
     options = ExecutionOptions(
         github_owner="example",
-        github_token="token",  # ruff: ignore[hardcoded-password-func-arg]
+        github_token="token",  # ruff: ignore[hardcoded-password-argument]
     )
 
     exit_code, _ = run_plan(_make_record(git_repo.path), options, io_streams)
@@ -361,7 +361,7 @@ def test_run_plan_backend_config_validation(
     monkeypatch.setattr("concordat.estate_execution.Tofu", _fail_init)
     options = ExecutionOptions(
         github_owner="example",
-        github_token="token",  # ruff: ignore[hardcoded-password-func-arg]
+        github_token="token",  # ruff: ignore[hardcoded-password-argument]
     )
     io_streams = ExecutionIO(stdout=io.StringIO(), stderr=io.StringIO())
 
@@ -384,7 +384,7 @@ def test_run_plan_backend_config_validation(
                 },
                 options_environment=None,
                 expected_access="spaces-access",
-                expected_secret="spaces-secret",  # ruff: ignore[hardcoded-password-func-arg]
+                expected_secret="spaces-secret",  # ruff: ignore[hardcoded-password-argument]
             ),
             id="spaces-env",
         ),
@@ -396,7 +396,7 @@ def test_run_plan_backend_config_validation(
                     "SCW_SECRET_KEY": "options-secret",
                 },
                 expected_access="options-access",
-                expected_secret="options-secret",  # ruff: ignore[hardcoded-password-func-arg]
+                expected_secret="options-secret",  # ruff: ignore[hardcoded-password-argument]
             ),
             id="options-mapping",
         ),
@@ -457,7 +457,7 @@ def test_run_plan_requires_backend_credentials(
     monkeypatch.setattr("concordat.estate_execution.Tofu", _fail_init)
     options = ExecutionOptions(
         github_owner="example",
-        github_token="token",  # ruff: ignore[hardcoded-password-func-arg]
+        github_token="token",  # ruff: ignore[hardcoded-password-argument]
     )
     io_streams = ExecutionIO(stdout=io.StringIO(), stderr=io.StringIO())
 
@@ -544,14 +544,14 @@ def test_run_plan_respects_options_environment_mapping(
     [
         pytest.param(
             SessionTokenForwardingTestCase(
-                session_token_value="sts-session-token",  # ruff: ignore[hardcoded-password-func-arg]
+                session_token_value="sts-session-token",  # ruff: ignore[hardcoded-password-argument]
                 expect_in_env=True,
             ),
             id="forwards_token",
         ),
         pytest.param(
             SessionTokenForwardingTestCase(
-                session_token_value="   ",  # ruff: ignore[hardcoded-password-func-arg]
+                session_token_value="   ",  # ruff: ignore[hardcoded-password-argument]
                 expect_in_env=False,
             ),
             id="omits_blank",
