@@ -152,7 +152,7 @@ def invoke_root_rust_policy_batch(
 @contextmanager
 def _root_policy_batch_directory(
     operations: _RootRustPolicyBatchOperations,
-) -> cabc.Iterator[str]:
+) -> cabc.Generator[str]:
     """Create and clean temporary storage for one root-policy batch."""
     prefix = "concordat-rust-policy-"
     try:

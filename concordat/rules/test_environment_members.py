@@ -45,11 +45,12 @@ def _is_crate(path: pathlib.Path) -> bool:
 
 def _expand(reader: Reader, pattern: str) -> list[pathlib.Path]:
     """Return the paths a workspace glob matches that stay inside the checkout."""
-    names = sorted(glob.glob(pattern, root_dir=reader.checkout, recursive=True))  # noqa: PTH207 - Path.glob rejects "."
+    names = sorted(glob.glob(pattern, root_dir=reader.checkout, recursive=True))  # ruff: ignore[glob] - Path.glob rejects "."
     return [
         path
         for path in (reader.checkout / name for name in names)
-        if within_checkout(reader.root, path, OPERATION_READ_ENVIRONMENT_CONFIG)
+        if not reader.skip(path)
+        and within_checkout(reader.root, path, OPERATION_READ_ENVIRONMENT_CONFIG)
     ]
 
 
@@ -84,7 +85,11 @@ def _path_targets(
         for dependency in dependencies_of(manifest, workspace_dependencies)
         if dependency.path is not None
     ]
-    return [t for t in targets if t.is_relative_to(reader.checkout) and _is_crate(t)]
+    return [
+        t
+        for t in targets
+        if t.is_relative_to(reader.checkout) and not reader.skip(t) and _is_crate(t)
+    ]
 
 
 def _implicit_members(
