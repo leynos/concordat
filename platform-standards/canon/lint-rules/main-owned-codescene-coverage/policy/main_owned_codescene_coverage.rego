@@ -572,6 +572,20 @@ job_ratchet_unresolved(job) if {
   unresolved_ratchet_step(step, job)
 }
 
+# A proven step in the same job vouches only for its own baseline. An
+# unresolved step writing another one leaves that baseline unproven.
+job_has_unproven_baseline(job) if {
+  some step in job.steps
+  unresolved_ratchet_step(step, job)
+  not coverage_identity(step) in proven_identities(job)
+}
+
+proven_identities(job) := {coverage_identity(step) |
+  some step in job.steps
+  is_coverage_step(step)
+  ratchet_candidate_step(step, job)
+}
+
 has_codescene_step(workflow) if {
   some step in workflow_steps(workflow)
   is_codescene_step(step)
@@ -1201,7 +1215,7 @@ unclassified_ratchet_jobs(workflow) := unplaced | unresolved if {
   unresolved := {name |
     ratchet_scope_workflow(workflow)
     some name, job in workflow_jobs(workflow)
-    job_ratchet_unresolved(job)
+    job_has_unproven_baseline(job)
   }
 }
 

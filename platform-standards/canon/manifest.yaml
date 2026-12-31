@@ -431,7 +431,7 @@ artifacts:
       platform-standards/canon/lint-rules/main-owned-codescene-coverage/policy/main_owned_codescene_coverage.rego
     description: >
       Audit-only CV-005 policy keeping CodeScene coverage publication on main.
-    sha256: e72863eb2f8b82d85fe7ec326b2ee0362f3bb4b65625ecd7fe1df8520a45af55
+    sha256: 2bef68c0ebf6fa61006008184e9b384275edd864ab7f9599b78c287d15fbe88a
   - id: lint-rule-main-owned-codescene-coverage-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/main-owned-codescene-coverage/rule.yaml

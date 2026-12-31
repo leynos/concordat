@@ -902,3 +902,30 @@ test_an_unresolved_ratchet_on_both_sides_is_only_indeterminate if {
     unresolved_at(".github/workflows/coverage-main.yaml"),
   }
 }
+
+# A proven ratchet beside an unresolved one does not prove the second step's
+# baseline, so a pull request compared against it is not clean.
+test_a_baseline_only_an_unresolved_step_writes_is_indeterminate if {
+  document := json.patch(data.fixtures.compliant, [
+    {
+      "op": "add",
+      "path": "/workflows/0/parsed/jobs/coverage/steps/0/with/baseline-rust-file",
+      "value": "other.rust",
+    },
+    {
+      "op": "add",
+      "path": "/workflows/1/parsed/jobs/coverage/strategy",
+      "value": {"matrix": {"os": ["ubuntu-latest"], "include": [{"ratchet": true}]}},
+    },
+    {
+      "op": "add",
+      "path": "/workflows/1/parsed/jobs/coverage/steps/1",
+      "value": {
+        "uses": "leynos/shared-actions/.github/actions/generate-coverage@pin",
+        "with": {"with-ratchet": "${{ matrix.ratchet }}", "baseline-rust-file": "other.rust"},
+      },
+    },
+  ])
+  findings := policy.deny with input as document
+  profile(findings) == {unresolved_at(".github/workflows/coverage-main.yaml")}
+}
