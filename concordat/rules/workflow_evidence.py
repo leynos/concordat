@@ -601,7 +601,7 @@ def _absent_or_refused(location: _ContainedDirectory, error: OSError) -> None:
 @contextlib.contextmanager
 def _bound_workflow_directory(
     location: _ContainedDirectory,
-) -> cabc.Iterator[int | None]:
+) -> cabc.Generator[int | None]:
     """Yield the open workflow directory descriptor, or None when absent."""
     descriptor = _open_workflow_directory(location)
     try:

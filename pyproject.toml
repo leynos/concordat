@@ -31,7 +31,7 @@ dev = [
     "pytest-bdd>=9.0.1",
     "pytest-asyncio",
     "pytest-mock",
-    "ruff",
+    "ruff>=0.17.7",
     "pyright",
     "pytest-timeout",
     "betamax",
@@ -46,6 +46,7 @@ typeCheckingMode = "strict"
 include = ["concordat"]
 
 [tool.ruff]
+required-version = ">=0.17.7"
 line-length = 88
 preview = true
 target-version = "py313"
@@ -78,11 +79,6 @@ reason = "Textual reads the class binding table when it initialises the applicat
 type = "method"
 full_name = "scripts.parabellum_report._RuleTally.severity"
 reason = "Called by _rule_rows in the same module; Skylos records the call as a module-level `tally.severity` and so finds no reference to the method itself."
-
-[[tool.skylos.dead_code.entrypoints]]
-type = "method"
-full_name = "concordat.rules.nested_cargo_modules.Reach.merged"
-reason = "Called by resolve_declarations in the same module at `before.merged(observed)`, where `before` comes from `reaches.get(...)`; Skylos records that call as a module-level `reaches.get.merged` and so finds no reference to the method itself. Live: replacing the union with the last observation makes test_a_file_reached_both_ways_keeps_every_base fail."
 
 [tool.ruff.lint]
 select = [
@@ -122,8 +118,8 @@ select = [
     "ANN",
 ]
 ignore = [
-    "incorrect-blank-line-before-class",  # Conflicts with D211; keep class summaries adjacent to the class.
-    "multi-line-summary-second-line",  # Conflicts with D212; keep summaries on the first docstring line.
+    "incorrect-blank-line-before-class-docstring",  # Conflicts with D211; keep class summaries adjacent to the class.
+    "multiline-docstring-summary-on-first-line",  # Conflicts with D212; keep summaries on the first docstring line.
     # S404 only reports importing subprocess. Every process boundary remains
     # subject to S603/S607, whose call-site checks establish the real security
     # invariant: fixed argv and an intentional executable-resolution policy.
@@ -349,7 +345,6 @@ packages = [
 "concordat.canon" = ["lint-rules/**/*"]
 
 [tool.skylos.whitelist.documented]
-"_refresh" = "Called by Textual lifecycle and action callbacks after framework dispatch."
 "render" = "Called by the CLI when it prints enrollment outcomes."
 "_format_outcome" = "Called by both enrollment outcome render methods."
 "published_path" = "Called by compare_manifest_to_published for each artifact."
