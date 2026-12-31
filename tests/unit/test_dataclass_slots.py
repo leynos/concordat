@@ -152,7 +152,15 @@ from concordat.persistence import models as persistence_models
         ),
         pytest.param(
             enrol.EnrollmentOutcome,
-            ("repository", "location", "created", "committed", "pushed", "platform_pr"),
+            (
+                "repository",
+                "location",
+                "created",
+                "committed",
+                "pushed",
+                "platform_pr",
+                "language_note",
+            ),
             id="enrollment-outcome",
         ),
         pytest.param(

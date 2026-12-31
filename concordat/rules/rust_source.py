@@ -270,6 +270,37 @@ def mask_literals(source: str) -> str:
     return "".join(out)
 
 
+def blank_comments(source: str) -> str:
+    """Return *source* with comments blanked and every literal left as written.
+
+    For readers that must see string values but not commented-out code.
+
+    Returns
+    -------
+    str
+        A string of the same length and line structure as *source*.
+    """
+    out: list[str] = []
+    index = 0
+    while index < len(source):
+        comment = _mask_line_comment(source, index) or _mask_block_comment(
+            source, index
+        )
+        if comment is not None:
+            text, index = comment
+            out.append(text)
+            continue
+        literal = (
+            _mask_raw_string(source, index)
+            or _mask_string(source, index)
+            or _mask_char(source, index)
+        )
+        end = index + 1 if literal is None else literal[1]
+        out.append(source[index:end])
+        index = end
+    return "".join(out)
+
+
 def suppressions_in(
     source: str, *, skip_before: int = 0
 ) -> list[tuple[int, str, bool]]:
