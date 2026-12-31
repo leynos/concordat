@@ -8,6 +8,7 @@ pull-request and main coverage lanes stay on the same ratchet.
 from __future__ import annotations
 
 import json
+import re
 import shlex
 import subprocess
 import typing as typ
@@ -226,10 +227,11 @@ def _assert_main_coverage_contract() -> None:
         "Upload coverage data to CodeScene",
         workflow_path=".github/workflows/coverage-main.yml",
     )
-    assert main_upload.get("uses") == (
-        "leynos/shared-actions/.github/actions/upload-codescene-coverage@"
-        "a5765019912a8ab6882b12db049c7cde635f3a85"
-    ), "main coverage must use the pinned CodeScene upload action"
+    assert re.fullmatch(
+        r"leynos/shared-actions/\.github/actions/upload-codescene-coverage@"
+        r"[0-9a-f]{40}",
+        str(main_upload.get("uses")),
+    ), "main coverage must use the CodeScene upload action at a full commit SHA"
     main_upload_inputs = _mapping(
         main_upload.get("with"), subject="main CodeScene upload inputs"
     )

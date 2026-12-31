@@ -226,3 +226,19 @@ def test_the_resolver_passes_the_manifest_patterns_through(
 
     assert envelope["kind"] == ENVELOPE_KIND
     assert typ.cast("SpellingEnvelope", envelope)["vendored"] == ["tools/spell.py"]
+
+
+def test_target_specific_exports_leave_spelling_visible(tmp_path: pathlib.Path) -> None:
+    """Keep thysalion's target-specific exports on the real parser path."""
+    _write(
+        tmp_path,
+        "Makefile",
+        "demo: export DEMO_SLUG = $(value DEMO)\n"
+        "demo: export DEMO_ALLOWED = $(DEMOS)\n"
+        "spelling:\n\t$(TYPOS_CONFIG_BUILDER) gate --repository .\n",
+    )
+    report = build_spelling_envelope(tmp_path)["makefile"]
+
+    assert report is not None
+    assert report["rules"][-1]["targets"] == ["spelling"]
+    assert report["rules"][-1]["recipes"][0]["text"].endswith("gate --repository .")
