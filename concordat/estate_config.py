@@ -26,7 +26,6 @@ from .owner_settings import normalise_owner
 from .settings_yaml import replace_settings, settings_lock, settings_yaml
 
 if typ.TYPE_CHECKING:
-    import collections.abc as cabc
     from pathlib import Path
 
 DEFAULT_BRANCH = "main"
@@ -269,7 +268,7 @@ def get_active_estate(config_path: Path | None = None) -> EstateRecord | None:
 
 
 @contextlib.contextmanager
-def _locked_config(config_path: Path | None) -> cabc.Iterator[Path]:
+def _locked_config(config_path: Path | None) -> typ.Generator[Path]:
     """Resolve the active path under the same lock that protects migration."""
     with contextlib.ExitStack() as locks:
         if config_path is None:
