@@ -679,15 +679,13 @@ actuators that remediate them. Each check ships as a lint rule package under
   flagged non-compliant; a commit SHA passes, and a tag passes only when an
   immutable-tag mechanism is explicitly verified. Semantic-version and
   major-version tags do not pass automatically.
-- [ ] 4.2.22. Ship the mutation-testing rule package (MT-001): sensors for the
-  scheduled workflow calling the pinned shared mutation-testing workflow
-  without being merge-blocking; the mutation deploys the canonical workflow.
-  Acceptance: a repository without mutation testing raises the finding and the
-  deployed workflow passes `act` validation. Fixtures pinning the shared
-  mutation-testing workflow to a branch or mutable tag raise the finding; a
-  commit SHA passes, and a tag passes only when an immutable-tag mechanism is
-  explicitly verified. Semantic-version and major-version tags do not pass
-  automatically.
+- [x] 4.2.22. Ship the mutation-testing rule package (MT-001,
+  `mutation-testing-baseline`, leynos/concordat#548): a repository with tested
+  Rust or Python source calls the pinned shared mutation-testing workflow on a
+  schedule and by hand, never for a pull request. Shipped at `warning` severity
+  and audit-only. Acceptance: fixtures cover compliant Rust, Python and both, a
+  missing call, branch and tag pins, no schedule, a pull-request trigger,
+  exemptions with and without a reason, and a nested manifest.
 
 ### 4.3. Enforce licensing integrity and toolchain baselines
 
