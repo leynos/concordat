@@ -632,7 +632,15 @@ actuators that remediate them. Each check ships as a lint rule package under
   reader's unit tests cover a declared builder, an undeclared spawn, a
   harness-only builder, a scratch crate that uses the harness, a trybuild
   suite, an unreadable spawn and a stale declaration.
-- [x] 4.2.17. Ship the pull-request run cancellation rule (RC-001, RC-002,
+- [x] 4.2.17. Ship the consumer declaration clause (FC-001,
+  `rust-consumer-compatibility`, DF12-156): every publicly distributed Rust
+  library declares `[package.metadata.df12.consumer]` and `rust-version`, as a
+  warning. Acceptance: behaviour scenarios cover compliant, internal, mixed,
+  undeclared and excepted repositories through the CLI.
+- [ ] 4.2.18. Require the shared fresh-consumer check on pull requests, weekly
+      and
+  before publishing (FC-002, FC-003, DF12-156), once the action has merged.
+- [x] 4.2.19. Ship the pull-request run cancellation rule (RC-001, RC-002,
   `pr-run-cancellation`, leynos/concordat#388): every workflow triggered by
   `pull_request` or `pull_request_target` has a cancelling `concurrency` block,
   at workflow level or on every job not disabled with `if: false`, and each
@@ -649,7 +657,7 @@ actuators that remediate them. Each check ships as a lint rule package under
   policy through `concordat artefact rule run`; and an estate survey populates
   the Ubicloud subset before promotion. Shipped at `warning` severity, with the
   `severity` parameter raising it to `error`.
-- [x] 4.2.18. Require a per-run group for non-pull-request runs (RC-002, amends
+- [x] 4.2.20. Require a per-run group for non-pull-request runs (RC-002, amends
   leynos/concordat#388): a workflow that also runs on `push`, a schedule or a
   dispatch carries `github.run_id` in its cancelling group. A shared
   `github.ref` fallback lets GitHub replace a pending run for an earlier push to
@@ -658,7 +666,7 @@ actuators that remediate them. Each check ships as a lint rule package under
   Rego tests cover the run-id fallback, a bare ref fallback, no fallback, a
   quoted literal, a pull-request-only workflow, a job-level group and an
   exemption.
-- [ ] 4.2.19. Ship the Dependabot governance rule packages (DB-001 to DB-004):
+- [ ] 4.2.21. Ship the Dependabot governance rule packages (DB-001 to DB-004):
   manifest-scan sensor diffing package roots against `dependabot.yml` entries,
   cooldown policy checks (tiered for semver ecosystems, `default-days` for
   non-semver), pinned shared auto-merge workflow verification, and detection of
@@ -671,7 +679,7 @@ actuators that remediate them. Each check ships as a lint rule package under
   flagged non-compliant; a commit SHA passes, and a tag passes only when an
   immutable-tag mechanism is explicitly verified. Semantic-version and
   major-version tags do not pass automatically.
-- [ ] 4.2.20. Ship the mutation-testing rule package (MT-001): sensors for the
+- [ ] 4.2.22. Ship the mutation-testing rule package (MT-001): sensors for the
   scheduled workflow calling the pinned shared mutation-testing workflow
   without being merge-blocking; the mutation deploys the canonical workflow.
   Acceptance: a repository without mutation testing raises the finding and the
