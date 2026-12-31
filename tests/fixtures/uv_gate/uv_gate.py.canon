@@ -18,11 +18,15 @@ byte-for-byte as ``scripts/uv_gate.py``. It implements the procedure in
   pinned by ``name==VERSION``, ``name@VERSION``, ``git+URL@<full commit SHA>`` or
   the direct reference ``name[extra] @ git+URL@<full commit SHA>``.
 
-Every invocation uses a cleaned environment (no inherited Git configuration,
+Every invocation uses a cleaned environment (no ``GIT_CONFIG_*`` variables,
 tokens or ``BASH_ENV``, no ``~/.lody`` on ``PATH``, no Git prompts, and
 ``/usr/bin/git`` for Git-backed fetches) and the global uv cache. When the
 cache and the project's virtual environment are on different filesystems it
 sets ``UV_LINK_MODE=copy``.
+
+The steps that may fetch (``prepare``, the ``tool`` probe and each online retry)
+also read no global or system Git configuration, apart from ``safe.directory``.
+The command that ``run`` or ``tool`` executes keeps the caller's.
 
 The helper never refreshes a lock file, never purges a cache and never
 retries a failed test, stale lock, authentication error or missing package.
@@ -30,9 +34,11 @@ Its exit status is uv's exit status; its own refusals exit with status 2.
 Failures print one ``uv-gate: <class>: ...`` line on standard error after uv's
 own output, which is passed through unchanged.
 
-Only the short, fixed ``uv cache dir`` query has a timeout. The commands uv
-runs for the caller have none, because a test suite may run for a long time:
-the CI job's own timeout is their bound.
+Two short, fixed queries have a timeout of ``CACHE_QUERY_SECONDS``:
+``uv --no-config cache dir``, and ``git config --get-all safe.directory`` run
+from the filesystem root. The commands uv runs for the caller have none,
+because a test suite may run for a long time: the CI job's own timeout is their
+bound.
 
 Python 3.9 or later is enough: the file uses only the standard library.
 """
@@ -55,10 +61,14 @@ from pathlib import Path
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
+    RunGit = cabc.Callable[[cabc.Mapping[str, str]], tuple[int, str]]
+
 VERSION = "0.2.5"
 REFUSAL_STATUS = 2
 ALLOW_ONLINE_VARIABLE = "UV_GATE_ALLOW_ONLINE"
 SYSTEM_GIT = Path("/usr/bin/git")
+# `name@version` commands that name an interpreter, which uv reads as written.
+INTERPRETERS = ("python", "python3", "pypy", "graalpy", "cpython")
 TAIL_BYTES = 65536
 # The cache query is short and fixed; the commands uv runs for the caller are
 # bounded only by the caller's own job timeout, since a test suite may be slow.
@@ -380,8 +390,7 @@ def _run_git(
 
 
 def safe_directories(
-    env: cabc.Mapping[str, str],
-    run_git: cabc.Callable[[cabc.Mapping[str, str]], tuple[int, str]] = _run_git,
+    env: cabc.Mapping[str, str], run_git: RunGit = _run_git
 ) -> list[str]:
     """Ask Git which directories the global and system settings trust.
 
@@ -406,7 +415,7 @@ def safe_directories(
     """
     try:
         status, listed = run_git(env)
-    except (OSError, subprocess.TimeoutExpired) as exc:
+    except (OSError, UnicodeError, subprocess.TimeoutExpired) as exc:
         message = f"`git config` failed: {exc}"
         raise GateError(message) from exc
     if status not in {0, 1}:  # 1 means the key is not set
@@ -552,27 +561,19 @@ def copy_mode_required(
 class Context:
     """The cleaned environment, the located uv and the selected cache."""
 
-    def __init__(self, env: dict[str, str], uv: str, cache: Path) -> None:
-        """Hold the resolved execution context."""
-        self.run_git = _run_git  # how Git is asked; a test sets a shorter wait
+    def __init__(
+        self, env: dict[str, str], uv: str, cache: Path, run_git: RunGit = _run_git
+    ) -> None:
+        """Hold the resolved execution context; ``run_git`` is how Git is asked."""
+        self.run_git = run_git
         self.env = env
         self.uv = uv
         self.cache = cache
         self._shim_dir: str | None = None
 
-    def for_fetching(self) -> Context:
-        """Return a context for a step that may fetch; this one keeps the shim.
-
-        The policy for an unreadable ``safe.directory`` is here: say so, carry
-        none over, and go on, since most fetching steps need none.
-        """
-        try:
-            trusted = safe_directories(self.env, self.run_git)
-        except GateError as exc:
-            say(f"cannot read safe.directory, so none is carried over: {exc}.")
-            trusted = []
-        env = isolated_git_environment(self.env, trusted)
-        return Context(env, self.uv, self.cache)
+    def with_env(self, env: dict[str, str]) -> Context:
+        """Return a context that runs uv in ``env``; this one keeps the shim."""
+        return Context(env, self.uv, self.cache, self.run_git)
 
     def install_git_shim(self) -> None:
         """Put ``/usr/bin/git`` first on ``PATH`` through a one-file shim dir."""
@@ -602,7 +603,7 @@ def _query_cache_dir(uv: str, env: dict[str, str]) -> str:
             {**env, "NO_COLOR": "1"},
             CACHE_QUERY_SECONDS,
         )
-    except OSError as exc:
+    except (OSError, UnicodeError) as exc:
         message = f"cannot run {uv} to find the cache directory: {exc}"
         raise GateError(message) from exc
     except subprocess.TimeoutExpired as exc:
@@ -725,18 +726,23 @@ def _forward_stderr(chunk: bytes) -> bool:
     return True
 
 
-def _pump(fd: int, tail: bytearray, exited: threading.Event) -> None:
-    """Copy the child's standard error from ``fd`` to ours, keeping the last bytes.
+def _pump(stream: typ.IO[bytes], tail: bytearray, exited: threading.Event) -> None:
+    """Copy the child's standard error from ``stream`` to ours, keeping the tail.
+
+    The reader owns ``stream`` and closes it only at end of file. An abandoned
+    reader must keep its descriptor open, or a later child's pipe could be
+    given the same number and be read by this one.
 
     A failed write stops the forwarding but never the reading: a child that
     blocks on a full pipe would otherwise hang ``process.wait()``. Nothing is
     forwarded once ``exited`` is set.
     """
     forwarding = True
-    while chunk := os.read(fd, 4096):
-        tail.extend(chunk)
-        del tail[:-TAIL_BYTES]
-        forwarding = forwarding and not exited.is_set() and _forward_stderr(chunk)
+    with stream:
+        while chunk := os.read(stream.fileno(), 4096):
+            tail.extend(chunk)
+            del tail[:-TAIL_BYTES]
+            forwarding = forwarding and not exited.is_set() and _forward_stderr(chunk)
 
 
 def _drain(reader: threading.Thread, exited: threading.Event) -> None:
@@ -766,9 +772,7 @@ def _run_streaming(argv: list[str], env: dict[str, str]) -> tuple[int, str]:
         return process.wait(), ""
 
     exited = threading.Event()
-    reader = threading.Thread(
-        target=_pump, args=(stream.fileno(), tail, exited), daemon=True
-    )
+    reader = threading.Thread(target=_pump, args=(stream, tail, exited), daemon=True)
     reader.start()
     try:
         status = process.wait()
@@ -848,6 +852,19 @@ def _refuse_forbidden(arguments: cabc.Sequence[str]) -> None:
             raise GateError(message)
 
 
+def _carried_directories(ctx: Context) -> list[str]:
+    """Return the ``safe.directory`` values a fetching step keeps.
+
+    When Git cannot be read, say so and keep none: most fetching steps need no
+    trusted directory, so the command goes on.
+    """
+    try:
+        return safe_directories(ctx.env, ctx.run_git)
+    except GateError as exc:
+        say(f"cannot read safe.directory, so none is carried over: {exc}.")
+        return []
+
+
 def _offline_then_online(
     ctx: Context, offline: list[str], online: list[str], action: str
 ) -> int:
@@ -896,7 +913,7 @@ def prepare(ctx: Context, sync_args: cabc.Sequence[str]) -> int:
         uv's exit status.
     """
     return _offline_then_online(
-        ctx.for_fetching(),
+        ctx.with_env(isolated_git_environment(ctx.env, _carried_directories(ctx))),
         [ctx.uv, "sync", "--locked", "--offline", *sync_args],
         [ctx.uv, "sync", "--locked", *sync_args],
         "running one online `uv sync --locked`",
@@ -1010,10 +1027,8 @@ def _probe_options(tool_args: cabc.Sequence[str], spec: str) -> list[str]:
     options = list(tool_args)
     if not any(arg == "--from" or arg.startswith("--from=") for arg in options):
         # uv accepts name@version as a command but --from expects a requirement.
-        options += [
-            "--from",
-            spec.replace("@", "==", 1) if _is_exact_pin(spec, "@") else spec,
-        ]
+        rewrite = _is_exact_pin(spec, "@") and spec.split("@")[0] not in INTERPRETERS
+        options += ["--from", spec.replace("@", "==", 1) if rewrite else spec]
     return options
 
 
@@ -1049,7 +1064,7 @@ def tool(
     base = [ctx.uv, "tool", "run"]
     probe = [*_probe_options(tool_args, spec), "--", "python", "-I", "-c", "pass"]
     status = _offline_then_online(
-        ctx.for_fetching(),
+        ctx.with_env(isolated_git_environment(ctx.env, _carried_directories(ctx))),
         [*base, "--offline", *probe],
         [*base, *probe],
         f"warming {describe_spec(spec)} online once",
