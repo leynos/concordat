@@ -860,6 +860,13 @@ gitignore_has(entry) if {
 
 deny contains f if {
 	applicable
+	input.gitignore.error == null
+	gitignore_has("typos.toml")
+	f := finding("PD-011", "noncompliant", ".gitignore", 0, ".gitignore ignores typos.toml, which must be committed")
+}
+
+deny contains f if {
+	applicable
 	input.gitignore == null
 	f := finding("PD-011", "noncompliant", ".gitignore", 0, sprintf(".gitignore is missing; it must list %s", [concat(" and ", gitignore_entries)]))
 }

@@ -1,0 +1,4 @@
+.venv/
+.typos-oxendict-base.json
+.typos-oxendict-base.toml
+/typos.toml
