@@ -715,7 +715,8 @@ listed here; the CodeScene coverage and Dependabot kinds are described after
   (the names come from `nested_cargo_gates`) the owning crate declares. The
   builder reads the `preparation_gates` and `compiling_calls` parameters
   because they decide which facts exist; exemptions and severity stay with the
-  policy.
+  policy. `nested_cargo_timed` adds `detached` (NC-010) and `bounded` (NC-015),
+  and the policy treats either as empty when it is absent.
 - `policy-input/nested-cargo-test-builds` —
   `nested_cargo_builds_envelope.build_nested_cargo_builds_envelope`. It reuses
   the cold-build spawn reader and adds the builder (the function that owns a
