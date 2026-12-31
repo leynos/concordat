@@ -24,6 +24,7 @@ from .markdown_envelope import (
 )
 
 if typ.TYPE_CHECKING:
+    import collections.abc as cabc
     import pathlib
 
 __all__ = [
@@ -103,6 +104,11 @@ class TestEnvironmentEnvelope(typ.TypedDict):
     unreadable: list[str]
 
 
+def _skip_nothing(_path: pathlib.Path) -> bool:
+    """Return False: every path is read unless a caller says otherwise."""
+    return False
+
+
 def table(value: object) -> dict[str, object]:
     """Return *value* when it is a table, else an empty one."""
     return typ.cast("dict[str, object]", value) if isinstance(value, dict) else {}
@@ -122,6 +128,8 @@ class Reader:
     checkout: pathlib.Path
     root: pathlib.Path
     unreadable: list[str] = dc.field(default_factory=list)
+    skip: cabc.Callable[[pathlib.Path], bool] = _skip_nothing
+    """Paths that member discovery must not read or traverse."""
     _cache: dict[pathlib.Path, dict[str, object] | None] = dc.field(
         default_factory=dict
     )
