@@ -1072,3 +1072,31 @@ test_a_check_step_may_not_read_the_token_in_any_shell if {
   ]
   accepted == []
 }
+
+test_a_check_step_may_not_hide_the_token_behind_quoted_braces if {
+  run := "echo ${{ secrets.CS_ACCESS_TOKEN != '' }}\necho ${{ format('}}{0}', secrets.CS_ACCESS_TOKEN) }}"
+  not policy.token_check_step({"id": "check", "run": run})
+}
+
+# `&&` inside a quoted literal joins no terms.
+test_a_quoted_conjunction_proves_no_skip if {
+  step := {"if": "matrix.note == 'x&&matrix.smoke==false&&y'"}
+  not policy.step_skips_leg(step, {"note": "x&&matrix.smoke==false&&y", "smoke": true})
+  policy.step_skips_leg({"if": "matrix.smoke == false && github.ref == 'a&&b'"}, {"smoke": true})
+}
+
+# A matrix that expands and skips every leg ratchets on no platform, which is
+# an answer rather than an unrecognized runner.
+test_a_coverage_step_skipped_on_every_leg_owes_no_platform if {
+  document := json.patch(data.fixtures.compliant, [
+    {"op": "replace", "path": "/workflows/0/parsed/jobs/coverage/runs-on", "value": "${{ matrix.os }}"},
+    {
+      "op": "add",
+      "path": "/workflows/0/parsed/jobs/coverage/strategy",
+      "value": {"matrix": {"include": [{"os": "ubuntu-latest", "enabled": false}]}},
+    },
+    {"op": "add", "path": "/workflows/0/parsed/jobs/coverage/steps/0/if", "value": "matrix.enabled == true"},
+  ])
+  findings := policy.deny with input as document
+  count(findings) == 0
+}

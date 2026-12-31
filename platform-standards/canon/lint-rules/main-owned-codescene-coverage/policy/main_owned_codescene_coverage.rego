@@ -804,7 +804,9 @@ has_publishing_coverage(workflow) if {
 # step carries no `if:` and no `env`.
 token_comparison := `(?i)\$\{\{\s*secrets\.cs_access_token\s*(!=|==)\s*''\s*\}\}`
 
-token_interpolation := `(?i)\$\{\{(?:[^}]|\}[^}])*cs_access_token|\$\{?(?:env:)?cs_access_token|[%!]cs_access_token[%!:]`
+# The scan does not try to find where an expression ends, since a quoted `}}`
+# can hide that: a name anywhere after another `${{` is refused.
+token_interpolation := `(?is)\$\{\{.*cs_access_token|\$\{?(?:env:)?cs_access_token|[%!]cs_access_token[%!:]`
 
 token_secret_input := "${{ secrets.CS_ACCESS_TOKEN }}"
 
@@ -1086,7 +1088,7 @@ comparison_fails(value, "!=", wanted) if value == wanted
 
 # The whole condition may be wrapped in one `${{ }}`. A string that only
 # begins with one is text to GitHub, not a conjunction.
-conjuncts(condition) := split(body, "&&") if {
+conjuncts(condition) := split(regex.replace(body, `'[^']*'`, "'L'"), "&&") if {
   is_string(condition)
   body := trim_suffix(trim_prefix(trim_space(condition), "${{"), "}}")
   every token in ["||", "(", "${{", "}}"] {
@@ -1200,9 +1202,20 @@ job_platform(job) := platform if {
 # The platforms a job's ratchet runs on. Usually one. A job whose runner is
 # exactly one matrix value runs each leg on its own value, so its legs may
 # span platforms, each of which the trunk must then cover.
-job_platforms(job) := {platform} if {
+job_platforms(job) := set() if {
+  every_leg_skipped(job)
+} else := {platform} if {
   platform := job_platform(job)
 } else := matrix_runner_platforms(job)
+
+every_leg_skipped(job) if {
+  legs := matrix_legs(job)
+  count(legs) > 0
+  every leg in legs {
+    is_object(leg)
+    not leg_ratchets(job, leg)
+  }
+}
 
 matrix_runner_platforms(job) := platforms if {
   labels := runner_labels(job)
