@@ -92,8 +92,18 @@ parameters:
       - repository: leynos/episodic
         site: .github/workflows/ci.yml:lint-test
         reason: >-
-          Parallel workers kill each other's py-pglite database.
+          py-pglite startup can terminate other xdist workers' database
+          processes (docs/testing-sqlalchemy-with-pytest-and-py-pglite.md
+          section 7); remove when the trial in leynos/episodic#515 passes.
       - repository: leynos/episodic
         site: .github/workflows/coverage-main.yml:coverage-upload
         reason: >-
-          Parallel workers kill each other's py-pglite database.
+          py-pglite startup can terminate other xdist workers' database
+          processes (docs/testing-sqlalchemy-with-pytest-and-py-pglite.md
+          section 7); remove when the trial in leynos/episodic#515 passes.
+      - repository: leynos/episodic
+        site: Makefile:test
+        reason: >-
+          py-pglite startup can terminate other xdist workers' database
+          processes (docs/testing-sqlalchemy-with-pytest-and-py-pglite.md
+          section 7); remove when the trial in leynos/episodic#515 passes.
