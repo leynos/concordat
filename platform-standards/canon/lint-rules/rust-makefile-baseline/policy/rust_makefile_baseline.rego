@@ -339,10 +339,12 @@ gate_assignment_prefix := `(?:env[[:space:]]+(?:-u[[:space:]]+[A-Za-z_][A-Za-z0-
 # whose value holds a quote, or ends in a backslash, can end a quoted prefix
 # value early (`E = " true ; : "` in `X="$(E)"`). The same is true of a
 # variable that refers to one. Other references, including environment
-# variables the Makefile never assigns, are left as they are.
+# variables the Makefile never assigns, are left as they are. So is a value
+# that runs a shell: its quotes belong to that command, not to what it prints.
 quote_breaking_variable(name) if {
 	some definition in variable_value_definitions(name)
 	regex.match(`["']|\\$`, definition.raw_value)
+	not regex.match(`\$[({]shell[[:space:]]`, definition.raw_value)
 }
 
 variable_references[name] := {match[1] |
