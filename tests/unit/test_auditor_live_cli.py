@@ -98,7 +98,7 @@ def _handler(routes: dict[str, object]) -> type[http.server.BaseHTTPRequestHandl
             self.end_headers()
             self.wfile.write(payload)
 
-        def log_message(self, format: str, *args: object) -> None:  # ruff: ignore[builtin-argument-shadowing] - base signature
+        def log_message(self, format: str, *args: object) -> None:  # ruff: ignore[builtin-parameter-shadowing] - base signature
             """Keep the test output quiet."""
 
     return Handler
