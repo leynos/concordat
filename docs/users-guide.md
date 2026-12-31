@@ -1217,8 +1217,8 @@ covered_by = "nextest-setup"
   goal that `test` only calls through `make` in a recipe, an unordered sibling,
   or a Makefile with an include, `.ONESHELL`, a double-colon rule, a target
   with two recipes or a variable prerequisite. A sibling that runs
-  `$(CARGO) build`, `fetch` or `metadata` counts as test-free only if `CARGO`
-  is unassigned or names plain `cargo`.
+  `$(CARGO) build`, `fetch` or `metadata` counts as test-free only if the
+  Makefile leaves `CARGO` unassigned or names plain `cargo`.
 
 A spawn the reader cannot see (`sh -c`, a spawn a macro generates, a helper
 that returns a `Command` whose call site is in another file) is indeterminate,
