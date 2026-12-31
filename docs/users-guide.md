@@ -618,14 +618,17 @@ It requires that:
   step per job, because the shared action keeps one baseline per job; a ratchet
   switched by `matrix.<key>` counts when one leg sets the key true), sets
   `publish-artefact: 'false'`, and neither invokes CodeScene nor binds
-  `CS_ACCESS_TOKEN` in an `env` block, a `run` body or an action input;
+  `CS_ACCESS_TOKEN` in an `env` block, a `run` body or an action input. The
+  uploader's `mode: install` only fetches the command-line tool, so it is not
+  an invocation, though it must not be given the token;
 - exactly one workflow triggered by a push to `main` (optionally alongside
   `workflow_dispatch`) writes that baseline and uploads, under a `concurrency`
   block that queues rather than cancels. The uploader's `mode` defaults to
   `upload`, so a step that omits the input satisfies this; `check` and
   `install` do not;
 - a workflow that uploads to CodeScene names `CS_ACCESS_TOKEN` only in a
-  credential-check step's command and in the `access-token` input of a
+  credential-check step, where the script compares the secret with the empty
+  string and never interpolates its value, and in the `access-token` input of a
   CodeScene action step in any mode, when its value is exactly
   `${{ secrets.CS_ACCESS_TOKEN }}` (an upload step may itself be the workflow's
   explicit upload): never in an `env` block at any level, another `run` body,
@@ -649,8 +652,11 @@ opening `${{`, never a comparison operand such as `'dependabot[bot]'`) and from
 the values of `matrix.<key>` references in value position, read from the
 matrix's `include` legs (only the ratcheting legs when the ratchet is switched
 by the matrix), and only when every such value agrees; otherwise it is
-indeterminate. A repository that generates no coverage anywhere is not a
-subject of this rule.
+indeterminate. Where `runs-on` is exactly `${{ matrix.<key> }}`, the legs may
+span platforms, and each needs a trunk lane. A leg is left out only where a
+coverage step's `if` is a plain `&&` conjunction that proves the step skips it,
+such as `matrix.<key> == false`. A repository that generates no coverage
+anywhere is not a subject of this rule.
 
 Named exemptions (`exemptions` in the rule's parameters, each with a
 `repository`, an exact workflow `path`, a `rationale` and a `review_trigger`)
@@ -658,8 +664,8 @@ cover workflows that test the CodeScene actions themselves. An exemption
 suppresses only "pull-request workflow invokes CodeScene" and "CodeScene
 publication is not restricted to a main-only workflow"; token placement, the
 installer digest and every other clause stay audited, and an exempt workflow
-must not receive the real `CS_ACCESS_TOKEN` on pull requests. Two workflows of
-`leynos/shared-actions` are exempt today.
+must not receive the real `CS_ACCESS_TOKEN` on pull requests. None is named
+today.
 
 The publisher and the cancellation rule do not compete for the same document.
 `pr-run-cancellation` audits workflows with a pull-request trigger, and this
@@ -2064,6 +2070,28 @@ concordat artefact rule run gate-lint-coverage --repo /path/to/checkout
 A tool the gate does not run on a surface is not required. The rule ships at
 `warning` severity. See the
 [rule reference](../platform-standards/canon/lint-rules/gate-lint-coverage/README.md).
+
+### Auditing mutation-testing coverage
+
+The `mutation-testing-baseline` package reports a repository whose tests are
+never measured by mutation testing:
+
+<!-- tested-example: audit-mutation-testing -->
+```shell
+concordat artefact rule run mutation-testing-baseline --repo /path/to/checkout
+```
+
+**MT-001** applies to each of Rust and Python that the checkout holds with
+tests, in any manifest and not only one at the root. For each, a workflow with a
+`schedule` and a `workflow_dispatch` trigger, and no `pull_request` or
+`merge_group` trigger, calls `mutation-cargo.yml` or `mutation-mutmut.yml` from
+`leynos/shared-actions`, pinned to a full commit SHA. A workflow or reference
+the audit cannot read is indeterminate. To remediate, add the thin caller the
+shared workflow documents, or record an entry in the `exemptions` parameter
+with the `repository`, an optional `language` (`rust` or `python`) and a
+`reason`. The rule ships at `warning` severity. It reads files only and says
+nothing about whether the runs pass. See the
+[rule reference](../platform-standards/canon/lint-rules/mutation-testing-baseline/README.md).
 
 ### Auditing documentation presence (Python and Rust)
 

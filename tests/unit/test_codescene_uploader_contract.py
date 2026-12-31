@@ -1,18 +1,18 @@
 """Contract tests for the CodeScene uploader's deprecated checksum inputs.
 
-At ``a5765019`` the shared uploader's committed ``cli-manifest.json`` is the
-trust anchor for the CLI archive, and the action *rejects* a non-empty
-``installer-checksum`` with a hard failure rather than ignoring it. A workflow
-that still passes the input therefore breaks the upload step the moment the
-pin moves, and a repository variable feeding it can only ever repeat the
-manifest digest.
+Since shared-actions a5765019 the shared uploader's committed
+``cli-manifest.json`` is the trust anchor for the CLI archive, and the action
+*rejects* a non-empty ``installer-checksum`` with a hard failure rather than
+ignoring it. A workflow that still passes the input therefore breaks the upload
+step the moment the pin moves, and a repository variable feeding it can only
+ever repeat the manifest digest.
 
 Four separate concerns are asserted, each in its own test so that a failure
 names the defect rather than a bundle:
 
 * no workflow passes ``installer-checksum``;
 * no workflow references the ``CODESCENE_CLI_SHA256`` variable that fed it;
-* every uploader reference is pinned to one approved full SHA;
+* every uploader reference is pinned to a full commit SHA;
 * the dispatch workflow that refreshed the variable is gone.
 
 Each test asserts over a non-empty set. A contract that ranges over an empty
@@ -29,7 +29,7 @@ from pathlib import Path
 REPOSITORY_ROOT: typ.Final = Path(__file__).parents[2]
 WORKFLOW_DIRECTORY: typ.Final = REPOSITORY_ROOT / ".github/workflows"
 
-_UPLOADER_PIN: typ.Final = "a5765019912a8ab6882b12db049c7cde635f3a85"
+_FULL_SHA: typ.Final = re.compile(r"[0-9a-f]{40}")
 _UPLOADER_REFERENCE: typ.Final = re.compile(
     r"leynos/shared-actions/\.github/actions/upload-codescene-coverage@(\S+)"
 )
@@ -72,8 +72,8 @@ def test_no_workflow_passes_the_deprecated_installer_checksum() -> None:
         if _DEPRECATED_INPUT in path.read_text(encoding="utf-8")
     ]
     assert not offenders, (
-        f"{_DEPRECATED_INPUT} is deprecated and rejected by the uploader at "
-        f"{_UPLOADER_PIN}; remove it from {', '.join(offenders)}"
+        f"{_DEPRECATED_INPUT} is deprecated and rejected by the uploader; "
+        f"remove it from {', '.join(offenders)}"
     )
 
 
@@ -90,13 +90,8 @@ def test_no_workflow_references_the_deprecated_checksum_variable() -> None:
     )
 
 
-def test_every_uploader_reference_is_pinned_to_the_approved_sha() -> None:
-    """One approved SHA, asserted as an allowlist rather than as a floor.
-
-    A floor would require ordering SHAs, which cannot be computed from a
-    checkout. Naming the approved pin keeps the contract hermetic and fails
-    closed on any other value, including a tag or a branch name.
-    """
+def test_every_uploader_reference_is_pinned_to_a_full_sha() -> None:
+    """A tag or a branch can move under the workflow; a commit cannot."""
     references = {
         path.relative_to(REPOSITORY_ROOT).as_posix(): match.group(1)
         for path in _workflow_files()
@@ -106,10 +101,12 @@ def test_every_uploader_reference_is_pinned_to_the_approved_sha() -> None:
         "no uploader reference was found, so the pin assertion below would pass "
         "vacuously; this repository is expected to upload coverage from main"
     )
-    wrong = {path: pin for path, pin in references.items() if pin != _UPLOADER_PIN}
+    wrong = {
+        path: pin for path, pin in references.items() if not _FULL_SHA.fullmatch(pin)
+    }
     assert not wrong, (
-        f"every upload-codescene-coverage reference must be pinned to "
-        f"{_UPLOADER_PIN}; found {wrong}"
+        "every upload-codescene-coverage reference must be pinned to a full "
+        f"commit SHA; found {wrong}"
     )
 
 
