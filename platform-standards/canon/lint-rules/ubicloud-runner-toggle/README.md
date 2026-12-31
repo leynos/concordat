@@ -15,7 +15,7 @@ runs-on: >-
 
 Use the toggle alone when there is no other guard. In a compound condition put
 the GitHub event checks first so they can short-circuit the variable lookup.
-The reader recognises a disjunction of GitHub field checks followed by the
+The reader recognizes a disjunction of GitHub field checks followed by the
 toggle, with a literal hosted label and a literal Ubicloud label. It does not
 execute expressions, query repository variables, or decide which jobs ought to
 use Ubicloud. Runtime-generated labels without a literal Ubicloud name are
