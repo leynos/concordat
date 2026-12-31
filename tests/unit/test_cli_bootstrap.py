@@ -180,7 +180,7 @@ class TestPluginCache:
         env = estate_execution._prepare_execution_environment(
             estate_execution.ExecutionOptions(
                 github_owner="leynos",
-                github_token="token",  # ruff: ignore[hardcoded-password-func-arg]
+                github_token="token",  # ruff: ignore[hardcoded-password-argument]
             )
         )
 
@@ -205,7 +205,7 @@ class TestPluginCache:
         env = estate_execution._prepare_execution_environment(
             estate_execution.ExecutionOptions(
                 github_owner="leynos",
-                github_token="token",  # ruff: ignore[hardcoded-password-func-arg]
+                github_token="token",  # ruff: ignore[hardcoded-password-argument]
                 environment={"TF_PLUGIN_CACHE_DIR": str(supplied)},
             )
         )
