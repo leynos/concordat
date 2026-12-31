@@ -451,7 +451,7 @@ artifacts:
     path: platform-standards/canon/lint-rules/main-owned-codescene-coverage/rule.yaml
     description: >
       Rule package manifest for the main-owned CodeScene coverage policy.
-    sha256: d975cb3d835e0961052433e09c4319812f581ccbc43f5ab07d9e336797f14370
+    sha256: c571cb9b19fd0c6492ee61c01fd6ba447e18f671c6f33fd04f8f4b2da2357f54
   - id: lint-rule-pr-run-cancellation
     type: opa-policy
     path: >-

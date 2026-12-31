@@ -165,9 +165,8 @@ text fields must be non-blank. An exemption suppresses only "pull-request
 workflow invokes CodeScene" and "CodeScene publication is not restricted to a
 main-only workflow"; token placement, the installer digest and every other
 clause stay audited, and an exempt workflow must not receive the real
-`CS_ACCESS_TOKEN` on pull requests. Two workflows of `leynos/shared-actions`
-are exempt today: the offline action tests on pull requests, and the parser
-proof, which a hand dispatch runs from `main` only.
+`CS_ACCESS_TOKEN` on pull requests. None is named today: the action tests in
+`leynos/shared-actions` pass the rule as they stand.
 
 - A repository that generates no coverage anywhere is not a subject of this
   rule: it has nothing for a publisher to publish.
