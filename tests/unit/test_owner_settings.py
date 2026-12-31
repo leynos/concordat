@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import typing as typ
+
 import pytest
 
+from concordat import xdg
 from concordat.errors import ConcordatError
 from concordat.owner_settings import normalise_owner, validate_owner
-from concordat.settings_yaml import settings_yaml
+
+if typ.TYPE_CHECKING:
+    import pathlib
 
 
 @pytest.mark.parametrize(
@@ -23,7 +28,15 @@ def test_invalid_path_owner() -> None:
         validate_owner("../other")
 
 
-def test_yaml_readers_are_independent() -> None:
-    """A failed parse must not contaminate a later settings operation."""
-    assert settings_yaml() is not settings_yaml()
-    assert settings_yaml().load("key: value") == {"key": "value"}
+def test_a_failed_read_leaves_the_next_one_working(tmp_path: pathlib.Path) -> None:
+    """A malformed headline must not poison the read after it is repaired."""
+    env = {"XDG_CONFIG_HOME": str(tmp_path)}
+    path = xdg.headline_config_path(env)
+    path.parent.mkdir(parents=True)
+    path.write_text("github_owner: [", encoding="utf-8")
+    with pytest.raises(ConcordatError):
+        xdg.get_active_owner(env)
+
+    path.write_text("github_owner: org\n", encoding="utf-8")
+
+    assert xdg.get_active_owner(env) == "org"
