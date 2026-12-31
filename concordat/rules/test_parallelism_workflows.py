@@ -29,7 +29,11 @@ from .test_parallelism_commands import (
     Where,
     uses_in,
 )
-from .test_parallelism_files import read_config
+from .test_parallelism_files import (
+    declares_pytest,
+    pylint_config_jobs,
+    pytest_config_parallel,
+)
 from .test_parallelism_make import distinct
 
 if typ.TYPE_CHECKING:
@@ -76,7 +80,7 @@ class _Settings(typ.NamedTuple):
     """Cache tool settings by the working directory selected by Actions."""
 
     root: pathlib.Path
-    cache: dict[pathlib.Path, Config]
+    cache: dict[tuple[pathlib.Path, pathlib.Path], Config]
     problems: list[str]
 
     def for_step(self, run: StepRun) -> Config:
@@ -85,23 +89,31 @@ class _Settings(typ.NamedTuple):
         if not within_checkout(self.root, path, "read-test-settings"):
             self.problems.append(f"{run.source}: cannot resolve working directory")
             return Config(pytest_parallel=False, pylint_jobs=False)
-        directory = path.resolve()
-        names = (
-            "pytest.ini",
-            ".pytest.ini",
-            "pytest.toml",
-            ".pytest.toml",
-            "pyproject.toml",
-            "setup.cfg",
-            "tox.ini",
-        )
-        while directory != self.root and not any(
-            (directory / name).is_file() for name in names
-        ):
+        start = path.resolve()
+        found = (self._nearest(start, declares_pytest), self._nearest(start, _has_file))
+        if found not in self.cache:
+            pytest_at, pylint_at = found
+            self.cache[found] = Config(
+                pytest_config_parallel(pytest_at, self.problems),
+                pylint_config_jobs(pylint_at, self.problems),
+            )
+        return self.cache[found]
+
+    def _nearest(
+        self,
+        directory: pathlib.Path,
+        holds: cabc.Callable[[pathlib.Path], bool],
+    ) -> pathlib.Path:
+        """Return the first directory from *directory* up that *holds* settings."""
+        while directory != self.root and not holds(directory):
             directory = directory.parent
-        if directory not in self.cache:
-            self.cache[directory] = read_config(directory, self.problems)
-        return self.cache[directory]
+        return directory
+
+
+def _has_file(directory: pathlib.Path) -> bool:
+    """Return whether *directory* holds a file the pylint reader consults."""
+    names = ("pyproject.toml", "setup.cfg", "tox.ini", ".pylintrc", "pylintrc")
+    return any((directory / name).is_file() for name in names)
 
 
 class _Context(typ.NamedTuple):

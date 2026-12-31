@@ -621,3 +621,25 @@ def test_serial_command_survives_shell_preamble(
     found = _uses(tmp_path, {"Makefile": f"test:\n\t{command}\n"})
     assert [use["state"] for use in found] == ["serial"]
     assert not build_test_parallelism_envelope(tmp_path)["problems"]
+
+
+def test_a_child_project_without_pytest_settings_keeps_the_root_ones(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Pytest searches past a `pyproject.toml` that has no pytest table."""
+    files = _workflow(
+        "pytest", "    defaults:\n      run:\n        working-directory: child\n"
+    )
+    files["pytest.ini"] = "[pytest]\naddopts = -n auto\n"
+    files["child/pyproject.toml"] = '[project]\nname = "child"\n'
+    (use,) = _uses(tmp_path, files)
+    assert use["state"] == "parallel"
+
+
+def test_a_later_assignment_replaces_an_unknown_value(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A resolved reassignment makes the name known again."""
+    source = "FLAGS := $(UNSET)\nFLAGS := -n auto\ntest:\n\tpytest $(FLAGS)\n"
+    (use,) = _uses(tmp_path, {"Makefile": source})
+    assert use["state"] == "parallel"

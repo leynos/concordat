@@ -198,6 +198,7 @@ def _assign_immediate(
     frozen = expand(raw, known)
     if frozen.is_resolved:
         values[name] = frozen.text
+        unknown.discard(name)
     else:
         unknown.add(name)
 
@@ -217,6 +218,7 @@ def _assign(values: dict[str, str], unknown: set[str], variable: MakeVariable) -
         values[name] = f"{values[name]} {raw}".strip() if name in values else raw
     else:
         values[name] = raw
+        unknown.discard(name)
 
 
 def resolve_variables(variables: cabc.Iterable[MakeVariable]) -> Assignments:

@@ -2006,7 +2006,8 @@ concordat artefact rule run test-parallelism --repo /path/to/checkout
   attribute cannot be exempted.
 - **TP-004**: a `pylint` run has no `--jobs`. Pass `--jobs 0` or set `jobs = 0`.
 - **TP-005** (indeterminate): a file, include or matrix the audit could not
-  read. A command with a word the audit could not resolve is indeterminate
+  read. A computed matrix is not enough on its own: the commands are still
+  checked. A command with a word the audit could not resolve is indeterminate
   under its own id.
 
 Name an exemption in the `exemptions` parameter with the `repository`, the
