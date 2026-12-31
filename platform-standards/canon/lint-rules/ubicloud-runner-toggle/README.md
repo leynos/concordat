@@ -21,5 +21,8 @@ term with `&&`, negated, or compared with anything but `'off'` does not decide,
 and fails, as does a Ubicloud label in the "off" arm. The reader needs a
 literal hosted label and a literal Ubicloud label. It does not execute
 expressions, query repository variables, or decide which jobs ought to use
-Ubicloud. Runtime-generated labels without a literal Ubicloud name are outside
-its scope. Findings are warnings while enrolled repositories adopt the toggle.
+Ubicloud. A job skipped while the variable is off
+(`if: vars.UBICLOUD_RUNNERS != 'off'`, alone or joined with `&&`) also obeys
+the switch. Runtime-generated labels without a literal Ubicloud name are
+outside its scope. Findings are warnings while enrolled repositories adopt the
+toggle.

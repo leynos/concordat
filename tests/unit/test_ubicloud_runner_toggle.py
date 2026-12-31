@@ -17,6 +17,7 @@ BOT = "github.actor == 'dependabot[bot]'"
 REMOTE = "ubicloud-standard-2"
 PUSH = "github.event_name == 'push'"
 MAIN = "github.ref == 'refs/heads/main'"
+SKIP = "vars.UBICLOUD_RUNNERS != 'off'"
 
 
 def _choice(guard: str) -> str:
@@ -73,6 +74,14 @@ def _choice(guard: str) -> str:
             ),
             "noncompliant",
         ),
+        (f"if: {SKIP}\n    runs-on: {REMOTE}", "compliant"),
+        (
+            f"if: ${{{{ {SKIP} && ({FORK} || {BOT}) }}}}\n    runs-on: {REMOTE}",
+            "compliant",
+        ),
+        (f"if: {SKIP} || {BOT}\n    runs-on: {REMOTE}", "noncompliant"),
+        (f"if: ({SKIP} && {BOT}) || {FORK}\n    runs-on: {REMOTE}", "noncompliant"),
+        (f"if: ${{{{ !({SKIP}) }}}}\n    runs-on: {REMOTE}", "noncompliant"),
         ("runs-on: [", "indeterminate"),
     ],
 )

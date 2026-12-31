@@ -87,6 +87,59 @@ safe(value) if {
 	decides(toks)
 }
 
+# A job that does not run while the variable is off obeys the switch too.
+skipped_when_off(job) if {
+	text := regex.replace(job["if"], `\s+`, " ")
+	toks := tokens(trim_suffix(trim_prefix(trim_space(text), "${{"), "}}"))
+	some i, t in toks
+	t == "vars.UBICLOUD_RUNNERS"
+	toks[i + 1] == "!="
+	toks[i + 2] == "'off'"
+	conjunct(toks, i, i + 2)
+	not alternated(toks, i)
+	not wrapped_loosely(toks, i)
+}
+
+conjunct(toks, first, last) if {
+	joined(toks, first - 1, "(")
+	joined(toks, last + 1, ")")
+}
+
+joined(_, i, _) if i < 0
+
+joined(toks, i, _) if i >= count(toks)
+
+joined(toks, i, _) if toks[i] == "&&"
+
+joined(toks, i, bracket) if toks[i] == bracket
+
+# An "||" beside the token, or beside a group around it, lets the job run.
+alternated(toks, i) if {
+	some j, t in toks
+	t == "||"
+	depth(toks, j) <= depth(toks, i)
+	same_group(toks, i, j)
+}
+
+same_group(toks, i, j) if {
+	every_depth := depth(toks, j)
+	count([1 |
+		some k, _ in toks
+		k >= min([i, j])
+		k <= max([i, j])
+		depth(toks, k) < every_depth
+	]) == 0
+}
+
+wrapped_loosely(toks, i) if {
+	some open, p in toks
+	p == "("
+	open < i
+	close := closing(toks, open)
+	close > i
+	not conjunct(toks, open, close)
+}
+
 runner_fields(job) := direct | calls if {
 	direct := {value | value := job["runs-on"]}
 	calls := {value | job.uses; value := job["with"].runner}
@@ -112,6 +165,7 @@ deny contains finding("noncompliant", workflow.path, msg) if {
 	valid
 	some workflow in input.workflows
 	some name, job in workflow.parsed.jobs
+	not skipped_when_off(job)
 	some value in choices(job)
 	contains(lower(value), "ubicloud-")
 	not safe(value)
