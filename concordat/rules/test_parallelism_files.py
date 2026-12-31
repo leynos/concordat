@@ -209,13 +209,16 @@ def declares_pytest(directory: pathlib.Path) -> bool:
         return True
     problems: list[str] = []
     tool = mapping(_pyproject(directory, problems).get("tool")) or {}
-    parsers = [
-        (_read_ini(directory, name, problems), section) for name, section in _PYTEST_INI
-    ]
-    declared = any(
-        parser and parser.has_section(section) for parser, section in parsers
-    )
+    declared = _has_pytest_section(directory, problems)
     return declared or "pytest" in tool or bool(problems)
+
+
+def _has_pytest_section(directory: pathlib.Path, problems: list[str]) -> bool:
+    """Return whether an INI-style file in *directory* has a pytest section."""
+    parsers = (
+        (_read_ini(directory, name, problems), section) for name, section in _PYTEST_INI
+    )
+    return any(found and found.has_section(name) for found, name in parsers)
 
 
 def pytest_config_parallel(checkout: pathlib.Path, problems: list[str]) -> bool:
