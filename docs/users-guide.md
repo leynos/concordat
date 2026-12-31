@@ -71,15 +71,50 @@ raised to the caller rather than being mistaken for a missing extension.
   whose GitHub slug does not start with the recorded owner and fails fast when
   it cannot determine the slug from the repository or `origin` remote.
 
+- Record the repository's languages with `--primary-language` and a
+  repeatable `--other-language`:
+
+  ```shell
+  uv run concordat enrol path/to/repo --primary-language python \
+    --other-language rust
+  ```
+
+  Names must be lowercase. The options also add or change the `language` fields
+  of an enrolled repository, keeping every other key, comment and the YAML
+  directive. `--other-language` replaces the `language.others` list; a
+  `language` mapping shared through a YAML alias is refused. A missing primary
+  language, or a disagreement with `language.rust.surfaces`, stops the command
+  without writing anything.
+
+- Without those options, a new enrolment proposes languages from the files Git
+  tracks, writes them and prints them. Check the proposal: from then on the
+  committed file is the declaration. Sources are counted by file suffix (`.rs`,
+  `.py`, `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.go`, `.sh`, `.rego`,
+  `.res`, `.resi`, `.tf`, `.tofu` and `.lean`). A language with a `Cargo.toml`,
+  `pyproject.toml`, `setup.py`, `package.json` or `go.mod` outside a `test` or
+  `tests` directory ranks first (a `rescript.json` ranks ReScript, and then
+  `package.json` ranks neither JavaScript nor TypeScript; compiled `.res.js`,
+  `.res.mjs`, `.res.cjs` and `.bs.js` files are ignored); one without is listed
+  when it holds at least a tenth of the source files. Anything below a fixture
+  directory (`fixtures`, `testdata`, `test-data` and their variants), a
+  vendored or build directory (`vendor`, `third_party`, `node_modules`,
+  `target`) or a template payload (`template`, `templates`, `_templates`, or a
+  directory named with `{{` or `{%`) is ignored. Enrolment never proposes
+  languages for a repository that is already enrolled, and it keeps a
+  `language` declaration that a repository already has. When no source file
+  qualifies, it writes no language and prints a note to pass
+  `--primary-language`.
+
 - Enrolment adds or updates the top-level `enrolled` flag and preserves other
   settings and comments. If the file contains a list or scalar, the CLI stops
   without changing it. Convert the document to a YAML mapping before retrying.
 
 - When the repository already contains a `.concordat` file with
   `enrolled: true`, the CLI prints `already enrolled` and makes no changes
-  unless `--force` is supplied. With `--force`, concordat still opens (or
-  updates) the platform-standards pull request for the active estate so the
-  repository is present in the OpenTofu inventory.
+  unless a language option changes the declaration or `--force` is supplied.
+  With `--force`, concordat still opens (or updates) the platform-standards
+  pull request for the active estate so the repository is present in the
+  OpenTofu inventory.
 
 - The CLI commits the new file to the current branch. If the Git configuration
   does not define `user.name` and `user.email`, supply details explicitly:
@@ -155,6 +190,50 @@ raised to the caller rather than being mistaken for a missing extension.
   ```shell
   uv run concordat ls --token "$GITHUB_TOKEN" my-org
   ```
+
+### Querying declared languages
+
+Filters read the `.concordat` on each repository's default branch, and nothing
+else: repository contents are never inspected.
+
+```shell
+uv run concordat ls --enrolled --language rust
+uv run concordat ls --enrolled --language rust --language python --format json
+uv run concordat ls --undeclared --format name
+```
+
+- `--enrolled` keeps unarchived repositories with `enrolled: true`.
+- `--language NAME` keeps repositories naming the language in
+  `language.primary` or `language.others`. Repeat it to match any of several.
+- `--undeclared` keeps enrolled, unarchived repositories with no
+  `language.primary`. It cannot be combined with `--language`.
+- `--format url|name|json` chooses SSH URLs (the default), bare repository
+  names or a JSON array.
+
+Each JSON object has these fields:
+
+| Field           | Content                                                        |
+| --------------- | -------------------------------------------------------------- |
+| `name`          | Repository name.                                               |
+| `url`           | SSH URL.                                                       |
+| `primary`       | `language.primary`, or `null`.                                 |
+| `others`        | `language.others`, or an empty array.                          |
+| `rust_surfaces` | `null` when not declared, otherwise `path` and `role` objects. |
+
+A filtered or JSON listing needs a GitHub token. It costs one paginated GraphQL
+request for each 50 repositories in a namespace, and no request per repository.
+
+The command exits `0` when the answer is complete. It exits `1` when the answer
+may be incomplete, after printing the matches on standard output and naming
+each affected repository on standard error:
+
+- a `.concordat` that cannot be read or is malformed;
+- `language.rust.surfaces` with entries while neither language field names
+  `rust`, or `rust` named with an empty surface list; and
+- for `--language`, an enrolled, unarchived repository with no
+  `language.primary`.
+
+It also exits `1`, listing nothing, when GitHub cannot return a whole namespace.
 
 ## Configuration, credentials, cache, and state locations
 
@@ -403,6 +482,25 @@ and RT-028 while the section names the current pin. A repository with no Cargo
 manifest is outside the rule. Workspace members are judged where `.concordat`
 declares them as Rust surfaces.
 
+`rust-consumer-compatibility` audits how each publicly distributed Rust library
+declares itself to a fresh-consumer check (FC-001). Every finding is a warning:
+
+```shell
+concordat artefact rule run rust-consumer-compatibility --repo /path/to/checkout
+```
+
+A library is public when its manifest carries
+`[package.metadata.df12.consumer]` or `publish` names a registry, and then it
+declares that table and a `rust-version`. A library that leaves `publish` unset
+and has no table is asked to say which it is. The rule also reports a table
+beside `publish = false`, and a table that would narrow the check: an internal
+feature without a reason, an unknown feature or key, a feature both internal
+and in a feature set, and a feature reaching an optional dependency that is
+neither built nor internal. Exceptions are recorded per package under
+`language.rust.consumer.exceptions` in `.concordat`, with a reason, an issue
+link and a review date. The rule package's README gives the table and the
+exception format.
+
 `dependabot-update-shape` audits `.github/dependabot.yml` against the estate's
 update shape (DB-005):
 
@@ -520,14 +618,17 @@ It requires that:
   step per job, because the shared action keeps one baseline per job; a ratchet
   switched by `matrix.<key>` counts when one leg sets the key true), sets
   `publish-artefact: 'false'`, and neither invokes CodeScene nor binds
-  `CS_ACCESS_TOKEN` in an `env` block, a `run` body or an action input;
+  `CS_ACCESS_TOKEN` in an `env` block, a `run` body or an action input. The
+  uploader's `mode: install` only fetches the command-line tool, so it is not
+  an invocation, though it must not be given the token;
 - exactly one workflow triggered by a push to `main` (optionally alongside
   `workflow_dispatch`) writes that baseline and uploads, under a `concurrency`
   block that queues rather than cancels. The uploader's `mode` defaults to
   `upload`, so a step that omits the input satisfies this; `check` and
   `install` do not;
 - a workflow that uploads to CodeScene names `CS_ACCESS_TOKEN` only in a
-  credential-check step's command and in the `access-token` input of a
+  credential-check step, where the script compares the secret with the empty
+  string and never interpolates its value, and in the `access-token` input of a
   CodeScene action step in any mode, when its value is exactly
   `${{ secrets.CS_ACCESS_TOKEN }}` (an upload step may itself be the workflow's
   explicit upload): never in an `env` block at any level, another `run` body,
@@ -541,7 +642,8 @@ It requires that:
 Malformed YAML is reported as indeterminate rather than assumed to comply. A
 job that calls a workflow of the same repository
 (`uses: ./.github/workflows/<file>`) is read as that workflow's jobs under the
-caller's triggers, to three levels; a call that cannot be resolved (another
+caller's triggers, to three levels. The audit keeps forwarded secrets and each
+called workflow's environment. A call that cannot be resolved (another
 repository, a missing file, a loop or a deeper chain) is reported by name,
 while the workflow's other jobs are still evaluated. A coverage job's runner
 platform is read from its literal labels; a label written as an expression is
@@ -550,8 +652,11 @@ opening `${{`, never a comparison operand such as `'dependabot[bot]'`) and from
 the values of `matrix.<key>` references in value position, read from the
 matrix's `include` legs (only the ratcheting legs when the ratchet is switched
 by the matrix), and only when every such value agrees; otherwise it is
-indeterminate. A repository that generates no coverage anywhere is not a
-subject of this rule.
+indeterminate. Where `runs-on` is exactly `${{ matrix.<key> }}`, the legs may
+span platforms, and each needs a trunk lane. A leg is left out only where a
+coverage step's `if` is a plain `&&` conjunction that proves the step skips it,
+such as `matrix.<key> == false`. A repository that generates no coverage
+anywhere is not a subject of this rule.
 
 Named exemptions (`exemptions` in the rule's parameters, each with a
 `repository`, an exact workflow `path`, a `rationale` and a `review_trigger`)
@@ -1053,6 +1158,17 @@ detecting a cold build afterwards. It reports:
   when both commands use the same variable. A guarded prerequisite may also
   have prepared the build. The reader reports those cases as indeterminate. The
   package README lists the exact forms the reader models.
+- **NC-010, the prepared folder left** (indeterminate): in a crate that
+  declares a preparation gate or test, a test takes `CARGO_TARGET_DIR` away
+  from a child process and calls no gate, so a child that builds does so in an
+  unprepared folder. Keep the child in the prepared folder, or pass it the
+  folder the gate prepares and call the gate, or ask `cargo metadata`, which
+  builds nothing. Calling the gate alone leaves the child's folder cold.
+- **NC-015** (always a warning): a test target that runs a compiling `cargo`
+  command also fixes its own wall-clock limit, which counts the wait for a
+  compile slot. A target whose preparation leaves the compile warm is not
+  reported. Move the compile into preparation, or observe the result without
+  compiling.
 - **EN-001** (indeterminate): a compiling command sets its target from a value
   the reader cannot follow, such as a function in another file, or a file could
   not be decoded. The rule says it does not know rather than guessing.
@@ -1060,7 +1176,7 @@ detecting a cold build afterwards. It reports:
 Both checks are `warning` in the shipped parameters, so the estate is surveyed
 before the rule blocks; `severity: error` promotes them. An exemption names a
 repository, an exact file, a rationale and a review trigger, and suppresses
-NC-009 and NC-010 for that file only.
+NC-009, NC-010 and NC-015 for that file only.
 
 ### Auditing why a test spends a real compile
 
