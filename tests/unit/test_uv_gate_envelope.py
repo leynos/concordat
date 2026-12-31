@@ -325,3 +325,33 @@ def test_read_only_lock_recipe_is_not_a_lock_rewrite(tmp_path: pathlib.Path) -> 
     )
     result = runner.run_rule(RULE_ID, tmp_path)
     assert not {f.rule_id for f in result.findings} & {"UV-005", "UV-008"}
+
+
+@pytest.mark.parametrize(
+    ("condition", "verdicts"),
+    [
+        ("matrix.smoke == false", []),
+        ("${{ !matrix.smoke }}", []),
+        ("github.event_name == 'pull_request' && matrix.smoke", []),
+        ("matrix.smoke == 'never'", ["noncompliant"]),
+        ("github.event_name == 'push'", ["noncompliant"]),
+        ("github.actor != 'dependabot[bot]'", ["indeterminate"]),
+        ("matrix.absent == false", ["indeterminate"]),
+    ],
+)
+def test_conditional_lock_check(
+    tmp_path: pathlib.Path, condition: str, verdicts: list[str]
+) -> None:
+    """A step counts when a leg certainly runs it on a pull request."""
+    _write(tmp_path, "uv.lock", "version = 1\n")
+    _write(tmp_path, "Makefile", "build:\n\tcc -o x x.c\n")
+    _write(
+        tmp_path,
+        ".github/workflows/check.yml",
+        "on: pull_request\njobs:\n  lint:\n    strategy:\n      matrix:\n"
+        "        include:\n          - smoke: false\n          - smoke: true\n"
+        "    steps:\n      - run: uv lock --check\n"
+        f'        if: "{condition}"\n',
+    )
+    result = runner.run_rule(RULE_ID, tmp_path)
+    assert [f.verdict for f in result.findings if f.rule_id == "UV-008"] == verdicts

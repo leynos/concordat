@@ -460,15 +460,85 @@ freshness_command(command) if checks_lock(command)
 
 freshness_command(command) if checks_via_make(command)
 
-checks_on_pr if {
+# -- which steps a pull request runs -----------------------------------------------
+
+# One leg per matrix combination that can be read: a lone `include` list or a
+# lone axis. Anything else is one empty leg, on which no `matrix.` term is known.
+default legs(_) := [{}]
+
+legs(job) := job.strategy.matrix.include if {
+	object.keys(job.strategy.matrix) == {"include"}
+	is_array(job.strategy.matrix.include)
+}
+
+legs(job) := [{axis: value} | some value in job.strategy.matrix[axis]] if {
+	count(job.strategy.matrix) == 1
+	some axis, values in job.strategy.matrix
+	axis != "include"
+	is_array(values)
+}
+
+# A term of an `if:` is "true", "false" or "unknown" for one leg of a pull request.
+default term(_, _) := "unknown"
+
+term("true", _) := "true"
+
+term("false", _) := "false"
+
+term(text, _) := sprintf("%v", [(parts[2] == "pull_request") == (parts[1] == "==")]) if {
+	parts := regex.find_all_string_submatch_n(`^github\.event_name\s*(==|!=)\s*'([^']*)'$`, text, 1)[0]
+}
+
+term(text, leg) := sprintf("%v", [(sprintf("%v", [leg[parts[1]]]) == trim(parts[3], "'")) == (parts[2] == "==")]) if {
+	parts := regex.find_all_string_submatch_n(`^matrix\.([A-Za-z0-9_-]+)\s*(==|!=)\s*(true|false|'[^']*')$`, text, 1)[0]
+}
+
+term(text, leg) := sprintf("%v", [leg[parts[2]] == (parts[1] == "")]) if {
+	parts := regex.find_all_string_submatch_n(`^(!?)\s*matrix\.([A-Za-z0-9_-]+)$`, text, 1)[0]
+	is_boolean(leg[parts[2]])
+}
+
+expression(condition) := trim_space(trim_suffix(trim_prefix(trim_space(sprintf("%v", [condition])), "${{"), "}}"))
+
+# A conjunction is false when one term is, and true when all are.
+conjunction(terms) := "false" if "false" in terms
+
+conjunction(terms) := "true" if terms == {"true"}
+
+conjunction(terms) := "unknown" if {
+	not "false" in terms
+	terms != {"true"}
+}
+
+leg_state(conditions, leg) := conjunction({term(trim_space(part), leg) |
+	some condition in conditions
+	some part in split(expression(condition), "&&")
+})
+
+step_state(job, step) := state if {
+	conditions := [object.get(job, "if", true), object.get(step, "if", true)]
+	states := {leg_state(conditions, leg) | some leg in legs(job)}
+	state := any_leg(states)
+}
+
+# A step runs when some leg certainly runs it.
+any_leg(states) := "true" if "true" in states
+
+any_leg(states) := "false" if states == {"false"}
+
+any_leg(states) := "unknown" if {
+	not "true" in states
+	states != {"false"}
+}
+
+# Whether each pull-request step that would check the lock runs.
+freshness_states contains step_state(job, step) if {
 	some file in input.workflows
 	file.error == null
 	pr_event(file.parsed.on)
 	some _, job in file.parsed.jobs
-	object.get(job, "if", true) == true
 	object.get(job, "continue-on-error", false) == false
 	some step in job.steps
-	object.get(step, "if", true) == true
 	object.get(step, "continue-on-error", false) == false
 	object.get(step, "working-directory", ".") in {".", "./"}
 	object.get(job, ["defaults", "run", "working-directory"], ".") in {".", "./"}
@@ -483,10 +553,22 @@ default inspected_workflows := "no workflow files"
 deny contains f if {
 	applicable
 	input.applicability.uv_lock
-	not checks_on_pr
+	not "true" in freshness_states
+	not "unknown" in freshness_states
 	f := finding(
 		"UV-008", "noncompliant", "uv.lock", 0,
 		sprintf("no pull-request lock freshness check found in %s; run uv lock --check, uv sync --locked, uv run --locked or uv_gate.py prepare", [inspected_workflows]),
+	)
+}
+
+deny contains f if {
+	applicable
+	input.applicability.uv_lock
+	not "true" in freshness_states
+	"unknown" in freshness_states
+	f := finding(
+		"UV-008", "indeterminate", "uv.lock", 0,
+		sprintf("a lock freshness check in %s is behind an `if:` that cannot be decided for a pull request", [inspected_workflows]),
 	)
 }
 

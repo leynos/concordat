@@ -92,9 +92,11 @@ below.
 - **UV-008** (error): a root `uv.lock` requires a pull-request workflow
   checking its freshness with `uv lock --check`, `uv sync --locked`,
   `uv run --locked` or the helper's `prepare` command. The reader follows
-  literal Make goals through unconditional prerequisites. Conditional jobs,
-  non-blocking steps and dynamic commands cannot establish coverage. A check on
-  push alone leaves pull requests unchecked.
+  literal Make goals through unconditional prerequisites. An `if:` that depends
+  only on the matrix or the event name counts when some leg runs the step on a
+  pull request; any other condition reads as indeterminate. Non-blocking steps
+  and dynamic commands cannot establish coverage. A check on push alone leaves
+  pull requests unchecked.
 - **EN-001** (error, indeterminate): the envelope is not a
   `policy-input/uv-gate-baseline` document at schema version 1.
 
