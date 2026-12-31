@@ -51,6 +51,7 @@ from .makefile_expansion import expand, single_assignments
 from .makefile_facts import MakefileInspector, inspect_makefile
 from .makefile_reach import Rule, RuleIndex, Successors, rules_by_target
 from .makefile_reach import reachable as reachable_targets
+from .makefile_tool_paths import read_tool_paths
 from .markdown_envelope import (
     OPERATION_PROBE_PATH,
     OPERATION_READ_MAKEFILE,
@@ -227,7 +228,8 @@ def _analyse_makefile(
     """
     report = inspect(makefile).report
     index = rules_by_target(report)
-    values = single_assignments(report["variables"])
+    # `UV ?= $(shell command -v uv ...)` runs uv whichever file the search finds.
+    values = read_tool_paths(single_assignments(report["variables"]))
     walk = _reachable(index, values)
     return MakefileAnalysis(
         path=str(report.get("source", {}).get("path", "Makefile")),

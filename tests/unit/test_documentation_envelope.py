@@ -800,7 +800,7 @@ def test_plain_python_helper_records_the_complete_interrogate_run(
     ]
 
 
-@pytest.mark.parametrize("lookup", ["$(shell command -v uv)", "$(UNKNOWN)"])
+@pytest.mark.parametrize("lookup", ["$(shell find-uv)", "$(UNKNOWN)"])
 def test_unknown_uv_launcher_is_indeterminate(
     tmp_path: pathlib.Path, lookup: str
 ) -> None:
@@ -811,3 +811,20 @@ def test_unknown_uv_launcher_is_indeterminate(
         "lint:\n\t$(INTERROGATE) -f 100 pkg\n",
     )
     assert [run["resolved"] for run in runs] == [False]
+
+
+@pytest.mark.parametrize(
+    "lookup",
+    [
+        "$(shell command -v uv 2>/dev/null || printf '%s/.local/bin/uv' \"$$HOME\")",
+        "$(or $(shell command -v uv 2>/dev/null),$(HOME)/.local/bin/uv)",
+        "$(if $(wildcard $(HOME)/.local/bin/uv),$(HOME)/.local/bin/uv,uv)",
+    ],
+)
+def test_a_uv_search_is_read_as_uv(tmp_path: pathlib.Path, lookup: str) -> None:
+    """Whichever file the search finds, the recipe runs uv."""
+    runs = _runs(
+        tmp_path,
+        f"UV ?= {lookup}\nlint:\n\t$(UV) run interrogate --fail-under 100 pkg\n",
+    )
+    assert [run["resolved"] for run in runs] == [True]
