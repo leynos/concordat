@@ -128,9 +128,6 @@ jobs:
       - name: Run lint and dead-code detection
         run: make lint
 
-      - name: Dead-code gate
-        uses: leynos/shared-actions/.github/actions/df12-skylos@20f4777cfc7619634408ce15b3761ec1f244d7ef
-
       - name: Run typechecker
         run: make typecheck
 
