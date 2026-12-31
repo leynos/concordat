@@ -70,11 +70,11 @@ class Floor(typ.NamedTuple):
     commit: str
 
 
-class NoSuchCommit(LookupError):  # noqa: N818  # a lookup miss, not a failure.
+class NoSuchCommit(LookupError):  # ruff: ignore[exception-class-without-error-suffix]  # a lookup miss, not a failure.
     """Raised by a source when a revision names no commit of the repository."""
 
 
-class UnsafeContent(ValueError):  # noqa: N818  # a verdict about content, not a bug.
+class UnsafeContent(ValueError):  # ruff: ignore[exception-class-without-error-suffix]  # a verdict about content, not a bug.
     """Raised by a source for an action directory the digest cannot vouch for.
 
     A symlink or a submodule in the directory leads to content the digest does
@@ -83,7 +83,7 @@ class UnsafeContent(ValueError):  # noqa: N818  # a verdict about content, not a
     """
 
 
-class CertificationUnavailable(RuntimeError):  # noqa: N818  # a source's "no answer", not a bug.
+class CertificationUnavailable(RuntimeError):  # ruff: ignore[exception-class-without-error-suffix]  # a source's "no answer", not a bug.
     """Raised by a source that could not read the facts it was asked for.
 
     ``rate_limited`` says the cause was a spent API rate limit, whose remedy
