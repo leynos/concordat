@@ -132,7 +132,7 @@ test_gate_only_drifted if reported(data.fixtures.gate_only_drifted) == {"UV-001/
 
 test_gate_variable_other if reported(data.fixtures.gate_variable_other) == {"UV-003/noncompliant"}
 
-test_lock_only if reported(data.fixtures.lock_only) == {"UV-001/noncompliant"}
+test_lock_only if reported(data.fixtures.lock_only) == {"UV-001/noncompliant", "UV-008/noncompliant"}
 
 test_makefile_recovered if reported(data.fixtures.makefile_recovered) == {"UV-003/indeterminate"}
 

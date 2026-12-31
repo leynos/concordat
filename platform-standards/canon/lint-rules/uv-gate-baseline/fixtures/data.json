@@ -884,25 +884,7 @@
         "variables": [],
         "includes": []
       },
-      "workflows": [
-        {
-          "path": ".github/workflows/lock.yml",
-          "parsed": {
-            "on": "pull_request",
-            "jobs": {
-              "lock": {
-                "runs-on": "ubuntu-latest",
-                "steps": [
-                  {
-                    "run": "uv lock --check"
-                  }
-                ]
-              }
-            }
-          },
-          "error": null
-        }
-      ],
+      "workflows": [],
       "actions": [],
       "gate": null,
       "pyproject": null,

@@ -221,6 +221,7 @@ SCENARIOS: typ.Final[dict[str, Scenario]] = {
         "scripts/uv_gate.py": None,
         "pyproject.toml": None,
         ".github/workflows/ci.yml": None,
+        ".github/workflows/lock.yml": None,
     }),
     "gate_only_drifted": Scenario({
         "Makefile": "build:\n\tcc -o x x.c\n",
