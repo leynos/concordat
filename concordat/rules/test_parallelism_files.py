@@ -25,6 +25,7 @@ from .dependency_family_coverage import mapping
 from .fs_probe import probe_file
 from .nested_cargo import read_toml
 from .nested_cargo_spawn import MAX_BYTES, SKIPPED_DIRECTORIES
+from .rust_source import mask_literals
 from .test_parallelism_commands import (
     KIND_SERIAL_LANE,
     SERIAL,
@@ -191,6 +192,35 @@ def _ini_parallel(checkout: pathlib.Path, problems: list[str]) -> bool:
     return False
 
 
+def declares_pytest(directory: pathlib.Path) -> bool:
+    """Return whether pytest would stop its configuration search at *directory*.
+
+    A `pyproject.toml`, `tox.ini` or `setup.cfg` without a pytest section does
+    not stop it. A file that cannot be read does, so that the reading reports
+    the problem.
+
+    Returns
+    -------
+    bool
+        Whether this directory holds the pytest configuration.
+    """
+    native = ("pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml")
+    if any((directory / name).is_file() for name in native):
+        return True
+    problems: list[str] = []
+    tool = mapping(_pyproject(directory, problems).get("tool")) or {}
+    declared = _has_pytest_section(directory, problems)
+    return declared or "pytest" in tool or bool(problems)
+
+
+def _has_pytest_section(directory: pathlib.Path, problems: list[str]) -> bool:
+    """Return whether an INI-style file in *directory* has a pytest section."""
+    parsers = (
+        (_read_ini(directory, name, problems), section) for name, section in _PYTEST_INI
+    )
+    return any(found and found.has_section(name) for found, name in parsers)
+
+
 def pytest_config_parallel(checkout: pathlib.Path, problems: list[str]) -> bool:
     """Return whether the pytest configuration sets `-n` in `addopts`."""
     tables = _native_pytest_tables(checkout, problems)
@@ -327,9 +357,9 @@ def _serial_keys(lines: list[str]) -> tuple[int, list[SerialKey]]:
     """Return the count of unkeyed `#[serial]` and each keyed one with its reason."""
     unkeyed = 0
     keyed: list[SerialKey] = []
-    for number, line in enumerate(lines, start=1):
-        if line.lstrip().startswith("//"):
-            continue
+    # Match only code, but keep the original comments for the reason window.
+    code = mask_literals("\n".join(lines))
+    for number, line in enumerate(code.splitlines(), start=1):
         keys = [
             (matched.group("key") or "").strip()
             for matched in _SERIAL_ATTRIBUTE.finditer(line)
