@@ -119,10 +119,27 @@ def test_a_command_in_a_crate_outside_the_workspace_is_set_aside(
     )
 
 
-def test_a_cd_into_an_excluded_crate_is_set_aside(tmp_path: pathlib.Path) -> None:
-    """`cd tools/probe && cargo test` runs the probe crate, not a member."""
+@pytest.mark.parametrize(
+    ("command", "moved"),
+    [
+        pytest.param(
+            "\tcargo test --workspace\n\tcd tools/probe && cargo test\n",
+            [False],
+            id="set-aside",
+        ),
+        pytest.param(
+            "\tif [ -f flag ]; then cd tools/probe; fi; \\\n\tcargo test --workspace\n",
+            [True],
+            id="a-cd-that-may-not-run",
+        ),
+    ],
+)
+def test_a_cd_into_an_excluded_crate(
+    tmp_path: pathlib.Path, command: str, moved: list[bool]
+) -> None:
+    """Only a `cd` certain to run sets the probe crate's command aside."""
     files = workspace_files(
-        makefile="test:\n\tcargo test --workspace\n\tcd tools/probe && cargo test\n",
+        makefile=f"test:\n{command}",
         extra={
             "Cargo.toml": (
                 '[package]\nname = "app"\nversion = "0.1.0"\n\n'
@@ -132,7 +149,7 @@ def test_a_cd_into_an_excluded_crate_is_set_aside(tmp_path: pathlib.Path) -> Non
         },
     )
     invocations = build(tmp_path, files)["invocations"]
-    assert [i["changes_directory"] for i in invocations] == [False], "only the root run"
+    assert [i["changes_directory"] for i in invocations] == moved
 
 
 @pytest.mark.parametrize(
@@ -155,24 +172,3 @@ def test_runner_probe_selection(
     found = makefile_invocations(tmp_path, makefile)
     assert found
     assert all(_placed(found)) is placed
-
-
-def test_a_cd_that_may_not_run_does_not_set_a_command_aside(
-    tmp_path: pathlib.Path,
-) -> None:
-    """A `cd` inside an `if` leaves the later command's directory unknown."""
-    files = workspace_files(
-        makefile=(
-            "test:\n\tif [ -f flag ]; then cd tools/probe; fi; \\\n"
-            "\tcargo test --workspace\n"
-        ),
-        extra={
-            "Cargo.toml": (
-                '[package]\nname = "app"\nversion = "0.1.0"\n\n'
-                '[workspace]\nmembers = ["crates/*"]\nexclude = ["tools"]\n'
-            ),
-            "tools/probe/Cargo.toml": '[package]\nname = "probe"\nversion = "0.1.0"\n',
-        },
-    )
-    invocations = build(tmp_path, files)["invocations"]
-    assert [i["changes_directory"] for i in invocations] == [True], "kept, unplaced"
