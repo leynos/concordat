@@ -3,18 +3,23 @@
 from __future__ import annotations
 
 import typing as typ
+from pathlib import Path
 
 from .nested_cargo_spawn import MAX_BYTES, SKIPPED_DIRECTORIES
 from .scope_commands import Scope, shell_scopes
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
-    from pathlib import Path
 
 
-def _scripts(checkout: Path) -> cabc.Iterator[Path]:
+def _scripts(checkout: Path, unreadable: list[str]) -> cabc.Iterator[Path]:
     """Skip build outputs, hidden caches and symlinks during script discovery."""
-    for directory, children, files in checkout.walk():
+
+    def record(error: OSError) -> None:
+        """Keep a subtree that cannot be listed visible to policy."""
+        unreadable.append(Path(error.filename).relative_to(checkout).as_posix())
+
+    for directory, children, files in checkout.walk(on_error=record):
         children[:] = [name for name in children if _visit_directory(name)]
         for name in files:
             path = directory / name
@@ -38,7 +43,7 @@ def _is_script(path: Path) -> bool:
 
 def script_scopes(checkout: Path, unreadable: list[str]) -> cabc.Iterator[Scope]:
     """Keep unreadable and oversized shell files visible to policy."""
-    for path in _scripts(checkout):
+    for path in _scripts(checkout, unreadable):
         relative = path.relative_to(checkout).as_posix()
         try:
             if path.stat().st_size > MAX_BYTES:

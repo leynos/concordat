@@ -2864,7 +2864,7 @@ real repository settings change.
 ## Survey transient scopes
 
 Run `concordat artefact rule run transient-scope-lifecycle --repo PATH`. TS-001
-surveys Bash and shell files, root Make recipes, workflow steps and composite
-actions. It reports warnings only. Check the
+surveys Bash and shell files, the recipes of the root file named `Makefile`,
+workflow steps and composite actions. It reports warnings only. Check the
 [collection examples](../platform-standards/canon/lint-rules/transient-scope-lifecycle/README.md)
 before changing a timeout test or adding `--collect`.

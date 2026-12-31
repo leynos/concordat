@@ -31,6 +31,9 @@ EXAMPLES = pathlib.Path("platform-standards/canon/lint-rules") / RULE / "example
         ("systemd-run --user --unit=backup true", None),
         ("systemctl status backup", None),
         ("# systemd-run --scope false", None),
+        ("systemd-run --nice 5 --scope true", "noncompliant"),
+        ("env FOO=bar systemd-run --scope true", "noncompliant"),
+        ("sudo -u nobody systemd-run --scope true", "noncompliant"),
     ],
 )
 def test_shell_verdict(

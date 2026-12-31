@@ -4387,6 +4387,7 @@ accessed on 26 October 2025,
 The checkout adapter reads Bash syntax through tree-sitter and reuses the Make
 and Actions readers. The versioned envelope carries launch sites, option facts
 and script hashes. Rego reserves a clean lifetime verdict for reviewed wrappers
-with durable evidence and explicit status handling. This warning survey has no
-actuator. A later adapter for Python subprocess calls or Rust command builders
-must also describe teardown across exceptional exits.
+with durable evidence and explicit status handling. It checks the reviewed
+source; archiving the evidence remains an operator step. This warning survey
+has no actuator. A later adapter for Python subprocess calls or Rust command
+builders must also describe teardown across exceptional exits.

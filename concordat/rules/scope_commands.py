@@ -27,8 +27,19 @@ _VALUE_FLAGS = frozenset({
     "--working-directory",
     "--setenv",
     "-E",
+    "--nice",
+    "--service-type",
+    "--host",
+    "-H",
+    "--machine",
+    "-M",
 })
 _PREFIXES = frozenset({"sudo", "exec", "command", "env"})
+# Wrapper options whose value is the next word, not the wrapped command.
+_WRAPPER_VALUE_FLAGS = {
+    "sudo": frozenset({"-u", "--user", "-g", "--group"}),
+    "env": frozenset({"-u", "--unset", "-C", "--chdir"}),
+}
 
 
 class Scope(typ.TypedDict):
@@ -64,8 +75,18 @@ def _arguments(node: Node) -> list[str]:
         except ValueError:
             parts = []
         words.append(parts[0] if len(parts) == 1 else "$unknown")
-    while words and PurePosixPath(words[0]).name in _PREFIXES:
-        words.pop(0)
+    return _unwrapped(words)
+
+
+def _unwrapped(words: list[str]) -> list[str]:
+    """Drop `sudo`, `env` and similar wrappers with their options."""
+    while words and (name := PurePosixPath(words[0]).name) in _PREFIXES:
+        words = words[1:]
+        value_flags = _WRAPPER_VALUE_FLAGS.get(name, frozenset())
+        while words and (
+            words[0].startswith("-") or (name == "env" and "=" in words[0])
+        ):
+            words = words[2:] if words[0] in value_flags else words[1:]
     return words
 
 
