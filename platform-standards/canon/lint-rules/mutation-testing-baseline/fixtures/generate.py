@@ -85,7 +85,7 @@ SCENARIOS: dict[str, tuple[str, dict[str, str]]] = {
         CARGO
         | {
             WORKFLOW: f"{SCHEDULED}jobs:\n  cargo:\n"
-            "    uses: ./.github/workflows/mutation-cargo.yml@main\n"
+            f"    uses: ./.github/workflows/mutation-cargo.yml@{SHA}\n"
         },
     ),
     "nested_manifest": (

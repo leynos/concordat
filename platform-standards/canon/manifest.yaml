@@ -536,7 +536,7 @@ artifacts:
       platform-standards/canon/lint-rules/mutation-testing-baseline/policy/mutation_testing_baseline.rego
     description: >
       Audit-only MT-001 policy holding repositories with tested Rust or Python source to scheduled mutation testing through the pinned shared workflows.
-    sha256: a33950a758c8e50089b9c9f594bb09d50a821bf1170e9f32b26befc751206a6f
+    sha256: df53729c8910d9130d78f55f61a5940697bfa8cf2f91325bbec2e0070b7e17a9
   - id: lint-rule-mutation-testing-baseline-manifest
     type: lint-config
     path: >-

@@ -126,7 +126,10 @@ pinned(call) if {
   call.ref == ""
 }
 
-pinned(call) if regex.match(`^[0-9a-f]{40}$`, call.ref)
+pinned(call) if {
+  not startswith(call.target, "./")
+  regex.match(`^[0-9a-f]{40}$`, call.ref)
+}
 
 dynamic(call) if contains(call.ref, "${{")
 
