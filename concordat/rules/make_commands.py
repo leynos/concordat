@@ -155,6 +155,27 @@ _INTERPRETERS: typ.Final = frozenset({
 })
 
 
+def executes_segment(words: list[str]) -> bool:
+    """Return whether one simple command runs what its words name.
+
+    A recipe line such as `echo maturin==1.13.3` names a pin without installing
+    that version, so a version word in it is not evidence of what the project
+    builds. A segment that is empty, or only assignments and wrappers, runs
+    nothing either.
+
+    Returns
+    -------
+    bool
+        Whether the segment's command executes rather than merely naming its
+        arguments.
+    """
+    start = command_start(words)
+    if start >= len(words):
+        return False
+    name = words[start].lstrip("@-+").rsplit("/", 1)[-1]
+    return name not in _NON_EXECUTING
+
+
 def invokes_script(line: str, script: str) -> bool:
     """Return whether one expanded recipe line runs *script*.
 

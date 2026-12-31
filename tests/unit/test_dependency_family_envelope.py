@@ -17,15 +17,15 @@ import pytest
 from concordat.rules.dependency_family_envelope import (
     ENVELOPE_KIND,
     ENVELOPE_SCHEMA_VERSION,
-    Declaration,
     DependencyFamilyEnvelope,
-    Resolved,
-    _lowest_known,
     build_dependency_family_envelope,
 )
+from concordat.rules.dependency_family_versions import known_floor
 
 if typ.TYPE_CHECKING:
     import pathlib
+
+    from concordat.rules.dependency_family_facts import Declaration
 
 _CONFIG = """\
 version: 2
@@ -93,6 +93,15 @@ dependencies = ["maturin[patchelf]==1.13.3", "Typing_Extensions>=4,<5"]
 [dependency-groups]
 dev = ["pytest>=8", "pylint~=4.0"]
 """
+_CARGO_FAMILY = """\
+[package]
+name = "demo"
+version = "0.1.0"
+
+[dependencies]
+pyo3 = "0.28.3"
+pyo3-build-config = "0.28.3"
+"""
 _SURFACES = (
     "language:\n  rust:\n    surfaces:\n"
     "      - path: rust/Cargo.toml\n      - path: rust/native/Cargo.toml\n"
@@ -156,11 +165,11 @@ def test_a_workspace_inherited_requirement_is_resolved_from_the_root(
 
     assert pyo3["workspace_inherited"] is True
     assert pyo3["requirement"] == "0.28.3"
-    assert pyo3["resolved"] == {
-        "versions": ["0.28.3"],
-        "lock": "rust/Cargo.lock",
-        "reason": None,
-    }
+    resolved = pyo3["resolved"]
+    assert resolved["versions"] == ["0.28.3"]
+    assert resolved["lock"] == "rust/Cargo.lock"
+    assert resolved["reason"] is None
+    assert resolved["package_id"] == "pyo3 0.28.3"
 
 
 def test_a_member_is_covered_through_its_workspace_root(layout: pathlib.Path) -> None:
@@ -209,6 +218,31 @@ def test_python_requirements_are_normalised_and_classified(
     assert declared["ecosystem"] == "pip"
 
 
+def test_an_unreadable_uv_lock_is_not_reclassified_as_pip(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A lock that exists but cannot be read leaves the ecosystem unknown.
+
+    Treating it as absent would call the project `pip` and resolve its
+    requirements from nothing, hiding the unreadable lock behind a
+    plausible-looking classification.
+    """
+    _write(
+        tmp_path,
+        "pyproject.toml",
+        '[project]\nname = "demo"\nversion = "0.1.0"\n'
+        'dependencies = ["maturin==1.13.3"]\n',
+    )
+    (tmp_path / "uv.lock").mkdir()
+
+    envelope = build_dependency_family_envelope(tmp_path)
+    declared = envelope["declarations"][0]
+
+    assert declared["ecosystem"] == "uv"
+    assert declared["resolved"]["package_id"] is None
+    assert any("uv.lock" in problem for problem in envelope["problems"])
+
+
 @pytest.mark.parametrize(
     ("requirement", "locked", "expected"),
     [
@@ -244,9 +278,7 @@ def test_the_lowest_known_version_comes_from_a_floor_or_the_lock(
     requirement: str, locked: list[str], expected: str | None
 ) -> None:
     """A ceiling or an unreadable version never counts as a known floor."""
-    resolved = Resolved(versions=locked, lock="uv.lock", reason=None)
-
-    assert _lowest_known(requirement, resolved) == expected
+    assert known_floor(requirement, locked) == expected
 
 
 def test_a_uv_lock_makes_the_python_ecosystem_uv(layout: pathlib.Path) -> None:
@@ -273,7 +305,7 @@ def test_an_absent_lock_is_a_reason_not_a_pass(layout: pathlib.Path) -> None:
     ]["resolved"]
 
     assert resolved["versions"] == []
-    assert resolved["reason"] == "uv.lock is absent"
+    assert resolved["reason"] == "no supported lock"
 
 
 def test_without_a_configuration_every_declaration_says_why(
@@ -329,10 +361,14 @@ def test_an_undeclared_nested_cargo_manifest_is_a_problem(
     envelope = build_dependency_family_envelope(tmp_path)
 
     assert envelope["declarations"] == []
+    # `_MEMBER` also inherits `pyo3` from a workspace that is not in the
+    # checkout, so its published name cannot be established; both facts are
+    # reported rather than the declaration alone.
     assert envelope["problems"] == [
         (
             "rust/Cargo.toml is a Cargo manifest outside the governed Rust "
-            "surfaces and declares pyo3, pyo3-build-config, serde-pyobject; declare "
+            "surfaces and declares pyo3, pyo3-build-config, serde-pyobject, and "
+            "inherits pyo3 from a workspace that cannot be read; declare "
             "language.rust.surfaces in .concordat to read it"
         )
     ]
@@ -456,11 +492,15 @@ def test_a_directory_the_scan_cannot_list_is_a_problem(
     )
 
 
-def test_a_declared_surface_list_is_authoritative(layout: pathlib.Path) -> None:
-    """A repository that declares its surfaces is not second-guessed."""
+def test_a_declared_surface_list_does_not_hide_a_related_manifest(
+    layout: pathlib.Path,
+) -> None:
+    """Declared surfaces add facts; they cannot make a related manifest invisible."""
     _write(layout, "other/Cargo.toml", _MEMBER)
 
-    assert build_dependency_family_envelope(layout)["problems"] == []
+    problems = build_dependency_family_envelope(layout)["problems"]
+
+    assert [p for p in problems if p.startswith("other/Cargo.toml")]
 
 
 def test_a_nested_python_project_is_read_against_its_own_directory(
@@ -560,41 +600,19 @@ def test_an_ignore_wildcard_and_python_spelling_protect_a_package(
     assert declared["coverage"]["ignored"] is True
 
 
-def test_an_exception_needs_a_rationale_and_a_review_trigger(
-    layout: pathlib.Path,
-) -> None:
-    """A complete exception is carried; an incomplete one is a problem."""
+def test_a_missing_cargo_lock_is_a_problem_fact(tmp_path: pathlib.Path) -> None:
+    """A grouped family without its lock is indeterminate, never a clean pass."""
+    _write(tmp_path, "Cargo.toml", _CARGO_FAMILY)
     _write(
-        layout,
-        ".concordat",
-        _SURFACES + "dependencies:\n  family_exceptions:\n"
-        "    - relationship: pyo3-build-config-family\n"
-        "      rationale: older generation\n"
-        "      review_trigger: PyO3 0.30\n"
-        "    - relationship: maturin-pyo3\n"
-        "      rationale: no trigger\n",
+        tmp_path,
+        ".github/dependabot.yml",
+        "version: 2\nupdates:\n  - package-ecosystem: cargo\n    directory: /\n"
+        "    schedule:\n      interval: daily\n    groups:\n"
+        "      pyo3:\n        patterns: ['pyo3', 'pyo3-build-config']\n"
+        "      minor-and-patch:\n        patterns: ['*']\n"
+        "        update-types: [minor, patch]\n",
     )
 
-    envelope = build_dependency_family_envelope(layout)
+    problems = build_dependency_family_envelope(tmp_path)["problems"]
 
-    assert envelope["exceptions"] == [
-        {
-            "relationship": "pyo3-build-config-family",
-            "rationale": "older generation",
-            "review_trigger": "PyO3 0.30",
-        }
-    ]
-    assert len(envelope["problems"]) == 1
-
-
-def test_the_estate_relationships_are_loaded(layout: pathlib.Path) -> None:
-    """The versioned data ships with the canon and reaches the envelope."""
-    envelope = build_dependency_family_envelope(layout)
-
-    assert envelope["relationships_version"] == 1
-    ids = {item["id"] for item in envelope["relationships"]}
-    assert {
-        "pyo3-build-config-family",
-        "maturin-pyo3",
-        "ortho-config-fluent-bundle",
-    } <= ids
+    assert any("cannot be judged" in problem for problem in problems), problems

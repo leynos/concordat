@@ -467,10 +467,31 @@ def _already_ledgered(
             for record in ledger
         )
     version = rule_version(package) if package_version is None else package_version
-    return any(
-        record["repository"] == repository
-        and record["commit_sha"] == commit_sha
-        and record["rule_package"] == package
-        and record["rule_version"] == version
-        for record in ledger
+    latest = _latest_record(ledger, repository, package)
+    return (
+        latest is not None
+        and latest["commit_sha"] == commit_sha
+        and latest["rule_version"] == version
     )
+
+
+def _latest_record(
+    ledger: Ledger, repository: str, package: str
+) -> LedgerRecord | None:
+    """Return the record the report would show for *repository* under *package*.
+
+    The report keeps the last record per repository, so an earlier record is
+    not what a reader sees. A sweep resumed at a commit the ledger recorded
+    before a later one would otherwise skip its audit while the report still
+    described the later revision, so the resume decision is made against this
+    record alone.
+
+    Returns
+    -------
+    LedgerRecord | None
+        The last matching record, or None when the ledger has none.
+    """
+    for record in reversed(ledger):
+        if record["repository"] == repository and record["rule_package"] == package:
+            return record
+    return None
