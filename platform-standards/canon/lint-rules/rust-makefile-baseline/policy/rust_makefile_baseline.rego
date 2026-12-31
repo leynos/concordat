@@ -406,7 +406,9 @@ gate_binding_tail := `(([[:space:]][^;|&]*)?(&&[^;|&]*)*)$`
 gate_command_pattern := sprintf(
 	`(^|[;&(]|[^|]\|)[[:space:]]*[-@+]*[[:space:]]*(%s)*(\$\(%s\)|\$\{%s\})%s`,
 	[gate_command_prefix, gate_variable, gate_variable, gate_binding_tail],
-) if gate_variable_is_simple
+) if {
+	gate_variable_is_simple
+}
 
 # A recipe line whose first word is `#` is a shell comment: the whole line is
 # discarded, including any separator inside it. Without this, `# note; $(GATE)`
@@ -484,6 +486,7 @@ direct_manifest_path(recipe, manifest_path) if {
 		1,
 	)
 	count(matches) == 1
+
 	# The prefix grammar carries its own groups, so the path is read as the
 	# last group rather than by a fixed index.
 	captured_path := matches[0][count(matches[0]) - 1]
@@ -501,6 +504,7 @@ direct_manifest_path(recipe, manifest_path) if {
 		1,
 	)
 	count(matches) == 1
+
 	# The prefix grammar carries its own groups, so the path is read as the
 	# last group rather than by a fixed index.
 	captured_path := matches[0][count(matches[0]) - 1]
@@ -687,7 +691,6 @@ deny contains f if {
 		"lint-path recipe soft-skips the gate (\"which\" existence guard)",
 	)
 }
-
 
 deny contains f if {
 	gate_provable

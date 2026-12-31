@@ -145,8 +145,10 @@ test_recovered_parse_is_indeterminate if {
 # A Cargo manifest with no Rust source is not applicable, and says nothing.
 test_a_checkout_with_no_rust_sources_is_not_applicable if {
 	empty := object.union(data.fixtures.not_rust, {
-		"applicability": {"root_cargo_toml": true, "root_makefile": true,
-			"rust_surfaces_declared": false, "rust_sources": false},
+		"applicability": {
+			"root_cargo_toml": true, "root_makefile": true,
+			"rust_surfaces_declared": false, "rust_sources": false,
+		},
 		"cargo": {"parsed": null, "surfaces": []},
 	})
 	findings := policy.deny with input as empty
@@ -239,8 +241,8 @@ lint_rule(depth) := make_rule(
 # Stage *i* hands on to stage *i + 1*, except the last, which runs the gate.
 stage_rules(depth) := [make_rule(
 	[stage(i)],
-	[stage(i + 1) | i < (depth - 1)],
-	[gate_recipe | i == (depth - 1)],
+	[stage(i + 1) | i < depth - 1],
+	[gate_recipe | i == depth - 1],
 ) |
 	depth > 0
 	i := numbers.range(0, depth - 1)[_]
@@ -264,9 +266,7 @@ chain_input(depth) := input_with_rules(chain(depth))
 
 recursive_make_recipe(targets) := object.union(
 	gate_recipe,
-	{
-		"text": concat(" && ", [sprintf("$(MAKE) %s", [target]) | some target in targets]),
-	},
+	{"text": concat(" && ", [sprintf("$(MAKE) %s", [target]) | some target in targets])},
 )
 
 test_direct_gate_invocation_is_compliant if {
@@ -810,5 +810,12 @@ test_a_recipe_reference_that_breaks_the_quoting_through_another_variable if {
 
 test_escaped_shell_dollars_are_not_make_references if {
 	findings := policy.deny with input as gate_position_input(`RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }-D warnings" $(WHITAKER)`)
+	profile(findings) == set()
+}
+
+# The gate prefix the estate writes: PATH, flags built from other variables,
+# and a variable whose shell command holds quotes of its own.
+test_quoted_prefix_references_keep_the_gate if {
+	findings := policy.deny with input as data.fixtures.quoted_prefix_references
 	profile(findings) == set()
 }
