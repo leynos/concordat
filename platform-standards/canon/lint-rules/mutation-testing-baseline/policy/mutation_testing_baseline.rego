@@ -120,7 +120,11 @@ default is_scheduled(_) := false
 
 is_scheduled(parsed) if scheduled(triggers(parsed))
 
-pinned(call) if startswith(call.target, "./")
+# GitHub accepts a local call by path alone; one with a ref cannot run.
+pinned(call) if {
+  startswith(call.target, "./")
+  call.ref == ""
+}
 
 pinned(call) if regex.match(`^[0-9a-f]{40}$`, call.ref)
 

@@ -23,9 +23,9 @@ For each such language a job must call
 `mutation-mutmut.yml` (Python), pinned to a full commit SHA, from a workflow
 that has a `schedule` and a `workflow_dispatch` trigger and no `pull_request`,
 `pull_request_target` or `merge_group` trigger. `shared-actions` may call its
-own workflows by path. A job disabled with `if: false` does not count. A
-workflow that cannot be read, or a call whose reference is an expression, is
-indeterminate.
+own workflows by path, without a ref. A job disabled with `if: false` does not
+count. Where no other call for a language complies, a workflow that cannot be
+read, or a call whose reference is an expression, is indeterminate.
 
 The rule reads files only. It does not say whether the runs pass, or how many
 mutants survive.

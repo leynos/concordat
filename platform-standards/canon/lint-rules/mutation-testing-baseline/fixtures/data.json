@@ -240,6 +240,84 @@
       "schema_version": 1,
       "workflows": []
     },
+    "local_call": {
+      "kind": "policy-input/mutation-testing-baseline",
+      "problems": [],
+      "python": {
+        "manifests": [],
+        "tests": false
+      },
+      "repository": {
+        "name": "leynos/shared-actions"
+      },
+      "rust": {
+        "manifests": [
+          "Cargo.toml"
+        ],
+        "tests": true
+      },
+      "schema_version": 1,
+      "workflows": [
+        {
+          "error": null,
+          "parsed": {
+            "jobs": {
+              "cargo": {
+                "uses": "./.github/workflows/mutation-cargo.yml"
+              }
+            },
+            "on": {
+              "schedule": [
+                {
+                  "cron": "7 1 * * *"
+                }
+              ],
+              "workflow_dispatch": null
+            }
+          },
+          "path": ".github/workflows/mutation-testing.yml"
+        }
+      ]
+    },
+    "local_call_with_ref": {
+      "kind": "policy-input/mutation-testing-baseline",
+      "problems": [],
+      "python": {
+        "manifests": [],
+        "tests": false
+      },
+      "repository": {
+        "name": "leynos/shared-actions"
+      },
+      "rust": {
+        "manifests": [
+          "Cargo.toml"
+        ],
+        "tests": true
+      },
+      "schema_version": 1,
+      "workflows": [
+        {
+          "error": null,
+          "parsed": {
+            "jobs": {
+              "cargo": {
+                "uses": "./.github/workflows/mutation-cargo.yml@main"
+              }
+            },
+            "on": {
+              "schedule": [
+                {
+                  "cron": "7 1 * * *"
+                }
+              ],
+              "workflow_dispatch": null
+            }
+          },
+          "path": ".github/workflows/mutation-testing.yml"
+        }
+      ]
+    },
     "missing": {
       "kind": "policy-input/mutation-testing-baseline",
       "problems": [],

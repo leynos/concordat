@@ -72,6 +72,22 @@ SCENARIOS: dict[str, tuple[str, dict[str, str]]] = {
     "unreadable": ("x", CARGO | {WORKFLOW: "on: [\n"}),
     "exempt": ("femtologging", CARGO),
     "exempt_one_language": ("femtologging", CARGO | PYTHON),
+    "local_call": (
+        "shared-actions",
+        CARGO
+        | {
+            WORKFLOW: f"{SCHEDULED}jobs:\n  cargo:\n"
+            "    uses: ./.github/workflows/mutation-cargo.yml\n"
+        },
+    ),
+    "local_call_with_ref": (
+        "shared-actions",
+        CARGO
+        | {
+            WORKFLOW: f"{SCHEDULED}jobs:\n  cargo:\n"
+            "    uses: ./.github/workflows/mutation-cargo.yml@main\n"
+        },
+    ),
     "nested_manifest": (
         "x",
         {f"rust/{path}": text for path, text in CARGO.items()},

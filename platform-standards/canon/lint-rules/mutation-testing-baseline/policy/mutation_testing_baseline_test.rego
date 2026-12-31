@@ -37,6 +37,11 @@ test_branch_and_tag_pins_are_refused if {
   }
 }
 
+test_local_call_takes_no_ref if {
+  count(verdicts("local_call")) == 0
+  verdicts("local_call_with_ref") == {["noncompliant", "the Rust mutation call in job cargo is not pinned to a full commit SHA"]}
+}
+
 test_dynamic_reference_is_indeterminate if {
   verdicts("dynamic_ref") == {["indeterminate", "job cargo names the mutation workflow by an expression"]}
 }
