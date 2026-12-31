@@ -417,8 +417,13 @@ checks_lock(command) if regex.match(`^uv\s+(sync|run)\s+(?:(?:--(?:group|python|
 
 checks_lock(command) if regex.match(`^python3?\s+(?:\./)?scripts/uv_gate\.py\s+prepare(\s|$)`, command)
 
+# The recipe's `@` and `+` and any environment assignments before the program
+# do not change what it checks. `-` is left, as it masks a failure.
+command_prefix := `^(?:[@+]+\s*)?(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|[^\s"']*)\s+)*`
+
 plain_command(text) := command if {
-	command := trim_space(text)
+	not contains(text, "UV_FROZEN=")
+	command := regex.replace(trim_space(text), command_prefix, "")
 	not regex.match(`[;&|#]`, command)
 	not regex.match(`\s--(no-project|project|directory|script|frozen)(=|\s|$)`, command)
 }
@@ -435,10 +440,12 @@ prerequisites := {target: children |
 	}
 }
 
+# Goals, then any variables given on the command line other than uv's own.
 checks_via_make(command) if {
-	regex.match(`^make\s+[a-zA-Z0-9_.-]+(?:\s+[a-zA-Z0-9_.-]+)*$`, command)
+	regex.match(`^make(\s+[a-zA-Z0-9_.-]+)+(\s+[A-Za-z_][A-Za-z0-9_]*=[a-zA-Z0-9_./-]*)*$`, command)
+	not regex.match(`\sUV[A-Z_]*=`, command)
 	names := regex.split(`\s+`, command)
-	targets := {name | some i, name in names; i > 0}
+	targets := {name | some i, name in names; i > 0; not contains(name, "=")}
 	reached := graph.reachable(prerequisites, targets)
 	some rule in input.makefile.rules
 	count(rule.conditions) == 0

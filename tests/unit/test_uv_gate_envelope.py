@@ -284,6 +284,10 @@ def test_the_package_resolves_to_this_envelope(tmp_path: pathlib.Path) -> None:
         ("pull_request", "uv run pytest --locked", False),
         ("pull_request", "uv sync --frozen", False),
         ("pull_request", "uv lock --check || true", False),
+        ("pull_request", "make lint CHANGED_MARKDOWN=", True),
+        ("pull_request", "make lint UV_GATE=true", False),
+        ("pull_request", "UV_CACHE_DIR=.uv-cache uv sync --locked", True),
+        ("pull_request", "UV_FROZEN=1 uv run --locked pytest", False),
     ],
 )
 def test_pr_lock_freshness(
