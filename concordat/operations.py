@@ -12,9 +12,6 @@ import typing as typ
 
 from concordat.errors import OperationalRuleError
 
-if typ.TYPE_CHECKING:
-    import collections.abc as cabc
-
 _LOG = logging.getLogger(__name__)
 _VERDICTS = frozenset({
     "success",
@@ -56,7 +53,7 @@ def _error_class(error: Exception) -> str:
 @contextlib.contextmanager
 def observe(
     operation: Operation, repository: str | None = None
-) -> cabc.Iterator[Outcome]:
+) -> typ.Generator[Outcome]:
     """Time one operation without capturing arguments, return data or tracebacks."""
     outcome = Outcome()
     if not _LOG.isEnabledFor(logging.DEBUG):
