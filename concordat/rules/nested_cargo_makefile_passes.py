@@ -254,7 +254,9 @@ def _has_unreported_runner(text: str, reported: set[int]) -> bool:
     for number, line in enumerate(text.splitlines(), 1):
         owned = number in reported or (owned and continued)
         continued = line.endswith("\\")
-        if not owned and line.startswith("\t") and _RUNNER.search(line):
+        if owned or not line.startswith("\t"):
+            continue
+        if _RUNNER.search(line):
             return True
     return False
 
