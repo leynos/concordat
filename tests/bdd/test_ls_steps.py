@@ -6,16 +6,19 @@ import io
 import types
 import typing as typ
 import unittest.mock as mock
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
 from concordat import cli
+from concordat.repository_gateway import RepositoryRecord
 
 from .conftest import RunResult
 
 scenarios("features/ls.feature")
+
+DECLARED = "enrolled: true\nlanguage:\n  primary: rust\n"
 
 
 @pytest.fixture(autouse=True)
@@ -139,3 +142,40 @@ def then_cli_prints_repositories(
         line.strip() for line in result.stdout.strip().splitlines() if line.strip()
     ]
     assert output_lines == expected
+
+
+@given("an enrolled Rust repository and an enrolled undeclared repository")
+def given_declared_and_undeclared(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Inject a gateway serving one declared and one undeclared repository."""
+    records = [
+        RepositoryRecord("gear", "u/gear", archived=False, text=DECLARED),
+        RepositoryRecord("mute", "u/mute", archived=False, text="enrolled: true\n"),
+    ]
+    gateway = types.SimpleNamespace(repositories=lambda _: records)
+    monkeypatch.setattr("concordat.cli.GraphqlRepositoryGateway", lambda _: gateway)
+
+
+@when("I run concordat ls for enrolled Rust repositories by name")
+def when_run_filtered_ls(cli_invocation: dict[str, RunResult]) -> None:
+    """Parse the real options through the application."""
+    out, err = io.StringIO(), io.StringIO()
+    arguments = ["ls", "acme", "--enrolled", "--language", "rust", "--format", "name"]
+    with redirect_stdout(out), redirect_stderr(err), pytest.raises(SystemExit) as exit_:
+        cli.app(arguments)
+    cli_invocation["result"] = RunResult(
+        out.getvalue(), err.getvalue(), int(exit_.value.code or 0)
+    )
+
+
+@then("only the Rust repository is listed")
+def then_only_rust(cli_invocation: dict[str, RunResult]) -> None:
+    """Check standard output."""
+    assert cli_invocation["result"].stdout == "gear\n"
+
+
+@then("the undeclared repository is named on standard error with a failing status")
+def then_undeclared_reported(cli_invocation: dict[str, RunResult]) -> None:
+    """Check the diagnostics and status."""
+    result = cli_invocation["result"]
+    assert "acme/mute" in result.stderr
+    assert result.returncode == 1

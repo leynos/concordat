@@ -95,7 +95,7 @@ class TestEnvelope:
     ) -> None:
         """`str.splitlines` splits at U+2028; TOML does not, so the scans agree."""
         text = (
-            '[t]\nnote = """a # fake reason\nexcluded_paths = ["bogus"]\n"""\n'  # noqa: RUF001 - U+2028 is the point
+            '[t]\nnote = """a # fake reason\nexcluded_paths = ["bogus"]\n"""\n'  # ruff: ignore[ambiguous-unicode-character-string] - U+2028 is the point
             'excluded_paths = ["real"]\n'
         )
         [found] = locate_exclusions(text)
