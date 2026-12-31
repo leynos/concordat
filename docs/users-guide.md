@@ -2073,6 +2073,28 @@ A tool the gate does not run on a surface is not required. The rule ships at
 `warning` severity. See the
 [rule reference](../platform-standards/canon/lint-rules/gate-lint-coverage/README.md).
 
+### Auditing mutation-testing coverage
+
+The `mutation-testing-baseline` package reports a repository whose tests are
+never measured by mutation testing:
+
+<!-- tested-example: audit-mutation-testing -->
+```shell
+concordat artefact rule run mutation-testing-baseline --repo /path/to/checkout
+```
+
+**MT-001** applies to each of Rust and Python that the checkout holds with
+tests, in any manifest and not only one at the root. For each, a workflow with a
+`schedule` and a `workflow_dispatch` trigger, and no `pull_request` or
+`merge_group` trigger, calls `mutation-cargo.yml` or `mutation-mutmut.yml` from
+`leynos/shared-actions`, pinned to a full commit SHA. A workflow or reference
+the audit cannot read is indeterminate. To remediate, add the thin caller the
+shared workflow documents, or record an entry in the `exemptions` parameter
+with the `repository`, an optional `language` (`rust` or `python`) and a
+`reason`. The rule ships at `warning` severity. It reads files only and says
+nothing about whether the runs pass. See the
+[rule reference](../platform-standards/canon/lint-rules/mutation-testing-baseline/README.md).
+
 ### Auditing documentation presence (Python and Rust)
 
 The `documentation-presence` package audits the interrogate gate that keeps
