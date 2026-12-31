@@ -12,9 +12,9 @@ syntax.
   the required targets (`build`, `test`, `lint` by default) unconditionally — a
   target wrapped entirely in `ifdef`/`ifeq` blocks does not count.
 - **QG-001** (error): the lint gate must be binding.
-  A quoted assignment before the gate may refer to a Make variable only when
-  its definitions cannot break the quoting or inject shell operators. Doubled
-  dollar signs continue to denote shell expansions. The policy follows the
+  A quoted assignment before the gate that refers to a Make variable whose
+  value holds a quote, or ends in a backslash, leaves the gate unproven, since
+  Make expands it before the shell reads the quotes. The policy follows the
   complete static prerequisite and literal `$(MAKE) target` closure from
   `lint`. A recursive edge is proven only for a complete sequence of literal
   `$(MAKE) target` commands joined by `&&`; a textual reference, or a command

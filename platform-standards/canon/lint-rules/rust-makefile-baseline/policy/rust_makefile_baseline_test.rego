@@ -787,16 +787,25 @@ held_prefix_input(value) := result if {
 	result := object.union(base, {"makefile": {"variables": array.concat(base.makefile.variables, definitions)}})
 }
 
-test_unsafe_held_reference if {
-	every value in [`" true ; : "`, "$(UNKNOWN)", "x|true", "x\\"] {
+test_a_held_reference_that_breaks_the_quoting if {
+	every value in [`" true ; : "`, "x\\"] {
 		findings := policy.deny with input as held_prefix_input(value)
 		profile(findings) == {["QG-001", "indeterminate"]}
 	}
 }
 
-test_plain_held_reference if {
-	findings := policy.deny with input as held_prefix_input("-D warnings")
-	profile(findings) == set()
+test_a_held_reference_that_keeps_the_quoting if {
+	every value in ["-D warnings", "x|true", "$(PATH):$(shell pwd)"] {
+		findings := policy.deny with input as held_prefix_input(value)
+		profile(findings) == set()
+	}
+}
+
+test_a_recipe_reference_that_breaks_the_quoting_through_another_variable if {
+	lint := [recipe_at(`X="$(E)" $(WHITAKER) --all`, 1)]
+	variables := [variable_fact("E", "=", "$(Q)"), variable_fact("Q", "=", `" true ; : "`)]
+	findings := policy.deny with input as lint_input(lint, variables)
+	profile(findings) == {["QG-001", "indeterminate"]}
 }
 
 test_escaped_shell_dollars_are_not_make_references if {
