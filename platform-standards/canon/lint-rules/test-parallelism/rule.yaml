@@ -89,3 +89,11 @@ parameters:
         reason: >-
           Main measures the same OPA suites under the same five-second limit
           and publishes the serial baseline that pull requests compare with.
+      - repository: leynos/episodic
+        site: .github/workflows/ci.yml:lint-test
+        reason: >-
+          Parallel workers kill each other's py-pglite database.
+      - repository: leynos/episodic
+        site: .github/workflows/coverage-main.yml:coverage-upload
+        reason: >-
+          Parallel workers kill each other's py-pglite database.
