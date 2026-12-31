@@ -813,6 +813,36 @@ test_escaped_shell_dollars_are_not_make_references if {
 	profile(findings) == set()
 }
 
+# MK-010 checks the effective shell flags, not the text of a recipe.
+one_shell(flags) := object.union(data.fixtures.compliant, {"makefile": {
+	"rules": array.concat(data.fixtures.compliant.makefile.rules, [{"targets": [".ONESHELL"], "conditions": [], "location": {"start_line": 17}}]),
+	"variables": array.concat(data.fixtures.compliant.makefile.variables, [
+	{"name": ".SHELLFLAGS", "operator": ":=", "raw_value": value, "conditions": []} |
+		some value in flags
+	]),
+}})
+
+test_one_shell_needs_both_guards if {
+	every flags in [[], ["-c"], ["-ec"], ["-o pipefail -c"], ["-eo pipefail -c +e"]] {
+		findings := policy.deny with input as one_shell(flags)
+		profile(findings) == {["MK-010", "noncompliant"]}
+	}
+}
+
+test_one_shell_guards if {
+	every flags in [["-eo pipefail -c"], ["-e -o pipefail -c"], ["-o pipefail -ec"], ["-euo pipefail -c"]] {
+		findings := policy.deny with input as one_shell(flags)
+		count(findings) == 0
+	}
+}
+
+test_one_shell_opaque_guards if {
+	every flags in [["$(FLAGS)"], ["-e", "-o pipefail -c"]] {
+		findings := policy.deny with input as one_shell(flags)
+		profile(findings) == {["MK-010", "indeterminate"]}
+	}
+}
+
 # The gate prefix the estate writes: PATH, flags built from other variables,
 # and a variable whose shell command holds quotes of its own.
 test_quoted_prefix_references_keep_the_gate if {
