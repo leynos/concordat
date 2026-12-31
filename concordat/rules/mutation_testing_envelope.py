@@ -135,6 +135,32 @@ def _language(
     )
 
 
+def _owned_files(checkout: pathlib.Path, problems: list[str]) -> list[pathlib.Path]:
+    """Return the files of the repository's own projects.
+
+    Returns
+    -------
+    list[pathlib.Path]
+        Every file the walk enters, less fixtures, examples and templates.
+    """
+    return [
+        path
+        for path in walk_files(checkout, problems)
+        if _UNOWNED_DIRECTORIES.isdisjoint(path.relative_to(checkout).parts[:-1])
+    ]
+
+
+def _named(checkout: pathlib.Path, manifests: list[pathlib.Path]) -> list[str]:
+    """Return the manifests as repository-relative POSIX paths.
+
+    Returns
+    -------
+    list[str]
+        The paths, in walk order.
+    """
+    return [path.relative_to(checkout).as_posix() for path in manifests]
+
+
 def build_mutation_testing_envelope(
     checkout: pathlib.Path,
     _parameters: object = None,
@@ -152,11 +178,7 @@ def build_mutation_testing_envelope(
         The languages the checkout holds with tests, and its root workflows.
     """
     problems: list[str] = []
-    files = [
-        path
-        for path in walk_files(checkout, problems)
-        if _UNOWNED_DIRECTORIES.isdisjoint(path.relative_to(checkout).parts[:-1])
-    ]
+    files = _owned_files(checkout, problems)
     cargo = [path for path in files if path.name == "Cargo.toml"]
     python = [
         path
@@ -177,22 +199,12 @@ def build_mutation_testing_envelope(
         problems,
     )
 
-    def named(manifests: list[pathlib.Path]) -> list[str]:
-        """Return the manifests as repository-relative POSIX paths.
-
-        Returns
-        -------
-        list[str]
-            The paths, in walk order.
-        """
-        return [path.relative_to(checkout).as_posix() for path in manifests]
-
     return {
         "schema_version": ENVELOPE_SCHEMA_VERSION,
         "kind": ENVELOPE_KIND,
         "repository": {"name": origin_slug(checkout)},
-        "rust": {"manifests": named(cargo), "tests": rust_tests},
-        "python": {"manifests": named(python), "tests": python_tests},
+        "rust": {"manifests": _named(checkout, cargo), "tests": rust_tests},
+        "python": {"manifests": _named(checkout, python), "tests": python_tests},
         "problems": problems,
         "workflows": load_workflows(checkout),
     }
