@@ -1,4 +1,4 @@
-"""Build the facts for the `nested-cargo-cold-build` rule (NC-009, NC-010).
+"""Build the facts for the `nested-cargo-cold-build` rule (NC-009, NC-010 and NC-015).
 
 A test that starts a nested build inside its own deadline pays for whatever the
 target directory does not already hold. Two defects share that symptom, and the
@@ -31,6 +31,7 @@ from .nested_cargo_preparation import (
     Preparation,
     collect_builds,
     crate_directories,
+    declared_by_crate,
     declared_tests,
     named_test_crates,
 )
@@ -40,6 +41,12 @@ from .nested_cargo_spawns import (
     SpawnFact,
     collect_rust_evidence,
     fixture_directories,
+)
+from .nested_cargo_timed import (
+    BoundedFact,
+    DetachedFact,
+    bounded_compiles,
+    detached_tests,
 )
 from .rust_sources import has_rust_sources
 
@@ -72,6 +79,10 @@ class NestedCargoColdEnvelope(typ.TypedDict):
     passes:
         Every test pass of the Makefile's `test` target, with what prepared it
         (NC-010 per pass).
+    detached:
+        Every test that leaves the prepared folder without the gate (NC-010).
+    bounded:
+        Every fixed limit on a test target that compiles (NC-015).
     problems:
         Every fact the builder could not establish, as sentences.
     """
@@ -82,6 +93,8 @@ class NestedCargoColdEnvelope(typ.TypedDict):
     spawns: list[SpawnFact]
     builds: list[BuildFact]
     passes: list[PassFact]
+    detached: list[DetachedFact]
+    bounded: list[BoundedFact]
     problems: list[str]
 
 
@@ -122,6 +135,8 @@ def _empty_envelope(checkout: pathlib.Path) -> NestedCargoColdEnvelope:
         "spawns": [],
         "builds": [],
         "passes": [],
+        "detached": [],
+        "bounded": [],
         "problems": [],
     }
 
@@ -164,6 +179,11 @@ def build_nested_cargo_cold_envelope(
         declared_tests(checkout, manifests),
     )
     builds = collect_builds(evidence, sources, preparation)
+    declaring = {
+        crate
+        for crate, declared in declared_by_crate(sources, preparation).items()
+        if declared
+    }
     return {
         "schema_version": ENVELOPE_SCHEMA_VERSION,
         "kind": ENVELOPE_KIND,
@@ -171,5 +191,9 @@ def build_nested_cargo_cold_envelope(
         "spawns": evidence.spawns,
         "builds": builds,
         "passes": makefile_passes(checkout),
+        "detached": detached_tests(
+            sources, preparation.gates, preparation.crates, declaring
+        ),
+        "bounded": bounded_compiles(sources, preparation.gates),
         "problems": sorted(set(problems)),
     }
