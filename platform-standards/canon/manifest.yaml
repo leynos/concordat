@@ -542,6 +542,20 @@ artifacts:
     description: >
       Rule package manifest for the spelling configuration baseline policy.
     sha256: 8d1720e35230e863390f37c10b27fada8076dbe5ce975d9db29a86b5423b74db
+  - id: lint-rule-mutation-testing-baseline
+    type: opa-policy
+    path: >-
+      platform-standards/canon/lint-rules/mutation-testing-baseline/policy/mutation_testing_baseline.rego
+    description: >
+      Audit-only MT-001 policy holding repositories with tested Rust or Python source to scheduled mutation testing through the pinned shared workflows.
+    sha256: cba6ba9b8bc763a30d6f177fc6e01643940e91a415de5f090363e3ac81246196
+  - id: lint-rule-mutation-testing-baseline-manifest
+    type: lint-config
+    path: >-
+      platform-standards/canon/lint-rules/mutation-testing-baseline/rule.yaml
+    description: >
+      Rule package manifest for the mutation-testing baseline policy.
+    sha256: 9a4e93b5a5524d1ea4378d633c593a1217145437a8eb00e8b965ad8dfd9cf74d
   - id: lint-rule-yaml-lint-baseline
     type: opa-policy
     path: >-
