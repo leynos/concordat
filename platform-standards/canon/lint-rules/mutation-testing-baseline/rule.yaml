@@ -1,0 +1,86 @@
+schema_version: 1
+id: mutation-testing-baseline
+name: Mutation-testing baseline
+description: >-
+  Audits that a repository with tested Rust or Python source runs mutation
+  testing (MT-001): a scheduled workflow, which can also be started by hand and
+  never runs for a pull request or merge group, calls the shared
+  `mutation-cargo.yml` or `mutation-mutmut.yml` workflow pinned to a full commit
+  SHA. A repository with both languages needs both. A repository may be exempt
+  by name, for one language or both, with a reason. The rule reads files only:
+  it says nothing about whether the runs pass. A workflow it cannot read, or a
+  call it cannot resolve, is indeterminate. Audit-only: this rule declares no
+  mutations.
+version: 0.1.0
+sensor:
+  type: conftest
+  input: policy-input/mutation-testing-baseline
+  policy: policy/
+  tests:
+    - policy/
+  data:
+    - fixtures/data.json
+parameters:
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      exemptions:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [repository, reason]
+          properties:
+            repository:
+              type: string
+              description: The repository as `owner/name`, read from the `origin` remote.
+            language:
+              type: string
+              enum: [rust, python]
+              description: The exempt language; absent, the whole repository is exempt.
+            reason:
+              type: string
+              minLength: 1
+        description: >-
+          Repositories that need no mutation testing, each with the reason. A
+          blank reason voids the entry.
+  defaults:
+    exemptions:
+      - repository: leynos/cuprum
+        language: rust
+        reason: >-
+          No working caller: the Cargo workspace is under `rust/`, and the
+          shared workflow reads a root manifest only. The repository runs its
+          own cargo-mutants job beside its Python call.
+      - repository: leynos/femtologging
+        language: rust
+        reason: >-
+          No working caller: the Cargo manifest is under `rust_extension/`, and
+          the shared workflow reads a root manifest only.
+      - repository: leynos/msgspec-crockford
+        language: rust
+        reason: >-
+          No working caller: the Cargo manifest is under `pycrockford_rs/`, and
+          the shared workflow reads a root manifest only.
+      - repository: leynos/surplus-envoy
+        language: rust
+        reason: >-
+          No working caller: the Cargo manifest is under `sse-guard/`, and the
+          shared workflow reads a root manifest only.
+      - repository: leynos/repovec-appliance
+        language: python
+        reason: >-
+          The product is Rust: the Python is CI and test tooling only.
+      - repository: leynos/rstest-bdd
+        language: python
+        reason: >-
+          The product is Rust: the Python is CI and test tooling only.
+      - repository: leynos/tei-rapporteur
+        language: python
+        reason: >-
+          No working caller: the Python is compiled into the Rust extension with
+          `include_str!`, so mutants of the source files never reach the tests.
+      - repository: leynos/whitaker-dylint
+        reason: >-
+          A fork of upstream Dylint, kept as close to upstream as possible.
