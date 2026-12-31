@@ -800,11 +800,11 @@ has_publishing_coverage(workflow) if {
 # GitHub evaluates a comparison of the secret with the empty string before the
 # shell starts, so only `true` or `false` enters the process, wherever in the
 # script it is written. Any other expression naming the token puts the value
-# in the script, and so does a shell expansion of it. The step carries no
-# `if:` and no `env`.
+# in the script, and so does a POSIX, PowerShell or cmd expansion of it. The
+# step carries no `if:` and no `env`.
 token_comparison := `(?i)\$\{\{\s*secrets\.cs_access_token\s*(!=|==)\s*''\s*\}\}`
 
-token_interpolation := `(?i)\$\{\{(?:[^}]|\}[^}])*cs_access_token|\$\{?cs_access_token`
+token_interpolation := `(?i)\$\{\{(?:[^}]|\}[^}])*cs_access_token|\$\{?(?:env:)?cs_access_token|[%!]cs_access_token[%!:]`
 
 token_secret_input := "${{ secrets.CS_ACCESS_TOKEN }}"
 

@@ -1062,3 +1062,13 @@ test_an_unresolved_uploader_may_match_beside_a_proven_publisher if {
   findings := policy.deny with input as document
   profile(findings) == {unresolved_at(".github/workflows/coverage-other.yml")}
 }
+
+# The other shells the step may run in expand a variable their own way.
+test_a_check_step_may_not_read_the_token_in_any_shell if {
+  expansions := ["$env:CS_ACCESS_TOKEN", "${env:CS_ACCESS_TOKEN}", "%CS_ACCESS_TOKEN%", "!CS_ACCESS_TOKEN!", "%cs_access_token:~0,4%"]
+  accepted := [expansion |
+    some expansion in expansions
+    policy.token_check_step({"id": "check", "run": sprintf("echo ${{ secrets.CS_ACCESS_TOKEN != '' }} %s", [expansion])})
+  ]
+  accepted == []
+}
