@@ -25,8 +25,10 @@ import enum
 import re
 import typing as typ
 
+from .makefile_expansion import JUDGED_MARK, UNRESOLVED_MARK
 from .nested_cargo_pass_words import (
     ASSIGNMENT,
+    REFERENCE_TAG,
     Command,
     is_opaque,
     lexed,
@@ -254,6 +256,27 @@ class Invocation:
     test_targets: tuple[str, ...] = ()
 
 
+# `$(if condition,flags[,flags])` with literal branches; the condition may nest.
+_LITERAL_CHOICE: typ.Final = re.compile(
+    r"\$\(if (?:[^,$()]|\$\((?:[^()]|\$\([^()]*\))*\))*((?:,[^$(),]*){1,2})\)"
+)
+
+
+_EXPANSION_MARKS: typ.Final = str.maketrans("", "", UNRESOLVED_MARK + JUDGED_MARK)
+
+
+def _may_be_no_run(word: str) -> bool:
+    """Return whether the unresolved *word* can expand to `--no-run`."""
+    if word.count(REFERENCE_TAG) != 2 or word.strip(REFERENCE_TAG) != word[1:-1]:
+        return True
+    # Undo the stand-in's marks for `$(`, `)` and space, which is all the
+    # pattern reads, and drop the expansion's own marks.
+    text = word[1:-1].translate(_EXPANSION_MARKS).replace("\x08\x07", "$(")
+    text = text.replace("\x07", ")")
+    choice = _LITERAL_CHOICE.fullmatch(text.replace("\x04", " "))
+    return choice is None or "--no-run" in choice[1]
+
+
 def _build_assignment(word: str) -> tuple[str, str] | None:
     """Return the name and value of a build-affecting `NAME=value` word."""
     match = ASSIGNMENT.match(word)
@@ -356,7 +379,7 @@ class _Reading:
         word = arguments[index]
         if is_opaque(word):
             self.opaque.append(word)
-            self.has_unknown_word = True
+            self.has_unknown_word |= _may_be_no_run(word)
             return 1
         if not word.startswith("-"):
             # A bare word is a test-name filter.
