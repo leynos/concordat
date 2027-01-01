@@ -63,7 +63,7 @@ SKYLOS = $(UV_ENV) uv tool run --python 3.14 --from \
 	'df12-python-lints[skylos] @ git+https://github.com/leynos/df12-python-lints.git@$(DF12_SKYLOS_SHA)' \
 	df12-skylos
 
-.PHONY: help all clean build build-release lint interrogate fmt check-fmt \
+.PHONY: help all clean build build-release lint interrogate fmt check-fmt yamllint actionlint \
 	        markdownlint nixie spelling skylos skylos-allow makeutil conftest test typecheck \
 	        install-vale install-vale-styles check-vale vale $(TOOLS) \
         $(VENV_TOOLS)
@@ -145,7 +145,7 @@ interrogate: ## Enforce complete Python docstring coverage
 	    exit 1; \
 	  fi
 
-lint: build interrogate ## Run linters
+lint: build interrogate yamllint actionlint ## Run linters
 	$(RUFF) check
 	$(PYLINT) $(PYLINT_TARGETS)
 	$(DF12_PYLINT) $(DF12_PYLINT_TARGETS)
@@ -231,3 +231,15 @@ test: build spelling uv $(VENV_TOOLS) makeutil conftest ## Run tests
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?##' $(MAKEFILE_LIST) | \
 	awk 'BEGIN {FS=":"; printf "Available targets:\n"} {printf "  %-20s %s\n", $$1, $$2}'
+
+YAMLLINT ?= yamllint
+ACTIONLINT ?= actionlint
+
+# yamllint reads `.yamllint.yml`, which extends `.yamllint-estate.yml`, and
+# resolves that path against the working directory, so it runs from the root.
+yamllint: ## Lint every tracked YAML file strictly
+	git ls-files --cached -- '*.yml' '*.yaml' >/dev/null
+	git ls-files -z '*.yml' '*.yaml' | xargs -0 -r $(YAMLLINT) --strict --
+
+actionlint: ## Lint the GitHub Actions workflows, including their shell scripts
+	$(ACTIONLINT)
