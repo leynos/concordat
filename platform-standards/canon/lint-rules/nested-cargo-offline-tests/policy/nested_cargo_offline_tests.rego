@@ -100,7 +100,7 @@ deny contains finding("EN-001", severity, "indeterminate", spawn.path, spawn.lin
 	spawn.state == "unresolved"
 	_well_formed_spawn(spawn)
 	msg := sprintf(
-		"%s:%d starts cargo with arguments or environment the reader cannot see, so whether it can reach the network is unknown: %s",
+		"%s:%d starts cargo with arguments or environment the reader cannot see, so whether it can reach the network is unknown: %s. If a helper borrows the command, pass --frozen before the first &mut handoff. A helper can replace the offline environment setting.",
 		[spawn.path, spawn.line, _describe(spawn)],
 	)
 }

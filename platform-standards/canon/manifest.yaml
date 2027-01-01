@@ -213,13 +213,13 @@ artifacts:
       Sensor requiring a test's own cargo run to be offline, and the test
       entry point to warm the cache before it whenever there is a nested
       build for the prefetch to protect.
-    sha256: 426c83d06819db1549f9abb19ca1cdb4e44ff2e61fa8cca7ae5983a0f9f877f7
+    sha256: ff6d20dda2dfec72c84351ab390798e06e946a5786edc24442da567c2f43f53d
   - id: lint-rule-nested-cargo-offline-tests-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/nested-cargo-offline-tests/rule.yaml
     description: >-
       Rule package manifest for the nested cargo offline test audit.
-    sha256: 24fa0c1172f43aaecc39e0a1059463dad3185c126553c3c43590a97011491178
+    sha256: 8a5b1a4aed6b9ea9af985ad10d4f845c787c37273f6f7c9329d7ba6bcac3e16e
   - id: lint-rule-nested-cargo-cold-build
     type: opa-policy
     path: platform-standards/canon/lint-rules/nested-cargo-cold-build/policy/nested_cargo_cold_build.rego

@@ -13,7 +13,7 @@ description: >-
   parameter raises it to `error` without a code change. Audit-only: this rule
   declares no mutations. NC-001 and NC-002 stay with
   `nested-cargo-fixture-lockfiles`.
-version: 0.1.0
+version: 0.1.1
 sensor:
   type: conftest
   input: policy-input/nested-cargo-offline-tests

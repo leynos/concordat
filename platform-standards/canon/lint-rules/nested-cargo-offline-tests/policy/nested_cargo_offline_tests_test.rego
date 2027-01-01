@@ -275,3 +275,9 @@ test_a_prefetch_finding_names_the_entry_point_and_the_remedy if {
 	contains(f.msg, "Makefile:27")
 	contains(f.msg, "cargo fetch --locked")
 }
+
+test_an_unresolved_spawn_explains_mutable_handoffs if {
+	some f in findings(data.fixtures.unresolved_spawn)
+	f.rule_id == "EN-001"
+	contains(f.msg, "--frozen before the first &mut")
+}

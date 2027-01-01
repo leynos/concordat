@@ -155,10 +155,10 @@ def test_an_ambiguous_or_unnamed_test_file_leaves_the_targets_unknown(
     assert targets(tmp_path) == {source: None}
 
 
-def test_an_owner_the_resolver_cannot_see_leaves_the_targets_unknown(
+def test_literal_include_adds_the_second_target(
     tmp_path: pathlib.Path,
 ) -> None:
-    """A file another package `include!`s is compiled by more than the seen binaries."""
+    """A literal include names the other test binary as an additional owner."""
     checkout(
         tmp_path,
         {
@@ -169,4 +169,4 @@ def test_an_owner_the_resolver_cannot_see_leaves_the_targets_unknown(
             "b/tests/other.rs": 'include!("../../a/tests/support/mod.rs");\n',
         },
     )
-    assert targets(tmp_path)["a/tests/support/mod.rs"] is None
+    assert targets(tmp_path)["a/tests/support/mod.rs"] == ["other", "ui"]

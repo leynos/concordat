@@ -602,6 +602,11 @@ def scan_scope(
     # The inherited pass runs after the loop so `scope.contains` can answer for
     # the whole file, including the inline module bodies found above.
     declarations.extend(_inherited_declarations(source, scope, pairs))
+    # include! resolves relative to the source file even inside inline modules.
+    declarations.extend(
+        _Declaration(chain=(), name="include!", path=path)
+        for path in reach_module.literal_test_includes(source).values()
+    )
     return scope, declarations
 
 
