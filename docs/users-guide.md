@@ -1229,6 +1229,15 @@ that returns a `Command` whose call site is in another file) is indeterminate,
 never guessed; a helper that runs cargo itself is an undeclared builder. The
 rule ships at `warning` severity; `severity: error` promotes it.
 
+### Checking the Ubicloud runner toggle
+
+Run `concordat artefact rule run ubicloud-runner-toggle --repo .` to find
+Ubicloud labels that cannot switch to GitHub-hosted runners. UR-001 reads
+`runs-on`, referenced matrix choices and reusable workflow runner inputs. The
+toggle may stand anywhere among the guard's `||` alternatives, and findings are
+warnings. See the
+[rule example](../platform-standards/canon/lint-rules/ubicloud-runner-toggle/README.md).
+
 ### Auditing pull-request run cancellation
 
 The `pr-run-cancellation` rule keeps a pull request from paying for superseded
