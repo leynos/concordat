@@ -664,8 +664,8 @@ cover workflows that test the CodeScene actions themselves. An exemption
 suppresses only "pull-request workflow invokes CodeScene" and "CodeScene
 publication is not restricted to a main-only workflow"; token placement, the
 installer digest and every other clause stay audited, and an exempt workflow
-must not receive the real `CS_ACCESS_TOKEN` on pull requests. Two workflows of
-`leynos/shared-actions` are exempt today.
+must not receive the real `CS_ACCESS_TOKEN` on pull requests. None is named
+today.
 
 The publisher and the cancellation rule do not compete for the same document.
 `pr-run-cancellation` audits workflows with a pull-request trigger, and this

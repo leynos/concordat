@@ -57,6 +57,9 @@ _GATE_FULL_SHA: typ.Final = re.compile(r"[0-9a-f]{40}")
 _GATE_FORBIDDEN_FLAGS: typ.Final = frozenset({
     "--no-offline",
     "--no-cache",
+    "--no-cache-dir",
+    "--cache-dir",
+    "--force-reinstall",
     "--no-frozen",
     "--no-locked",
     "--locked",
