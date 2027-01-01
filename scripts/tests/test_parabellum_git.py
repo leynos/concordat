@@ -6,7 +6,10 @@ import typing as typ
 
 import pytest
 
-from scripts import parabellum_sweep as sweep
+from scripts import parabellum_checkout as sweep
+
+if typ.TYPE_CHECKING:
+    import pathlib
 
 
 def _raise(error: Exception) -> typ.Callable[..., typ.NoReturn]:
@@ -201,3 +204,27 @@ class TestCloneDestination:
             sweep.clone_and_audit(owner, name)
 
         assert calls == [], f"git should not run for {owner}/{name}, got {calls}"
+
+
+def test_checkout_uses_injected_git_transport(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Clone into scratch with an injected transport and audit that same tree."""
+    calls: list[str] = []
+
+    def fake_checkout(repository: str, checkout: pathlib.Path) -> str:
+        """Materialise a local marker so the runner can verify its checkout."""
+        calls.append(repository)
+        checkout.mkdir()
+        (checkout / "marker").touch()
+        return "a" * 40
+
+    def fake_run(package: str, checkout: pathlib.Path) -> sweep.RuleRunResult:
+        """Check the marker and return a compliant outcome."""
+        assert (checkout / "marker").is_file()
+        return _result(package)
+
+    monkeypatch.setattr(sweep, "run_rule", fake_run)
+    transport = sweep.GitTransport(lambda _owner, _name: "b" * 40, fake_checkout)
+    sha, result = sweep.clone_and_audit("org", "app", transport=transport)
+    assert calls == ["org/app"]
+    assert sha == "a" * 40
+    assert result.verdict == "compliant"

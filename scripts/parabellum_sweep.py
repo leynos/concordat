@@ -13,10 +13,8 @@ interrupted sweep is resumed by re-running the same command.
 Audit-only: the sweep never writes to any estate repository.
 
 Manifest decoding, the ledger schema, and report rendering live in sibling
-modules; this one keeps the git boundary, the sweep loop, and the CLI. The
-git functions stay here deliberately: `_SweepSession` calls them by bare
-name, so the tests' `monkeypatch.setattr(sweep, "resolve_head", ...)` seam
-only works while definition and call site share a module.
+modules. This entry point binds the Git, checkout and JSONL adapters to
+the inventory policy in `parabellum_policy` and exposes the CLI.
 
 Usage from the repository root::
 
@@ -27,17 +25,15 @@ Usage from the repository root::
 from __future__ import annotations
 
 import dataclasses
-import pathlib
-import subprocess
+import pathlib  # ruff: ignore[typing-only-standard-library-import] - Cyclopts reads Path annotations at runtime.
 import sys
-import tempfile
 import typing as typ
 
 from cyclopts import App, Parameter
 
 from concordat.errors import OperationalRuleError
-from concordat.operations import Operation, observe
-from concordat.rules import RuleRunResult, run_rule
+from concordat.rules import RuleRunResult
+from scripts.parabellum_checkout import clone_and_audit, resolve_head
 
 # Re-exported with the redundant-alias form: the test suite reaches these
 # through `parabellum_sweep.<name>`, so they must stay module attributes
@@ -132,6 +128,7 @@ from scripts.parabellum_paths import (
 from scripts.parabellum_paths import (
     REPO_ROOT as REPO_ROOT,
 )
+from scripts.parabellum_policy import SweepOptions, SweepPorts, sweep_estate
 from scripts.parabellum_report import (
     VERDICT_ORDER as VERDICT_ORDER,
 )
@@ -166,19 +163,8 @@ __all__ = [
     "run_sweep",
 ]
 
-GIT_TIMEOUT: typ.Final = 300.0
 
 app = App(name="parabellum-sweep")
-
-
-@dataclasses.dataclass(frozen=True, slots=True)
-class SweepOptions:
-    """Filtering and execution controls for an estate sweep."""
-
-    only: frozenset[str] | None = None
-    limit: int | None = None
-    force: bool = False
-    package: str = RULE_PACKAGE
 
 
 # A frozen singleton so `run_sweep`'s default is a real, shareable value
@@ -210,278 +196,32 @@ class SweepCommandOptions:
 _DEFAULT_COMMAND_OPTIONS: typ.Final = SweepCommandOptions()
 
 
-def _git(
-    args: list[str],
-    *,
-    cwd: pathlib.Path | None = None,
-    operation: str,
-    resource: str,
-) -> str:
-    """Run git with fixed arguments and return its standard output.
-
-    Returns
-    -------
-    str
-        The standard output of the git command.
-
-    Raises
-    ------
-    OperationalRuleError
-        If git is not found on PATH, times out, or exits non-zero. The error is
-        tagged with the operation and resource.
-    """
-    event = {
-        "resolve-git-head": Operation.HEAD,
-        "clone-repository": Operation.CLONE,
-    }.get(operation, Operation.GIT)
-    with observe(event, resource):
-        try:
-            completed = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - fixed argv, no shell
-                ["git", *args],  # ruff: ignore[start-process-with-partial-path] - resolved from PATH
-                cwd=cwd,
-                capture_output=True,
-                text=True,
-                timeout=GIT_TIMEOUT,
-                check=False,
-            )
-        except FileNotFoundError as error:
-            message = "git is required but was not found on PATH"
-            raise OperationalRuleError(
-                message,
-                operation=operation,
-                tool="git",
-                resource=resource,
-            ) from error
-        except subprocess.TimeoutExpired as error:
-            message = f"git {args[0]} timed out after {GIT_TIMEOUT}s"
-            raise OperationalRuleError(
-                message,
-                operation=operation,
-                tool="git",
-                resource=resource,
-            ) from error
-        if completed.returncode != 0:
-            detail = (completed.stderr or "").strip()
-            message = f"git {args[0]} failed: {detail}"
-            raise OperationalRuleError(
-                message,
-                operation=operation,
-                tool="git",
-                resource=resource,
-            )
-        return completed.stdout
-
-
-def resolve_head(owner: str, name: str) -> str:
-    """Return the default-branch head SHA without cloning."""
-    repository = f"{owner}/{name}"
-    output = _git(
-        ["ls-remote", f"https://github.com/{owner}/{name}", "HEAD"],
-        operation="resolve-git-head",
-        resource=repository,
-    )
-    try:
-        return output.split()[0]
-    except IndexError as error:
-        message = f"could not resolve HEAD for {repository}"
-        raise OperationalRuleError(
-            message,
-            operation="resolve-git-head",
-            tool="git",
-            resource=repository,
-        ) from error
-
-
-def clone_and_audit(
-    owner: str,
-    name: str,
-    package: str = RULE_PACKAGE,
-) -> tuple[str, RuleRunResult]:
-    """Shallow-clone the repository, audit it, and return (sha, result).
-
-    Parameters
-    ----------
-    owner, name:
-        The repository to audit.
-    package:
-        Rule package to evaluate, defaulting to the campaign package.
-
-    Returns
-    -------
-    tuple[str, RuleRunResult]
-        The checked-out commit and the package's result for it.
-
-    Raises
-    ------
-    OperationalRuleError
-        If an identifier is invalid, the clone destination escapes the scratch
-        root, or a git invocation fails.
-    """
-    repository = f"{owner}/{name}"
-    _validated_identifier(owner, _OWNER_PATTERN, "owner", repository)
-    _validated_identifier(name, _REPO_NAME_PATTERN, "repository name", repository)
-    with tempfile.TemporaryDirectory(prefix="parabellum-") as scratch:
-        root = pathlib.Path(scratch).resolve()
-        checkout = (root / name).resolve()
-        # `load_estate` already rejects separators and dot segments, so this
-        # cannot trigger today; it is here so a caller reaching
-        # `clone_and_audit` directly cannot write outside the scratch root.
-        if not checkout.is_relative_to(root):
-            message = f"clone destination for {repository} escapes {root}"
-            raise OperationalRuleError(
-                message,
-                operation="clone-repository",
-                resource=repository,
-            )
-        _git(
-            [
-                "clone",
-                "--depth",
-                "1",
-                "--quiet",
-                f"https://github.com/{owner}/{name}",
-                str(checkout),
-            ],
-            operation="clone-repository",
-            resource=repository,
-        )
-        sha = _git(
-            ["rev-parse", "HEAD"],
-            cwd=checkout,
-            operation="clone-repository",
-            resource=repository,
-        ).strip()
-        result = run_rule(package, checkout)
-        return sha, result
-
-
-def _audit_record(
-    owner: str,
-    entry: EstateEntry,
-    package: str,
-    version: str,
-) -> LedgerRecord:
-    """Audit one estate repository into a ledger record, noting any failure."""
-    repository = f"{owner}/{entry.name}"
-    record = _base_record(repository, package=package, version=version)
-    try:
-        sha, result = clone_and_audit(owner, entry.name, package=package)
-    except OperationalRuleError as error:
-        record["error_detail"] = str(error)
-        return record
-    record["commit_sha"] = sha
-    record["verdict"] = result.verdict
-    record["findings"] = [_finding_record(finding) for finding in result.findings]
-    return record
-
-
 @dataclasses.dataclass(slots=True)
-class _SweepSession:
-    """Mutable per-invocation state for one estate sweep.
+class _JsonLedger:
+    """Bind resume checks to the selected package and version."""
 
-    Holding the loop state on an object keeps ``run_sweep`` a flat sequence of
-    calls: ``process`` decides each entry's fate and reports back only whether
-    the sweep should stop, so the branching no longer piles up in the loop.
-    """
+    path: pathlib.Path
+    package: str
+    version: str
+    records: Ledger = dataclasses.field(init=False)
 
-    owner: str
-    ledger: Ledger
-    ledger_path: pathlib.Path
-    only: frozenset[str] | None
-    limit: int | None
-    force: bool
-    package: str = RULE_PACKAGE
-    # Resolved once by `run_sweep`, so a mid-run manifest edit cannot stamp
-    # two different versions on records from the same invocation.
-    package_version: str = ""
-    appended: Ledger = dataclasses.field(default_factory=list)
-    audited: int = 0
-    # Repositories this run has already handled, whatever the outcome. The
-    # ledger checks answer "was this done before?"; `--force` deliberately
-    # overrides them, which would otherwise let a name repeated in one
-    # manifest be resolved, cloned, and appended twice in a single run.
-    processed: set[str] = dataclasses.field(default_factory=set)
+    def __post_init__(self) -> None:
+        """Load the resume view once for this campaign."""
+        self.records = _load_ledger(self.path)
 
-    def process(self, entry: EstateEntry) -> bool:
-        """Handle one estate entry, returning whether the sweep should stop."""
-        if self.only is not None and entry.name not in self.only:
-            return False
-        if entry.name in self.processed:
-            return False
-        self.processed.add(entry.name)
-        if entry.excluded is not None:
-            self._record_exclusion(entry)
-            return False
-        return self._process_auditable(entry)
-
-    def _persist(self, record: LedgerRecord) -> None:
-        """Append *record* to the ledger file and to both in-memory views."""
-        # `_already_ledgered` consults `self.ledger`, which is loaded once
-        # before the run, so a record written during the run has to enter it
-        # too or the ledger checks cannot see this run's own work.
-        _append_record(self.ledger_path, self.appended, record)
-        self.ledger.append(record)
-
-    def _record_exclusion(self, entry: EstateEntry) -> None:
-        """Append an exclusion record unless the repository already has one.
-
-        ``process`` only routes excluded entries here, but that guard's
-        narrowing of ``entry.excluded`` does not cross the method boundary, so
-        the reason is re-checked rather than asserted.
-        """
-        if entry.excluded is None:
-            return
-        repository = f"{self.owner}/{entry.name}"
-        if _already_ledgered(
-            self.ledger, repository, commit_sha=None, package=self.package
-        ):
-            return
-        self._persist(
-            _excluded_record(
-                repository,
-                entry.excluded,
-                package=self.package,
-                version=self.package_version,
-            )
+    def contains(self, repository: str, commit: str | None) -> bool:
+        """Check the selected campaign for a prior decision."""
+        return _already_ledgered(
+            self.records,
+            repository,
+            commit_sha=commit,
+            package=self.package,
+            package_version=self.version if commit is not None else None,
         )
 
-    def _process_auditable(self, entry: EstateEntry) -> bool:
-        """Audit a non-excluded entry; stop once the audit budget is spent."""
-        if self.limit is not None and self.audited >= self.limit:
-            return True
-        self.audited += self._sweep_auditable_entry(entry)
-        return False
-
-    def _sweep_auditable_entry(self, entry: EstateEntry) -> bool:
-        """Process one auditable entry and report whether it consumed an audit slot."""
-        repository = f"{self.owner}/{entry.name}"
-        try:
-            head = resolve_head(self.owner, entry.name)
-        except OperationalRuleError as error:
-            record = _base_record(
-                repository, package=self.package, version=self.package_version
-            )
-            record["error_detail"] = str(error)
-            self._persist(record)
-            return True
-
-        if not self.force and _already_ledgered(
-            self.ledger,
-            repository,
-            commit_sha=head,
-            package=self.package,
-            package_version=self.package_version,
-        ):
-            print(
-                f"{repository}: already ledgered at {head[:12]} "
-                f"for {self.package} v{self.package_version}, skipping"
-            )
-            return False
-
-        record = _audit_record(self.owner, entry, self.package, self.package_version)
-        self._persist(record)
-        print(f"{repository}: {record['verdict']}")
-        return True
+    def append(self, record: LedgerRecord) -> None:
+        """Append durably before advancing the local resume view."""
+        _append_record(self.path, self.records, record)
 
 
 def run_sweep(
@@ -489,6 +229,7 @@ def run_sweep(
     estate_path: pathlib.Path = DEFAULT_ESTATE_PATH,
     ledger_path: pathlib.Path = DEFAULT_LEDGER_PATH,
     options: SweepOptions = _DEFAULT_SWEEP_OPTIONS,
+    ports: SweepPorts | None = None,
 ) -> Ledger:
     """Sweep the estate and append new records to the ledger.
 
@@ -502,6 +243,8 @@ def run_sweep(
         Path to the append-only campaign ledger.
     options : SweepOptions
         Filters and execution options for the sweep.
+    ports:
+        Optional transport, checkout runner and campaign ledger.
 
     Returns
     -------
@@ -520,22 +263,10 @@ def run_sweep(
     # identifier raises here, before any repository is touched.
     package_version = rule_version(options.package)
     estate = load_estate(estate_path)
-    session = _SweepSession(
-        owner=estate.owner,
-        ledger=_load_ledger(ledger_path),
-        ledger_path=ledger_path,
-        only=options.only,
-        limit=options.limit,
-        force=options.force,
-        package=options.package,
-        package_version=package_version,
-    )
-
-    for entry in estate.repositories:
-        if session.process(entry):
-            break
-
-    return session.appended
+    if ports is None:
+        ledger = _JsonLedger(ledger_path, options.package, package_version)
+        ports = SweepPorts(resolve_head, clone_and_audit, ledger)
+    return sweep_estate(estate, options, package_version, ports)
 
 
 @app.command(name="report")

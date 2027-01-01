@@ -80,6 +80,14 @@ type = "method"
 full_name = "scripts.parabellum_report._RuleTally.severity"
 reason = "Called by _rule_rows in the same module; Skylos records the call as a module-level `tally.severity` and so finds no reference to the method itself."
 
+[[tool.skylos.dead_code.entrypoints]]
+type = "method"
+full_name = [
+    "scripts.parabellum_sweep._JsonLedger.contains",
+    "scripts.parabellum_sweep._JsonLedger.append",
+]
+reason = "The sweep session calls these methods through SweepPorts.ledger. The ledger adapter test verifies a durable append and package-version resume checks."
+
 [tool.ruff.lint]
 select = [
     "F",        # Pyflakes rules
