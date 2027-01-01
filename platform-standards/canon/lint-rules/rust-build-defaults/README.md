@@ -429,6 +429,10 @@ A repository is `compliant` only when the finding set is empty.
 
 ## Known limitations
 
+BD-004 also reads TOML fragments passed to Cargo by a Make gate or its
+prerequisites. Both `--config path` and `--config=path` work with static Make
+variables. Inline TOML and computed paths are outside this reading.
+
 BD-004 proves that a development backend selection or recorded repository
 exception exists. It does not prove qualification for every supported target:
 the envelope carries target selectors and Linux placement, but no declared

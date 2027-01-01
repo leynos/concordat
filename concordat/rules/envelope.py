@@ -13,6 +13,7 @@ import logging
 import typing as typ
 
 from .build_defaults_exceptions import StandardException, inspect_standard_exceptions
+from .build_fragments import ConfigSite, config_sites
 from .cargo_config import (
     CargoConfigFacts,
     CodegenBackendSelection,
@@ -209,6 +210,7 @@ class BuildDefaultsEnvelope(typ.TypedDict):
     cargo: CargoPayload
     toolchain: ToolchainFacts | None
     cargo_config: CargoConfigFacts | None
+    make_configs: typ.NotRequired[list[ConfigSite]]
     cargo_manifest_backends: typ.NotRequired[list[CodegenBackendSelection]]
     cargo_manifest_backend_error: typ.NotRequired[str]
     exceptions: list[DocumentScan]
@@ -330,6 +332,19 @@ def _populate_manifest_backend_facts(
         envelope["cargo_manifest_backend_error"] = manifest_error
 
 
+def _observed_workflows(
+    checkout: pathlib.Path,
+    root: pathlib.Path,
+    report_undecodable: cabc.Callable[[str, str], None] | None,
+) -> list[BuildWorkflowFile]:
+    """Read workflow facts and notify the caller of undecodable documents."""
+    workflows = _build_workflows(checkout, root)
+    for workflow in workflows:
+        if report_undecodable is not None and workflow["decode_category"] is not None:
+            report_undecodable(workflow["path"], workflow["decode_category"])
+    return workflows
+
+
 def build_build_defaults_envelope(
     checkout: pathlib.Path,
     parameters: cabc.Mapping[str, object] | None = None,
@@ -367,10 +382,7 @@ def build_build_defaults_envelope(
     toolchain = inspect_toolchain(checkout)
     root = resolved_root(checkout)
     makefile, makefile_error = _read_makefile(checkout, root, inspect)
-    workflows = _build_workflows(checkout, root)
-    for workflow in workflows:
-        if report_undecodable is not None and workflow["decode_category"] is not None:
-            report_undecodable(workflow["path"], workflow["decode_category"])
+    workflows = _observed_workflows(checkout, root, report_undecodable)
     envelope: BuildDefaultsEnvelope = {
         "schema_version": ENVELOPE_SCHEMA_VERSION,
         "kind": BUILD_DEFAULTS_ENVELOPE_KIND,
@@ -397,6 +409,8 @@ def build_build_defaults_envelope(
         "workflows": workflows,
     }
     _populate_manifest_backend_facts(envelope, cargo_parsed)
+    if makefile and (sites := config_sites(checkout, root, makefile)):
+        envelope["make_configs"] = sites
     # Omitted when none is declared, so unrelated fixture envelopes keep their
     # exact bytes.
     standard_exceptions = inspect_standard_exceptions(checkout, resolved)

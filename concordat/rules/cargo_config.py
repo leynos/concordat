@@ -201,9 +201,14 @@ def inspect_cargo_config(checkout: pathlib.Path) -> CargoConfigFacts | None:
         return _unreadable(CONFIG_RELATIVE_PATHS[0], location.read_error)
     if location.path is None:
         return None
-    relative = location.path.relative_to(checkout).as_posix()
+    return inspect_config_file(checkout, location.path)
+
+
+def inspect_config_file(checkout: pathlib.Path, path: pathlib.Path) -> CargoConfigFacts:
+    """Parse a verified in-checkout Cargo file using the discovery contract."""
+    relative = path.relative_to(checkout).as_posix()
     try:
-        document = read_cargo_config(location.path)
+        document = read_cargo_config(path)
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
         return _unreadable(relative, str(error))
     refusal = rustflags_cargo_would_refuse(document)

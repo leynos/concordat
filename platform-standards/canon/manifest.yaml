@@ -132,7 +132,7 @@ artifacts:
       Sensor policy for the rust-build-defaults rule package: the parallel
       frontend and linker defaults, the rustflags sources held equal, and the
       codegen backend configured or refused by a recorded exception.
-    sha256: 56a45ce2f7312815a44212ba7a38ad3635ec84a67bde34059db9e727d2a9761f
+    sha256: 703d175175b69d40e54e67ea1ef8e79c62ea66df2b624550310963d874adafcf
   - id: lint-rule-rust-build-defaults-build-paths-make
     type: opa-policy
     path: >-
@@ -178,7 +178,7 @@ artifacts:
     description: >
       Rule package manifest (sensor wiring, parameters, defaults) for
       rust-build-defaults.
-    sha256: 7a73ded0e5b88823c6c6fc0796e2890f6d6a2695600f4be0b7b16dcdd216f75f
+    sha256: ef5fafb97787eede6091fdce780e3892ab5be583cb075ab172517d9b835bf27c
   - id: lint-rule-rust-dev-build-footprint
     type: opa-policy
     path: platform-standards/canon/lint-rules/rust-dev-build-footprint/policy/rust_dev_build_footprint.rego
