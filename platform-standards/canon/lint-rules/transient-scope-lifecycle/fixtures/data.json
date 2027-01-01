@@ -1,0 +1,1 @@
+{"fixtures":{"scope":{"kind":"policy-input/transient-scope-lifecycle","schema_version":1,"unreadable":[],"scopes":[{"path":"test.sh","line":4,"collection":"manual","masked":false,"wait":false,"digest":""}]}}}

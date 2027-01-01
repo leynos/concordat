@@ -1,0 +1,22 @@
+schema_version: 1
+id: transient-scope-lifecycle
+name: Transient scope lifecycle
+description: >-
+  Report transient scopes that can accumulate failed units or lose diagnostic
+  evidence. Separate automatic collection from timeout verification with
+  unit-specific teardown. This audit makes no changes to the checkout.
+version: 0.1.0
+sensor:
+  type: conftest
+  input: policy-input/transient-scope-lifecycle
+  policy: policy/
+  tests:
+    - policy/
+  data:
+    - fixtures/data.json
+parameters:
+  schema:
+    type: object
+    additionalProperties: false
+    properties: {}
+  defaults: {}
