@@ -62,7 +62,7 @@ def _probe_remote(repo_url: str) -> RemoteProbe:
         repository = pygit2.init_repository(temp_root)
         remote = repository.remotes.create("origin", repo_url)
         try:
-            refs = remote.ls_remotes(callbacks=callbacks)
+            refs = remote.list_heads(callbacks=callbacks)
         except pygit2.GitError as error:
             return RemoteProbe(
                 reachable=False,
