@@ -333,7 +333,7 @@ def test_read_only_lock_recipe_is_not_a_lock_rewrite(tmp_path: pathlib.Path) -> 
         ("matrix.smoke == false", []),
         ("${{ !matrix.smoke }}", []),
         ("github.event_name == 'pull_request' && matrix.smoke", []),
-        ("matrix.smoke == 'never'", ["noncompliant"]),
+        ("matrix.smoke == 'never'", ["indeterminate"]),
         ("github.event_name == 'push'", ["noncompliant"]),
         ("github.actor != 'dependabot[bot]'", ["indeterminate"]),
         ("matrix.absent == false", ["indeterminate"]),
@@ -355,3 +355,77 @@ def test_conditional_lock_check(
     )
     result = runner.run_rule(RULE_ID, tmp_path)
     assert [f.verdict for f in result.findings if f.rule_id == "UV-008"] == verdicts
+
+
+def _lock_findings(
+    checkout: pathlib.Path, makefile: str, workflow: str
+) -> list[tuple[str, str]]:
+    """Return the UV-005 and UV-008 verdicts for a locked checkout."""
+    _write(checkout, "uv.lock", "version = 1\n")
+    _write(checkout, "Makefile", makefile)
+    _write(checkout, ".github/workflows/check.yml", workflow)
+    result = runner.run_rule(RULE_ID, checkout)
+    return [
+        (f.rule_id, f.verdict)
+        for f in result.findings
+        if f.rule_id in {"UV-005", "UV-008"}
+    ]
+
+
+_UNCHECKED = [("UV-008", "noncompliant")]
+_STEP = "on: pull_request\njobs:\n  lint:\n    steps:\n      - run: {run}\n"
+
+
+@pytest.mark.parametrize("prefix", ["@", "+"])
+def test_a_quiet_read_only_lock_check_is_not_a_rewrite(
+    tmp_path: pathlib.Path, prefix: str
+) -> None:
+    """Make's `@` and `+` do not turn `uv lock --check` into a rewrite."""
+    makefile = f"check:\n\t{prefix}uv lock --check\n"
+    assert not _lock_findings(tmp_path, makefile, _STEP.format(run="make check"))
+
+
+@pytest.mark.parametrize("special", [".IGNORE:", ".IGNORE: check"])
+def test_a_check_whose_failure_make_ignores_does_not_count(
+    tmp_path: pathlib.Path, special: str
+) -> None:
+    """`.IGNORE` masks the recipe just as a `-` prefix does."""
+    makefile = f"{special}\ncheck:\n\tuv lock --check\n"
+    workflow = _STEP.format(run="make check")
+    assert _lock_findings(tmp_path, makefile, workflow) == _UNCHECKED
+
+
+def test_an_or_expression_is_not_decided(tmp_path: pathlib.Path) -> None:
+    """`false && false || true` is true, so splitting on `&&` would mislead."""
+    workflow = _STEP.format(run="uv lock --check") + (
+        "        if: false && false || true\n"
+    )
+    findings = _lock_findings(tmp_path, "build:\n\ttrue\n", workflow)
+    assert findings == [("UV-008", "indeterminate")]
+
+
+def test_a_mixed_type_comparison_is_not_decided(tmp_path: pathlib.Path) -> None:
+    """The string "false" is not the Boolean false."""
+    workflow = (
+        "on: pull_request\njobs:\n  lint:\n    strategy:\n      matrix:\n"
+        '        include:\n          - check: "false"\n'
+        "    steps:\n      - run: uv lock --check\n"
+        "        if: matrix.check == false\n"
+    )
+    findings = _lock_findings(tmp_path, "build:\n\ttrue\n", workflow)
+    assert findings == [("UV-008", "indeterminate")]
+
+
+@pytest.mark.parametrize(
+    ("step_directory", "expected"), [(".", []), ("tools", _UNCHECKED)]
+)
+def test_the_nearest_working_directory_decides(
+    tmp_path: pathlib.Path, step_directory: str, expected: list[tuple[str, str]]
+) -> None:
+    """A step's directory overrides the job's, which overrides the workflow's."""
+    workflow = (
+        "on: pull_request\ndefaults:\n  run:\n    working-directory: tools\n"
+        "jobs:\n  lint:\n    steps:\n      - run: uv lock --check\n"
+        f"        working-directory: {step_directory}\n"
+    )
+    assert _lock_findings(tmp_path, "build:\n\ttrue\n", workflow) == expected

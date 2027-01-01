@@ -94,9 +94,10 @@ below.
   `uv run --locked` or the helper's `prepare` command. The reader follows
   literal Make goals through unconditional prerequisites. An `if:` that depends
   only on the matrix or the event name counts when some leg runs the step on a
-  pull request; any other condition reads as indeterminate. Non-blocking steps
-  and dynamic commands cannot establish coverage. A check on push alone leaves
-  pull requests unchecked.
+  pull request; any other condition, one holding `||`, or a comparison between
+  values of different types reads as indeterminate. A recipe that `.IGNORE`
+  covers does not count. Non-blocking steps and dynamic commands cannot
+  establish coverage. A check on push alone leaves pull requests unchecked.
 - **EN-001** (error, indeterminate): the envelope is not a
   `policy-input/uv-gate-baseline` document at schema version 1.
 

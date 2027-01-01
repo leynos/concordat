@@ -453,7 +453,33 @@ checks_via_make(command) if {
 	name in reached
 	some recipe in rule.recipes
 	not recipe.ignore_errors
+	not ignored_by_make(reached)
 	checks_lock(plain_command(expanded(recipe.text)))
+}
+
+# `.IGNORE` masks failures that a recipe's own `-` prefix does not show: every
+# recipe's when it has no prerequisites, else those of the targets it names. A
+# prerequisite that still names a variable cannot be compared, so it counts.
+ignore_rules := {rule |
+	some rule in input.makefile.rules
+	".IGNORE" in rule.targets
+}
+
+ignored_by_make(_) if {
+	some rule in ignore_rules
+	count(rule.prerequisites) == 0
+}
+
+ignored_by_make(reached) if {
+	some rule in ignore_rules
+	some target in rule.prerequisites
+	target in reached
+}
+
+ignored_by_make(_) if {
+	some rule in ignore_rules
+	some target in rule.prerequisites
+	contains(target, "$")
 }
 
 freshness_command(command) if checks_lock(command)
@@ -489,9 +515,18 @@ term(text, _) := sprintf("%v", [(parts[2] == "pull_request") == (parts[1] == "==
 	parts := regex.find_all_string_submatch_n(`^github\.event_name\s*(==|!=)\s*'([^']*)'$`, text, 1)[0]
 }
 
-term(text, leg) := sprintf("%v", [(sprintf("%v", [leg[parts[1]]]) == trim(parts[3], "'")) == (parts[2] == "==")]) if {
+# Values of different types are left unknown: GitHub converts them, and the
+# string "false" is not the Boolean false.
+term(text, leg) := sprintf("%v", [(leg[parts[1]] == literal(parts[3])) == (parts[2] == "==")]) if {
 	parts := regex.find_all_string_submatch_n(`^matrix\.([A-Za-z0-9_-]+)\s*(==|!=)\s*(true|false|'[^']*')$`, text, 1)[0]
+	type_name(leg[parts[1]]) == type_name(literal(parts[3]))
 }
+
+literal("true") := true
+
+literal("false") := false
+
+literal(text) := trim(text, "'") if startswith(text, "'")
 
 term(text, leg) := sprintf("%v", [leg[parts[2]] == (parts[1] == "")]) if {
 	parts := regex.find_all_string_submatch_n(`^(!?)\s*matrix\.([A-Za-z0-9_-]+)$`, text, 1)[0]
@@ -512,8 +547,13 @@ conjunction(terms) := "unknown" if {
 
 leg_state(conditions, leg) := conjunction({term(trim_space(part), leg) |
 	some condition in conditions
-	some part in split(expression(condition), "&&")
+	some part in conjuncts(expression(condition))
 })
+
+# `||` binds more loosely than `&&`, so an expression holding one is not split.
+conjuncts(text) := split(text, "&&") if not contains(text, "||")
+
+conjuncts(text) := [text] if contains(text, "||")
 
 step_state(job, step) := state if {
 	conditions := [object.get(job, "if", true), object.get(step, "if", true)]
@@ -531,6 +571,15 @@ any_leg(states) := "unknown" if {
 	states != {"false"}
 }
 
+# GitHub takes the step's directory, else the job's default, else the workflow's.
+effective_directory(workflow, job, step) := object.get(
+	step, "working-directory",
+	object.get(
+		job, ["defaults", "run", "working-directory"],
+		object.get(workflow, ["defaults", "run", "working-directory"], "."),
+	),
+)
+
 # Whether each pull-request step that would check the lock runs.
 freshness_states contains step_state(job, step) if {
 	some file in input.workflows
@@ -540,9 +589,7 @@ freshness_states contains step_state(job, step) if {
 	object.get(job, "continue-on-error", false) == false
 	some step in job.steps
 	object.get(step, "continue-on-error", false) == false
-	object.get(step, "working-directory", ".") in {".", "./"}
-	object.get(job, ["defaults", "run", "working-directory"], ".") in {".", "./"}
-	object.get(file.parsed, ["defaults", "run", "working-directory"], ".") in {".", "./"}
+	effective_directory(file.parsed, job, step) in {".", "./"}
 	freshness_command(plain_command(step.run))
 }
 
@@ -611,7 +658,7 @@ deny contains f if {
 	not maintenance_line(line)
 	some name, check in unsafe_checks
 	check.exempt == true
-	not regex.match(`^uv\s+lock\s+--check$`, trim_space(line.text))
+	not regex.match(`^[@+]*\s*uv\s+lock\s+--check$`, trim_space(line.text))
 	regex.match(check.pattern, line.text)
 	f := finding(
 		"UV-005", "noncompliant", makefile_path, line.line,
