@@ -154,6 +154,13 @@ def _otherwise(state: ShellState, words: list[str]) -> _Advance:
     return moved, (words[1:] or None) if _is_live(moved.branches) else None
 
 
+def _may_fall_through(state: ShellState, branch: Branch) -> bool:
+    """Return whether a forked `if` can finish without running any body."""
+    if branch.taken or branch.exhaustive:
+        return False
+    return any(uid == branch.uid for uid, _ in state.forks)
+
+
 def _close(state: ShellState, _words: list[str]) -> _Advance:
     """Leave an `if` at its `fi`, recording the path that takes no branch.
 
@@ -169,8 +176,7 @@ def _close(state: ShellState, _words: list[str]) -> _Advance:
     if not state.branches:
         return closed, None
     current = state.branches[-1]
-    forked = any(uid == current.uid for uid, _ in state.forks)
-    if not forked or current.taken or current.exhaustive:
+    if not _may_fall_through(state, current):
         return closed, None
     return closed._replace(forks=state.forks | {(current.uid, current.arm + 1)}), None
 

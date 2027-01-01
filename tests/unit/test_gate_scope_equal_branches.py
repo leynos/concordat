@@ -206,3 +206,25 @@ def test_the_root_manifest_of_a_virtual_workspace_is_kept(
         extra={"Cargo.toml": '[workspace]\nmembers = ["crates/*"]\n'},
     )
     assert build(tmp_path, files)["invocations"]
+
+
+def test_a_branch_in_an_excluded_crate_unplaces_the_other(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The set-aside arm selects no member, so the other arm may not run."""
+    files = workspace_files(
+        makefile=(
+            "test:\n\tif [ -f flag ]; then \\\n"
+            "\t  cargo test --manifest-path tools/probe/Cargo.toml; \\\n"
+            "\telse \\\n\t  cargo test --workspace; \\\n\tfi\n"
+        ),
+        extra={
+            "Cargo.toml": (
+                '[package]\nname = "app"\nversion = "0.1.0"\n\n'
+                '[workspace]\nmembers = ["crates/*"]\nexclude = ["tools"]\n'
+            ),
+            "tools/probe/Cargo.toml": '[package]\nname = "probe"\nversion = "0.1.0"\n',
+        },
+    )
+    invocations = build(tmp_path, files)["invocations"]
+    assert [i["resolved"] for i in invocations] == [False]
