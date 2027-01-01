@@ -1,0 +1,179 @@
+"""Read the workflow facts of the CI gate integrity rule.
+
+Two facts come from workflows and composite actions: the steps that run a gate
+target but cannot fail the run (or never run), and the `uses:` references to
+another repository that are not a full commit.
+
+The reading is deliberately narrow. A step counts as a gate step only when it
+calls `make` with a test, lint or typecheck goal, and only a literal
+`continue-on-error: true` or a constant-false `if` is reported. An expression
+the reader cannot settle is not reported.
+"""
+
+from __future__ import annotations
+
+import re
+import typing as typ
+
+from .gate_scope_workflow_model import is_never, logical_lines
+from .interrogate_invocation import command_words, lex_segments
+
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+
+    from .workflow_evidence import WorkflowFile
+
+GATE_GOAL: typ.Final = re.compile(r"^(?:test|lint|typecheck)(?:-[\w-]+)?$")
+_FULL_SHA: typ.Final = re.compile(r"^[0-9a-fA-F]{40}$")
+_LOCAL_PREFIXES: typ.Final = ("./", "docker://")
+
+
+class SoftStep(typ.TypedDict):
+    """A gate step or job whose failure cannot fail the run."""
+
+    path: str
+    job: str
+    step: str
+    reason: str
+
+
+class Unpinned(typ.TypedDict):
+    """A reference to another repository that is not a full commit."""
+
+    path: str
+    uses: str
+
+
+def run_commands(script: str) -> cabc.Iterator[list[str]]:
+    """Yield the words of each simple command in a `run` script.
+
+    Yields
+    ------
+    list[str]
+        A command's words, past any environment prefix.
+    """
+    for _number, line in logical_lines(script):
+        for segment in lex_segments(line) or []:
+            if words := command_words(segment):
+                yield words
+
+
+def make_goals(script: str) -> list[str]:
+    """Return the goals of each `make` command in a script.
+
+    A `make -C` call runs another Makefile, so its goals are left out.
+
+    Returns
+    -------
+    list[str]
+        The goals, in the order the script names them.
+    """
+    goals: list[str] = []
+    for words in run_commands(script):
+        if words[0] != "make":
+            continue
+        arguments = words[1:]
+        if any(word.startswith(("-C", "--directory")) for word in arguments):
+            continue
+        goals.extend(
+            word for word in arguments if not word.startswith("-") and "=" not in word
+        )
+    return goals
+
+
+def _jobs(workflow: WorkflowFile) -> cabc.Iterator[tuple[str, dict[str, object]]]:
+    """Yield each job of a workflow that is a mapping."""
+    parsed = workflow["parsed"]
+    jobs = parsed.get("jobs") if isinstance(parsed, dict) else None
+    if isinstance(jobs, dict):
+        for name, job in jobs.items():
+            if isinstance(job, dict):
+                yield str(name), job
+
+
+def _steps(holder: object) -> list[dict[str, object]]:
+    """Return the mapping steps of a job or a composite action's `runs`."""
+    steps = holder.get("steps") if isinstance(holder, dict) else None
+    return [s for s in steps if isinstance(s, dict)] if isinstance(steps, list) else []
+
+
+def _tolerates(holder: dict[str, object]) -> bool:
+    """Return whether `continue-on-error` is literally true."""
+    value = holder.get("continue-on-error")
+    return value is True or (isinstance(value, str) and value.strip() == "true")
+
+
+def _soft_reasons(job: dict[str, object], step: dict[str, object]) -> list[str]:
+    """Return why a step of a job cannot fail the run, or never runs."""
+    checks = (
+        (_tolerates(step), "the step sets continue-on-error"),
+        (_tolerates(job), "the job sets continue-on-error"),
+        (is_never(step.get("if")), "the step's `if` is constant false"),
+        (is_never(job.get("if")), "the job's `if` is constant false"),
+    )
+    return [reason for holds, reason in checks if holds]
+
+
+def soft_steps(workflows: list[WorkflowFile]) -> list[SoftStep]:
+    """Return every gate step whose failure cannot fail the run.
+
+    Returns
+    -------
+    list[SoftStep]
+        One entry per step and reason, in file order.
+    """
+    found: list[SoftStep] = []
+    for workflow in workflows:
+        for name, job in _jobs(workflow):
+            for position, step in enumerate(_steps(job), start=1):
+                run = step.get("run")
+                if not isinstance(run, str):
+                    continue
+                goals = [g for g in make_goals(run) if GATE_GOAL.match(g)]
+                if not goals:
+                    continue
+                label = f"step {position} (make {' '.join(goals)})"
+                found.extend(
+                    SoftStep(
+                        path=workflow["path"], job=name, step=label, reason=reason
+                    )
+                    for reason in _soft_reasons(job, step)
+                )
+    return found
+
+
+def _references(workflow: WorkflowFile) -> cabc.Iterator[object]:
+    """Yield every `uses` value of a workflow or composite action."""
+    for _name, job in _jobs(workflow):
+        yield job.get("uses")
+        for step in _steps(job):
+            yield step.get("uses")
+    parsed = workflow["parsed"]
+    runs = parsed.get("runs") if isinstance(parsed, dict) else None
+    for step in _steps(runs):
+        yield step.get("uses")
+
+
+def _is_unpinned(uses: str) -> bool:
+    """Return whether a reference to another repository is not a full commit."""
+    if uses.startswith(_LOCAL_PREFIXES):
+        return False
+    _, separator, ref = uses.rpartition("@")
+    return not separator or not _FULL_SHA.match(ref)
+
+
+def unpinned_references(files: list[WorkflowFile]) -> list[Unpinned]:
+    """Return each external `uses` that is not a full commit, once per file.
+
+    Returns
+    -------
+    list[Unpinned]
+        The references, in file order.
+    """
+    found: dict[tuple[str, str], Unpinned] = {}
+    for workflow in files:
+        for uses in _references(workflow):
+            if isinstance(uses, str) and _is_unpinned(uses.strip()):
+                key = (workflow["path"], uses.strip())
+                found[key] = Unpinned(path=key[0], uses=key[1])
+    return list(found.values())

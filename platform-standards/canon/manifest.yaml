@@ -465,6 +465,20 @@ artifacts:
     description: >
       Rule manifest for the Ubicloud runner toggle check.
     sha256: 094850ce83cfd912d534318155787395487069a7a4936c6dac0e1ed3f41eb799
+  - id: lint-rule-ci-gate-integrity
+    type: opa-policy
+    path: >-
+      platform-standards/canon/lint-rules/ci-gate-integrity/policy/ci_gate_integrity.rego
+    description: >-
+      Sensor reporting gates that cannot fail: tolerated gate steps, unpinned
+      actions, doctests nothing runs and recipes that discard a status.
+    sha256: 14e0e2fb9ac3ef961fedea0da831239004f2aa46a917427bb34c03f6e16d3d47
+  - id: lint-rule-ci-gate-integrity-manifest
+    type: lint-config
+    path: platform-standards/canon/lint-rules/ci-gate-integrity/rule.yaml
+    description: >-
+      Rule package manifest for the CI gate integrity audit.
+    sha256: 1b18bab17ffdd3636aa8e98ff22b63902185a280a1422ee4d6dcd29f496b060e
   - id: lint-rule-pr-run-cancellation
     type: opa-policy
     path: >-

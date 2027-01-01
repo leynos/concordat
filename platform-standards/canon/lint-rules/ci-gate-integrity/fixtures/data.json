@@ -1,0 +1,106 @@
+{
+  "fixtures": {
+    "clean": {
+      "kind": "policy-input/ci-gate-integrity",
+      "masked": [],
+      "problems": [],
+      "repository": {
+        "name": "leynos/example"
+      },
+      "schema_version": 1,
+      "soft_steps": [],
+      "unpinned": [],
+      "unrun_doctests": []
+    },
+    "doctests": {
+      "kind": "policy-input/ci-gate-integrity",
+      "masked": [],
+      "problems": [],
+      "repository": {
+        "name": "leynos/example"
+      },
+      "schema_version": 1,
+      "soft_steps": [],
+      "unpinned": [],
+      "unrun_doctests": [
+        {
+          "line": 7,
+          "manifest": "Cargo.toml",
+          "path": "src/lib.rs"
+        }
+      ]
+    },
+    "foreign": {
+      "kind": "policy-input/other",
+      "schema_version": 1
+    },
+    "masked": {
+      "kind": "policy-input/ci-gate-integrity",
+      "masked": [
+        {
+          "how": "`|| true` discards the exit status",
+          "line": 12,
+          "target": "lint"
+        }
+      ],
+      "problems": [],
+      "repository": {
+        "name": "leynos/example"
+      },
+      "schema_version": 1,
+      "soft_steps": [],
+      "unpinned": [],
+      "unrun_doctests": []
+    },
+    "soft_step": {
+      "kind": "policy-input/ci-gate-integrity",
+      "masked": [],
+      "problems": [],
+      "repository": {
+        "name": "leynos/example"
+      },
+      "schema_version": 1,
+      "soft_steps": [
+        {
+          "job": "lint-test",
+          "path": ".github/workflows/ci.yml",
+          "reason": "the step sets continue-on-error",
+          "step": "step 3 (make test)"
+        }
+      ],
+      "unpinned": [],
+      "unrun_doctests": []
+    },
+    "unpinned": {
+      "kind": "policy-input/ci-gate-integrity",
+      "masked": [],
+      "problems": [],
+      "repository": {
+        "name": "leynos/example"
+      },
+      "schema_version": 1,
+      "soft_steps": [],
+      "unpinned": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "uses": "actions/checkout@v4"
+        }
+      ],
+      "unrun_doctests": []
+    },
+    "unread": {
+      "kind": "policy-input/ci-gate-integrity",
+      "masked": [],
+      "problems": [
+        "Makefile did not parse completely"
+      ],
+      "repository": {
+        "name": "leynos/example"
+      },
+      "schema_version": 1,
+      "soft_steps": [],
+      "unpinned": [],
+      "unrun_doctests": []
+    }
+  }
+}
