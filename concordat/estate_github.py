@@ -25,6 +25,7 @@ from .estate_errors import (
     GitHubRepositoryCreationAuthenticationError,
     MissingGitHubTokenError,
     RepositoryCreationPermissionError,
+    RepositoryUnreachableError,
 )
 
 if typ.TYPE_CHECKING:
@@ -121,3 +122,46 @@ def _create_personal_repository(
         client.create_repository(name, **_REPOSITORY_OPTIONS)
     except _REJECTED as error:
         raise GitHubRepositoryAuthenticationError from error
+
+
+type ClientFactory = typ.Callable[[str | None], github3.GitHub]
+
+
+class RepositoryGateway:
+    """Reuse a lazy GitHub connection within one provisioning request."""
+
+    def __init__(self, token: str | None, factory: ClientFactory | None = None) -> None:
+        """Defer authentication until the remote actually needs GitHub."""
+        self._token = token
+        self._factory = factory
+        self._client: github3.GitHub | None = None
+
+    def _connection(self) -> github3.GitHub:
+        """Return the authenticated connection, creating it on first use."""
+        self.authenticate()
+        if self._client is None:
+            raise GitHubClientInitializationError
+        return self._client
+
+    def authenticate(self) -> None:
+        """Validate credentials before asking the operator to confirm."""
+        if self._client is None:
+            self._client = _build_client(self._token, self._factory)
+            self._token = None
+            self._factory = None
+
+    def exists(self, repo_url: str, owner: str, name: str) -> bool:
+        """Translate a missing repository and distinguish rejected calls."""
+        client = self._connection()
+        try:
+            return bool(client.repository(owner, name))
+        except github3_exceptions.NotFoundError:
+            return False
+        except _REJECTED as error:
+            raise GitHubAuthenticationError from error
+        except github3_exceptions.GitHubException as error:
+            raise RepositoryUnreachableError(repo_url) from error
+
+    def create(self, owner: str, name: str) -> None:
+        """Provision the approved private repository."""
+        _create_repository(self._connection(), owner, name)

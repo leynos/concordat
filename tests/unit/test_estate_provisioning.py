@@ -16,7 +16,7 @@ import typing as typ
 import pytest
 from github3 import exceptions as github3_exceptions
 
-from concordat import estate_repository
+from concordat import estate_github, estate_repository
 from concordat.errors import ConcordatError
 from concordat.estate import (
     MissingGitHubOwnerError,
@@ -50,7 +50,7 @@ def init_estate_error_setup(
 
     fake_client = mocker.Mock()
     fake_client.repository.return_value = None
-    mocker.patch.object(estate_repository, "_build_client", return_value=fake_client)
+    mocker.patch.object(estate_github, "_build_client", return_value=fake_client)
     return config_path, fake_client
 
 
@@ -145,7 +145,7 @@ def test_init_estate_rejects_non_empty_remote_without_building_a_client(
     """
     config_path = tmp_path / "config.yaml"
     mock_remote_probe(reachable=True, exists=True, empty=False)
-    build_client = mocker.patch.object(estate_repository, "_build_client")
+    build_client = mocker.patch.object(estate_github, "_build_client")
 
     with pytest.raises(NonEmptyRepositoryError):
         init_estate(
@@ -172,7 +172,7 @@ def test_init_estate_raises_when_remote_is_inaccessible(
 
     fake_client = mocker.Mock()
     fake_client.repository.return_value = object()
-    mocker.patch.object(estate_repository, "_build_client", return_value=fake_client)
+    mocker.patch.object(estate_github, "_build_client", return_value=fake_client)
 
     with pytest.raises(RepositoryInaccessibleError):
         init_estate(
@@ -198,9 +198,9 @@ def test_init_estate_creates_repository_when_remote_unreachable_and_missing(
     fake_client.repository.return_value = None
     fake_org = mocker.Mock()
     fake_client.organization.return_value = fake_org
-    mocker.patch.object(estate_repository, "_build_client", return_value=fake_client)
+    mocker.patch.object(estate_github, "_build_client", return_value=fake_client)
 
-    create_repo = mocker.patch.object(estate_repository, "_create_repository")
+    create_repo = mocker.patch.object(estate_github, "_create_repository")
     confirm = mocker.Mock(return_value=True)
 
     record = init_estate(

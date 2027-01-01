@@ -12,7 +12,7 @@ import pytest
 
 import concordat.persistence.gitops as gitops
 import concordat.persistence.models as persistence_models
-from concordat import estate_execution, estate_repository
+from concordat import estate_execution, estate_github, estate_repository
 from concordat.estate import EstateRecord, RemoteProbe
 
 if typ.TYPE_CHECKING:
@@ -70,7 +70,7 @@ def fake_github_client(mocker: pytest_mock.MockFixture) -> mock.Mock:
     client = mocker.Mock()
     client.repository.return_value = None
     client.organization.return_value = mocker.Mock()
-    mocker.patch.object(estate_repository, "_build_client", return_value=client)
+    mocker.patch.object(estate_github, "_build_client", return_value=client)
     return client
 
 

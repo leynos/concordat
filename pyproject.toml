@@ -81,6 +81,11 @@ type = "method"
 full_name = "scripts.parabellum_report._RuleTally.severity"
 reason = "Called by _rule_rows in the same module; Skylos records the call as a module-level `tally.severity` and so finds no reference to the method itself."
 
+[[tool.skylos.dead_code.entrypoints]]
+type = "method"
+full_name = "concordat.estate_github.RepositoryGateway.exists"
+reason = "Called through the RepositoryAccess protocol by _plan_unreachable_repository in estate_repository, which Skylos cannot resolve to the implementation."
+
 [tool.ruff.lint]
 select = [
     "F",        # Pyflakes rules

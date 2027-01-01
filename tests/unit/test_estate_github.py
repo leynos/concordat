@@ -15,7 +15,7 @@ from github3 import exceptions as github3_exceptions
 
 from concordat import estate, estate_github
 from concordat.errors import ConcordatError
-from concordat.estate_repository import _build_client
+from concordat.estate_github import _build_client
 
 if typ.TYPE_CHECKING:
     import github3

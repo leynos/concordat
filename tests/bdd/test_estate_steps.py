@@ -16,7 +16,7 @@ from betamax import Betamax
 from pytest_bdd import given, scenarios, then, when
 from ruamel.yaml import YAML
 
-from concordat import cli, estate_repository
+from concordat import cli, estate_github, estate_repository
 from concordat.errors import ConcordatError
 from concordat.estate import EstateRecord, RemoteProbe, list_estates, register_estate
 
@@ -169,7 +169,7 @@ def given_betamax_cassette(
 
     fake_client = FakeGithubClient()
     monkeypatch.setattr(
-        estate_repository,
+        estate_github,
         "_build_client",
         lambda token, client_factory=None: fake_client,
     )
