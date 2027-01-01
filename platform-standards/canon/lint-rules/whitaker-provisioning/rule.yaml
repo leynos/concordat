@@ -16,7 +16,7 @@ description: >-
   certification cannot be read is indeterminate, not noncompliant. QG-003, a
   pin on the lint suite, is superseded. Whitaker itself is exempt as the
   producer. Audit-only: this rule declares no mutations.
-version: 0.2.0
+version: 0.2.1
 sensor:
   type: conftest
   input: policy-input/whitaker-provisioning

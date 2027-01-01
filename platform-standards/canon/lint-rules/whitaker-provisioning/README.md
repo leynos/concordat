@@ -92,7 +92,9 @@ message says which of the following it is.
     or step that also names a Whitaker tool or `leynos/whitaker`. The clause
     reads the whole script, because a release-asset installer names the asset
     in one line and fetches it in another; ortho-config #492's script, which
-    fetches with `gh api` and never writes a download URL, is a fixture;
+    fetches with `gh api` and never writes a download URL, is a fixture. In
+    Python probes a list of executable names beginning with `curl` and `wget`
+    is treated as inventory. A separate invocation still counts.
   - another action handed a Whitaker tool as an input, such as
     `taiki-e/install-action` or shared-actions `install-tool` with
     `tool: cargo-dylint`.

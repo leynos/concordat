@@ -212,13 +212,24 @@ deny contains f if {
 	f := finding("QG-002", "noncompliant", path, refusal(path, how))
 }
 
+# A capability probe lists executors to deny, often next to a fake installer.
+# Remove only an inventory of bare executable names containing both clients.
+# Command arguments, URLs and separate calls remain visible to the route check.
+executor_list := `[\[(]\s*["']curl["']\s*,\s*["']wget["'](?:\s*,\s*["'][A-Za-z0-9_.-]+["'])+\s*,?\s*[\])]`
+
+script_commands(script) := regex.replace(script.text, executor_list, "") if {
+	endswith(script.path, ".py")
+}
+
+else := script.text
+
 deny contains f if {
 	envelope_ok
 	not is_producer
 	some script in input.scripts
 	audited(script.path)
 	is_string(script.text)
-	how := route(script.text)
+	how := route(script_commands(script))
 	f := finding("QG-002", "noncompliant", script.path, refusal(script.path, how))
 }
 
