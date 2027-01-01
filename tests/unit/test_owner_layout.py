@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import multiprocessing
 import typing as typ
 
 import pytest
+from ruamel.yaml import YAML
 
 from concordat import estate, estate_cache, estate_config, xdg
 from concordat.estate import EstateRecord
@@ -12,6 +14,7 @@ from concordat.estate_cache import EstateCacheError
 
 if typ.TYPE_CHECKING:
     import pathlib
+    from multiprocessing.synchronize import Barrier
 
 LEGACY_CONFIG = """\
 estate:
@@ -379,3 +382,79 @@ class TestOwnerNamespacedCache:
         )
         with pytest.raises(EstateCacheError, match="owner"):
             estate_cache.cache_destination(record)
+
+
+def test_interrupted_owner_write_keeps_the_headline(
+    xdg_env: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failure during serialization leaves the old bytes in place."""
+    xdg.set_active_owner("first")
+    path = xdg.headline_config_path()
+    before = path.read_bytes()
+
+    def interrupt(*_args: object, **_kwargs: object) -> typ.NoReturn:
+        """Fail after opening the output stream."""
+        message = "interrupted"
+        raise OSError(message)
+
+    monkeypatch.setattr(YAML, "dump", interrupt)
+    with pytest.raises(OSError, match="interrupted"):
+        xdg.set_active_owner("second")
+    assert path.read_bytes() == before
+    assert not list(path.parent.glob("*.tmp"))
+
+
+def _update_settings(action: str, owner: str, barrier: Barrier) -> None:
+    """Start both writers at the same point in separate interpreters."""
+    barrier.wait(timeout=30)
+    if action == "migrate":
+        estate.migrate_legacy_config()
+    elif action == "owner":
+        xdg.set_active_owner(owner)
+    else:
+        estate.register_estate(
+            EstateRecord(alias=owner, repo_url=f"git@github.com:org/{owner}.git")
+        )
+
+
+def _race_writers(action: str) -> None:
+    """Synchronize two independent processes and reap both on failure."""
+    context = multiprocessing.get_context("spawn")
+    barrier = context.Barrier(2)
+    writers = [
+        context.Process(target=_update_settings, args=(action, name, barrier))
+        for name in ("first", "second")
+    ]
+    try:
+        for writer in writers:
+            writer.start()
+        for writer in writers:
+            writer.join(timeout=45)
+            assert writer.exitcode == 0
+    finally:
+        for writer in writers:
+            if writer.is_alive():
+                writer.kill()
+                writer.join()
+
+
+@pytest.mark.parametrize("action", ["migrate", "owner", "register"])
+def test_concurrent_settings_writers(xdg_env: dict[str, str], action: str) -> None:
+    """Concurrent commands retain all estate aliases and unrelated keys."""
+    path = xdg.headline_config_path()
+    path.parent.mkdir(parents=True)
+    path.write_text("custom: retained\n" + LEGACY_CONFIG, encoding="utf-8")
+    _race_writers(action)
+    assert "custom: retained" in path.read_text(encoding="utf-8")
+    if action == "migrate":
+        assert xdg.get_active_owner() == "leynos"
+        assert "estates:" not in path.read_text(encoding="utf-8")
+        assert [entry.alias for entry in estate.list_estates()] == ["prod"]
+    elif action == "owner":
+        assert xdg.get_active_owner() in {"first", "second"}
+    else:
+        assert {entry.alias for entry in estate.list_estates()} == {
+            "prod",
+            "first",
+            "second",
+        }
