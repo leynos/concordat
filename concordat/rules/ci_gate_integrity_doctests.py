@@ -37,12 +37,19 @@ _SELECTORS: typ.Final = frozenset({
     "--all-targets",
 })
 _CARGO: typ.Final = re.compile(r"(?:^|/)cargo$|\$[({]CARGO[)}]|\$\{?CARGO\b")
+_SCRIPT: typ.Final = re.compile(r"[\w./-]+\.(?:sh|bash|py)\b")
+# A script that puts `test` or `--doc` just after `cargo`, as a shell line or
+# an argument list does.
+_CARGO_TEST: typ.Final = re.compile(
+    r"\bcargo\b[^\n]{0,60}?(?:\btest\b|--doc)", re.IGNORECASE
+)
 _DOC_FLAGS: typ.Final = re.compile(r"(?<![\w-])--(?:doc|doctests)(?![\w-])")
 
 
 def _tests_unnarrowed(arguments: list[str]) -> bool:
     """Return whether a `cargo` command is a test run with no target selector."""
-    if not {"test", "t"} & set(arguments) or {"nextest", "llvm-cov"} & set(arguments):
+    words = set(arguments)
+    if not words & {"test", "t"} or words & {"nextest", "llvm-cov", "--no-run"}:
         return False
     return not _SELECTORS & {word.split("=")[0] for word in arguments}
 
@@ -79,7 +86,11 @@ def _recipe_readings(facts: MakefileFacts) -> cabc.Iterator[str]:
     for rule in report["rules"]:
         for recipe in rule["recipes"]:
             text = re.sub(r"\\\n\s*", " ", recipe["text"])
-            yield from (reading.text for reading in expand_readings(text, values))
+            # Make's `@`, `-` and `+` prefixes are not part of the command.
+            yield from (
+                reading.text.lstrip("@+- \t")
+                for reading in expand_readings(text, values)
+            )
 
 
 def _says_doctests(makefile: pathlib.Path, facts: MakefileFacts) -> bool:
@@ -121,3 +132,40 @@ def any_script_runs_doctests(scripts: cabc.Iterable[str]) -> bool:
         Whether one can.
     """
     return any(map(script_runs_doctests, scripts))
+
+
+def _cargo_script(checkout: pathlib.Path, name: str) -> bool:
+    """Return whether the checkout's script of this name may run `cargo test`.
+
+    A Python test of the scripts is not one: it only names the command.
+
+    Returns
+    -------
+    bool
+        Whether it does.
+    """
+    path = checkout / name.removeprefix("./").lstrip("/")
+    if not path.is_file() or not path.resolve().is_relative_to(checkout.resolve()):
+        return False
+    if path.suffix == ".py" and path.name.startswith("test_"):
+        return False
+    text = path.read_text(encoding="utf-8", errors="replace")
+    return _CARGO_TEST.search(without_comments(text)) is not None
+
+
+def calls_a_cargo_script(checkout: pathlib.Path, texts: cabc.Iterable[str]) -> bool:
+    """Return whether any text calls a script here that may run `cargo test`.
+
+    The script is not interpreted, so what it runs is unknown, and unknown
+    counts as running doctests.
+
+    Returns
+    -------
+    bool
+        Whether one does.
+    """
+    return any(
+        _cargo_script(checkout, name)
+        for text in texts
+        for name in _SCRIPT.findall(without_comments(text))
+    )

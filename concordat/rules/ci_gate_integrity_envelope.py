@@ -12,6 +12,7 @@ import typing as typ
 from .ci_gate_integrity_crates import Doctests, library_doctests
 from .ci_gate_integrity_doctests import (
     any_script_runs_doctests,
+    calls_a_cargo_script,
     makefile_runs_doctests,
 )
 from .ci_gate_integrity_make import Masked, masked_recipes
@@ -71,11 +72,9 @@ def _asks(step: dict[str, object]) -> bool:
     return value is not None and str(value).strip().lower() != "false"
 
 
-def _workflows_run_doctests(files: list[WorkflowFile]) -> bool:
-    """Return whether a workflow or composite action can run doctests."""
-    steps = [step for workflow in files for step in steps_of(workflow)]
-    scripts = (run for step in steps if isinstance(run := step.get("run"), str))
-    return any(map(_asks, steps)) or any_script_runs_doctests(scripts)
+def _run_scripts(steps: list[dict[str, object]]) -> list[str]:
+    """Return the `run` script of each step that has one."""
+    return [run for step in steps if isinstance(run := step.get("run"), str)]
 
 
 def _owned_file(checkout: pathlib.Path, root: pathlib.Path, name: str) -> bool:
@@ -87,48 +86,64 @@ def _owned_file(checkout: pathlib.Path, root: pathlib.Path, name: str) -> bool:
 class _Gate(typ.TypedDict):
     """What the root Makefile and Netsukefile show."""
 
-    readable: bool
+    texts: list[str]
     runs_doctests: bool
     masked: list[Masked]
     problems: list[str]
+
+
+def _read_netsukefile(path: pathlib.Path, gate: _Gate) -> None:
+    """Add what a Netsukefile shows; one that cannot be read settles nothing."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        gate["problems"].append("Netsukefile: not read, it is not UTF-8")
+        gate["runs_doctests"] = True
+        text = ""
+    gate["texts"].append(text)
+    gate["runs_doctests"] |= any_script_runs_doctests([text])
 
 
 def _read_gate(
     checkout: pathlib.Path, root: pathlib.Path, inspect: MakefileInspector
 ) -> _Gate:
     """Read the root Makefile and Netsukefile, whichever the checkout has."""
-    gate = _Gate(readable=False, runs_doctests=False, masked=[], problems=[])
+    gate = _Gate(texts=[], runs_doctests=False, masked=[], problems=[])
     if _owned_file(checkout, root, "Netsukefile"):
-        text = (checkout / "Netsukefile").read_text("utf-8", errors="replace")
-        gate["readable"] = True
-        gate["runs_doctests"] = any_script_runs_doctests([text])
+        _read_netsukefile(checkout / "Netsukefile", gate)
     if _owned_file(checkout, root, "Makefile"):
         makefile = checkout / "Makefile"
         found = masked_recipes(makefile, inspect=inspect)
-        gate["readable"] = True
-        gate["masked"], gate["problems"] = found["masked"], found["problems"]
-        gate["runs_doctests"] = gate["runs_doctests"] or makefile_runs_doctests(
-            makefile, inspect(makefile)
-        )
+        gate["texts"].append(makefile.read_text(encoding="utf-8", errors="replace"))
+        gate["masked"] = found["masked"]
+        gate["problems"] += found["problems"]
+        gate["runs_doctests"] |= makefile_runs_doctests(makefile, inspect(makefile))
     return gate
 
 
 def _unrun_doctests(
     checkout: pathlib.Path, files: list[WorkflowFile], gate: _Gate
 ) -> tuple[list[Doctests], list[str]]:
-    """Return the doctests nothing runs, or why that cannot be said.
+    """Return the doctests nothing runs, and what could not be settled.
 
     Returns
     -------
     tuple[list[Doctests], list[str]]
         The unrun doctests, and a sentence for each crate left unchecked.
     """
-    if gate["runs_doctests"] or _workflows_run_doctests(files):
+    steps = [step for workflow in files for step in steps_of(workflow)]
+    runs = _run_scripts(steps)
+    if (
+        gate["runs_doctests"]
+        or any(map(_asks, steps))
+        or any_script_runs_doctests(runs)
+        or calls_a_cargo_script(checkout, [*gate["texts"], *runs])
+    ):
         return [], []
-    unrun = library_doctests(checkout)
-    if gate["readable"]:
-        return unrun, []
-    return [], [
+    unrun, unread = library_doctests(checkout)
+    if gate["texts"]:
+        return unrun, unread
+    return [], unread + [
         f"no Makefile or Netsukefile, so whether the doctests of "
         f"{entry['manifest']} run is not known"
         for entry in unrun

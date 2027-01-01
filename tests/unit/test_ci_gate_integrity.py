@@ -12,6 +12,7 @@ from concordat.rules.ci_gate_integrity_envelope import (
     build_ci_gate_integrity_envelope,
 )
 from concordat.rules.ci_gate_integrity_make import masked_recipes
+from concordat.rules.ci_gate_integrity_workflows import make_goals
 from concordat.rules.makefile_facts import inspect_makefile
 
 if typ.TYPE_CHECKING:
@@ -118,6 +119,7 @@ def test_external_references_need_a_full_commit(tmp_path: pathlib.Path) -> None:
         ),
         pytest.param("\truff check && ty check\n", False, id="chained"),
         pytest.param("\techo ruff || true\n", False, id="tool-as-argument"),
+        pytest.param("\truff --version || true\n", False, id="version-probe"),
         pytest.param("\trm -f build/ruff || true\n", False, id="tool-as-path"),
         pytest.param(
             "\tpython3 gate.py run -- ruff check || true\n", True, id="launched"
@@ -243,3 +245,107 @@ def test_unrun_doctests(
 
     found = [entry["manifest"] for entry in envelope["unrun_doctests"]]
     assert found == (["Cargo.toml"] if reported else []), found
+
+
+@pytest.mark.parametrize(
+    ("files", "unrun", "unchecked"),
+    [
+        pytest.param({"Makefile": "test:\n\t@cargo test\n"}, 0, 0, id="prefix"),
+        pytest.param({"Makefile": "test:\n\tcargo test --no-run\n"}, 1, 0, id="no-run"),
+        pytest.param(
+            {
+                "Makefile": "test:\n\t./scripts/test.sh\n",
+                "scripts/test.sh": "cargo test\n",
+            },
+            0,
+            0,
+            id="cargo-script",
+        ),
+        pytest.param(
+            {
+                "Makefile": "test:\n\tcargo nextest run\n",
+                "src/odd.rs": b"\xff",
+            },
+            0,
+            1,
+            id="unreadable-source",
+        ),
+        pytest.param({"Netsukefile": b"\xff"}, 0, 1, id="unreadable-netsukefile"),
+    ],
+)
+def test_doctests_are_claimed_only_when_everything_was_read(
+    tmp_path: pathlib.Path,
+    files: dict[str, str | bytes],
+    unrun: int,
+    unchecked: int,
+) -> None:
+    """A finding needs every relevant file read, and prefixes are not commands."""
+    checkout = _write(
+        tmp_path,
+        {
+            "Cargo.toml": "[package]\nname = 'demo'\n",
+            # Sorts after `odd.rs`, so the unreadable source is met first.
+            "src/lib.rs": "pub mod z;\n",
+            "src/z.rs": "//! ```\n//! demo();\n//! ```\n",
+        },
+    )
+    for name, content in files.items():
+        path = checkout / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content.encode() if isinstance(content, str) else content)
+    envelope = build_ci_gate_integrity_envelope(checkout)
+    assert len(envelope["unrun_doctests"]) == unrun, envelope
+    assert len(envelope["problems"]) == unchecked, envelope
+
+
+@pytest.mark.parametrize(
+    "makefile",
+    [
+        pytest.param(
+            "STRICT := -ec\n.SHELLFLAGS := $(STRICT)\nlint:\n\truff check; echo\n",
+            id="errexit-by-reference",
+        ),
+        pytest.param(
+            ".ONESHELL:\nlint:\n\truff check\n\t# done\n", id="trailing-comment"
+        ),
+    ],
+)
+def test_a_status_that_is_kept_is_not_reported(
+    tmp_path: pathlib.Path, makefile: str
+) -> None:
+    """The flags are expanded, and a comment is not the last command."""
+    checkout = _write(tmp_path, {"Makefile": makefile})
+    found = masked_recipes(checkout / "Makefile", inspect=inspect_makefile)
+    assert not found["masked"], found
+
+
+@pytest.mark.parametrize(
+    ("command", "goals"),
+    [
+        pytest.param("make test", ["test"], id="goal"),
+        pytest.param("make -f test", [], id="another-makefile"),
+        pytest.param("make -I test lint", ["lint"], id="option-value"),
+    ],
+)
+def test_an_option_value_is_not_a_goal(command: str, goals: list[str]) -> None:
+    """Only what `make` would build counts as a gate goal."""
+    assert make_goals(command) == goals
+
+
+def test_a_library_outside_the_checkout_is_not_checked(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A `[lib] path` that leaves the checkout is reported, not walked."""
+    _write(tmp_path, {"outside/lib.rs": "//! ```\n//! demo();\n//! ```\n"})
+    checkout = _write(
+        tmp_path / "repo",
+        {
+            "Cargo.toml": (
+                "[package]\nname = 'demo'\n[lib]\npath = '../outside/lib.rs'\n"
+            ),
+            "Makefile": "test:\n\tcargo nextest run\n",
+        },
+    )
+    envelope = build_ci_gate_integrity_envelope(checkout)
+    assert not envelope["unrun_doctests"], envelope
+    assert len(envelope["problems"]) == 1, envelope

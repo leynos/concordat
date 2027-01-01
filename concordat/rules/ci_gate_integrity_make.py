@@ -68,7 +68,7 @@ _COMPOUND: typ.Final = re.compile(
     r"(?:^|[;&|({]\s*)(?:if|for|while|until|case)\s|\$\$\?|\bexit\b|"
     r"\bset\s+-\w*e|\btrap\b|\bstatus=|\brc="
 )
-_PROBE: typ.Final = re.compile(r"\b(?:command\s+-v|which|--version)\b")
+_PROBE: typ.Final = re.compile(r"\b(?:command\s+-v|which)\b|(?<![\w-])--version\b")
 
 
 class Masked(typ.TypedDict):
@@ -169,6 +169,8 @@ def _line_faults(
 
 def _oneshell_fault(lines: list[str]) -> bool:
     """Return whether a one-shell recipe without `-e` loses an earlier status."""
+    # A comment line is not the command whose status the recipe ends with.
+    lines = [line for line in lines if line and not line.startswith("#")]
     if any(map(_COMPOUND.search, lines)):
         return False
     return any(map(_runs_tool, lines[:-1]))
@@ -201,12 +203,19 @@ def _ignores_a_gate(rule: cabc.Mapping[str, typ.Any], reached: set[str]) -> bool
     return not ignored or bool(ignored & reached)
 
 
-def _stops_early(variables: cabc.Iterable[cabc.Mapping[str, object]]) -> bool:
-    """Return whether any assignment of `.SHELLFLAGS` asks for errexit."""
-    return any(
-        _ERREXIT.search(str(variable.get("raw_value", "")))
+def _stops_early(
+    variables: cabc.Iterable[cabc.Mapping[str, object]],
+    values: cabc.Mapping[str, str],
+) -> bool:
+    """Return whether `.SHELLFLAGS` asks for errexit, or may do."""
+    flags = (
+        expand(str(variable.get("raw_value", "")), values)
         for variable in variables
         if variable.get("name") == ".SHELLFLAGS"
+    )
+    # Unsettled flags could hold `-e`, so nothing is claimed about them.
+    return any(
+        not flag.is_resolved or _ERREXIT.search(flag.text) is not None for flag in flags
     )
 
 
@@ -246,7 +255,7 @@ def masked_recipes(makefile: pathlib.Path, *, inspect: MakefileInspector) -> Mak
     shell = _Shell(
         values=values,
         is_oneshell=shell_mode(index.keys(), values) is ShellMode.ONE_SHELL,
-        stops_early=_stops_early(report["variables"]),
+        stops_early=_stops_early(report["variables"], values),
     )
     masked: list[Masked] = []
     for rule in report["rules"]:

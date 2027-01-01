@@ -26,6 +26,9 @@ if typ.TYPE_CHECKING:
 
 GATE_GOAL: typ.Final = re.compile(r"^(?:test|lint|typecheck)(?:-[\w-]+)?$")
 _FULL_SHA: typ.Final = re.compile(r"^[0-9a-fA-F]{40}$")
+# After these, `make` runs another Makefile; after those, a word is not a goal.
+_ELSEWHERE: typ.Final = ("-C", "--directory", "-f", "--file", "--makefile")
+_TAKES_VALUE: typ.Final = frozenset({"-I", "-o", "-W"})
 _LOCAL_PREFIXES: typ.Final = ("./", "docker://")
 _FIRST_PARTY: typ.Final = ("actions/", "github/", "leynos/")
 
@@ -61,27 +64,34 @@ def run_commands(script: str) -> cabc.Iterator[list[str]]:
                 yield words
 
 
+def _goals(arguments: list[str]) -> list[str]:
+    """Return the goals among a `make` command's arguments."""
+    if any(word.startswith(_ELSEWHERE) for word in arguments):
+        return []
+    return [
+        word
+        for previous, word in zip(["", *arguments], arguments, strict=False)
+        if previous not in _TAKES_VALUE and not word.startswith("-") and "=" not in word
+    ]
+
+
 def make_goals(script: str) -> list[str]:
     """Return the goals of each `make` command in a script.
 
-    A `make -C` call runs another Makefile, so its goals are left out.
+    A `make -C` or `make -f` call runs another Makefile, so its goals are left
+    out.
 
     Returns
     -------
     list[str]
         The goals, in the order the script names them.
     """
-    goals: list[str] = []
-    for words in run_commands(script):
-        if words[0] != "make":
-            continue
-        arguments = words[1:]
-        if any(word.startswith(("-C", "--directory")) for word in arguments):
-            continue
-        goals.extend(
-            word for word in arguments if not word.startswith("-") and "=" not in word
-        )
-    return goals
+    return [
+        goal
+        for words in run_commands(script)
+        if words[0] == "make"
+        for goal in _goals(words[1:])
+    ]
 
 
 def _jobs(workflow: WorkflowFile) -> cabc.Iterator[tuple[str, dict[str, object]]]:

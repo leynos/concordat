@@ -1,6 +1,7 @@
 """Find the library crates of a checkout that hold compiled doctests.
 
-Only `///` and `//!` line comments are read, not block comments.
+Only `///` and `//!` line comments are read, not block comments. A manifest or
+source that cannot be read is reported, never read as holding no doctest.
 """
 
 from __future__ import annotations
@@ -101,26 +102,47 @@ def _owned_files(top: pathlib.Path) -> cabc.Iterator[pathlib.Path]:
 
 
 def _library_table(manifest: pathlib.Path) -> dict[str, object] | None:
-    """Return a package manifest's `[lib]` table, empty when it has none."""
-    try:
-        table = tomllib.loads(manifest.read_text(encoding="utf-8"))
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError):
-        return None
+    """Return a package manifest's `[lib]` table, empty when it has none.
+
+    Returns
+    -------
+    dict[str, object] | None
+        The table, or ``None`` for a manifest that names no package.
+    """
+    table = tomllib.loads(manifest.read_text(encoding="utf-8"))
     if "package" not in table:
         return None
     lib = table.get("lib")
     return lib if isinstance(lib, dict) else {}
 
 
-def _library_source(manifest: pathlib.Path) -> pathlib.Path | None:
-    """Return the directory of a manifest's library whose doctests are on."""
+def _library_source(
+    checkout: pathlib.Path, manifest: pathlib.Path
+) -> pathlib.Path | None:
+    """Return the directory of a manifest's library whose doctests are on.
+
+    Returns
+    -------
+    pathlib.Path | None
+        The directory of the library root, or ``None`` if there is none to read.
+
+    Raises
+    ------
+    ValueError
+        The manifest cannot be read, or names a library outside the checkout.
+    """
     lib = _library_table(manifest)
     if lib is None or lib.get("doctest") is False:
         return None
     declared = lib.get("path")
     relative = declared if isinstance(declared, str) else "src/lib.rs"
     root = manifest.parent / relative
-    return root.parent if root.is_file() else None
+    if not root.is_file():
+        return None
+    if not root.resolve().is_relative_to(checkout.resolve()):
+        message = "its library is outside the checkout"
+        raise ValueError(message)
+    return root.parent
 
 
 def _is_library_source(source: pathlib.Path, path: pathlib.Path) -> bool:
@@ -135,7 +157,7 @@ def _crate_doctest(source: pathlib.Path) -> tuple[pathlib.Path, int] | None:
     for path in _owned_files(source):
         if not _is_library_source(source, path):
             continue
-        if line := first_doctest(path.read_text("utf-8", errors="replace")):
+        if line := first_doctest(path.read_text(encoding="utf-8")):
             return path, line
     return None
 
@@ -144,26 +166,39 @@ def _manifest_doctest(
     checkout: pathlib.Path, manifest: pathlib.Path
 ) -> Doctests | None:
     """Return one manifest's first doctest, or ``None`` if it has none."""
-    source = _library_source(manifest)
+    source = _library_source(checkout, manifest)
     doctest = None if source is None else _crate_doctest(source)
     if doctest is None:
         return None
     path, line = doctest
+    # `[lib] path` may climb with `..`, so both sides are resolved.
     return Doctests(
         manifest=manifest.relative_to(checkout).as_posix(),
-        path=path.relative_to(checkout).as_posix(),
+        path=path.resolve().relative_to(checkout.resolve()).as_posix(),
         line=line,
     )
 
 
-def library_doctests(checkout: pathlib.Path) -> list[Doctests]:
+def library_doctests(checkout: pathlib.Path) -> tuple[list[Doctests], list[str]]:
     """Return the first compiled doctest of each library crate that has one.
 
     Returns
     -------
-    list[Doctests]
-        One entry per library crate with a doctest, in path order.
+    tuple[list[Doctests], list[str]]
+        One entry per library crate with a doctest, in path order, and a
+        sentence for each crate that could not be read.
     """
-    manifests = (p for p in _owned_files(checkout) if p.name == "Cargo.toml")
-    found = (_manifest_doctest(checkout, manifest) for manifest in manifests)
-    return [doctest for doctest in found if doctest is not None]
+    found: list[Doctests] = []
+    unread: list[str] = []
+    for manifest in _owned_files(checkout):
+        if manifest.name != "Cargo.toml":
+            continue
+        try:
+            doctest = _manifest_doctest(checkout, manifest)
+        except ValueError as error:
+            name = manifest.relative_to(checkout).as_posix()
+            unread.append(f"{name}: doctests not checked, {error}")
+            continue
+        if doctest is not None:
+            found.append(doctest)
+    return found, unread

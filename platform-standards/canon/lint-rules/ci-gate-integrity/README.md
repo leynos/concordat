@@ -39,3 +39,7 @@ reported as `not checked` (EN-001), so that silence is not mistaken for a pass.
 - GI-004 counts a gate tool only where it is the command run, directly or
   through a launcher such as `uv run`. Where `.SHELLFLAGS` asks for errexit, a
   `;` discards nothing and is not reported.
+- A manifest or library source that cannot be read, or lies outside the
+  checkout, is "not checked". A Makefile, Netsukefile or workflow command that
+  calls a script in the checkout which names `cargo test` counts as running
+  doctests, because the script is not interpreted.
