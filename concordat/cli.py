@@ -645,9 +645,7 @@ def _resolve_estate_record(alias: str | None) -> EstateRecord:
     return _resolve_estate_or_active(alias, require_owner=False)
 
 
-def _resolve_github_token(
-    explicit: str | None = None, owner: str | None = None
-) -> str:
+def _resolve_github_token(explicit: str | None = None, owner: str | None = None) -> str:
     """Return the explicit GitHub token, or the fallback token, raising if neither."""
     if not (token := explicit or _github_token_fallback(owner)):
         raise ConcordatError(ERROR_MISSING_GITHUB_TOKEN)
