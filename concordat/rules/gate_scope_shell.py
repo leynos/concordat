@@ -37,13 +37,14 @@ class Branch(typ.NamedTuple):
     `if` whose condition is not constant (``-1`` for a constant one), so the
     commands of its branches can be told apart from the commands around it.
     `arm` numbers the branch within its `if`: the first is 0, each `elif` or
-    `else` the next.
+    `else` the next. `exhaustive` is true once an `else` is reached.
     """
 
     taken: bool
     active: bool
     uid: int = -1
     arm: int = 0
+    exhaustive: bool = False
 
 
 class ShellState(typ.NamedTuple):
@@ -146,14 +147,32 @@ def _otherwise(state: ShellState, words: list[str]) -> _Advance:
         return state, words[1:] or None
     *outer, current = state.branches
     forks = state.forks | _arms(current)
-    branch = Branch(current.taken, not current.taken, current.uid, current.arm + 1)
+    branch = Branch(
+        current.taken, not current.taken, current.uid, current.arm + 1, exhaustive=True
+    )
     moved = state._replace(branches=(*outer, branch))._replace(forks=forks)
     return moved, (words[1:] or None) if _is_live(moved.branches) else None
 
 
 def _close(state: ShellState, _words: list[str]) -> _Advance:
-    """Leave an `if` at its `fi`."""
-    return state._replace(branches=state.branches[:-1]), None
+    """Leave an `if` at its `fi`, recording the path that takes no branch.
+
+    An `elif` chain with no `else` may run none of its bodies, so it has one
+    more alternative, which selects nothing.
+
+    Returns
+    -------
+    _Advance
+        The state after the `if`; `fi` is never a command.
+    """
+    closed = state._replace(branches=state.branches[:-1])
+    if not state.branches:
+        return closed, None
+    current = state.branches[-1]
+    forked = any(uid == current.uid for uid, _ in state.forks)
+    if not forked or current.taken or current.exhaustive:
+        return closed, None
+    return closed._replace(forks=state.forks | {(current.uid, current.arm + 1)}), None
 
 
 def _body(state: ShellState, words: list[str]) -> _Advance:

@@ -175,3 +175,34 @@ def test_runner_probe_selection(
     found = makefile_invocations(tmp_path, makefile)
     assert found
     assert all(value is placed for value in _placed(found))
+
+
+@pytest.mark.parametrize(
+    ("tail", "placed"),
+    [("", False), ("\telse \\\n\t  cargo test --workspace; \\\n", True)],
+)
+def test_an_elif_chain_may_run_no_branch(
+    tmp_path: pathlib.Path, tail: str, *, placed: bool
+) -> None:
+    """Without an `else`, every condition can fail and no test runs."""
+    makefile = (
+        'test:\n\tif [ -n "$A" ]; then \\\n\t  cargo test --workspace; \\\n'
+        '\telif [ -n "$B" ]; then \\\n\t  cargo test --workspace; \\\n'
+        f"{tail}\tfi\n"
+    )
+    tests = makefile_invocations(tmp_path, makefile)
+    assert tests
+    assert all(value is placed for value in _placed(tests))
+
+
+def test_the_root_manifest_of_a_virtual_workspace_is_kept(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A spelled-out path to the root manifest is not a foreign crate."""
+    files = workspace_files(
+        makefile=(
+            "test:\n\tcargo test --workspace --manifest-path crates/../Cargo.toml\n"
+        ),
+        extra={"Cargo.toml": '[workspace]\nmembers = ["crates/*"]\n'},
+    )
+    assert build(tmp_path, files)["invocations"]

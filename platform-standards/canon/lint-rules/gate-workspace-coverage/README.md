@@ -61,10 +61,12 @@ count as one). A probe that picks nextest or `cargo test`, each with
 selects less, or runs no such command, leaves the fork indeterminate. A command
 whose literal `cd` or `--manifest-path` names a crate outside the root
 workspace (an entry of `workspace.exclude`, or a separate project) selects no
-member and is set aside; one in a member, or in a directory the reader cannot
-place, stays indeterminate. Under `.ONESHELL` a recipe is one shell, so a `cd`
-on one line moves the lines after it, and a line that cannot tell which earlier
-probe reading ran starts as moved if any did.
+member and is set aside. The reader must know where the command runs: one in a
+member, at the root manifest, naming a manifest that does not exist, or after a
+`cd` that may not run (inside a condition) stays indeterminate. Under
+`.ONESHELL` a recipe is one shell, so a `cd` on one line moves the lines after
+it, and a line that cannot tell which earlier probe reading ran starts as moved
+if any did.
 
 A tool the gate does not run is not required; the rule asks that a tool, once
 run, runs over everything.

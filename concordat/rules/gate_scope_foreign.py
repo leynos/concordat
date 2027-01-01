@@ -85,7 +85,8 @@ def without_foreign_crates(
             if invocation["changes_directory"] and directory
             else None
         )
-        if crate is not None and crate not in members:
+        # The root manifest is the workspace itself, even with no root package.
+        if crate not in {None, "."} and crate not in members:
             continue
         plain = {k: v for k, v in invocation.items() if k != "directory"}
         kept.append(typ.cast("Invocation", plain))
