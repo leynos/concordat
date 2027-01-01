@@ -407,7 +407,8 @@ def _run_directory(
     """Return the directory a command runs in, when a literal path says so.
 
     A `--manifest-path` names a manifest, kept whole so that it must exist
-    before it places the command anywhere; with none, a literal `cd` chain says where the shell is.
+    before it places the command anywhere; with none, a literal `cd` chain says where
+    the shell is.
 
     Returns
     -------
