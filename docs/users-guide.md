@@ -441,7 +441,7 @@ concordat artefact rule run rust-toolchain-policy --repo /path/to/checkout
 ```
 
 RT-029 warns when a dated nightly falls outside Thursday. A `rust-toolchain`
-Dependabot entry may use a weekly Thursday schedule at 09:00 in `Etc/UTC`
+Dependabot entry may use a weekly Thursday schedule at 02:00 UTC or later
 without a cooldown. This DB-005 exception leaves other ecosystems unchanged.
 
 It requires that:

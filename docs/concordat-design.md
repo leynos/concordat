@@ -2285,7 +2285,7 @@ Dependabot pull request regardless of its content.
   directories and cooldown blocks, and file-copies of the canonical auto-merge
   and scheduled-audit workflows.
 
-The `rust-toolchain` entry may run weekly on Thursday at 09:00 in `Etc/UTC`
+The `rust-toolchain` entry may run weekly on Thursday at 02:00 UTC or later
 with no cooldown. This cadence aligns with RT-029 and lets the updater select
 the same day’s nightly after publication. All grouping rules still apply.
 

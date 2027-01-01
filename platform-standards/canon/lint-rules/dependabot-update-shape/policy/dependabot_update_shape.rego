@@ -577,6 +577,17 @@ thursday_toolchain(index) if {
   not "cooldown" in object.keys(entry)
   entry.schedule.interval == "weekly"
   lower(entry.schedule.day) == "thursday"
-  entry.schedule.time == "09:00"
-  entry.schedule.timezone == "Etc/UTC"
+  after_publication(entry.schedule.time)
+  utc_schedule(entry.schedule)
 }
+
+# The nightly is published after 01:00 UTC. HH:MM strings sort as times.
+after_publication(time_of_day) if {
+  regex.match(`^([01][0-9]|2[0-3]):[0-5][0-9]$`, time_of_day)
+  time_of_day >= "02:00"
+}
+
+# Dependabot reads an omitted timezone as UTC.
+utc_schedule(schedule) if not "timezone" in object.keys(schedule)
+
+utc_schedule(schedule) if schedule.timezone in {"UTC", "Etc/UTC"}
