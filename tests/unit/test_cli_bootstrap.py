@@ -71,6 +71,33 @@ class TestStartupMigration:
         assert legacy.read_text(encoding="utf-8") == LEGACY_CONFIG
         assert not xdg.owner_config_path("leynos").exists()
 
+    def test_planning_a_legacy_estate_finds_the_owner_token(
+        self, xdg_env: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A read-only plan reads the estate owner's credentials file."""
+        monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+        legacy = xdg.config_root() / "config.yaml"
+        legacy.parent.mkdir(parents=True, exist_ok=True)
+        legacy.write_text(LEGACY_CONFIG, encoding="utf-8")
+        credentials_file = xdg.owner_credentials_path("leynos")
+        credentials_file.parent.mkdir(parents=True, exist_ok=True)
+        credentials_file.write_text("GITHUB_TOKEN: ghp_from_file\n", encoding="utf-8")
+        credentials_file.chmod(0o600)
+        captured: dict[str, str] = {}
+
+        def capture_plan(
+            _record: object, options: cli.ExecutionOptions, _io: object
+        ) -> tuple[int, pathlib.Path]:
+            """Record the token the plan would run with."""
+            captured["credential"] = options.github_token
+            return 0, xdg_env
+
+        monkeypatch.setattr(cli, "run_plan", capture_plan)
+
+        assert _invoke_cli(["plan"]) == 0
+        assert captured == {"credential": "ghp_from_file"}
+        assert legacy.read_text(encoding="utf-8") == LEGACY_CONFIG
+
     def test_selecting_an_estate_migrates(self, xdg_env: pathlib.Path) -> None:
         """A write selects the migrated owner before changing the active estate."""
         legacy = xdg.config_root() / "config.yaml"

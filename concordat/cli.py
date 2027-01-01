@@ -84,9 +84,9 @@ ENV_SKIP_PLATFORM_PR = "CONCORDAT_SKIP_PLATFORM_PR"
 ERROR_UNDECLARED_WITH_LANGUAGE = "--undeclared cannot be combined with --language."
 
 
-def _github_token_fallback() -> str | None:
+def _github_token_fallback(owner: str | None = None) -> str | None:
     """Resolve the GitHub token: environment first, then credentials file."""
-    return credentials.github_token()
+    return credentials.github_token(owner=owner)
 
 
 def _env_flag(name: str) -> bool:
@@ -645,9 +645,11 @@ def _resolve_estate_record(alias: str | None) -> EstateRecord:
     return _resolve_estate_or_active(alias, require_owner=False)
 
 
-def _resolve_github_token(explicit: str | None = None) -> str:
+def _resolve_github_token(
+    explicit: str | None = None, owner: str | None = None
+) -> str:
     """Return the explicit GitHub token, or the fallback token, raising if neither."""
-    if not (token := explicit or _github_token_fallback()):
+    if not (token := explicit or _github_token_fallback(owner)):
         raise ConcordatError(ERROR_MISSING_GITHUB_TOKEN)
     return token
 
@@ -660,7 +662,7 @@ def plan(
 ) -> int:
     """Run `tofu plan` for the active estate."""
     record = _require_active_estate()
-    token = _resolve_github_token(github_token)
+    token = _resolve_github_token(github_token, record.github_owner)
     options = ExecutionOptions(
         github_owner=record.github_owner or "",
         github_token=token,
