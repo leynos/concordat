@@ -42,3 +42,42 @@ def test_continued_from_spec(
     )
     result = runner.run_rule("uv-gate-baseline", tmp_path)
     assert all(f.rule_id != "UV-006" for f in result.findings) is pinned
+
+
+def test_a_continuation_inside_single_quotes_is_kept(tmp_path: pathlib.Path) -> None:
+    """The shell passes both characters on, so the version is not 3.14."""
+    (tmp_path / "Makefile").write_text(
+        "spelling:\n\tuvx --python='3.1\\\n\t4' --from "
+        "'git+https://github.com/leynos/typos-config-builder.git@v0.1.3' "
+        "typos-config-builder gate --repository .\n",
+        encoding="utf-8",
+    )
+    result = runner.run_rule("spelling-config-baseline", tmp_path)
+    assert any(f.rule_id == "PD-014" for f in result.findings)
+
+
+@pytest.mark.parametrize(
+    ("script", "pinned"),
+    [
+        ("uvx ruff==0.1\necho --from\necho done\n", True),
+        ("uvx ruff\nuvx --from pylint==3.0 pylint\n", False),
+        ("uvx --from \\\n  ruff==0.1 ruff\n", True),
+        ("# don't split here\nuvx ruff\necho 'x'\n", False),
+    ],
+)
+def test_each_command_of_a_step_is_read_alone(
+    tmp_path: pathlib.Path, script: str, *, pinned: bool
+) -> None:
+    """A newline ends a command, and one `--from` does not cover another."""
+    (tmp_path / "uv.lock").touch()
+    (tmp_path / "Makefile").touch()
+    workflows = tmp_path / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    body = "".join(f"          {line}\n" for line in script.splitlines())
+    (workflows / "ci.yml").write_text(
+        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n"
+        f"      - run: |\n{body}",
+        encoding="utf-8",
+    )
+    result = runner.run_rule("uv-gate-baseline", tmp_path)
+    assert all(f.rule_id != "UV-006" for f in result.findings) is pinned

@@ -268,8 +268,17 @@ replacements := object.union_n([
 ])
 
 # makeutil has already stripped the recipe prefix on the next line.
-# The shell removes the pair but preserves any remaining indentation.
-recipe_text(text) := regex.replace(text, `\\\n`, "")
+# The shell removes the pair but preserves any remaining indentation, except
+# inside single quotes, where it keeps both characters.
+shell_token := `(?s)'[^']*'|"(?:\\.|[^"\\])*"|\\.|[^'"\\]+|.`
+
+recipe_text(text) := concat("", [unfolded(token) |
+	some token in regex.find_n(shell_token, text, -1)
+])
+
+unfolded(token) := token if startswith(token, "'")
+
+unfolded(token) := regex.replace(token, `\\\n`, "") if not startswith(token, "'")
 
 expand(text) := strings.replace_n(
 	replacements,

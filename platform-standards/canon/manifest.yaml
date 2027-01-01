@@ -523,7 +523,7 @@ artifacts:
       Audit-only PD-007 to PD-014 policy holding the spelling gate to one
       pinned typos-config-builder gate with no legacy machinery, and
       AGENTS.md to the builder's published spelling block.
-    sha256: fa57c3d138fc4df68c2442aadf9e5f8832953e4eb0a5b183eeb68150406147b3
+    sha256: a64f12b23f80cd6a633036fdfba4b61bc323be46f89c97196a6ad6b83afdff81
   - id: lint-rule-spelling-config-baseline-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/spelling-config-baseline/rule.yaml
@@ -590,7 +590,7 @@ artifacts:
       Audit-only UV-001 to UV-007 policy holding a checkout to reaching uv
       through the vendored uv_gate helper, with no cache override, bypassing
       recipe, unpinned tool, or unpinned Git dependency.
-    sha256: ccf1d4fde4e10b3aac7b231e2e6435f1dc35444c4d40cef4afe5f6e3f2d8f467
+    sha256: 3a2131b919d1247d95be77f26f238e6e0e86ac9a602804fd1ba1b500e86aba68
   - id: lint-rule-uv-gate-baseline-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/uv-gate-baseline/rule.yaml

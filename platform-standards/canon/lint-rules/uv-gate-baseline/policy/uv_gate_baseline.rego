@@ -450,7 +450,7 @@ deny contains f if {
 # word after `uvx` or the helper's `tool` command when there is no `--from`.
 # A quoted value may hold spaces (`--from 'pkg[extra] @ git+URL@sha'`), so the
 # quotes, not the whitespace, end it; exactly one of the three groups is set.
-from_pattern := `--from(?:=|[[:space:]]+)(?:"([^"]*)"|'([^']*)'|([^"'[:space:]]+))`
+from_pattern := `--from(?:=|[ \t]+)(?:"([^"]*)"|'([^']*)'|([^"'[:space:]]+))`
 
 uvx_positional := `(^|[^A-Za-z0-9_.$-])uvx[[:space:]]+((--python[ =][^[:space:]]+|-[^[:space:]]+)[[:space:]]+)*([^-[:space:]]["']?[^"'[:space:]]*)`
 
@@ -477,7 +477,19 @@ positional_in(text) := {strip_quotes(match[count(match) - 1]) |
 	some match in regex.find_all_string_submatch_n(pattern, text, -1)
 }
 
-tool_specs(text) := specs_in(text) | positional_in(text)
+# Each command is read on its own: a newline ends one, and one command's
+# `--from` says nothing about the next. Quoted text is not split, and a comment
+# line is dropped so that its apostrophe cannot open a quote.
+tool_commands(text) := regex.find_n(
+	`(?:'[^']*'|"(?:\\.|[^"\\])*"|\\.|[^'"\\;|&\n])+`,
+	regex.replace(regex.replace(text, `\\\n`, ""), `(?m)^[ \t]*#.*$`, ""),
+	-1,
+)
+
+tool_specs(text) := {spec |
+	some command in tool_commands(text)
+	some spec in (specs_in(command) | positional_in(command))
+}
 
 exact_pin := `^[A-Za-z0-9][A-Za-z0-9._-]*(\[[^\]]+\])?(==|@)[A-Za-z0-9][A-Za-z0-9._+!-]*$`
 

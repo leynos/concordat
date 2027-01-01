@@ -1,7 +1,8 @@
 # spelling-config-baseline
 
-A recipe continuation is removed, as the shell removes it; any indentation
-after it is kept. Variable assignments fold continuations to one space.
+A recipe continuation is removed, as the shell removes it, except inside single
+quotes, where the shell keeps it; any indentation after it is kept. Variable
+assignments fold continuations to one space.
 
 Audits a checkout's spelling gate against the design of
 [typos-config-builder](https://github.com/leynos/typos-config-builder) 0.1.x.
