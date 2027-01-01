@@ -133,7 +133,7 @@ class TestEstateRecordFromPayload:
 
         The mapping pattern proves only that ``repo_url`` is a string, so the
         owner is still whatever YAML decoded. Anything but a string reached
-        ``_normalise_owner`` and died on ``.strip()``, taking down every
+        ``normalise_owner`` and died on ``.strip()``, taking down every
         command that reads the config rather than skipping one bad field.
         """
         record = estate_config._estate_record_from_payload(
@@ -164,7 +164,7 @@ class TestEstateRecordFromPayload:
         self,
         tmp_path: pathlib.Path,
     ) -> None:
-        """`_load_estates` skips undecodable entries and keeps the valid ones."""
+        """`load_estates` skips undecodable entries and keeps the valid ones."""
         config_path = tmp_path / "config.yaml"
         config_path.write_text(
             "estate:\n"
@@ -179,7 +179,7 @@ class TestEstateRecordFromPayload:
             "      repo_url: 7\n",
             encoding="utf-8",
         )
-        records = estate_config._load_estates(config_path)
+        records = estate_config.load_estates(config_path)
         assert sorted(records) == ["good", "legacy"], sorted(records)
 
     def test_non_mapping_estate_collection_yields_no_records(
@@ -191,7 +191,7 @@ class TestEstateRecordFromPayload:
         config_path.write_text(
             "estate:\n  estates:\n    - not-a-mapping\n", encoding="utf-8"
         )
-        assert estate_config._load_estates(config_path) == {}, "expected no records"
+        assert estate_config.load_estates(config_path) == {}, "expected no records"
 
 
 class TestEstateConfigReexport:

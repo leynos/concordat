@@ -18,16 +18,18 @@ from tempfile import TemporaryDirectory
 import pygit2
 from pygit2 import RemoteCallbacks
 
-from .estate_config import EstateRecord, _yaml
 from .estate_errors import (
     EstateInventoryMissingError,
     TemplateMissingError,
     TemplatePushError,
 )
 from .gitutils import build_remote_callbacks
+from .settings_yaml import settings_yaml
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
+
+    from .estate_config import EstateRecord
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -73,7 +75,7 @@ def _probe_remote(repo_url: str) -> RemoteProbe:
     return RemoteProbe(reachable=True, exists=True, empty=not refs)
 
 
-def _collect_inventory(record: EstateRecord) -> list[str]:
+def collect_inventory(record: EstateRecord) -> list[str]:
     """Clone an estate and return its enrolled repository URLs."""
     callbacks = build_remote_callbacks(record.repo_url)
     with TemporaryDirectory(prefix="concordat-estate-") as temp_root:
@@ -106,7 +108,7 @@ def _inventory_urls(inventory_path: Path) -> list[str]:
     # at the document root is still not a mapping, and `.get` on one raises
     # `AttributeError`; an inventory that is not a mapping has no
     # repositories, so it reads as empty.
-    match _yaml.load(inventory_path.read_text(encoding="utf-8")):
+    match settings_yaml().load(inventory_path.read_text(encoding="utf-8")):
         case dict() as contents:
             pass
         case _:
@@ -132,7 +134,7 @@ def _slug_to_git_url(slug: str) -> str:
     return f"git@github.com:{slug}.git"
 
 
-def _bootstrap_template(
+def bootstrap_template(
     repo_url: str,
     bootstrap: TemplateBootstrap,
 ) -> None:
@@ -172,7 +174,7 @@ def _sanitize_inventory(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     raw: object = {}
     if path.exists():
-        raw = _yaml.load(path.read_text(encoding="utf-8")) or {}
+        raw = settings_yaml().load(path.read_text(encoding="utf-8")) or {}
     match raw:
         case dict() as loaded:
             pass
@@ -181,7 +183,7 @@ def _sanitize_inventory(path: Path) -> None:
     loaded.setdefault("schema_version", 1)
     loaded["repositories"] = []
     with path.open("w", encoding="utf-8") as handle:
-        _yaml.dump(loaded, handle)
+        settings_yaml().dump(loaded, handle)
 
 
 def _set_remote_head_if_local(repo_url: str, branch: str) -> None:

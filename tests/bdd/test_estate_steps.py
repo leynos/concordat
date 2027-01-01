@@ -184,7 +184,7 @@ def given_missing_remote(monkeypatch: pytest.MonkeyPatch) -> None:
         lambda url: RemoteProbe(reachable=False, exists=False, empty=True, error=None),
     )
     monkeypatch.setattr(
-        estate_repository, "_bootstrap_template", lambda *args, **kwargs: None
+        estate_repository, "bootstrap_template", lambda *args, **kwargs: None
     )
 
 
@@ -197,7 +197,7 @@ def given_empty_existing_remote(monkeypatch: pytest.MonkeyPatch) -> None:
         lambda url: RemoteProbe(reachable=True, exists=True, empty=True, error=None),
     )
     monkeypatch.setattr(
-        estate_repository, "_bootstrap_template", lambda *args, **kwargs: None
+        estate_repository, "bootstrap_template", lambda *args, **kwargs: None
     )
 
 

@@ -51,7 +51,7 @@ def mock_remote_probe(
 @pytest.fixture
 def mock_bootstrap(mocker: pytest_mock.MockFixture) -> mock.Mock:
     """Mock template bootstrapping during init_estate tests."""
-    return mocker.patch.object(estate_repository, "_bootstrap_template")
+    return mocker.patch.object(estate_repository, "bootstrap_template")
 
 
 @pytest.fixture

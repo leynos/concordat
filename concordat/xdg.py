@@ -22,14 +22,15 @@ Remote OpenTofu state stored in the configured S3 backend is unaffected.
 from __future__ import annotations
 
 import os
-import re
 import typing as typ
 from pathlib import Path
 
-from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
 from .errors import ConcordatError
+from .owner_settings import normalise_owner
+from .owner_settings import validate_owner as validate_owner
+from .settings_yaml import settings_yaml
 
 APP_DIRNAME: typ.Final = "concordat"
 OWNERS_DIRNAME: typ.Final = "owners"
@@ -38,16 +39,6 @@ OWNER_CONFIG_FILENAME: typ.Final = "config.yaml"
 CREDENTIALS_FILENAME: typ.Final = "credentials.yaml"
 ACTIVE_OWNER_KEY: typ.Final = "github_owner"
 
-# GitHub owner names: alphanumerics and internal hyphens only.
-_OWNER_PATTERN: typ.Final = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$")
-
-ERROR_INVALID_OWNER = (
-    "invalid GitHub owner name {owner!r}: expected alphanumerics and "
-    "internal hyphens only"
-)
-
-_yaml = YAML()
-_yaml.default_flow_style = False
 
 type EnvMapping = typ.Mapping[str, str]
 
@@ -93,14 +84,6 @@ def cache_root(env: EnvMapping | None = None) -> Path:
 def state_root(env: EnvMapping | None = None) -> Path:
     """Return the concordat state root."""
     return _base(env, "XDG_STATE_HOME", (".local", "state"))
-
-
-def validate_owner(owner: str) -> str:
-    """Return *owner* unchanged, raising when it is not a valid owner name."""
-    if not _OWNER_PATTERN.match(owner or ""):
-        message = ERROR_INVALID_OWNER.format(owner=owner)
-        raise ConcordatError(message)
-    return owner
 
 
 def headline_config_path(env: EnvMapping | None = None) -> Path:
@@ -166,7 +149,7 @@ def _load_headline(env: EnvMapping | None) -> dict[str, typ.Any]:
     if not path.is_file():
         return {}
     try:
-        loaded = _yaml.load(path.read_text(encoding="utf-8"))
+        loaded = settings_yaml(headline=True).load(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, YAMLError) as error:
         message = f"cannot read headline configuration {path}: {error}"
         raise ConcordatError(message) from error
@@ -176,9 +159,7 @@ def _load_headline(env: EnvMapping | None) -> dict[str, typ.Any]:
 def get_active_owner(env: EnvMapping | None = None) -> str | None:
     """Return the active GitHub owner from the headline config, if any."""
     owner = _load_headline(env).get(ACTIVE_OWNER_KEY)
-    if isinstance(owner, str) and owner.strip():
-        return owner.strip()
-    return None
+    return normalise_owner(owner) if isinstance(owner, str) else None
 
 
 def set_active_owner(owner: str, env: EnvMapping | None = None) -> None:
@@ -193,4 +174,4 @@ def set_active_owner(owner: str, env: EnvMapping | None = None) -> None:
     path = headline_config_path(env)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8") as handle:
-        _yaml.dump(data, handle)
+        settings_yaml(headline=True).dump(data, handle)

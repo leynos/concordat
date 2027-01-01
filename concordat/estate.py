@@ -24,9 +24,9 @@ from .estate_config import (
     DEFAULT_BRANCH,
     DEFAULT_INVENTORY_PATH,
     EstateRecord,
-    _load_estates,
     get_active_estate,
     get_estate,
+    load_estates,
     register_estate,
 )
 from .estate_config import (
@@ -138,7 +138,7 @@ def list_enrolled_repositories(
         record = get_active_estate(config_path)
         if not record:
             raise NoActiveEstateError
-    return estate_repository._collect_inventory(record)
+    return estate_repository.collect_inventory(record)
 
 
 def init_estate(
@@ -158,27 +158,27 @@ def init_estate(
     if not alias:
         raise MissingEstateAliasError
 
-    confirmer = confirm or estate_repository._prompt_yes_no
+    confirmer = confirm or estate_repository.prompt_yes_no
     slug = parse_github_slug(repo_url)
-    resolved_owner = estate_repository._resolve_and_confirm_owner(
+    resolved_owner = estate_repository.resolve_and_confirm_owner(
         slug, github_owner, confirmer
     )
-    estate_owner = estate_repository._require_owner(resolved_owner)
+    estate_owner = estate_repository.require_owner(resolved_owner)
     resolved_config_path, owner_to_activate = _resolve_implicit_config_path(
         config_path,
         estate_owner,
     )
-    records = _load_estates(resolved_config_path)
+    records = load_estates(resolved_config_path)
     if alias in records:
         raise DuplicateEstateAliasError(alias)
-    repository_plan = estate_repository._prepare_repository(
+    repository_plan = estate_repository.prepare_repository(
         repo_url,
         slug,
         github_token,
         client_factory,
     )
     if repository_plan.needs_creation:
-        estate_repository._ensure_repository_exists(
+        estate_repository.ensure_repository_exists(
             repository_plan,
             github_token,
             client_factory,
@@ -191,7 +191,7 @@ def init_estate(
         inventory_path=inventory_path,
         callbacks=estate_repository.build_remote_callbacks(repo_url),
     )
-    estate_repository._bootstrap_template(repo_url, bootstrap)
+    estate_repository.bootstrap_template(repo_url, bootstrap)
 
     record = EstateRecord(
         alias=alias,

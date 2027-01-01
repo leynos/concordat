@@ -31,7 +31,7 @@ def test_bootstrap_template_requires_an_existing_template_root(
     )
 
     with pytest.raises(estate.TemplateMissingError) as exc_info:
-        estate_repository._bootstrap_template(
+        estate_repository.bootstrap_template(
             "git@github.com:example/core.git", bootstrap
         )
 

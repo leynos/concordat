@@ -13,7 +13,6 @@ import dataclasses
 import typing as typ
 
 from cyclopts import config as cyclopts_config
-from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
 from . import xdg
@@ -22,6 +21,8 @@ from .estate_errors import (
     EstateError,
     EstateNotConfiguredError,
 )
+from .owner_settings import normalise_owner
+from .settings_yaml import settings_yaml
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -32,13 +33,6 @@ CONFIG_FILENAME = "config.yaml"
 ESTATE_SECTION = "estate"
 ESTATE_COLLECTION_KEY = "estates"
 ACTIVE_ESTATE_KEY = "active_estate"
-
-_yaml = YAML(typ="safe")
-_yaml.default_flow_style = False
-_yaml.explicit_start = False
-_yaml.explicit_end = False
-_yaml.indent(mapping=2, sequence=4, offset=2)
-_yaml.sort_base_mapping_type_on_output = False
 
 
 class _YamlConfig(cyclopts_config.ConfigFromFile):
@@ -62,7 +56,7 @@ class _YamlConfig(cyclopts_config.ConfigFromFile):
             return {}
         try:
             with path.open("r", encoding="utf-8") as handle:
-                contents = _yaml.load(handle) or {}
+                contents = settings_yaml().load(handle) or {}
         except (OSError, UnicodeDecodeError, YAMLError) as error:
             message = f"cannot read estate configuration {path}: {error}"
             raise EstateError(message) from error
@@ -111,7 +105,7 @@ def _load_legacy_migration() -> (
     if not legacy.is_file():
         return None
     try:
-        data = _yaml.load(legacy.read_text(encoding="utf-8"))
+        data = settings_yaml().load(legacy.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, YAMLError) as error:
         message = f"cannot read legacy configuration {legacy}: {error}"
         raise EstateError(message) from error
@@ -131,7 +125,7 @@ def _write_owner_estate_config(owner: str, estate_section: dict[str, typ.Any]) -
     owner_path = xdg.owner_config_path(owner)
     owner_path.parent.mkdir(parents=True, exist_ok=True)
     with owner_path.open("w", encoding="utf-8") as handle:
-        _yaml.dump({ESTATE_SECTION: estate_section}, handle)
+        settings_yaml().dump({ESTATE_SECTION: estate_section}, handle)
 
 
 def _remove_legacy_estate_section(legacy: Path, data: dict[str, typ.Any]) -> None:
@@ -139,7 +133,7 @@ def _remove_legacy_estate_section(legacy: Path, data: dict[str, typ.Any]) -> Non
     remaining = {key: value for key, value in data.items() if key != ESTATE_SECTION}
     if remaining:
         with legacy.open("w", encoding="utf-8") as handle:
-            _yaml.dump(remaining, handle)
+            settings_yaml().dump(remaining, handle)
     else:
         legacy.unlink()
 
@@ -183,7 +177,7 @@ def _current_legacy_data(
     if not legacy.is_file():
         return fallback
     try:
-        reloaded = _yaml.load(legacy.read_text(encoding="utf-8"))
+        reloaded = settings_yaml().load(legacy.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, YAMLError) as error:
         message = f"cannot read legacy configuration {legacy}: {error}"
         raise EstateError(message) from error
@@ -248,7 +242,7 @@ def _derive_owner_from_estates(estate_section: dict[str, typ.Any]) -> str | None
 
 def list_estates(config_path: Path | None = None) -> list[EstateRecord]:
     """Return every configured estate sorted by alias."""
-    records = _load_estates(config_path)
+    records = load_estates(config_path)
     return sorted(records.values(), key=lambda record: record.alias)
 
 
@@ -260,12 +254,12 @@ def get_estate(
     """Look up a specific estate by alias."""
     if not alias:
         return None
-    return _load_estates(config_path).get(alias)
+    return load_estates(config_path).get(alias)
 
 
 def get_active_estate(config_path: Path | None = None) -> EstateRecord | None:
     """Return the currently active estate."""
-    estates = _load_estates(config_path)
+    estates = load_estates(config_path)
     metadata = _load_metadata(config_path)
     active_alias = metadata.get(ACTIVE_ESTATE_KEY)
     if not active_alias:
@@ -279,7 +273,7 @@ def set_active_estate(
     config_path: Path | None = None,
 ) -> EstateRecord:
     """Mark the provided alias as the active estate."""
-    estates = _load_estates(config_path)
+    estates = load_estates(config_path)
     record = estates.get(alias)
     if not record:
         raise EstateNotConfiguredError(alias)
@@ -328,7 +322,7 @@ def _write_config(data: dict[str, typ.Any], config_path: Path | None) -> None:
     path = config_path or default_config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8") as handle:
-        _yaml.dump(data, handle)
+        settings_yaml().dump(data, handle)
 
 
 def _estate_record_from_payload(
@@ -350,15 +344,13 @@ def _estate_record_from_payload(
                 repo_url=repo_url,
                 branch=str(rest.get("branch", DEFAULT_BRANCH)),
                 inventory_path=str(rest.get("inventory_path", DEFAULT_INVENTORY_PATH)),
-                github_owner=_normalise_owner(
-                    owner if isinstance(owner, str) else None
-                ),
+                github_owner=normalise_owner(owner if isinstance(owner, str) else None),
             )
         case _:
             return None
 
 
-def _load_estates(config_path: Path | None) -> dict[str, EstateRecord]:
+def load_estates(config_path: Path | None) -> dict[str, EstateRecord]:
     """Load valid estate records indexed by alias."""
     data = _load_config(config_path)
     estate_section = data.get(ESTATE_SECTION, {})
@@ -379,11 +371,3 @@ def _load_metadata(config_path: Path | None) -> dict[str, typ.Any]:
     data = _load_config(config_path)
     section = data.get(ESTATE_SECTION, {})
     return section if isinstance(section, dict) else {}
-
-
-def _normalise_owner(owner: str | None) -> str | None:
-    """Strip surrounding whitespace from ``owner``, or return None if none remains."""
-    if owner is None:
-        return None
-    trimmed = owner.strip()
-    return trimmed or None
