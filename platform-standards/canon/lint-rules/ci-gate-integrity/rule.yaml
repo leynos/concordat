@@ -4,11 +4,11 @@ name: Gates that cannot fail
 description: >-
   Audits four ways a gate reads green without checking anything. GI-001: a
   workflow step that calls `make` with a test, lint or typecheck goal, where
-  the step or its job sets `continue-on-error: true` or has a constant-false
-  `if`. GI-002: a `uses:` of another repository, in any workflow or composite
+  the step sets `continue-on-error: true`, or it or its job has a
+  constant-false `if`. GI-002: a `uses:` of another repository, in any workflow or composite
   action, that is not a full commit SHA. GI-003: a Rust library with a compiled
-  doctest in a repository where no command of the Makefile or the workflows
-  runs doctests. GI-004: a recipe reached by the `test`, `lint`, `typecheck` or
+  doctest in a repository where no command of the Makefile, the Netsukefile or
+  the workflows runs doctests. GI-004: a recipe reached by the `test`, `lint`, `typecheck` or
   `build` target that discards a gate tool's exit status, by a `-` prefix,
   `|| true`, `;`, `.IGNORE` or `.ONESHELL` without `-e`. The readers are narrow:
   an expression, script or command they cannot settle is not a finding. The

@@ -21,6 +21,12 @@ import typing as typ
 
 from concordat.errors import OperationalRuleError
 
+from .ci_gate_integrity_envelope import (
+    ENVELOPE_KIND as CI_GATE_INTEGRITY_ENVELOPE_KIND,
+)
+from .ci_gate_integrity_envelope import (
+    build_ci_gate_integrity_envelope,
+)
 from .codescene_coverage_envelope import (
     ENVELOPE_KIND as COVERAGE_ENVELOPE_KIND,
 )
@@ -81,12 +87,6 @@ from .mutation_testing_envelope import (
 from .nested_cargo_registry import BY_KIND as NESTED_CARGO_BY_KIND
 from .nested_cargo_registry import BY_PACKAGE as NESTED_CARGO_BY_PACKAGE
 from .nested_cargo_registry import NestedCargoEnvelope
-from .ci_gate_integrity_envelope import (
-    ENVELOPE_KIND as CI_GATE_INTEGRITY_ENVELOPE_KIND,
-)
-from .ci_gate_integrity_envelope import (
-    build_ci_gate_integrity_envelope,
-)
 from .parameter_blind_envelopes import (
     coverage_envelope,
     dependabot_envelope,

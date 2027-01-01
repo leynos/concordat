@@ -472,13 +472,13 @@ artifacts:
     description: >-
       Sensor reporting gates that cannot fail: tolerated gate steps, unpinned
       actions, doctests nothing runs and recipes that discard a status.
-    sha256: 14e0e2fb9ac3ef961fedea0da831239004f2aa46a917427bb34c03f6e16d3d47
+    sha256: 82ac39961626f98e8e690e2f77dabee76a9a03da9331a6f4082a02ae4db71e3d
   - id: lint-rule-ci-gate-integrity-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/ci-gate-integrity/rule.yaml
     description: >-
       Rule package manifest for the CI gate integrity audit.
-    sha256: 1b18bab17ffdd3636aa8e98ff22b63902185a280a1422ee4d6dcd29f496b060e
+    sha256: 055783899956d54a36d0972698437f98c7bd21617889a7d2313aea4dc41c7ad9
   - id: lint-rule-pr-run-cancellation
     type: opa-policy
     path: >-

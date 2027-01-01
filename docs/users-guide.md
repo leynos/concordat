@@ -2080,6 +2080,21 @@ A tool the gate does not run on a surface is not required. The rule ships at
 `warning` severity. See the
 [rule reference](../platform-standards/canon/lint-rules/gate-lint-coverage/README.md).
 
+### Gates that cannot fail
+
+The `ci-gate-integrity` package reports four ways a gate reads green without
+checking anything: a test, lint or typecheck step that cannot fail the run
+(GI-001), a `uses:` of another repository that is not a full commit SHA
+(GI-002), library doctests that nothing runs (GI-003), and a gate recipe that
+discards an exit status (GI-004). It ships at `warning`.
+
+```bash
+concordat artefact rule run ci-gate-integrity --repo /path/to/checkout
+```
+
+The readers are narrow: what they cannot settle is not a finding. See the
+[rule reference](../platform-standards/canon/lint-rules/ci-gate-integrity/README.md).
+
 ### Auditing mutation-testing coverage
 
 The `mutation-testing-baseline` package reports a repository whose tests are

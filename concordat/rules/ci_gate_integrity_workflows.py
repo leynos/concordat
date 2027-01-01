@@ -12,6 +12,7 @@ the reader cannot settle is not reported.
 
 from __future__ import annotations
 
+import collections
 import re
 import typing as typ
 
@@ -26,6 +27,7 @@ if typ.TYPE_CHECKING:
 GATE_GOAL: typ.Final = re.compile(r"^(?:test|lint|typecheck)(?:-[\w-]+)?$")
 _FULL_SHA: typ.Final = re.compile(r"^[0-9a-fA-F]{40}$")
 _LOCAL_PREFIXES: typ.Final = ("./", "docker://")
+_FIRST_PARTY: typ.Final = ("actions/", "github/", "leynos/")
 
 
 class SoftStep(typ.TypedDict):
@@ -42,6 +44,7 @@ class Unpinned(typ.TypedDict):
 
     path: str
     uses: str
+    count: int
 
 
 def run_commands(script: str) -> cabc.Iterator[list[str]]:
@@ -88,13 +91,21 @@ def _jobs(workflow: WorkflowFile) -> cabc.Iterator[tuple[str, dict[str, object]]
     if isinstance(jobs, dict):
         for name, job in jobs.items():
             if isinstance(job, dict):
-                yield str(name), job
+                yield str(name), typ.cast("dict[str, object]", job)
 
 
 def _steps(holder: object) -> list[dict[str, object]]:
-    """Return the mapping steps of a job or a composite action's `runs`."""
+    """Return the mapping steps of a job or a composite action's `runs`.
+
+    Returns
+    -------
+    list[dict[str, object]]
+        The steps, or none when *holder* has no step list.
+    """
     steps = holder.get("steps") if isinstance(holder, dict) else None
-    return [s for s in steps if isinstance(s, dict)] if isinstance(steps, list) else []
+    if not isinstance(steps, list):
+        return []
+    return [typ.cast("dict[str, object]", s) for s in steps if isinstance(s, dict)]
 
 
 def _tolerates(holder: dict[str, object]) -> bool:
@@ -104,10 +115,18 @@ def _tolerates(holder: dict[str, object]) -> bool:
 
 
 def _soft_reasons(job: dict[str, object], step: dict[str, object]) -> list[str]:
-    """Return why a step of a job cannot fail the run, or never runs."""
+    """Return why a step of a job cannot fail the run, or never runs.
+
+    A job that sets `continue-on-error` itself is not reported: GitHub still
+    shows that job as failed, so nothing is hidden.
+
+    Returns
+    -------
+    list[str]
+        One sentence per reason.
+    """
     checks = (
         (_tolerates(step), "the step sets continue-on-error"),
-        (_tolerates(job), "the job sets continue-on-error"),
         (is_never(step.get("if")), "the step's `if` is constant false"),
         (is_never(job.get("if")), "the job's `if` is constant false"),
     )
@@ -134,9 +153,7 @@ def soft_steps(workflows: list[WorkflowFile]) -> list[SoftStep]:
                     continue
                 label = f"step {position} (make {' '.join(goals)})"
                 found.extend(
-                    SoftStep(
-                        path=workflow["path"], job=name, step=label, reason=reason
-                    )
+                    SoftStep(path=workflow["path"], job=name, step=label, reason=reason)
                     for reason in _soft_reasons(job, step)
                 )
     return found
@@ -163,17 +180,21 @@ def _is_unpinned(uses: str) -> bool:
 
 
 def unpinned_references(files: list[WorkflowFile]) -> list[Unpinned]:
-    """Return each external `uses` that is not a full commit, once per file.
+    """Return each external `uses` that is not a full commit, with its count per file.
 
     Returns
     -------
     list[Unpinned]
-        The references, in file order.
+        The references, third-party owners first, then in file order.
     """
-    found: dict[tuple[str, str], Unpinned] = {}
-    for workflow in files:
-        for uses in _references(workflow):
-            if isinstance(uses, str) and _is_unpinned(uses.strip()):
-                key = (workflow["path"], uses.strip())
-                found[key] = Unpinned(path=key[0], uses=key[1])
-    return list(found.values())
+    counts = collections.Counter(
+        (workflow["path"], uses.strip())
+        for workflow in files
+        for uses in _references(workflow)
+        if isinstance(uses, str) and _is_unpinned(uses.strip())
+    )
+    found = [
+        Unpinned(path=path, uses=uses, count=count)
+        for (path, uses), count in counts.items()
+    ]
+    return sorted(found, key=lambda entry: entry["uses"].startswith(_FIRST_PARTY))

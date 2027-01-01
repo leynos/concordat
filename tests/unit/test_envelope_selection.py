@@ -18,6 +18,9 @@ import pytest
 from concordat import cli
 from concordat.errors import OperationalRuleError
 from concordat.rules import packages, rule_package, runner
+from concordat.rules.ci_gate_integrity_envelope import (
+    ENVELOPE_KIND as CI_GATE_INTEGRITY_ENVELOPE_KIND,
+)
 from concordat.rules.codescene_coverage_envelope import (
     ENVELOPE_KIND as COVERAGE_ENVELOPE_KIND,
 )
@@ -66,9 +69,6 @@ from concordat.rules.nested_cargo_offline_envelope import (
 )
 from concordat.rules.nested_cargo_wiring_envelope import (
     ENVELOPE_KIND as NESTED_CARGO_WIRING_ENVELOPE_KIND,
-)
-from concordat.rules.ci_gate_integrity_envelope import (
-    ENVELOPE_KIND as CI_GATE_INTEGRITY_ENVELOPE_KIND,
 )
 from concordat.rules.pr_run_cancellation_envelope import (
     ENVELOPE_KIND as PR_RUN_CANCELLATION_ENVELOPE_KIND,

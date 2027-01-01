@@ -34,6 +34,12 @@ test_unread_file_is_indeterminate if {
 	{finding.verdict | some finding in rule.deny with input as fixtures.unread} == {"indeterminate"}
 }
 
+test_unread_file_says_not_checked if {
+	every finding in rule.deny {
+		startswith(finding.msg, "not checked: ")
+	} with input as fixtures.unread
+}
+
 test_foreign_envelope_is_refused_as_an_error if {
 	{finding.severity | some finding in rule.deny with input as fixtures.foreign} == {"error"}
 }

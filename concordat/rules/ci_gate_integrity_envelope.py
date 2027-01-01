@@ -55,9 +55,15 @@ class CiGateIntegrityEnvelope(typ.TypedDict):
     problems: list[str]
 
 
-def _run_scripts(files: list[WorkflowFile]) -> list[str]:
-    """Return every `run` script of the workflows and composite actions."""
-    scripts: list[str] = []
+def _steps_of(files: list[WorkflowFile]) -> list[dict[str, object]]:
+    """Return every step of the workflows and composite actions.
+
+    Returns
+    -------
+    list[dict[str, object]]
+        The steps that are mappings, in file order.
+    """
+    found: list[dict[str, object]] = []
     for workflow in files:
         parsed = workflow["parsed"]
         if not isinstance(parsed, dict):
@@ -68,12 +74,37 @@ def _run_scripts(files: list[WorkflowFile]) -> list[str]:
             holders.extend(jobs.values())
         for holder in holders:
             steps = holder.get("steps") if isinstance(holder, dict) else None
-            scripts.extend(
-                step["run"]
-                for step in steps or []
-                if isinstance(step, dict) and isinstance(step.get("run"), str)
-            )
-    return scripts
+            if isinstance(steps, list):
+                found.extend(
+                    typ.cast("dict[str, object]", step)
+                    for step in steps
+                    if isinstance(step, dict)
+                )
+    return found
+
+
+def _run_scripts(files: list[WorkflowFile]) -> list[str]:
+    """Return every `run` script of the workflows and composite actions."""
+    return [run for step in _steps_of(files) if isinstance(run := step.get("run"), str)]
+
+
+def _asks_for_doctests(files: list[WorkflowFile]) -> bool:
+    """Return whether a step passes an action a true `doctests` input.
+
+    The shared `generate-coverage` action takes one. An expression is unknown,
+    so it counts.
+
+    Returns
+    -------
+    bool
+        Whether any step does.
+    """
+    for step in _steps_of(files):
+        inputs = step.get("with")
+        value = inputs.get("doctests") if isinstance(inputs, dict) else None
+        if value is not None and str(value).strip().lower() != "false":
+            return True
+    return False
 
 
 def build_ci_gate_integrity_envelope(
@@ -101,37 +132,34 @@ def build_ci_gate_integrity_envelope(
     ]
     makefile = checkout / "Makefile"
     masked: list[Masked] = []
-    # Without a root Makefile the gate is something the rule cannot read, so
-    # it does not claim that doctests go unrun.
-    runs_doctests = True
-    if makefile.is_file() and makefile.resolve().is_relative_to(root):
+    netsukefile = checkout / "Netsukefile"
+    has_netsuke = netsukefile.is_file() and netsukefile.resolve().is_relative_to(root)
+    has_make = makefile.is_file() and makefile.resolve().is_relative_to(root)
+    # Any of the three may run the doctests. Without a Makefile or a
+    # Netsukefile the gate is something the rule cannot read, so it makes no
+    # claim.
+    runs_doctests = (
+        not (has_make or has_netsuke)
+        or _asks_for_doctests(files)
+        or any_script_runs_doctests(_run_scripts(files))
+    )
+    if has_netsuke:
+        runs_doctests = runs_doctests or any_script_runs_doctests([
+            netsukefile.read_text(encoding="utf-8", errors="replace")
+        ])
+    if has_make:
         found = masked_recipes(makefile, inspect=inspect)
         masked, problems = found["masked"], problems + found["problems"]
-        runs_doctests = any_script_runs_doctests(
-            _run_scripts(files)
-        ) or makefile_runs_doctests(makefile, inspect(makefile))
+        runs_doctests = runs_doctests or makefile_runs_doctests(
+            makefile, inspect(makefile)
+        )
     return {
         "schema_version": ENVELOPE_SCHEMA_VERSION,
         "kind": ENVELOPE_KIND,
         "repository": {"name": origin_slug(checkout)},
         "soft_steps": soft_steps(workflows),
         "unpinned": unpinned_references(files),
-        "unrun_doctests": []
-        if runs_doctests
-        else library_doctests(checkout),
+        "unrun_doctests": [] if runs_doctests else library_doctests(checkout),
         "masked": masked,
         "problems": problems,
     }
-
-
-def build_rule_envelope(
-    checkout: pathlib.Path, _parameters: object = None
-) -> CiGateIntegrityEnvelope:
-    """Build the envelope with the registry's builder signature.
-
-    Returns
-    -------
-    CiGateIntegrityEnvelope
-        The `policy-input/ci-gate-integrity` document for *checkout*.
-    """
-    return build_ci_gate_integrity_envelope(checkout)

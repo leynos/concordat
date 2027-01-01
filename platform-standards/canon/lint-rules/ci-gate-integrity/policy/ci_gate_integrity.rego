@@ -32,9 +32,10 @@ deny contains finding("EN-001", "error", "indeterminate", ".", 0, msg) if {
 	msg := "the policy input is not a ci-gate-integrity envelope this rule knows"
 }
 
-deny contains finding("EN-001", severity, "indeterminate", ".", 0, problem) if {
+deny contains finding("EN-001", severity, "indeterminate", ".", 0, msg) if {
 	known_envelope
 	some problem in input.problems
+	msg := sprintf("not checked: %s", [problem])
 }
 
 deny contains finding("GI-001", severity, "noncompliant", step.path, 0, msg) if {
@@ -46,10 +47,17 @@ deny contains finding("GI-001", severity, "noncompliant", step.path, 0, msg) if 
 	)
 }
 
-deny contains finding("GI-002", severity, "noncompliant", reference.path, 0, msg) if {
+deny contains finding("GI-002", severity, "noncompliant", ".github", 0, msg) if {
 	known_envelope
-	some reference in input.unpinned
-	msg := sprintf("`uses: %s` is not pinned to a full commit SHA", [reference.uses])
+	count(input.unpinned) > 0
+	listed := [sprintf("%s x%d (%s)", [reference.uses, reference.count, reference.path]) |
+		some reference in input.unpinned
+	]
+	total := sum([reference.count | some reference in input.unpinned])
+	msg := sprintf(
+		"%d `uses:` reference(s) are not pinned to a full commit SHA: %s",
+		[total, concat(", ", listed)],
+	)
 }
 
 deny contains finding("GI-003", severity, "noncompliant", doctest.path, doctest.line, msg) if {

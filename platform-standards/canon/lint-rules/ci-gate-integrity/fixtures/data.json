@@ -82,6 +82,7 @@
       "soft_steps": [],
       "unpinned": [
         {
+          "count": 2,
           "path": ".github/workflows/ci.yml",
           "uses": "actions/checkout@v4"
         }

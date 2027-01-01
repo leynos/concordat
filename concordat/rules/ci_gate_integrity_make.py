@@ -28,6 +28,7 @@ _TOOLS: typ.Final = re.compile(
 _QUOTED: typ.Final = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
 # The expansion writes `$$`, a literal dollar, as a NUL.
 _SUBSTITUTION: typ.Final = re.compile(r"[$\x00]\(")
+_ERREXIT: typ.Final = re.compile(r"(?:^|\s)-[A-Za-z]*e|errexit")
 _SWALLOW: typ.Final = re.compile(r"\|\|\s*(?:true|:)(?=\s*(?:;|&&|\)|$))")
 _COMPOUND: typ.Final = re.compile(
     r"(?:^|[;&|({]\s*)(?:if|for|while|until|case)\s|\$\$\?|\bexit\b|"
@@ -144,11 +145,17 @@ def masked_recipes(
     problems: list[str] = []
     if facts.status != "complete":
         problems.append("the Makefile did not parse completely")
+    if report["includes"]:
+        problems.append("the Makefile includes files this rule does not read")
     values = single_assignments(report["variables"])
     index = rules_by_target(report)
     reached = reachable(index, values, [t for t in GATE_TARGETS if t in index]).names
     is_oneshell = shell_mode(index.keys(), values) is ShellMode.ONE_SHELL
-    stops_early = "e" in values.get(".SHELLFLAGS", "").split(" ")[0]
+    stops_early = any(
+        _ERREXIT.search(str(variable.get("raw_value", "")))
+        for variable in report["variables"]
+        if variable.get("name") == ".SHELLFLAGS"
+    )
     masked: list[Masked] = []
     for rule in report["rules"]:
         targets = [t for t in rule["targets"] if t in reached]
