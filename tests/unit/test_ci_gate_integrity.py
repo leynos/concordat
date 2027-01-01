@@ -6,10 +6,8 @@ import typing as typ
 
 import pytest
 
-from concordat.rules.ci_gate_integrity_doctests import (
-    first_doctest,
-    script_runs_doctests,
-)
+from concordat.rules.ci_gate_integrity_crates import first_doctest
+from concordat.rules.ci_gate_integrity_doctests import script_runs_doctests
 from concordat.rules.ci_gate_integrity_envelope import (
     build_ci_gate_integrity_envelope,
 )
@@ -119,6 +117,12 @@ def test_external_references_need_a_full_commit(tmp_path: pathlib.Path) -> None:
             "\truff check -j $(shell n=1; echo $$n)\n", False, id="substitution"
         ),
         pytest.param("\truff check && ty check\n", False, id="chained"),
+        pytest.param("\techo ruff || true\n", False, id="tool-as-argument"),
+        pytest.param("\trm -f build/ruff || true\n", False, id="tool-as-path"),
+        pytest.param(
+            "\tpython3 gate.py run -- ruff check || true\n", True, id="launched"
+        ),
+        pytest.param("\t@X=1 cargo test || true\n", True, id="after-assignment"),
     ],
 )
 def test_masked_gate_recipes(
@@ -146,6 +150,12 @@ def test_one_shell_without_errexit_loses_earlier_statuses(
         )
         found = masked_recipes(strict / "Makefile", inspect=inspect_makefile)
         assert not found["masked"], (flags, found)
+    sequenced = _write(
+        tmp_path / "sequenced",
+        {"Makefile": ".SHELLFLAGS := -ec\nlint:\n\truff check; echo done\n"},
+    )
+    found = masked_recipes(sequenced / "Makefile", inspect=inspect_makefile)
+    assert not found["masked"], found
 
 
 def test_a_partly_read_makefile_is_reported_as_unread(
@@ -171,6 +181,19 @@ def test_a_partly_read_makefile_is_reported_as_unread(
 )
 def test_commands_that_run_doctests(script: str, *, runs: bool) -> None:
     """`cargo test` runs doctests unless a target selector narrows it."""
+    assert script_runs_doctests(script) is runs, script
+
+
+@pytest.mark.parametrize(
+    ("script", "runs"),
+    [
+        pytest.param("# cargo test --doc\ncargo nextest run", False, id="comment"),
+        pytest.param("cargo nextest run # then --doc", False, id="trailing"),
+        pytest.param('echo "#"; cargo test --doc', True, id="quoted-hash"),
+    ],
+)
+def test_comments_prove_no_doctest_run(script: str, *, runs: bool) -> None:
+    """A `--doc` in a comment runs nothing."""
     assert script_runs_doctests(script) is runs, script
 
 
@@ -203,6 +226,8 @@ def test_unrun_doctests(
     files[".claude/worktrees/w/src/lib.rs"] = LIBRARY
 
     envelope = build_ci_gate_integrity_envelope(_write(tmp_path, files))
+    unread = [p for p in envelope["problems"] if "is not known" in p]
+    assert bool(unread) is (makefile is None), envelope["problems"]
     netsuke = _write(
         tmp_path / "netsuke",
         files | {"Netsukefile": "command: cargo test --doc --workspace\n"},

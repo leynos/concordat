@@ -9,10 +9,9 @@ from __future__ import annotations
 
 import typing as typ
 
+from .ci_gate_integrity_crates import Doctests, library_doctests
 from .ci_gate_integrity_doctests import (
-    Doctests,
     any_script_runs_doctests,
-    library_doctests,
     makefile_runs_doctests,
 )
 from .ci_gate_integrity_make import Masked, masked_recipes
@@ -20,6 +19,7 @@ from .ci_gate_integrity_workflows import (
     SoftStep,
     Unpinned,
     soft_steps,
+    steps_of,
     unpinned_references,
 )
 from .makefile_facts import MakefileInspector, inspect_makefile
@@ -55,40 +55,7 @@ class CiGateIntegrityEnvelope(typ.TypedDict):
     problems: list[str]
 
 
-def _steps_of(files: list[WorkflowFile]) -> list[dict[str, object]]:
-    """Return every step of the workflows and composite actions.
-
-    Returns
-    -------
-    list[dict[str, object]]
-        The steps that are mappings, in file order.
-    """
-    found: list[dict[str, object]] = []
-    for workflow in files:
-        parsed = workflow["parsed"]
-        if not isinstance(parsed, dict):
-            continue
-        holders = [parsed.get("runs")]
-        jobs = parsed.get("jobs")
-        if isinstance(jobs, dict):
-            holders.extend(jobs.values())
-        for holder in holders:
-            steps = holder.get("steps") if isinstance(holder, dict) else None
-            if isinstance(steps, list):
-                found.extend(
-                    typ.cast("dict[str, object]", step)
-                    for step in steps
-                    if isinstance(step, dict)
-                )
-    return found
-
-
-def _run_scripts(files: list[WorkflowFile]) -> list[str]:
-    """Return every `run` script of the workflows and composite actions."""
-    return [run for step in _steps_of(files) if isinstance(run := step.get("run"), str)]
-
-
-def _asks_for_doctests(files: list[WorkflowFile]) -> bool:
+def _asks(step: dict[str, object]) -> bool:
     """Return whether a step passes an action a true `doctests` input.
 
     The shared `generate-coverage` action takes one. An expression is unknown,
@@ -97,14 +64,75 @@ def _asks_for_doctests(files: list[WorkflowFile]) -> bool:
     Returns
     -------
     bool
-        Whether any step does.
+        Whether the step passes one.
     """
-    for step in _steps_of(files):
-        inputs = step.get("with")
-        value = inputs.get("doctests") if isinstance(inputs, dict) else None
-        if value is not None and str(value).strip().lower() != "false":
-            return True
-    return False
+    inputs = step.get("with")
+    value = inputs.get("doctests") if isinstance(inputs, dict) else None
+    return value is not None and str(value).strip().lower() != "false"
+
+
+def _workflows_run_doctests(files: list[WorkflowFile]) -> bool:
+    """Return whether a workflow or composite action can run doctests."""
+    steps = [step for workflow in files for step in steps_of(workflow)]
+    scripts = (run for step in steps if isinstance(run := step.get("run"), str))
+    return any(map(_asks, steps)) or any_script_runs_doctests(scripts)
+
+
+def _owned_file(checkout: pathlib.Path, root: pathlib.Path, name: str) -> bool:
+    """Return whether the checkout itself holds a root file of this name."""
+    path = checkout / name
+    return path.is_file() and path.resolve().is_relative_to(root)
+
+
+class _Gate(typ.TypedDict):
+    """What the root Makefile and Netsukefile show."""
+
+    readable: bool
+    runs_doctests: bool
+    masked: list[Masked]
+    problems: list[str]
+
+
+def _read_gate(
+    checkout: pathlib.Path, root: pathlib.Path, inspect: MakefileInspector
+) -> _Gate:
+    """Read the root Makefile and Netsukefile, whichever the checkout has."""
+    gate = _Gate(readable=False, runs_doctests=False, masked=[], problems=[])
+    if _owned_file(checkout, root, "Netsukefile"):
+        text = (checkout / "Netsukefile").read_text("utf-8", errors="replace")
+        gate["readable"] = True
+        gate["runs_doctests"] = any_script_runs_doctests([text])
+    if _owned_file(checkout, root, "Makefile"):
+        makefile = checkout / "Makefile"
+        found = masked_recipes(makefile, inspect=inspect)
+        gate["readable"] = True
+        gate["masked"], gate["problems"] = found["masked"], found["problems"]
+        gate["runs_doctests"] = gate["runs_doctests"] or makefile_runs_doctests(
+            makefile, inspect(makefile)
+        )
+    return gate
+
+
+def _unrun_doctests(
+    checkout: pathlib.Path, files: list[WorkflowFile], gate: _Gate
+) -> tuple[list[Doctests], list[str]]:
+    """Return the doctests nothing runs, or why that cannot be said.
+
+    Returns
+    -------
+    tuple[list[Doctests], list[str]]
+        The unrun doctests, and a sentence for each crate left unchecked.
+    """
+    if gate["runs_doctests"] or _workflows_run_doctests(files):
+        return [], []
+    unrun = library_doctests(checkout)
+    if gate["readable"]:
+        return unrun, []
+    return [], [
+        f"no Makefile or Netsukefile, so whether the doctests of "
+        f"{entry['manifest']} run is not known"
+        for entry in unrun
+    ]
 
 
 def build_ci_gate_integrity_envelope(
@@ -127,39 +155,16 @@ def build_ci_gate_integrity_envelope(
     root = resolved_root(checkout)
     workflows = load_workflows(checkout, root)
     files = workflows + load_actions(checkout, root)
-    problems = [
-        f"{entry['path']}: {entry['error']}" for entry in files if entry["error"]
-    ]
-    makefile = checkout / "Makefile"
-    masked: list[Masked] = []
-    netsukefile = checkout / "Netsukefile"
-    has_netsuke = netsukefile.is_file() and netsukefile.resolve().is_relative_to(root)
-    has_make = makefile.is_file() and makefile.resolve().is_relative_to(root)
-    # Any of the three may run the doctests. Without a Makefile or a
-    # Netsukefile the gate is something the rule cannot read, so it makes no
-    # claim.
-    runs_doctests = (
-        not (has_make or has_netsuke)
-        or _asks_for_doctests(files)
-        or any_script_runs_doctests(_run_scripts(files))
-    )
-    if has_netsuke:
-        runs_doctests = runs_doctests or any_script_runs_doctests([
-            netsukefile.read_text(encoding="utf-8", errors="replace")
-        ])
-    if has_make:
-        found = masked_recipes(makefile, inspect=inspect)
-        masked, problems = found["masked"], problems + found["problems"]
-        runs_doctests = runs_doctests or makefile_runs_doctests(
-            makefile, inspect(makefile)
-        )
+    gate = _read_gate(checkout, root, inspect)
+    unrun, unchecked = _unrun_doctests(checkout, files, gate)
+    unread = [f"{f['path']}: {f['error']}" for f in files if f["error"]]
     return {
         "schema_version": ENVELOPE_SCHEMA_VERSION,
         "kind": ENVELOPE_KIND,
         "repository": {"name": origin_slug(checkout)},
         "soft_steps": soft_steps(workflows),
         "unpinned": unpinned_references(files),
-        "unrun_doctests": [] if runs_doctests else library_doctests(checkout),
-        "masked": masked,
-        "problems": problems,
+        "unrun_doctests": unrun,
+        "masked": gate["masked"],
+        "problems": unread + gate["problems"] + unchecked,
     }

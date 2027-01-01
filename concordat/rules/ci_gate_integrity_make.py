@@ -7,27 +7,61 @@ clean-up (`rm ... || true`) is not a finding.
 
 from __future__ import annotations
 
+import dataclasses
 import re
 import typing as typ
 
+from .ci_gate_integrity_text import blank_quoted, without_substitutions
 from .make_shell_mode import ShellMode, shell_mode
 from .makefile_expansion import expand, single_assignments
 from .makefile_reach import reachable, rules_by_target
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
+    import pathlib
 
-    from .makefile_facts import MakefileInspector
+    from .makefile_facts import MakefileFacts, MakefileInspector
 
 GATE_TARGETS: typ.Final = ("test", "lint", "typecheck", "build")
-_TOOLS: typ.Final = re.compile(
-    r"(?<![\w.-])(?:cargo|clippy-driver|whitaker|nextest|pytest|ruff|ty|pylint|mypy|"
-    r"pyright|interrogate|tsc|eslint|biome|markdownlint(?:-cli2)?|yamllint|"
-    r"actionlint|go\s+(?:test|vet|build))(?![\w.-])"
-)
-_QUOTED: typ.Final = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
-# The expansion writes `$$`, a literal dollar, as a NUL.
-_SUBSTITUTION: typ.Final = re.compile(r"[$\x00]\(")
+_TOOLS: typ.Final = frozenset({
+    "cargo",
+    "clippy-driver",
+    "whitaker",
+    "nextest",
+    "pytest",
+    "ruff",
+    "ty",
+    "pylint",
+    "mypy",
+    "pyright",
+    "interrogate",
+    "tsc",
+    "eslint",
+    "biome",
+    "markdownlint",
+    "markdownlint-cli2",
+    "yamllint",
+    "actionlint",
+})
+# Commands that run the tool named among their arguments. `V` stands for a
+# substitution or a reference the expansion could not settle.
+_LAUNCHERS: typ.Final = frozenset({
+    "uv",
+    "uvx",
+    "npx",
+    "bun",
+    "bunx",
+    "pnpm",
+    "python",
+    "python3",
+    "env",
+    "timeout",
+    "nice",
+    "V",
+})
+_KEYWORDS: typ.Final = frozenset({"if", "then", "else", "elif", "do", "!", "time"})
+_ASSIGNMENT: typ.Final = re.compile(r"^\w+\+?=")
+_COMMAND_BREAK: typ.Final = re.compile(r"&&|\|\||[;|&(){}]")
 _ERREXIT: typ.Final = re.compile(r"(?:^|\s)-[A-Za-z]*e|errexit")
 _SWALLOW: typ.Final = re.compile(r"\|\|\s*(?:true|:)(?=\s*(?:;|&&|\)|$))")
 _COMPOUND: typ.Final = re.compile(
@@ -52,22 +86,13 @@ class MakeFacts(typ.TypedDict):
     problems: list[str]
 
 
-def _closing(text: str, opening: int) -> int:
-    """Return the index of the parenthesis closing the one at *opening*."""
-    depth = 0
-    for index in range(opening, len(text)):
-        depth += {"(": 1, ")": -1}.get(text[index], 0)
-        if not depth:
-            return index
-    return len(text) - 1
+@dataclasses.dataclass(frozen=True, slots=True)
+class _Shell:
+    """How the Makefile runs its recipes."""
 
-
-def without_substitutions(text: str) -> str:
-    """Blank `$(shell ...)` and `$$(...)`, whose statuses are their own."""
-    while match := _SUBSTITUTION.search(text):
-        end = _closing(text, match.end() - 1)
-        text = f"{text[: match.start()]}V{text[end + 1 :]}"
-    return text
+    values: cabc.Mapping[str, str]
+    is_oneshell: bool
+    stops_early: bool
 
 
 def _flatten(text: str, values: cabc.Mapping[str, str]) -> str:
@@ -77,14 +102,36 @@ def _flatten(text: str, values: cabc.Mapping[str, str]) -> str:
     return without_substitutions(text).lstrip("@+- \t")
 
 
-def blank_quoted(text: str) -> str:
-    """Replace each quoted string, which holds no command of the line's own."""
-    return _QUOTED.sub("Q", text)
+def _is_preamble(word: str) -> bool:
+    """Return whether a word comes before the command it belongs to."""
+    return word in _KEYWORDS or bool(_ASSIGNMENT.match(word))
 
 
-def _runs_tool(command: str) -> bool:
+def _tool_name(word: str) -> str:
+    """Return the tool a word names, without its path or version."""
+    return word.rsplit("/", 1)[-1].split("==")[0].split("@")[0]
+
+
+def _command_runs_tool(words: list[str]) -> bool:
+    """Return whether one simple command executes a gate tool."""
+    while words and _is_preamble(words[0].lstrip("@+-")):
+        words = words[1:]
+    if not words:
+        return False
+    head = _tool_name(words[0].lstrip("@+-"))
+    if head == "go":
+        return bool({"test", "vet", "build"} & set(words[1:2]))
+    candidates = words[1:] if head in _LAUNCHERS else []
+    return head in _TOOLS or any(_tool_name(word) in _TOOLS for word in candidates)
+
+
+def _runs_tool(text: str) -> bool:
     """Return whether shell text runs a gate tool rather than probing for one."""
-    return bool(_TOOLS.search(command)) and not _PROBE.search(command)
+    return any(
+        _command_runs_tool(command.split())
+        for command in _COMMAND_BREAK.split(text)
+        if not _PROBE.search(command)
+    )
 
 
 def _swallowed(line: str) -> bool:
@@ -103,34 +150,84 @@ def _sequenced(line: str) -> bool:
     return bool(last) and any(_runs_tool(part.split("&&")[-1]) for part in earlier)
 
 
-def _line_faults(recipe: cabc.Mapping[str, object], line: str) -> list[str]:
+def _line_faults(
+    recipe: cabc.Mapping[str, object], line: str, shell: _Shell
+) -> list[str]:
     """Return how one recipe line hides a failure."""
+    ignored = bool(recipe.get("ignore_errors")) and _runs_tool(line)
     checks = (
-        (
-            bool(recipe.get("ignore_errors")) and _runs_tool(line),
-            "the `-` prefix ignores the exit status",
-        ),
+        (ignored, "the `-` prefix ignores the exit status"),
         (_swallowed(line), "`|| true` discards the exit status"),
-        (_sequenced(line), "`;` discards the exit status"),
+        # A shell with `-e` stops at the failing command, `;` or not.
+        (
+            not shell.stops_early and _sequenced(line),
+            "`;` discards the exit status",
+        ),
     )
     return [how for holds, how in checks if holds]
 
 
 def _oneshell_fault(lines: list[str]) -> bool:
     """Return whether a one-shell recipe without `-e` loses an earlier status."""
-    if any(_COMPOUND.search(line) for line in lines):
+    if any(map(_COMPOUND.search, lines)):
         return False
-    return any(_runs_tool(line) for line in lines[:-1])
+    return any(map(_runs_tool, lines[:-1]))
 
 
-def masked_recipes(
-    checkout_makefile: object, *, inspect: MakefileInspector
-) -> MakeFacts:
+def _rule_faults(
+    rule: cabc.Mapping[str, typ.Any], target: str, shell: _Shell
+) -> cabc.Iterator[Masked]:
+    """Yield the faults of one reached rule's recipes."""
+    lines: list[str] = []
+    for recipe in rule["recipes"]:
+        line = _flatten(recipe["text"], shell.values)
+        lines.append(line)
+        number = recipe["location"]["start_line"]
+        for how in _line_faults(recipe, line, shell):
+            yield Masked(line=number, target=target, how=how)
+    if shell.is_oneshell and not shell.stops_early and _oneshell_fault(lines):
+        yield Masked(
+            line=rule["recipes"][0]["location"]["start_line"],
+            target=target,
+            how="`.ONESHELL` without `-e` discards earlier statuses",
+        )
+
+
+def _ignores_a_gate(rule: cabc.Mapping[str, typ.Any], reached: set[str]) -> bool:
+    """Return whether a rule is an `.IGNORE` that covers a gate target."""
+    if ".IGNORE" not in rule["targets"]:
+        return False
+    ignored = set(rule["prerequisites"])
+    return not ignored or bool(ignored & reached)
+
+
+def _stops_early(variables: cabc.Iterable[cabc.Mapping[str, object]]) -> bool:
+    """Return whether any assignment of `.SHELLFLAGS` asks for errexit."""
+    return any(
+        _ERREXIT.search(str(variable.get("raw_value", "")))
+        for variable in variables
+        if variable.get("name") == ".SHELLFLAGS"
+    )
+
+
+def _unread(facts: MakefileFacts) -> list[str]:
+    """Return why the Makefile was not read in full."""
+    checks = (
+        (facts.status != "complete", "the Makefile did not parse completely"),
+        (
+            bool(facts.report["includes"]),
+            "the Makefile includes files this rule does not read",
+        ),
+    )
+    return [why for holds, why in checks if holds]
+
+
+def masked_recipes(makefile: pathlib.Path, *, inspect: MakefileInspector) -> MakeFacts:
     """Return the gate recipe lines that hide a failure.
 
     Parameters
     ----------
-    checkout_makefile:
+    makefile:
         The path of the root Makefile, which exists.
     inspect:
         Reads the Makefile's facts.
@@ -140,49 +237,23 @@ def masked_recipes(
     MakeFacts
         The masked lines, and a sentence for each thing that was not read.
     """
-    facts = inspect(typ.cast("typ.Any", checkout_makefile))
+    facts = inspect(makefile)
     report = facts.report
-    problems: list[str] = []
-    if facts.status != "complete":
-        problems.append("the Makefile did not parse completely")
-    if report["includes"]:
-        problems.append("the Makefile includes files this rule does not read")
     values = single_assignments(report["variables"])
     index = rules_by_target(report)
-    reached = reachable(index, values, [t for t in GATE_TARGETS if t in index]).names
-    is_oneshell = shell_mode(index.keys(), values) is ShellMode.ONE_SHELL
-    stops_early = any(
-        _ERREXIT.search(str(variable.get("raw_value", "")))
-        for variable in report["variables"]
-        if variable.get("name") == ".SHELLFLAGS"
+    starts = [target for target in GATE_TARGETS if target in index]
+    reached = set(reachable(index, values, starts).names)
+    shell = _Shell(
+        values=values,
+        is_oneshell=shell_mode(index.keys(), values) is ShellMode.ONE_SHELL,
+        stops_early=_stops_early(report["variables"]),
     )
     masked: list[Masked] = []
     for rule in report["rules"]:
-        targets = [t for t in rule["targets"] if t in reached]
-        if ".IGNORE" in rule["targets"]:
-            ignored = set(rule["prerequisites"])
-            if not ignored or ignored & set(reached):
-                masked.append(
-                    Masked(line=0, target=".IGNORE", how="`.IGNORE` covers a gate")
-                )
-        if not targets:
-            continue
-        lines: list[str] = []
-        for recipe in rule["recipes"]:
-            line = _flatten(recipe["text"], values)
-            lines.append(line)
-            masked.extend(
-                Masked(
-                    line=recipe["location"]["start_line"], target=targets[0], how=how
-                )
-                for how in _line_faults(recipe, line)
-            )
-        if is_oneshell and not stops_early and _oneshell_fault(lines):
+        if _ignores_a_gate(rule, reached):
             masked.append(
-                Masked(
-                    line=rule["recipes"][0]["location"]["start_line"],
-                    target=targets[0],
-                    how="`.ONESHELL` without `-e` discards earlier statuses",
-                )
+                Masked(line=0, target=".IGNORE", how="`.IGNORE` covers a gate")
             )
-    return MakeFacts(masked=masked, problems=problems)
+        if targets := [t for t in rule["targets"] if t in reached]:
+            masked.extend(_rule_faults(rule, targets[0], shell))
+    return MakeFacts(masked=masked, problems=_unread(facts))

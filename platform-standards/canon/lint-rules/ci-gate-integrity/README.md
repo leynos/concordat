@@ -28,7 +28,14 @@ reported as `not checked` (EN-001), so that silence is not mistaken for a pass.
   Netsukefile or a workflow can run doctests, a step passes a `doctests` input,
   or its manifest sets `doctest = false`. `cargo test` counts unless a target
   selector narrows it.
+- GI-003 reads doctests in `///` and `//!` line comments only, not in block
+  comments. It ignores a `--doc` inside a `#` comment. Where a repository has
+  neither a Makefile nor a Netsukefile, and no workflow runs its doctests, the
+  crates are reported as `not checked`.
 - GI-004 reads the recipes that `test`, `lint`, `typecheck` and `build` reach.
   A command that is not a gate tool may be tolerated, as in `rm ... || true`. A
   line that handles a status itself (`if`, `for`, `exit`, `$$?`, `set -e`) is
   not judged for `;`.
+- GI-004 counts a gate tool only where it is the command run, directly or
+  through a launcher such as `uv run`. Where `.SHELLFLAGS` asks for errexit, a
+  `;` discards nothing and is not reported.

@@ -133,6 +133,25 @@ def _soft_reasons(job: dict[str, object], step: dict[str, object]) -> list[str]:
     return [reason for holds, reason in checks if holds]
 
 
+def _gate_label(position: int, step: dict[str, object]) -> str | None:
+    """Return the label of a step that runs a gate target, else ``None``."""
+    run = step.get("run")
+    if not isinstance(run, str):
+        return None
+    goals = [goal for goal in make_goals(run) if GATE_GOAL.match(goal)]
+    return f"step {position} (make {' '.join(goals)})" if goals else None
+
+
+def _job_soft_steps(
+    path: str, name: str, job: dict[str, object]
+) -> cabc.Iterator[SoftStep]:
+    """Yield the gate steps of one job that cannot fail the run."""
+    for position, step in enumerate(_steps(job), start=1):
+        if label := _gate_label(position, step):
+            for reason in _soft_reasons(job, step):
+                yield SoftStep(path=path, job=name, step=label, reason=reason)
+
+
 def soft_steps(workflows: list[WorkflowFile]) -> list[SoftStep]:
     """Return every gate step whose failure cannot fail the run.
 
@@ -141,33 +160,33 @@ def soft_steps(workflows: list[WorkflowFile]) -> list[SoftStep]:
     list[SoftStep]
         One entry per step and reason, in file order.
     """
-    found: list[SoftStep] = []
-    for workflow in workflows:
-        for name, job in _jobs(workflow):
-            for position, step in enumerate(_steps(job), start=1):
-                run = step.get("run")
-                if not isinstance(run, str):
-                    continue
-                goals = [g for g in make_goals(run) if GATE_GOAL.match(g)]
-                if not goals:
-                    continue
-                label = f"step {position} (make {' '.join(goals)})"
-                found.extend(
-                    SoftStep(path=workflow["path"], job=name, step=label, reason=reason)
-                    for reason in _soft_reasons(job, step)
-                )
-    return found
+    return [
+        found
+        for workflow in workflows
+        for name, job in _jobs(workflow)
+        for found in _job_soft_steps(workflow["path"], name, job)
+    ]
+
+
+def steps_of(workflow: WorkflowFile) -> cabc.Iterator[dict[str, object]]:
+    """Yield every step of a workflow or composite action.
+
+    Yields
+    ------
+    dict[str, object]
+        Each step that is a mapping.
+    """
+    for _name, job in _jobs(workflow):
+        yield from _steps(job)
+    parsed = workflow["parsed"]
+    yield from _steps(parsed.get("runs") if isinstance(parsed, dict) else None)
 
 
 def _references(workflow: WorkflowFile) -> cabc.Iterator[object]:
     """Yield every `uses` value of a workflow or composite action."""
     for _name, job in _jobs(workflow):
         yield job.get("uses")
-        for step in _steps(job):
-            yield step.get("uses")
-    parsed = workflow["parsed"]
-    runs = parsed.get("runs") if isinstance(parsed, dict) else None
-    for step in _steps(runs):
+    for step in steps_of(workflow):
         yield step.get("uses")
 
 
