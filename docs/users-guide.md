@@ -2405,6 +2405,22 @@ the number of distinct repositories with noncompliant evidence, the number with
 indeterminate-only evidence, and how many would fail if the package's findings
 were promoted to error severity.
 
+Two sweep commands using the same ledger run one at a time. The later command
+re-reads the ledger after the first finishes, so it skips repositories that
+were already audited. Commands using different ledger paths remain independent.
+The lock file lives beside the resolved ledger. For a shared ledger, ensure its
+users can access the lock file as well as the ledger; POSIX locks require read
+access on local file systems, whereas Windows requires write access. Do not
+remove the lock file while sweeps may be running.
+
+Commands run by the sweep and its rule runners retain at most 1 MiB from each
+output stream. If stdout exceeds the cap, the operation fails rather than
+parsing incomplete machine-readable output. Oversized stderr keeps its useful
+prefix and ends with a truncation marker. On timeout, cleanup targets the child
+process group; descendants that intentionally detach from that group are
+outside the containment guarantee. A detached descendant holding an output pipe
+open does not prevent the caller from receiving the timeout.
+
 ## Previewing and applying estate changes
 
 Use the `plan` and `apply` commands to run OpenTofu against the active estate
