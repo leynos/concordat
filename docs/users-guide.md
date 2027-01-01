@@ -664,8 +664,8 @@ cover workflows that test the CodeScene actions themselves. An exemption
 suppresses only "pull-request workflow invokes CodeScene" and "CodeScene
 publication is not restricted to a main-only workflow"; token placement, the
 installer digest and every other clause stay audited, and an exempt workflow
-must not receive the real `CS_ACCESS_TOKEN` on pull requests. Two workflows of
-`leynos/shared-actions` are exempt today.
+must not receive the real `CS_ACCESS_TOKEN` on pull requests. None is named
+today.
 
 The publisher and the cancellation rule do not compete for the same document.
 `pr-run-cancellation` audits workflows with a pull-request trigger, and this
@@ -2070,6 +2070,28 @@ concordat artefact rule run gate-lint-coverage --repo /path/to/checkout
 A tool the gate does not run on a surface is not required. The rule ships at
 `warning` severity. See the
 [rule reference](../platform-standards/canon/lint-rules/gate-lint-coverage/README.md).
+
+### Auditing mutation-testing coverage
+
+The `mutation-testing-baseline` package reports a repository whose tests are
+never measured by mutation testing:
+
+<!-- tested-example: audit-mutation-testing -->
+```shell
+concordat artefact rule run mutation-testing-baseline --repo /path/to/checkout
+```
+
+**MT-001** applies to each of Rust and Python that the checkout holds with
+tests, in any manifest and not only one at the root. For each, a workflow with a
+`schedule` and a `workflow_dispatch` trigger, and no `pull_request` or
+`merge_group` trigger, calls `mutation-cargo.yml` or `mutation-mutmut.yml` from
+`leynos/shared-actions`, pinned to a full commit SHA. A workflow or reference
+the audit cannot read is indeterminate. To remediate, add the thin caller the
+shared workflow documents, or record an entry in the `exemptions` parameter
+with the `repository`, an optional `language` (`rust` or `python`) and a
+`reason`. The rule ships at `warning` severity. It reads files only and says
+nothing about whether the runs pass. See the
+[rule reference](../platform-standards/canon/lint-rules/mutation-testing-baseline/README.md).
 
 ### Auditing documentation presence (Python and Rust)
 
