@@ -121,6 +121,27 @@ def _read_gate(
     return gate
 
 
+def _something_runs_doctests(
+    checkout: pathlib.Path, files: list[WorkflowFile], gate: _Gate
+) -> bool:
+    """Return whether anything read may run doctests.
+
+    Returns
+    -------
+    bool
+        Whether anything may.
+    """
+    steps = [step for workflow in files for step in steps_of(workflow)]
+    runs = _run_scripts(steps)
+    evidence = (
+        gate["runs_doctests"],
+        any(map(_asks, steps)),
+        any_script_runs_doctests(runs),
+        calls_a_cargo_script(checkout, [*gate["texts"], *runs]),
+    )
+    return any(evidence)
+
+
 def _unrun_doctests(
     checkout: pathlib.Path, files: list[WorkflowFile], gate: _Gate
 ) -> tuple[list[Doctests], list[str]]:
@@ -131,14 +152,7 @@ def _unrun_doctests(
     tuple[list[Doctests], list[str]]
         The unrun doctests, and a sentence for each crate left unchecked.
     """
-    steps = [step for workflow in files for step in steps_of(workflow)]
-    runs = _run_scripts(steps)
-    if (
-        gate["runs_doctests"]
-        or any(map(_asks, steps))
-        or any_script_runs_doctests(runs)
-        or calls_a_cargo_script(checkout, [*gate["texts"], *runs])
-    ):
+    if _something_runs_doctests(checkout, files, gate):
         return [], []
     unrun, unread = library_doctests(checkout)
     if gate["texts"]:

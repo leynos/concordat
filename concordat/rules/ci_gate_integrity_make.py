@@ -94,6 +94,11 @@ class _Shell:
     is_oneshell: bool
     stops_early: bool
 
+    @property
+    def loses_statuses(self) -> bool:
+        """Whether a one-shell recipe can pass over a failed command."""
+        return self.is_oneshell and not self.stops_early
+
 
 def _flatten(text: str, values: cabc.Mapping[str, str]) -> str:
     """Join continuations, expand variables and blank quoted text."""
@@ -187,7 +192,7 @@ def _rule_faults(
         number = recipe["location"]["start_line"]
         for how in _line_faults(recipe, line, shell):
             yield Masked(line=number, target=target, how=how)
-    if shell.is_oneshell and not shell.stops_early and _oneshell_fault(lines):
+    if shell.loses_statuses and _oneshell_fault(lines):
         yield Masked(
             line=rule["recipes"][0]["location"]["start_line"],
             target=target,
