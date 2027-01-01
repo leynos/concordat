@@ -188,7 +188,7 @@ class TestSurfaces:
     def test_a_virtual_workspace_selects_every_member_and_default_members_narrow_it(
         self, tmp_path: pathlib.Path
     ) -> None:
-        """`default-members` names a bare command's packages; a glob is unresolved."""
+        """A bare command follows literal and globbed default members."""
         files = {
             "a/Cargo.toml": MANIFEST.format(name="a", extra=""),
             "b/Cargo.toml": MANIFEST.format(name="b", extra=""),
@@ -212,7 +212,7 @@ class TestSurfaces:
             {
                 **files,
                 "Cargo.toml": (
-                    '[workspace]\nmembers = ["a", "b"]\ndefault-members = ["*"]\n'
+                    '[workspace]\nmembers = ["a", "b"]\ndefault-members = ["a*"]\n'
                 ),
             },
         )
@@ -222,7 +222,8 @@ class TestSurfaces:
         }
         assert selected["plain"]["selected"] == ["a", "b"]
         assert selected["narrow"]["selected"] == ["a"]
-        assert selected["glob"]["is_resolved"] is False
+        assert selected["glob"]["is_resolved"] is True
+        assert selected["glob"]["selected"] == ["a"]
 
     def test_a_package_outside_every_workspace_is_its_own_surface(
         self, tmp_path: pathlib.Path
