@@ -68,6 +68,21 @@ parameters:
         reason: >-
           No working caller: the Cargo manifest is under `sse-guard/`, and the
           shared workflow reads a root manifest only.
+      - repository: leynos/limela
+        language: rust
+        reason: >-
+          A four-line program with nothing to mutate; revisit when it has
+          library code.
+      - repository: leynos/magitek
+        language: rust
+        reason: >-
+          No code yet: the only source is an empty `lib.rs`; revisit when it has
+          code to mutate.
+      - repository: leynos/statelet
+        language: rust
+        reason: >-
+          Constants and one trait signature: cargo-mutants finds nothing to
+          mutate; revisit when it has function bodies.
       - repository: leynos/repovec-appliance
         language: python
         reason: >-
