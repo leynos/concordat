@@ -618,7 +618,7 @@ artifacts:
       Audit-only DG-001 and DG-002 policy holding a Python checkout to an exact
       interrogate docstring-coverage gate that `make lint` reaches, at a
       threshold of 100, over every file the repository owns.
-    sha256: 75bfc1a0a8eb83b5cf040e7f4facc6d912481f9630e3283ef0f65129fbce3ec5
+    sha256: 4089d961055b651423d8408300d2ed3c4ef9558919023fae42e36357f7e33a5a
   - id: lint-rule-documentation-presence-rust
     type: opa-policy
     path: >-

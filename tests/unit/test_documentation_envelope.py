@@ -821,3 +821,22 @@ def test_stub_coverage_requires_a_matching_run(
     result = runner.run_rule(RULE_ID, tmp_path)
     assert build_documentation_envelope(tmp_path)["python_files"] == ["api/module.pyi"]
     assert all(f.rule_id != "DG-001" for f in result.findings) is covered
+
+
+@pytest.mark.parametrize(
+    ("path", "owned"),
+    [
+        ("typings/cyclopts/__init__.pyi", False),
+        ("tools/typings/vendor_lib.pyi", False),
+        ("typings/helper.py", True),
+        ("api/typings.pyi", True),
+    ],
+)
+def test_stubs_under_typings_describe_other_packages(
+    tmp_path: pathlib.Path, path: str, *, owned: bool
+) -> None:
+    """A stub under `typings/` is not a file the repository has to document."""
+    _write(tmp_path, path, "def run() -> None: ...\n")
+    _write(tmp_path, "Makefile", "lint:\n\ttrue\n")
+    result = runner.run_rule(RULE_ID, tmp_path)
+    assert any(f.rule_id == "DG-001" for f in result.findings) is owned

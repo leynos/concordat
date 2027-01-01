@@ -60,7 +60,8 @@ interrogate:
     including
     `.github/**`) is under one run's paths and not excluded from it. Files under
     an `exempt_pattern` path are not required. A run covers type stubs only
-    with `--ext pyi` or `ext = ["pyi"]` in its interrogate configuration.
+    with `--ext pyi` or `ext = ["pyi"]` in its interrogate configuration. A
+    stub under a `typings/` folder describes another package and is not required.
 - **DG-002** (error): the run is exact. interrogate rounds its percentage to one
   decimal, so `--fail-under 100` passes a lone gap in a repository with
   thousands of definitions (cuprum passed with three). The run must print every

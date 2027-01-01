@@ -64,6 +64,9 @@ deny contains f if {
 
 is_exempt(path) if regex.match(exempt_pattern, path)
 
+# A stub under `typings/` describes another package, which is not ours to document.
+is_exempt(path) if regex.match(`(^|/)typings/.*\.pyi$`, path)
+
 required_files := [path |
 	some path in input.python_files
 	not is_exempt(path)
