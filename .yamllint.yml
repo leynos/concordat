@@ -1,0 +1,8 @@
+---
+extends: .yamllint-estate.yml
+# Rule fixtures are inputs for the sensors' tests, and several are malformed or
+# over-long on purpose. A local `ignore` replaces the base one, so the Helm
+# template glob is restated.
+ignore: |
+  **/charts/**/templates/
+  platform-standards/canon/lint-rules/*/fixtures/

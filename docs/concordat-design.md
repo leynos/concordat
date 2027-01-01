@@ -2432,14 +2432,14 @@ repositories that never run it accumulate assertion-free tests that coverage
 metrics cannot expose (the doctests-never-ran incident in QG-004 being the
 degenerate case).
 
-- **Sensors:** file presence and policy checks that a scheduled workflow
-  exists, calls the shared mutation-testing workflow pinned per the Section 8.3
-  contract (only an immutable commit SHA or an explicitly verified immutable
-  tag mechanism is compliant; branches and unverified tags, including mutable,
-  semantic-version, and major-version tags, are non-compliant), and is not
-  wired into required pull-request checks.
-- **Actuators:** file-copy of the canonical scheduled mutation-testing
-  workflow from `canon/`.
+- **Sensors:** `mutation-testing-baseline` requires, for each of Rust and
+  Python that a checkout holds with tests, a scheduled and hand-startable
+  workflow calling the shared mutation-testing workflow pinned to a full commit
+  SHA, and not triggered by pull requests or merge groups. Repositories are
+  exempt by name, for one language or both, with a reason.
+- **Actuators:** none. The callers' inputs differ too much between
+  repositories for a file copy to be correct, so adoption is a reviewed change
+  in each repository.
 
 #### 3.1.2 Licensing integrity: sensors and actuators
 
@@ -3557,6 +3557,13 @@ path dependencies), and split into governed, fixture and unknown: fixture and
 vendored crates need no entry, and an unknown name is stale. The findings group
 by exclusion key, so thirty test crates under one key are one decision to
 review. The rule ships at `warning` severity as a survey.
+
+##### Ubicloud runner toggle
+
+UR-001 reuses the decoded workflow envelope of CV-005. It checks literal runner
+choices in jobs and reusable calls regardless of trigger or repository
+visibility. Choosing which jobs use Ubicloud remains a separate placement
+decision. The reader needs neither network access nor variable values.
 
 ##### Test parallelism
 
