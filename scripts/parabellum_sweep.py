@@ -36,6 +36,7 @@ import typing as typ
 from cyclopts import App, Parameter
 
 from concordat.errors import OperationalRuleError
+from concordat.operations import Operation, observe
 from concordat.rules import RuleRunResult, run_rule
 
 # Re-exported with the redundant-alias form: the test suite reaches these
@@ -229,41 +230,46 @@ def _git(
         If git is not found on PATH, times out, or exits non-zero. The error is
         tagged with the operation and resource.
     """
-    try:
-        completed = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - fixed argv, no shell
-            ["git", *args],  # ruff: ignore[start-process-with-partial-path] - resolved from PATH
-            cwd=cwd,
-            capture_output=True,
-            text=True,
-            timeout=GIT_TIMEOUT,
-            check=False,
-        )
-    except FileNotFoundError as error:
-        message = "git is required but was not found on PATH"
-        raise OperationalRuleError(
-            message,
-            operation=operation,
-            tool="git",
-            resource=resource,
-        ) from error
-    except subprocess.TimeoutExpired as error:
-        message = f"git {args[0]} timed out after {GIT_TIMEOUT}s"
-        raise OperationalRuleError(
-            message,
-            operation=operation,
-            tool="git",
-            resource=resource,
-        ) from error
-    if completed.returncode != 0:
-        detail = (completed.stderr or "").strip()
-        message = f"git {args[0]} failed: {detail}"
-        raise OperationalRuleError(
-            message,
-            operation=operation,
-            tool="git",
-            resource=resource,
-        )
-    return completed.stdout
+    event = {
+        "resolve-git-head": Operation.HEAD,
+        "clone-repository": Operation.CLONE,
+    }.get(operation, Operation.GIT)
+    with observe(event, resource):
+        try:
+            completed = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - fixed argv, no shell
+                ["git", *args],  # ruff: ignore[start-process-with-partial-path] - resolved from PATH
+                cwd=cwd,
+                capture_output=True,
+                text=True,
+                timeout=GIT_TIMEOUT,
+                check=False,
+            )
+        except FileNotFoundError as error:
+            message = "git is required but was not found on PATH"
+            raise OperationalRuleError(
+                message,
+                operation=operation,
+                tool="git",
+                resource=resource,
+            ) from error
+        except subprocess.TimeoutExpired as error:
+            message = f"git {args[0]} timed out after {GIT_TIMEOUT}s"
+            raise OperationalRuleError(
+                message,
+                operation=operation,
+                tool="git",
+                resource=resource,
+            ) from error
+        if completed.returncode != 0:
+            detail = (completed.stderr or "").strip()
+            message = f"git {args[0]} failed: {detail}"
+            raise OperationalRuleError(
+                message,
+                operation=operation,
+                tool="git",
+                resource=resource,
+            )
+        return completed.stdout
 
 
 def resolve_head(owner: str, name: str) -> str:

@@ -11,6 +11,7 @@ import json
 import typing as typ
 
 from concordat.errors import OperationalRuleError
+from concordat.operations import Operation, observe
 from concordat.rules import packages
 
 if typ.TYPE_CHECKING:
@@ -408,10 +409,12 @@ def _append_record(
     each record is durable before the next repository is attempted; an
     interrupted sweep resumes rather than restarts.
     """
-    ledger_path.parent.mkdir(parents=True, exist_ok=True)
-    with ledger_path.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(record) + "\n")
-    appended.append(record)
+    with observe(Operation.SWEEP, record["repository"]) as outcome:
+        ledger_path.parent.mkdir(parents=True, exist_ok=True)
+        with ledger_path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record) + "\n")
+        appended.append(record)
+        outcome.verdict = record["verdict"]
 
 
 def _finding_record(finding: Finding) -> FindingRecord:

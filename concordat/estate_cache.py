@@ -9,6 +9,8 @@ from tempfile import mkdtemp
 
 import pygit2
 
+from concordat.operations import Operation, observe
+
 from . import xdg
 from .errors import ConcordatError
 from .gitutils import build_remote_callbacks
@@ -70,22 +72,23 @@ def ensure_estate_cache(
     cache_directory: Path | None = None,
 ) -> Path:
     """Ensure the estate repository is cloned and fresh in the cache."""
-    if not record.alias:
-        raise EstateCacheError(ERROR_ALIAS_REQUIRED)
+    with observe(Operation.CACHE, record.repo_url):
+        if not record.alias:
+            raise EstateCacheError(ERROR_ALIAS_REQUIRED)
 
-    destination = cache_destination(record, cache_directory)
-    # `cache_destination` is a pure query, so the owner-scoped parent may not
-    # exist yet. It is created here, once, rather than inside
-    # `_open_or_clone_cache`: that only covered the clone branch, and the
-    # directory has to exist before either branch runs.
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    callbacks = build_remote_callbacks(record.repo_url)
-    repository = _open_or_clone_cache(
-        record,
-        destination=destination,
-        callbacks=callbacks,
-    )
-    return _workdir_from_repository(record.alias, destination, repository)
+        destination = cache_destination(record, cache_directory)
+        # `cache_destination` is a pure query, so the owner-scoped parent may not
+        # exist yet. It is created here, once, rather than inside
+        # `_open_or_clone_cache`: that only covered the clone branch, and the
+        # directory has to exist before either branch runs.
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        callbacks = build_remote_callbacks(record.repo_url)
+        repository = _open_or_clone_cache(
+            record,
+            destination=destination,
+            callbacks=callbacks,
+        )
+        return _workdir_from_repository(record.alias, destination, repository)
 
 
 def _open_or_clone_cache(
