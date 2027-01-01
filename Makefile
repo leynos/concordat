@@ -217,6 +217,14 @@ vale: check-vale ## Run optional legacy Vale prose checks
 makeutil: ## Verify the Makefile parser used by contract tests
 	$(call ensure_tool,$@)
 
+.PHONY: verify-tofu
+verify-tofu: conftest ## Run the OpenTofu assertions and require every suite
+	@set -eu; \
+	results=$$(conftest verify --policy platform-standards/tofu/policies --output json) || { \
+	  printf '%s\n' "$$results" >&2; exit 1; \
+	}; \
+	printf '%s\n' "$$results" | jq -e -f platform-standards/tofu/policies/verify.jq
+
 conftest: ## Verify the policy engine the lint-rule suites run under
 	$(call ensure_tool,$@)
 

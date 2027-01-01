@@ -99,7 +99,10 @@ jobs:
           TERRAFORM_BINARY: tofu
         run: go test
 
-      - name: Run policy tests
+      - name: Verify OpenTofu policy assertions
+        run: make verify-tofu
+
+      - name: Evaluate OpenTofu policy examples
         run: |
           conftest test \
             --policy platform-standards/tofu/policies \
