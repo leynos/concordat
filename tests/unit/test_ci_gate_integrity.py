@@ -120,6 +120,7 @@ def test_external_references_need_a_full_commit(tmp_path: pathlib.Path) -> None:
         pytest.param("\truff check && ty check\n", False, id="chained"),
         pytest.param("\techo ruff || true\n", False, id="tool-as-argument"),
         pytest.param("\truff --version || true\n", False, id="version-probe"),
+        pytest.param("\tpython3 -c 'pass' ruff || true\n", False, id="python-string"),
         pytest.param("\trm -f build/ruff || true\n", False, id="tool-as-path"),
         pytest.param(
             "\tpython3 gate.py run -- ruff check || true\n", True, id="launched"
@@ -325,6 +326,7 @@ def test_a_status_that_is_kept_is_not_reported(
         pytest.param("make test", ["test"], id="goal"),
         pytest.param("make -f test", [], id="another-makefile"),
         pytest.param("make -I test lint", ["lint"], id="option-value"),
+        pytest.param("make --include-dir test all", ["all"], id="long-option-value"),
     ],
 )
 def test_an_option_value_is_not_a_goal(command: str, goals: list[str]) -> None:
@@ -349,3 +351,41 @@ def test_a_library_outside_the_checkout_is_not_checked(
     envelope = build_ci_gate_integrity_envelope(checkout)
     assert not envelope["unrun_doctests"], envelope
     assert len(envelope["problems"]) == 1, envelope
+
+
+@pytest.mark.parametrize(
+    ("script", "runs"),
+    [
+        pytest.param("echo --doc", False, id="printed-flag"),
+        pytest.param("cargo test --features llvm-cov", True, id="feature-named-so"),
+        pytest.param("cargo build --features test", False, id="build"),
+        pytest.param("cargo hack test", True, id="wrapper"),
+        pytest.param("printf %s $'it\\' #'; cargo test", True, id="ansi-c-quote"),
+    ],
+)
+def test_the_cargo_subcommand_is_what_counts(script: str, *, runs: bool) -> None:
+    """Option values, printed text and quoted hashes are not the command."""
+    assert script_runs_doctests(script) is runs
+
+
+def test_a_spaced_ignore_fence_is_not_a_doctest() -> None:
+    """Rustdoc allows spaces between a fence's attributes."""
+    assert first_doctest("/// ```rust, ignore\n/// x();\n/// ```\n") == 0
+
+
+def test_an_unread_workflow_leaves_doctests_unchecked(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The unread file might be what runs them."""
+    checkout = _write(
+        tmp_path,
+        {
+            "Cargo.toml": "[package]\nname = 'demo'\n",
+            "src/lib.rs": "//! ```\n//! demo();\n//! ```\n",
+            "Makefile": "test:\n\tcargo nextest run\n",
+            ".github/workflows/ci.yml": "jobs: [unclosed\n",
+        },
+    )
+    envelope = build_ci_gate_integrity_envelope(checkout)
+    assert not envelope["unrun_doctests"], envelope
+    assert len(envelope["problems"]) == 2, envelope

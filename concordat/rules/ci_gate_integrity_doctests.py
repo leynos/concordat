@@ -43,13 +43,38 @@ _SCRIPT: typ.Final = re.compile(r"[\w./-]+\.(?:sh|bash|py)\b")
 _CARGO_TEST: typ.Final = re.compile(
     r"\bcargo\b[^\n]{0,60}?(?:\btest\b|--doc)", re.IGNORECASE
 )
+# A command that only prints its arguments.
+_PRINTS: typ.Final = re.compile(r"(?m)^[ \t@+-]*(?:echo|printf)\b[^;&|\n]*")
+# Words before the subcommand that takes the place of `test`, and options whose
+# next word is their value.
+_WRAPPERS: typ.Final = frozenset({"hack", "miri", "careful", "V"})
+_VALUE_OPTIONS: typ.Final = frozenset({
+    "--features",
+    "-F",
+    "--package",
+    "-p",
+    "--manifest-path",
+    "--target-dir",
+    "--config",
+    "--color",
+    "-Z",
+})
 _DOC_FLAGS: typ.Final = re.compile(r"(?<![\w-])--(?:doc|doctests)(?![\w-])")
+
+
+def _subcommand(arguments: list[str]) -> str:
+    """Return the word of a `cargo` command that names what it does."""
+    for previous, word in zip(["", *arguments], arguments, strict=False):
+        if previous in _VALUE_OPTIONS or word.startswith(("-", "+")):
+            continue
+        if word not in _WRAPPERS and "$" not in word:
+            return word
+    return ""
 
 
 def _tests_unnarrowed(arguments: list[str]) -> bool:
     """Return whether a `cargo` command is a test run with no target selector."""
-    words = set(arguments)
-    if not words & {"test", "t"} or words & {"nextest", "llvm-cov", "--no-run"}:
+    if _subcommand(arguments) not in {"test", "t"} or "--no-run" in arguments:
         return False
     return not _SELECTORS & {word.split("=")[0] for word in arguments}
 
@@ -71,7 +96,7 @@ def script_runs_doctests(script: str) -> bool:
         Whether any of its commands can.
     """
     script = without_comments(script)
-    if _DOC_FLAGS.search(script):
+    if _DOC_FLAGS.search(_PRINTS.sub("", script)):
         return True
     # A quoted value or a substitution can hold spaces and brackets that stop
     # the line lexing, which would hide the `cargo test` after it.
@@ -107,7 +132,7 @@ def _says_doctests(makefile: pathlib.Path, facts: MakefileFacts) -> bool:
     if facts.report["includes"]:
         return True
     text = makefile.read_text(encoding="utf-8", errors="replace")
-    return bool(_DOC_FLAGS.search(without_comments(text)))
+    return bool(_DOC_FLAGS.search(_PRINTS.sub("", without_comments(text))))
 
 
 def makefile_runs_doctests(makefile: pathlib.Path, facts: MakefileFacts) -> bool:

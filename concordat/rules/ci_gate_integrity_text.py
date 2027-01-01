@@ -5,7 +5,8 @@ from __future__ import annotations
 import re
 import typing as typ
 
-_QUOTED: typ.Final = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
+# Bash's `$'...'` allows an escaped quote inside; a plain single quote does not.
+_QUOTED: typ.Final = re.compile(r"\$'(?:\\.|[^'\\])*'|'[^']*'|\"(?:\\.|[^\"\\])*\"")
 # The expansion writes `$$`, a literal dollar, as a NUL.
 _SUBSTITUTION: typ.Final = re.compile(r"[$\x00]\(")
 

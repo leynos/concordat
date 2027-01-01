@@ -28,7 +28,17 @@ GATE_GOAL: typ.Final = re.compile(r"^(?:test|lint|typecheck)(?:-[\w-]+)?$")
 _FULL_SHA: typ.Final = re.compile(r"^[0-9a-fA-F]{40}$")
 # After these, `make` runs another Makefile; after those, a word is not a goal.
 _ELSEWHERE: typ.Final = ("-C", "--directory", "-f", "--file", "--makefile")
-_TAKES_VALUE: typ.Final = frozenset({"-I", "-o", "-W"})
+_TAKES_VALUE: typ.Final = frozenset({
+    "-I",
+    "-o",
+    "-W",
+    "--include-dir",
+    "--old-file",
+    "--assume-old",
+    "--what-if",
+    "--assume-new",
+    "--new-file",
+})
 _LOCAL_PREFIXES: typ.Final = ("./", "docker://")
 _FIRST_PARTY: typ.Final = ("actions/", "github/", "leynos/")
 

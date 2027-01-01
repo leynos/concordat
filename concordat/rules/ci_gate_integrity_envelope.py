@@ -96,8 +96,8 @@ def _read_netsukefile(path: pathlib.Path, gate: _Gate) -> None:
     """Add what a Netsukefile shows; one that cannot be read settles nothing."""
     try:
         text = path.read_text(encoding="utf-8")
-    except UnicodeDecodeError:
-        gate["problems"].append("Netsukefile: not read, it is not UTF-8")
+    except (OSError, UnicodeDecodeError):
+        gate["problems"].append("Netsukefile: not read")
         gate["runs_doctests"] = True
         text = ""
     gate["texts"].append(text)
@@ -142,6 +142,13 @@ def _something_runs_doctests(
     return any(evidence)
 
 
+def _why_unknown(files: list[WorkflowFile], gate: _Gate) -> str:
+    """Return why what runs the doctests cannot be known, or nothing."""
+    if any(workflow["error"] for workflow in files):
+        return "a workflow or action was not read"
+    return "" if gate["texts"] else "no Makefile or Netsukefile"
+
+
 def _unrun_doctests(
     checkout: pathlib.Path, files: list[WorkflowFile], gate: _Gate
 ) -> tuple[list[Doctests], list[str]]:
@@ -155,11 +162,11 @@ def _unrun_doctests(
     if _something_runs_doctests(checkout, files, gate):
         return [], []
     unrun, unread = library_doctests(checkout)
-    if gate["texts"]:
+    why = _why_unknown(files, gate)
+    if not why:
         return unrun, unread
     return [], unread + [
-        f"no Makefile or Netsukefile, so whether the doctests of "
-        f"{entry['manifest']} run is not known"
+        f"{why}, so whether the doctests of {entry['manifest']} run is not known"
         for entry in unrun
     ]
 

@@ -17,7 +17,7 @@ from .documentation_rust import RUST_SOURCE_PRUNED_DIRECTORIES
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
-_FENCE: typ.Final = re.compile(r"^\s*(?://[/!])\s?(`{3,}|~{3,})\s*([^`\s]*)")
+_FENCE: typ.Final = re.compile(r"^\s*(?://[/!])\s?(`{3,}|~{3,})([^`]*)$")
 _DOC_COMMENT: typ.Final = ("///", "//!")
 _COMPILED: typ.Final = re.compile(
     r"^(?:|rust|should_panic|no_run|compile_fail|test_harness|edition\d{4}|E\d{4})$"
@@ -34,7 +34,8 @@ class Doctests(typ.TypedDict):
 
 def _compiled_fence(language: str) -> bool:
     """Return whether rustdoc compiles a fence with this info string."""
-    return all(_COMPILED.match(part) for part in language.split(","))
+    parts = re.split(r"[,\s]+", language.strip())
+    return all(_COMPILED.match(part) for part in parts)
 
 
 def _opening_fences(text: str) -> cabc.Iterator[tuple[int, str]]:
@@ -54,7 +55,7 @@ def _opening_fences(text: str) -> cabc.Iterator[tuple[int, str]]:
 
 def _closes(open_fence: str, marker: str, language: str) -> bool:
     """Return whether a fence line ends the open fence."""
-    return marker.startswith(open_fence) and not language
+    return marker.startswith(open_fence) and not language.strip()
 
 
 def first_doctest(text: str) -> int:
@@ -136,10 +137,11 @@ def _library_source(
         return None
     declared = lib.get("path")
     relative = declared if isinstance(declared, str) else "src/lib.rs"
-    root = manifest.parent / relative
+    # Resolved first: the walk must start where the file really is.
+    root = (manifest.parent / relative).resolve()
     if not root.is_file():
         return None
-    if not root.resolve().is_relative_to(checkout.resolve()):
+    if not root.is_relative_to(checkout.resolve()):
         message = "its library is outside the checkout"
         raise ValueError(message)
     return root.parent
@@ -174,7 +176,7 @@ def _manifest_doctest(
     # `[lib] path` may climb with `..`, so both sides are resolved.
     return Doctests(
         manifest=manifest.relative_to(checkout).as_posix(),
-        path=path.resolve().relative_to(checkout.resolve()).as_posix(),
+        path=path.relative_to(checkout.resolve()).as_posix(),
         line=line,
     )
 
@@ -195,7 +197,7 @@ def library_doctests(checkout: pathlib.Path) -> tuple[list[Doctests], list[str]]
             continue
         try:
             doctest = _manifest_doctest(checkout, manifest)
-        except ValueError as error:
+        except (OSError, ValueError) as error:
             name = manifest.relative_to(checkout).as_posix()
             unread.append(f"{name}: doctests not checked, {error}")
             continue

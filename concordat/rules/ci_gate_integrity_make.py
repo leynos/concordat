@@ -126,7 +126,9 @@ def _command_runs_tool(words: list[str]) -> bool:
     head = _tool_name(words[0].lstrip("@+-"))
     if head == "go":
         return bool({"test", "vet", "build"} & set(words[1:2]))
-    candidates = words[1:] if head in _LAUNCHERS else []
+    # `python -c` runs its string; what follows is only its arguments.
+    launches = head in _LAUNCHERS and not (head.startswith("python") and "-c" in words)
+    candidates = words[1:] if launches else []
     return head in _TOOLS or any(_tool_name(word) in _TOOLS for word in candidates)
 
 
@@ -202,7 +204,7 @@ def _rule_faults(
 
 def _ignores_a_gate(rule: cabc.Mapping[str, typ.Any], reached: set[str]) -> bool:
     """Return whether a rule is an `.IGNORE` that covers a gate target."""
-    if ".IGNORE" not in rule["targets"]:
+    if ".IGNORE" not in rule["targets"] or not reached:
         return False
     ignored = set(rule["prerequisites"])
     return not ignored or bool(ignored & reached)

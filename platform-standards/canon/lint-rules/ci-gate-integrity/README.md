@@ -43,3 +43,6 @@ reported as `not checked` (EN-001), so that silence is not mistaken for a pass.
   checkout, is "not checked". A Makefile, Netsukefile or workflow command that
   calls a script in the checkout which names `cargo test` counts as running
   doctests, because the script is not interpreted.
+- Every `.rs` file below a library's source directory is read; `mod`
+  declarations are not followed. A called script that delegates to another
+  command without naming `cargo test` is not followed either.
