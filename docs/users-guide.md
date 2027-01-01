@@ -1154,8 +1154,10 @@ detecting a cold build afterwards. It reports:
   repository with either needs a real run of the nested-build tests before the
   timed pass, as whitaker's `make warm-test-builds` does. A preparation that
   exists only inside the suite, under the harness's own timeout, is a warning
-  whatever `severity` says. The package README lists the exact forms the reader
-  models.
+  whatever `severity` says. An unresolved argument can hide `--no-run` even
+  when both commands use the same variable. A guarded prerequisite may also
+  have prepared the build. The reader reports those cases as indeterminate. The
+  package README lists the exact forms the reader models.
 - **NC-010, the prepared folder left** (indeterminate): in a crate that
   declares a preparation gate or test, a test takes `CARGO_TARGET_DIR` away
   from a child process and calls no gate, so a child that builds does so in an
