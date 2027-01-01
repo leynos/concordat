@@ -27,8 +27,12 @@ deny contains finding("indeterminate", workflow.path, msg) if {
 	msg := sprintf("Cannot read workflow: %s", [workflow.error])
 }
 
-# Match a complete two-arm expression: hosted when the guard holds, else Ubicloud.
-choice := `^\$\{\{\s*(.+?)\s*&&\s*'(ubuntu|macos|windows)-[a-z0-9.-]+'\s*\|\|\s*'ubicloud-[a-z0-9.-]+'\s*\}\}$`
+# Match a complete two-arm expression: hosted when the guard holds, else an
+# Ubicloud label or a matrix value.
+choice := `^\$\{\{\s*(.+?)\s*&&\s*'(ubuntu|macos|windows)-[a-z0-9.-]+'\s*\|\|\s*('ubicloud-[a-z0-9.-]+'|matrix(\.[a-zA-Z0-9_-]+|\[\s*'[a-zA-Z0-9_-]+'\s*\])+)\s*\}\}$`
+
+# A matrix reference, written with dots, brackets or both.
+matrix_reference := `matrix((\.[a-zA-Z0-9_-]+|\[\s*'[a-zA-Z0-9_-]+'\s*\])+)`
 
 tokens(guard) := regex.find_n(`'[^']*'|\|\||&&|==|!=|<=|>=|[!()<>,]|[^\s()!=&|,'<>]+`, guard, -1)
 
@@ -145,7 +149,8 @@ runner_fields(job) := direct | calls if {
 	calls := {value | job.uses; value := job["with"].runner}
 }
 
-# Follow only matrix axes actually used as runner selectors.
+# Follow only the matrix properties used as runner selectors. A selector that is
+# already guarded covers whatever its matrix arm names.
 choices(job) := direct | indirect if {
 	direct := {value |
 		some field in runner_fields(job)
@@ -154,12 +159,18 @@ choices(job) := direct | indirect if {
 	}
 	indirect := {value |
 		some field in direct
-		axis := regex.find_all_string_submatch_n(`matrix\.([a-zA-Z0-9_-]+)`, field, -1)[_][1]
+		not safe(field)
+		some reference in regex.find_all_string_submatch_n(matrix_reference, field, -1)
+		segments := regex.find_n(`[a-zA-Z0-9_-]+`, reference[1], -1)
 		walk(job.strategy.matrix, [path, value])
-		axis in path
 		is_string(value)
+		under([part | some part in path; is_string(part)], segments)
 	}
 }
+
+under(names, segments) if array.slice(names, 0, count(segments)) == segments
+
+under(names, segments) if array.slice(names, 0, count(segments) + 1) == array.concat(["include"], segments)
 
 deny contains finding("noncompliant", workflow.path, msg) if {
 	valid

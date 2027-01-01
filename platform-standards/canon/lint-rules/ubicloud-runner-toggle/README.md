@@ -1,9 +1,10 @@
 # Ubicloud runner toggle
 
 UR-001 checks the runner labels in workflow jobs and the `runner` input of
-reusable workflow calls. The check also follows a referenced matrix axis. An
-unreadable workflow is indeterminate. A private repository follows the same
-rule as a public one. A hosted job needs no toggle.
+reusable workflow calls. The check also follows a referenced matrix property,
+written with dots or brackets; a guarded selector may take its other arm from
+the matrix. An unreadable workflow is indeterminate. A private repository
+follows the same rule as a public one. A hosted job needs no toggle.
 
 ```yaml
 runs-on: >-

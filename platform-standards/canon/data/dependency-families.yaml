@@ -30,7 +30,9 @@ relationships:
     owner: tei-rapporteur
     provenance:
       - tei-rapporteur tei-py/Cargo.toml renames serde-pyobject to pyo3-serde; Dependabot matches the published name
-      - serde-pyobject converts to and from pyo3 types, so an ignore rule would freeze the bridge and let a PyO3 bump arrive alone; the two move together
+      - >-
+          serde-pyobject converts to and from pyo3 types, so an ignore rule would freeze the bridge and let a PyO3 bump
+          arrive alone; the two move together
   - id: maturin-pyo3
     kind: tuple
     members: [maturin, pyo3]
@@ -45,7 +47,9 @@ relationships:
     relation: same-group
     owner: netsuke
     provenance:
-      - netsuke Cargo.toml constrains fluent-bundle to the version ortho_config resolves, or the FluentValue types would differ
+      - >-
+          netsuke Cargo.toml constrains fluent-bundle to the version ortho_config resolves, or the FluentValue types
+          would differ
   - id: rustcrypto-digest-family
     kind: family
     members: [digest, sha2, sha1, md-5]
@@ -59,14 +63,18 @@ relationships:
     relation: same-group
     owner: cuprum
     provenance:
-      - cuprum pyproject.toml pins Pylint 4.0.9 and Astroid 4.0.4 as a mutually compatible pair, and Pylint declares the Astroid range it supports, so the pair moves together
+      - >-
+          cuprum pyproject.toml pins Pylint 4.0.9 and Astroid 4.0.4 as a mutually compatible pair, and Pylint declares
+          the Astroid range it supports, so the pair moves together
   - id: pytest-pytest-bdd
     kind: tuple
     members: [pytest, pytest-bdd]
     relation: upper-bound-or-ignore
     owner: cuprum
     provenance:
-      - cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures (leynos/cuprum#384)
+      - >-
+          cuprum pyproject.toml constrains pytest below 9.1 until pytest-bdd supports its node-based fixtures
+          (leynos/cuprum#384)
       - pytest-bdd 9.0.0 fixed the pytest 9.1 deprecation (pytest-dev/pytest-bdd#823) and 9.0.1 fixed pytest 9.2
     # The incompatibility ended in pytest-bdd 9.0.1, so a repository whose
     # pytest-bdd is at or above it, by requirement floor or by lock, needs no

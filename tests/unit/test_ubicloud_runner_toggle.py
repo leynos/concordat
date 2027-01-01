@@ -82,6 +82,33 @@ def _choice(guard: str) -> str:
         (f"if: {SKIP} || {BOT}\n    runs-on: {REMOTE}", "noncompliant"),
         (f"if: ({SKIP} && {BOT}) || {FORK}\n    runs-on: {REMOTE}", "noncompliant"),
         (f"if: ${{{{ !({SKIP}) }}}}\n    runs-on: {REMOTE}", "noncompliant"),
+        (
+            "runs-on: ${{ matrix['runner'] }}\n"
+            f"    strategy:\n      matrix:\n        runner: [{REMOTE}]",
+            "noncompliant",
+        ),
+        (
+            "runs-on: ${{ matrix.config.runner }}\n"
+            "    strategy:\n      matrix:\n        config:\n"
+            f"          - {{runner: ubuntu-latest, image: {REMOTE}}}",
+            "compliant",
+        ),
+        (
+            "runs-on: ${{ matrix.config.runner }}\n"
+            "    strategy:\n      matrix:\n        include:\n"
+            f"          - config: {{runner: {REMOTE}}}",
+            "noncompliant",
+        ),
+        (
+            "runs-on: ${{ " + TOGGLE + " && 'ubuntu-latest' || matrix.runner }}\n"
+            f"    strategy:\n      matrix:\n        runner: [{REMOTE}]",
+            "compliant",
+        ),
+        (
+            "runs-on: ${{ " + BOT + " && 'ubuntu-latest' || matrix.runner }}\n"
+            f"    strategy:\n      matrix:\n        runner: [{REMOTE}]",
+            "noncompliant",
+        ),
         ("runs-on: [", "indeterminate"),
     ],
 )
