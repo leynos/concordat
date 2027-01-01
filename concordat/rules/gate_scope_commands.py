@@ -106,8 +106,8 @@ class Invocation(typ.TypedDict):
     selects; `why` then says what stopped it. `changes_directory` is true when
     the command runs after a `cd` in the same line, or against a manifest other
     than the root one, so the root workspace's shape does not describe it.
-    `directory` is then the checkout-relative directory the command runs in,
-    when a literal `cd` or `--manifest-path` names it.
+    `directory` is then the checkout-relative directory a literal `cd` names,
+    or the manifest a `--manifest-path` names.
     """
 
     tool: str
@@ -406,21 +406,21 @@ def _run_directory(
 ) -> str | None:
     """Return the directory a command runs in, when a literal path says so.
 
-    A `--manifest-path` names a manifest, so its directory is where the crate
-    is; with none, a literal `cd` chain says where the shell is.
+    A `--manifest-path` names a manifest, kept whole so that it must exist
+    before it places the command anywhere; with none, a literal `cd` chain says where the shell is.
 
     Returns
     -------
     str | None
-        The checkout-relative directory, or ``None`` when the command runs at
-        the root or the reader cannot name where.
+        The checkout-relative manifest or directory, or ``None`` when the
+        command runs at the root or the reader cannot name where.
     """
     base = directory if moved else "."
     if manifest is None:
         return base if moved else None
     if base is None or posixpath.basename(manifest) != "Cargo.toml":
         return None
-    return _normal(posixpath.join(base, posixpath.dirname(manifest)))
+    return _normal(posixpath.join(base, manifest))
 
 
 def _names_another_manifest(manifest: str | None) -> bool:

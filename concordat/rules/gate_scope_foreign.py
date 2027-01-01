@@ -44,6 +44,22 @@ def _owning_crate(checkout: pathlib.Path, directory: str) -> str | None:
     return None
 
 
+def _crate_of(checkout: pathlib.Path, place: str) -> str | None:
+    """Return the crate a command's directory or named manifest belongs to.
+
+    Returns
+    -------
+    str | None
+        The checkout-relative directory, or ``None`` when there is none, as for
+        a named manifest that does not exist.
+    """
+    if posixpath.basename(place) != CARGO_MANIFEST:
+        return _owning_crate(checkout, place)
+    if not (checkout / place).is_file():
+        return None
+    return posixpath.dirname(place) or "."
+
+
 def without_foreign_crates(
     invocations: list[Invocation], reader: Reader, root_manifest: dict[str, object]
 ) -> list[Invocation]:
@@ -65,7 +81,7 @@ def without_foreign_crates(
     for invocation in invocations:
         directory = invocation.get("directory")
         crate = (
-            _owning_crate(reader.checkout, directory)
+            _crate_of(reader.checkout, directory)
             if invocation["changes_directory"] and directory
             else None
         )

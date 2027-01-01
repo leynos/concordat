@@ -69,7 +69,9 @@ def test_branches_are_placed_only_when_each_selects_the_same(
     invocations = makefile_invocations(tmp_path, makefile)
     tests = [i for i in invocations if i["tool"] in {"nextest", "test"}]
     assert tests, "the reader must see the test commands"
-    assert all(_placed(tests)) is is_placed, f"{then!r} against {otherwise!r}"
+    assert all(placed is is_placed for placed in _placed(tests)), (
+        f"{then!r} against {otherwise!r}"
+    )
 
 
 def test_an_elif_chain_needs_every_arm_to_agree(tmp_path: pathlib.Path) -> None:
@@ -95,6 +97,7 @@ FOREIGN_MANIFEST = (
         pytest.param("tools/probe", False, id="an-excluded-crate"),
         pytest.param("crates/b", True, id="a-member"),
         pytest.param("missing/crate", True, id="a-directory-with-no-manifest"),
+        pytest.param("tools/probe/missing", True, id="a-manifest-that-does-not-exist"),
     ],
 )
 def test_a_command_in_a_crate_outside_the_workspace_is_set_aside(
@@ -171,4 +174,4 @@ def test_runner_probe_selection(
     )
     found = makefile_invocations(tmp_path, makefile)
     assert found
-    assert all(_placed(found)) is placed
+    assert all(value is placed for value in _placed(found))
