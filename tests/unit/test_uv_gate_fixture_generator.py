@@ -31,6 +31,7 @@ RELEASED_DIGESTS = {
     "0.2.1": "fe7671d8663ec89ce1076ebb857847802e46c8d6607ab1e012daa443e335e66e",
     "0.2.3": "a95b20948a540d22fd685a22bc1fe6939e55fdee6285c9e154e9823373db9150",
     "0.2.4": "246400103b23feb727b7164604689ff52eb9b811aeab83813f6b19ea0411aaf0",
+    "0.2.5": "1dc5f7895965939e5bd5cc69b94b15bd3a912a3f1f60291049b2cca38b4fedd9",
 }
 
 _PACKAGE_DIR = (
@@ -168,7 +169,7 @@ def test_every_released_canon_digest_stays_listed() -> None:
     )
     digests = manifest["parameters"]["defaults"]["gate_digests"]
 
-    assert set(digests) >= {"0.1.0", "0.2.0", "0.2.1", "0.2.3", "0.2.4"}
+    assert set(digests) >= {"0.1.0", "0.2.0", "0.2.1", "0.2.3", "0.2.4", "0.2.5"}
     # Whole digests, not prefixes: a single changed character would fail every
     # repository that still vendors that release.
     assert digests["0.1.0"] == RELEASED_DIGESTS["0.1.0"]
@@ -176,3 +177,4 @@ def test_every_released_canon_digest_stays_listed() -> None:
     assert digests["0.2.1"] == RELEASED_DIGESTS["0.2.1"]
     assert digests["0.2.3"] == RELEASED_DIGESTS["0.2.3"]
     assert digests["0.2.4"] == RELEASED_DIGESTS["0.2.4"]
+    assert digests["0.2.5"] == RELEASED_DIGESTS["0.2.5"]

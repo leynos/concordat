@@ -2437,14 +2437,14 @@ repositories that never run it accumulate assertion-free tests that coverage
 metrics cannot expose (the doctests-never-ran incident in QG-004 being the
 degenerate case).
 
-- **Sensors:** file presence and policy checks that a scheduled workflow
-  exists, calls the shared mutation-testing workflow pinned per the Section 8.3
-  contract (only an immutable commit SHA or an explicitly verified immutable
-  tag mechanism is compliant; branches and unverified tags, including mutable,
-  semantic-version, and major-version tags, are non-compliant), and is not
-  wired into required pull-request checks.
-- **Actuators:** file-copy of the canonical scheduled mutation-testing
-  workflow from `canon/`.
+- **Sensors:** `mutation-testing-baseline` requires, for each of Rust and
+  Python that a checkout holds with tests, a scheduled and hand-startable
+  workflow calling the shared mutation-testing workflow pinned to a full commit
+  SHA, and not triggered by pull requests or merge groups. Repositories are
+  exempt by name, for one language or both, with a reason.
+- **Actuators:** none. The callers' inputs differ too much between
+  repositories for a file copy to be correct, so adoption is a reviewed change
+  in each repository.
 
 #### 3.1.2 Licensing integrity: sensors and actuators
 
