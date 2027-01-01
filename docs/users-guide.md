@@ -664,8 +664,8 @@ cover workflows that test the CodeScene actions themselves. An exemption
 suppresses only "pull-request workflow invokes CodeScene" and "CodeScene
 publication is not restricted to a main-only workflow"; token placement, the
 installer digest and every other clause stay audited, and an exempt workflow
-must not receive the real `CS_ACCESS_TOKEN` on pull requests. Two workflows of
-`leynos/shared-actions` are exempt today.
+must not receive the real `CS_ACCESS_TOKEN` on pull requests. None is named
+today.
 
 The publisher and the cancellation rule do not compete for the same document.
 `pr-run-cancellation` audits workflows with a pull-request trigger, and this
@@ -1230,6 +1230,15 @@ A spawn the reader cannot see (`sh -c`, a spawn a macro generates, a helper
 that returns a `Command` whose call site is in another file) is indeterminate,
 never guessed; a helper that runs cargo itself is an undeclared builder. The
 rule ships at `warning` severity; `severity: error` promotes it.
+
+### Checking the Ubicloud runner toggle
+
+Run `concordat artefact rule run ubicloud-runner-toggle --repo .` to find
+Ubicloud labels that cannot switch to GitHub-hosted runners. UR-001 reads
+`runs-on`, referenced matrix choices and reusable workflow runner inputs. The
+toggle may stand anywhere among the guard's `||` alternatives, and findings are
+warnings. See the
+[rule example](../platform-standards/canon/lint-rules/ubicloud-runner-toggle/README.md).
 
 ### Auditing pull-request run cancellation
 
