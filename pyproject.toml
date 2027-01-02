@@ -355,3 +355,7 @@ _is_subtree = "called from _file_entries via GithubCertificationSource._read_ent
 _record = "called from _file_entries via GithubCertificationSource._read_entries, reached through the CertificationSource protocol; verified by test_a_malformed_tree_record_is_unknown_not_dropped"
 _is_valid = "passed by reference to itertools.starmap in _record, reached through the CertificationSource protocol; verified by test_a_malformed_tree_record_is_unknown_not_dropped"
 _parse_records = "called from _file_entries via GithubCertificationSource._read_entries, reached through the CertificationSource protocol; verified by test_a_malformed_tree_record_is_unknown_not_dropped"
+
+[tool.mutmut]
+source_paths = ["concordat/", "platform-standards/"]
+pytest_add_cli_args_test_selection = ["tests/"]
