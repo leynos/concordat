@@ -1,7 +1,7 @@
 """Integration tests for CLI bootstrap: migration, tokens, and plugin cache.
 
 These cover seams that unit tests exercise in isolation but that only agree
-end to end: the migration must run before command dispatch, a file-backed
+end to end: the migration precedes mutations only, a file-backed
 token must reach the GitHub client, and the plugin cache must default without
 overriding a caller who set one.
 """
@@ -13,7 +13,7 @@ import typing as typ
 
 import pytest
 
-from concordat import cli, credentials, estate_execution, xdg
+from concordat import bootstrap, cli, credentials, estate_execution, xdg
 from concordat.credentials import InsecureCredentialsError
 
 if typ.TYPE_CHECKING:
@@ -56,31 +56,57 @@ def xdg_env(
 
 
 class TestStartupMigration:
-    """`main` migrates a legacy config before dispatching the command."""
+    """Only mutating commands bootstrap the owner layout."""
 
-    def test_migration_precedes_command_dispatch(
-        self,
-        xdg_env: pathlib.Path,
-        capsys: pytest.CaptureFixture[str],
+    def test_read_legacy_estates_in_place(
+        self, xdg_env: pathlib.Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """A read-only command sees the migrated owner-scoped configuration.
-
-        The estate is only visible if migration ran first: `default_config_path`
-        is a pure query, so without an active owner it would resolve to the flat
-        file that migration empties.
-        """
+        """Listing a legacy estate must leave the checkout configuration alone."""
         legacy = xdg.config_root() / "config.yaml"
         legacy.parent.mkdir(parents=True, exist_ok=True)
         legacy.write_text(LEGACY_CONFIG, encoding="utf-8")
 
-        exit_code = _invoke_cli(["estate", "ls"])
+        assert _invoke_cli(["estate", "ls"]) == 0
+        assert "prod" in capsys.readouterr().out
+        assert legacy.read_text(encoding="utf-8") == LEGACY_CONFIG
+        assert not xdg.owner_config_path("leynos").exists()
 
-        assert exit_code == 0, exit_code
-        assert xdg.get_active_owner() == "leynos", xdg.get_active_owner()
-        assert xdg.owner_config_path("leynos").is_file(), (
-            "migration should have written the owner-scoped config"
-        )
-        assert "prod" in capsys.readouterr().out, "the command should list the estate"
+    def test_planning_a_legacy_estate_finds_the_owner_token(
+        self, xdg_env: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A read-only plan reads the estate owner's credentials file."""
+        monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+        legacy = xdg.config_root() / "config.yaml"
+        legacy.parent.mkdir(parents=True, exist_ok=True)
+        legacy.write_text(LEGACY_CONFIG, encoding="utf-8")
+        credentials_file = xdg.owner_credentials_path("leynos")
+        credentials_file.parent.mkdir(parents=True, exist_ok=True)
+        credentials_file.write_text("GITHUB_TOKEN: ghp_from_file\n", encoding="utf-8")
+        credentials_file.chmod(0o600)
+        captured: dict[str, str] = {}
+
+        def capture_plan(
+            _record: object, options: cli.ExecutionOptions, _io: object
+        ) -> tuple[int, pathlib.Path]:
+            """Record the token the plan would run with."""
+            captured["credential"] = options.github_token
+            return 0, xdg_env
+
+        monkeypatch.setattr(cli, "run_plan", capture_plan)
+
+        assert _invoke_cli(["plan"]) == 0
+        assert captured == {"credential": "ghp_from_file"}
+        assert legacy.read_text(encoding="utf-8") == LEGACY_CONFIG
+
+    def test_selecting_an_estate_migrates(self, xdg_env: pathlib.Path) -> None:
+        """A write selects the migrated owner before changing the active estate."""
+        legacy = xdg.config_root() / "config.yaml"
+        legacy.parent.mkdir(parents=True, exist_ok=True)
+        legacy.write_text(LEGACY_CONFIG, encoding="utf-8")
+
+        assert _invoke_cli(["estate", "use", "prod"]) == 0
+        assert xdg.get_active_owner() == "leynos"
+        assert xdg.owner_config_path("leynos").is_file()
 
 
 class TestFileBackedToken:
@@ -253,3 +279,20 @@ class TestCredentialFileModes:
         loaded = credentials.load_credentials("leynos")
 
         assert loaded == {"GITHUB_TOKEN": "ghp_secret"}, loaded
+
+
+def test_mutation_bootstrap_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Migration must finish before the handler reads configuration."""
+    calls: list[str] = []
+    monkeypatch.setattr(
+        bootstrap, "migrate_legacy_config", lambda: calls.append("move")
+    )
+
+    @bootstrap.mutating_command
+    def select(alias: str) -> str:
+        """Record the handler's view of the parsed alias."""
+        calls.append(alias)
+        return alias
+
+    assert select("prod") == "prod"
+    assert calls == ["move", "prod"]

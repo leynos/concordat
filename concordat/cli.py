@@ -15,6 +15,7 @@ from cyclopts import App, Parameter
 
 from . import bounded_subprocess, credentials, xdg
 from .auditor.github import DEFAULT_API_URL, GithubClient
+from .bootstrap import mutating_command
 from .enrol import disenrol_repositories, enrol_repositories
 from .enrol_document import LanguageRequest
 from .errors import ConcordatError, OperationalRuleError
@@ -32,7 +33,6 @@ from .estate import (
     init_estate,
     list_enrolled_repositories,
     list_estates,
-    migrate_legacy_config,
     set_active_estate,
 )
 from .estate_execution import ExecutionIO, ExecutionOptions, run_apply, run_plan
@@ -84,9 +84,9 @@ ENV_SKIP_PLATFORM_PR = "CONCORDAT_SKIP_PLATFORM_PR"
 ERROR_UNDECLARED_WITH_LANGUAGE = "--undeclared cannot be combined with --language."
 
 
-def _github_token_fallback() -> str | None:
+def _github_token_fallback(owner: str | None = None) -> str | None:
     """Resolve the GitHub token: environment first, then credentials file."""
-    return credentials.github_token()
+    return credentials.github_token(owner=owner)
 
 
 def _env_flag(name: str) -> bool:
@@ -152,6 +152,7 @@ def _resolve_namespaces(namespaces: tuple[str, ...]) -> tuple[str, ...]:
 
 
 @app.command()
+@mutating_command
 def enrol(
     *repositories: str,
     push: bool = False,
@@ -271,6 +272,7 @@ def _repository_name(url: str) -> str:
 
 
 @app.command()
+@mutating_command
 def disenrol(
     *repositories: str,
     push: bool = False,
@@ -311,6 +313,7 @@ def disenrol(
 
 
 @estate_app.command()
+@mutating_command
 def init(
     alias: str,
     repo_url: str,
@@ -337,6 +340,7 @@ def init(
 
 
 @estate_app.command()
+@mutating_command
 def use(alias: str) -> None:
     """Activate an estate so other commands can reference it."""
     record = set_active_estate(alias)
@@ -362,6 +366,7 @@ def show(alias: str | None = None) -> None:
 
 
 @estate_app.command()
+@mutating_command
 def persist(
     alias: str | None = None,
     *,
@@ -577,6 +582,7 @@ owner_app = App()
 
 
 @owner_app.command(name="use")
+@mutating_command
 def owner_use(owner: str) -> None:
     """Record the active GitHub owner in the headline configuration."""
     xdg.set_active_owner(owner)
@@ -641,9 +647,9 @@ def _resolve_estate_record(alias: str | None) -> EstateRecord:
     return _resolve_estate_or_active(alias, require_owner=False)
 
 
-def _resolve_github_token(explicit: str | None = None) -> str:
+def _resolve_github_token(explicit: str | None = None, owner: str | None = None) -> str:
     """Return the explicit GitHub token, or the fallback token, raising if neither."""
-    if not (token := explicit or _github_token_fallback()):
+    if not (token := explicit or _github_token_fallback(owner)):
         raise ConcordatError(ERROR_MISSING_GITHUB_TOKEN)
     return token
 
@@ -656,7 +662,7 @@ def plan(
 ) -> int:
     """Run `tofu plan` for the active estate."""
     record = _require_active_estate()
-    token = _resolve_github_token(github_token)
+    token = _resolve_github_token(github_token, record.github_owner)
     options = ExecutionOptions(
         github_owner=record.github_owner or "",
         github_token=token,
@@ -669,6 +675,7 @@ def plan(
 
 
 @app.command()
+@mutating_command
 def apply(
     *tofu_args: str,
     github_token: str | None = None,
@@ -695,9 +702,6 @@ def apply(
 def main(argv: list[str] | tuple[str, ...] | None = None) -> int:
     """Entry point for the concordat CLI."""
     try:
-        # One-time, explicit legacy-config migration at the bootstrap boundary,
-        # so `default_config_path()` stays a read-only query for every command.
-        migrate_legacy_config()
         result = app(argv)
     except OperationalRuleError as error:
         print(f"concordat: {error}", file=sys.stderr)
