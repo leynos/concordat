@@ -802,6 +802,12 @@ def _estate_warm_up(preamble: str, test_run: str) -> str:
 
 ORDERING_CASES = [
     pytest.param(
+        "test:\n\t$(MAKE) warmup && $(MAKE) other & cargo nextest run\n\n"
+        "warmup:\n\tsleep 5\n\nother:\n\ttrue\n",
+        UNREADABLE,
+        id="backgrounded-and-list-does-not-order-warmup",
+    ),
+    pytest.param(
         _estate_warm_up("CARGO ?= cargo\n", "--test cli"),
         NONE,
         id="an-estate-warm-up-that-runs-the-builders-own-test-binary",
