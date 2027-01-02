@@ -25,7 +25,6 @@ jobs:
       id-token: write  # OIDC workflow-source resolution
     uses: leynos/shared-actions/.github/workflows/mutation-mutmut.yml@cf35217c1372ad9ab76a841fb642b84ee3b98da7
     with:
-      extra-args: "concordat.yaml_document.*"
       # The policy rule tests run conftest.
       setup-commands: |
         go install github.com/open-policy-agent/conftest@v0.52.0
