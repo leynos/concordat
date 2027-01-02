@@ -230,3 +230,6 @@ platform-standards/**/.terraform/
 
 # Pinned makeutil for regenerating rule fixtures (see the developers guide).
 .makeutil-pin/
+
+# Stable Parabellum ledger sidecar locks.
+.concordat-*.lock
