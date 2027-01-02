@@ -33,6 +33,8 @@ jobs:
         echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       paths: "concordat/,platform-standards/"
       module-prefix-strip: ""
+      # The rule tests run makeutil.
+      install-makeutil: true
 
   # Raise an issue when a scheduled run fails, and comment on it while it stays
   # open. Only failed runs join the concurrency group, so that a passing run
