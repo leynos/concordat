@@ -975,6 +975,18 @@ ORDERING_CASES = [
         id="a-sibling-with-a-variable-command",
     ),
     pytest.param(
+        "CARGO := cargo test; :\ntest: warmup prep\n\ttrue\n\n"
+        "prep:\n\t$(CARGO) build\n\n" + WARM,
+        UNREADABLE,
+        id="a-sibling-whose-cargo-starts-tests",
+    ),
+    pytest.param(
+        "CARGO := cargo\ntest: warmup prep\n\ttrue\n\n"
+        "prep:\n\t${CARGO} build\n\n" + WARM,
+        NONE,
+        id="a-sibling-whose-cargo-is-plain",
+    ),
+    pytest.param(
         "test: warmup prep\n\ttrue\n\nprep:\n\t$(CARGO) metadata --locked\n\t"
         "$(CARGO) fetch --locked\n\t$(CARGO) build --locked\n\n" + WARM,
         NONE,
