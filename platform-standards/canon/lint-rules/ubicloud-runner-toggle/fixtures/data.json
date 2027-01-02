@@ -1,0 +1,1 @@
+{"fixtures":{"runner":"ubicloud-standard-2","guarded":"${{ vars.UBICLOUD_RUNNERS == 'off' && 'ubuntu-latest' || 'ubicloud-standard-2' }}"}}
