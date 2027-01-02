@@ -315,6 +315,7 @@ deny contains finding("noncompliant", config_path, msg) if {
   not group_entry(index)
   value := effective_interval(index)
   not interval_is_accepted(value)
+  not thursday_toolchain(index)
   msg := cadence_message(index, value)
 }
 
@@ -326,6 +327,7 @@ deny contains finding("noncompliant", config_path, msg) if {
   group_entry(index)
   value := effective_interval(index)
   not interval_is_accepted(value)
+  not thursday_toolchain(index)
   msg := group_cadence_message(index, value)
 }
 
@@ -373,6 +375,7 @@ deny contains finding("noncompliant", config_path, msg) if {
   some index in entries
   is_private_repository
   effective_interval(index) == "weekly"
+  not thursday_toolchain(index)
   schedule_day_declared(index)
   value := schedule_day(index)
   weekly_day
@@ -565,3 +568,26 @@ deny contains finding("noncompliant", config_path, msg) if {
   not strategy in allowed_cargo_strategies
   msg := sprintf("%s versioning-strategy is %v; cargo allows only auto or lockfile-only", [entry_label(index), strategy])
 }
+
+# A same-day update must not be delayed by a cooldown or a group schedule.
+thursday_toolchain(index) if {
+  entry := updates[index]
+  entry["package-ecosystem"] == "rust-toolchain"
+  not group_entry(index)
+  not "cooldown" in object.keys(entry)
+  entry.schedule.interval == "weekly"
+  lower(entry.schedule.day) == "thursday"
+  after_publication(entry.schedule.time)
+  utc_schedule(entry.schedule)
+}
+
+# The nightly is published after 01:00 UTC. HH:MM strings sort as times.
+after_publication(time_of_day) if {
+  regex.match(`^([01][0-9]|2[0-3]):[0-5][0-9]$`, time_of_day)
+  time_of_day >= "02:00"
+}
+
+# Dependabot reads an omitted timezone as UTC.
+utc_schedule(schedule) if not "timezone" in object.keys(schedule)
+
+utc_schedule(schedule) if schedule.timezone in {"UTC", "Etc/UTC"}

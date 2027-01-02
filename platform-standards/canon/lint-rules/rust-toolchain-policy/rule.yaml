@@ -8,11 +8,12 @@ description: >-
   move the pin (RT-024), a `rust-version` on every publishable library crate
   (RT-025), every declared MSRV exercised by CI (RT-026), CI naming no
   dated nightly other than the pin (RT-027), and no workflow or Makefile
-  restating a dated nightly literal instead of reading the pin (RT-028). A
+  restating a dated nightly literal instead of reading the pin (RT-028).
+  RT-029 warns about non-Thursday dated nightlies. A
   recorded toolchain-policy exception that names the pinned channel exempts
   RT-023, RT-024, RT-025 and RT-028, for a repository whose nightly is coupled
   to something it cannot move. Audit-only: this rule declares no mutations.
-version: 0.2.0
+version: 0.2.1
 sensor:
   type: conftest
   input: policy-input/rust-toolchain-policy

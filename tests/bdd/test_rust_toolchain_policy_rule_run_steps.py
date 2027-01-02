@@ -34,9 +34,11 @@ _DEPENDABOT: typ.Final = (
 
 
 def _nightly(days_old: int) -> str:
-    """Return the dated nightly channel `days_old` days before today (UTC)."""
+    """Return a Thursday nightly at least the requested age in days."""
     today = dt.datetime.now(dt.UTC).date()
-    return f"nightly-{today - dt.timedelta(days=days_old):%Y-%m-%d}"
+    candidate = today - dt.timedelta(days=days_old)
+    thursday = candidate - dt.timedelta(days=(candidate.weekday() - 3) % 7)
+    return f"nightly-{thursday:%Y-%m-%d}"
 
 
 def _pin(channel: str) -> str:
@@ -113,6 +115,18 @@ def given_excepted_pin(toolchain_checkout: pathlib.Path) -> None:
         f"# Guide\n\n## Toolchain policy exception\n\n"
         f"The toolchain {channel} is coupled to a vendored compiler crate.\n",
     )
+
+
+@given("a checkout pinned to a fresh nightly from a Wednesday")
+def given_wednesday_pin(toolchain_checkout: pathlib.Path) -> None:
+    """Write a recent pin dated the day before a Thursday nightly."""
+    thursday = dt.date.fromisoformat(_nightly(7).removeprefix("nightly-"))
+    wednesday = thursday - dt.timedelta(days=1)
+    _write(toolchain_checkout, "Cargo.toml", _MANIFEST)
+    _write(
+        toolchain_checkout, "rust-toolchain.toml", _pin(f"nightly-{wednesday:%Y-%m-%d}")
+    )
+    _write(toolchain_checkout, ".github/dependabot.yml", _DEPENDABOT)
 
 
 @given("a fresh pin whose workflow names the pinned date")

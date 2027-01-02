@@ -1,4 +1,4 @@
-# RT-022 to RT-028: the Rust toolchain is pinned exactly, kept fresh, movable
+# RT-022 to RT-029: the Rust toolchain is pinned exactly, kept fresh, movable
 # by Dependabot, its MSRV is declared and exercised, CI does not compete with
 # the pin, and no workflow or Makefile restates the pin's date.
 #
@@ -265,4 +265,13 @@ deny contains finding("RT-028", literal_severity, "noncompliant", literal.path, 
   not exempt
   some literal in input.literals.literals
   msg := sprintf("%s selects %s, but the toolchain is pinned in rust-toolchain.toml (%s): read the channel from that file, or declare the literal in a named variable to say the pin is deliberately separate", [literal.path, literal.text, channel])
+}
+
+# Align weekly cache keys even when the pin is within the freshness window.
+deny contains finding("RT-029", "warning", "noncompliant", pin_path, msg) if {
+  applies
+  channel_kind == "nightly-dated"
+  date := time.parse_ns("2006-01-02", trim_prefix(channel, "nightly-"))
+  time.weekday(date) != "Thursday"
+  msg := sprintf("%s is not a Thursday nightly", [channel])
 }

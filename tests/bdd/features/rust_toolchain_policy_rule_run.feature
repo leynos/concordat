@@ -64,3 +64,9 @@ Feature: Rust toolchain policy rule run
     When I audit the checkout for its toolchain policy
     Then the toolchain audit exit status is 0
     And the toolchain audit table reports zero findings
+
+  Scenario: a nightly that is not from a Thursday is reported as a warning
+    Given a checkout pinned to a fresh nightly from a Wednesday
+    When I audit the checkout for its toolchain policy
+    Then the toolchain audit exit status is 0
+    And the toolchain audit output reports "RT-029" and "is not a Thursday nightly"

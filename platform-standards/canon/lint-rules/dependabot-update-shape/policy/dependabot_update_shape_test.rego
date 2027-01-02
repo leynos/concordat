@@ -576,3 +576,45 @@ test_malformed_registry_entry_keeps_the_daily_rule if {
     ["noncompliant", ".github/dependabot.yml", "updates[0] (cargo) schedule.interval is weekly, not daily"],
   }
 }
+
+nightly_schedule := {"interval": "weekly", "day": "thursday", "time": "09:00", "timezone": "Etc/UTC"}
+
+nightly_fixture(overrides) := result if {
+  fixture := data.fixtures.compliant
+  entry := object.union(fixture.config.parsed.updates[2], {"package-ecosystem": "rust-toolchain", "schedule": nightly_schedule})
+  result := json.patch(fixture, [{"op": "replace", "path": "/config/parsed/updates/2", "value": object.union(entry, overrides)}])
+}
+
+test_nightly_update if {
+  findings := policy.deny with input as nightly_fixture({})
+  count(findings) == 0
+}
+
+test_cooldown_or_wrong_day_keeps_the_cadence_finding if {
+  every change in [{"cooldown": {"default-days": 3}}, {"schedule": {"day": "friday"}}, {"package-ecosystem": "uv"}] {
+    findings := policy.deny with input as nightly_fixture(change)
+    count(findings) > 0
+  }
+}
+
+test_a_later_utc_time_is_accepted if {
+  every schedule in [{"time": "02:00"}, {"time": "03:00"}, {"time": "07:10"}, {"timezone": "UTC"}] {
+    findings := policy.deny with input as nightly_fixture({"schedule": schedule})
+    count(findings) == 0
+  }
+}
+
+test_an_omitted_timezone_is_utc if {
+  schedule := {"interval": "weekly", "day": "thursday", "time": "03:00"}
+  fixture := nightly_fixture({})
+  entry := object.union(object.remove(fixture.config.parsed.updates[2], ["schedule"]), {"schedule": schedule})
+  findings := policy.deny with input as json.patch(fixture, [{"op": "replace", "path": "/config/parsed/updates/2", "value": entry}])
+  count(findings) == 0
+}
+
+test_an_early_unreadable_or_foreign_time_keeps_the_finding if {
+  every schedule in [{"time": "01:59"}, {"time": "3:00"}, {"timezone": "Europe/London"}] {
+    findings := policy.deny with input as nightly_fixture({"schedule": schedule})
+    count(findings) > 0
+  }
+}
