@@ -2080,6 +2080,21 @@ A tool the gate does not run on a surface is not required. The rule ships at
 `warning` severity. See the
 [rule reference](../platform-standards/canon/lint-rules/gate-lint-coverage/README.md).
 
+### Gates that cannot fail
+
+The `ci-gate-integrity` package reports four ways a gate reads green without
+checking anything: a test, lint or typecheck step that cannot fail the run
+(GI-001), a `uses:` of another repository that is not a full commit SHA
+(GI-002), library doctests that nothing runs (GI-003), and a gate recipe that
+discards an exit status (GI-004). It ships at `warning`.
+
+```bash
+concordat artefact rule run ci-gate-integrity --repo /path/to/checkout
+```
+
+The readers are narrow: what they cannot settle is not a finding. See the
+[rule reference](../platform-standards/canon/lint-rules/ci-gate-integrity/README.md).
+
 ### Auditing mutation-testing coverage
 
 The `mutation-testing-baseline` package reports a repository whose tests are
@@ -2406,6 +2421,22 @@ repository's latest record. It reports both occurrence counts and, per rule,
 the number of distinct repositories with noncompliant evidence, the number with
 indeterminate-only evidence, and how many would fail if the package's findings
 were promoted to error severity.
+
+Two sweep commands using the same ledger run one at a time. The later command
+re-reads the ledger after the first finishes, so it skips repositories that
+were already audited. Commands using different ledger paths remain independent.
+The lock file lives beside the resolved ledger. For a shared ledger, ensure its
+users can access the lock file as well as the ledger; POSIX locks require read
+access on local file systems, whereas Windows requires write access. Do not
+remove the lock file while sweeps may be running.
+
+Commands run by the sweep and its rule runners retain at most 1 MiB from each
+output stream. If stdout exceeds the cap, the operation fails rather than
+parsing incomplete machine-readable output. Oversized stderr keeps its useful
+prefix and ends with a truncation marker. On timeout, cleanup targets the child
+process group; descendants that intentionally detach from that group are
+outside the containment guarantee. A detached descendant holding an output pipe
+open does not prevent the caller from receiving the timeout.
 
 ## Previewing and applying estate changes
 

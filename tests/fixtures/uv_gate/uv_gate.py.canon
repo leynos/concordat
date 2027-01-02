@@ -17,6 +17,11 @@ byte-for-byte as ``scripts/uv_gate.py``. It implements the procedure in
   only its resolution probe can go online once on a proven miss. A tool spec is
   pinned by ``name==VERSION``, ``name@VERSION``, ``git+URL@<full commit SHA>`` or
   the direct reference ``name[extra] @ git+URL@<full commit SHA>``.
+* ``script`` runs a PEP 723 inline-metadata script. ``uv sync --script
+  --offline`` prepares its environment, going online once on a proven miss, and
+  ``uv run --offline --script`` then runs it once. A ``<script>.lock`` beside the
+  script is enforced with ``--locked`` and ``--frozen``; without one, every
+  dependency in the inline block must be pinned exactly.
 
 Every invocation uses a cleaned environment (no ``GIT_CONFIG_*`` variables,
 tokens or ``BASH_ENV``, no ``~/.lody`` on ``PATH``, no Git prompts, and
@@ -63,7 +68,7 @@ if typ.TYPE_CHECKING:
 
     RunGit = cabc.Callable[[cabc.Mapping[str, str]], tuple[int, str]]
 
-VERSION = "0.2.5"
+VERSION = "0.2.7"
 REFUSAL_STATUS = 2
 ALLOW_ONLINE_VARIABLE = "UV_GATE_ALLOW_ONLINE"
 SYSTEM_GIT = Path("/usr/bin/git")
@@ -103,6 +108,10 @@ FORBIDDEN_PREFIXES = ("--refresh", "--upgrade", "--reinstall")
 # Short aliases: ``-U`` (upgrade), ``-P`` (upgrade package), ``-n`` (no cache).
 FORBIDDEN_SHORT = ("U", "P", "n")
 FULL_SHA = re.compile(r"[0-9a-f]{40}")
+# The PEP 723 block grammar, as that specification gives it.
+SCRIPT_BLOCK = re.compile(
+    r"(?m)^# /// (?P<type>[a-zA-Z0-9-]+)$\n(?P<content>(^#(| .*)$\n)+)^# ///$"
+)
 # Terminal escape sequences (CSI): colour codes uv may add to its own output.
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 PINNED_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*(?:\[[^\]]+\])?")
@@ -163,11 +172,12 @@ SIGNATURES: tuple[tuple[Kind, re.Pattern[str]], ...] = (
     ),
     (
         # Both lines are required: the header alone also appears when no download
-        # exists, and only the hint proves that going online can fix it. Recorded
-        # from uv 0.13.0; another wording is `unknown`.
+        # exists, and only the hint proves that going online can fix it. The list
+        # of places searched after the version differs between subcommands and
+        # preferences, so it is not matched. Recorded from uv 0.13.
         Kind.MISSING_PYTHON,
         re.compile(
-            r"No\s+interpreter\s+found\s+for\s+[^\n]+?\s+in\s+managed\s+installations"
+            r"No\s+interpreter\s+found\s+for\s+"
             r"(?s:.*)A\s+managed\s+Python\s+download\s+is\s+available\s+for\s+"
             r"[^\n]+?,\s+but\s+uv\s+is\s+set\s+to\s+offline\s+mode"
         ),
@@ -381,6 +391,9 @@ def _run_git(
     subprocess.TimeoutExpired
         When Git does not answer; the process is killed first.
     """
+    # An inherited GIT_DIR or GIT_CONFIG would make Git read a repository's own
+    # file here, and its values would come back with command-scope trust.
+    env = {k: v for k, v in env.items() if k not in {"GIT_DIR", "GIT_CONFIG"}}
     git = shutil.which("git", path=env.get("PATH"))
     if git is None:
         return 1, ""
@@ -1077,16 +1090,189 @@ def tool(
     return status
 
 
+def _script_block(script: Path, text: str) -> str:
+    """Return the TOML of the one PEP 723 ``script`` block in ``text``."""
+    blocks = [m for m in SCRIPT_BLOCK.finditer(text) if m["type"] == "script"]
+    if len(blocks) != 1:
+        message = (
+            f"{script} needs exactly one PEP 723 `script` block; "
+            "use `run` for a script without inline metadata"
+        )
+        raise GateError(message)
+    return "".join(
+        line[2:] if line.startswith("# ") else line[1:]
+        for line in blocks[0]["content"].splitlines(keepends=True)
+    )
+
+
+def _script_metadata(script: Path) -> dict[str, typ.Any]:
+    """Return the parsed PEP 723 ``script`` block of an unlocked script."""
+    try:
+        import tomllib
+    except ImportError as exc:  # Python before 3.11
+        message = (
+            f"cannot check the pins of {script} without Python 3.11 or later; "
+            f"run `uv lock --script {script}` and commit {script}.lock"
+        )
+        raise GateError(message) from exc
+    try:
+        return tomllib.loads(_script_block(script, script.read_text(encoding="utf-8")))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+        message = f"cannot read the inline metadata of {script}: {exc}"
+        raise GateError(message) from exc
+
+
+def _is_pinned_requirement(requirement: object) -> bool:
+    """Report whether one inline dependency, markers aside, is an exact pin."""
+    if not isinstance(requirement, str):
+        return False
+    # A marker follows `;`; in a URL requirement it needs the space before it.
+    spec = requirement.split(" ;" if "git+" in requirement else ";")[0].strip()
+    if "git+" not in spec:
+        # PEP 508 also allows `name (==1.0)`.
+        spec = re.sub(r"\s*\(\s*(==[^()]*?)\s*\)$", r"\1", spec)
+        spec = re.sub(r"\s*(==|@)\s*", r"\1", spec)
+    return is_pinned(spec)
+
+
+def _uv_settings(metadata: cabc.Mapping[str, typ.Any]) -> object:
+    """Return the block's ``[tool.uv]`` table, or whatever stands in its place."""
+    tool_table = metadata.get("tool", {})
+    if not isinstance(tool_table, dict):
+        return tool_table
+    return tool_table.get("uv", {})
+
+
+def _pin_fix(script: Path) -> str:
+    """Name the two ways to fix an unlocked script that is refused."""
+    return f"pin it exactly, or run `uv lock --script {script}` and commit the lock"
+
+
+def _refuse_unpinned(script: Path, metadata: cabc.Mapping[str, typ.Any]) -> None:
+    """Refuse inline metadata that does not fix every direct dependency."""
+    _refuse_unpinned_dependencies(script, metadata)
+    _refuse_uv_settings(script, metadata)
+
+
+def _refuse_unpinned_dependencies(
+    script: Path, metadata: cabc.Mapping[str, typ.Any]
+) -> None:
+    """Refuse a dependency list that holds anything but exact pins."""
+    fix = _pin_fix(script)
+    dependencies = metadata.get("dependencies", [])
+    if not isinstance(dependencies, list):
+        message = f"`dependencies` of {script} is not a list; {fix}"
+        raise GateError(message)
+    for requirement in dependencies:
+        if not _is_pinned_requirement(requirement):
+            shown = describe_spec(str(requirement))
+            message = f"dependency {shown} of {script} is not pinned; {fix}"
+            raise GateError(message)
+
+
+def _refuse_uv_settings(script: Path, metadata: cabc.Mapping[str, typ.Any]) -> None:
+    """Refuse a ``[tool.uv]`` setting that could undo a checked pin."""
+    # Sources, overrides and the like can replace a checked pin; only the
+    # release-date cut-off cannot.
+    settings = _uv_settings(metadata)
+    if not isinstance(settings, dict) or set(settings) - {"exclude-newer"}:
+        fix = _pin_fix(script)
+        message = f"{script} has [tool.uv] settings that can replace a pin; {fix}"
+        raise GateError(message)
+
+
+def script_is_locked(script: Path) -> bool:
+    """Report whether ``script`` has a lock; refuse an unlocked, unpinned one.
+
+    Parameters
+    ----------
+    script:
+        A PEP 723 script.
+
+    Returns
+    -------
+    bool
+        True when ``<script>.lock`` exists, so the caller can enforce it.
+
+    Raises
+    ------
+    GateError
+        When the script is missing, or it has no lock and its inline block does
+        not fix every direct dependency.
+    """
+    if not script.is_file():
+        message = f"script {script} does not exist"
+        raise GateError(message)
+    if script.with_name(f"{script.name}.lock").is_file():
+        return True
+    _refuse_unpinned(script, _script_metadata(script))
+    return False
+
+
+def run_script(
+    ctx: Context, uv_args: cabc.Sequence[str], command: cabc.Sequence[str]
+) -> int:
+    """Prepare a PEP 723 script's environment, then run the script once offline.
+
+    Parameters
+    ----------
+    ctx:
+        The execution context.
+    uv_args:
+        Interpreter options, given to both ``uv`` commands.
+    command:
+        The script, then its arguments.
+
+    Returns
+    -------
+    int
+        The preparation's status when it fails, otherwise the script's.
+    """
+    locked = script_is_locked(Path(command[0]))
+    sync = [ctx.uv, "sync", "--script", command[0], *uv_args]
+    if locked:
+        sync.append("--locked")
+    status = _offline_then_online(
+        ctx.with_env(isolated_git_environment(ctx.env, _carried_directories(ctx))),
+        [*sync, "--offline"],
+        sync,
+        "running one online `uv sync --script`",
+    )
+    if status:
+        return status
+    frozen = ["--frozen"] if locked else []
+    status, _ = _run_streaming(
+        [ctx.uv, "run", "--offline", *frozen, *uv_args, "--script", "--", *command],
+        ctx.env,
+    )
+    return status
+
+
+def _refuse_script_options(options: cabc.Sequence[str]) -> None:
+    """Allow only the interpreter choice before ``--`` in a ``script`` request."""
+    words = iter(options)
+    for word in words:
+        if word in {"--python", "-p"} and next(words, None) is not None:
+            continue
+        if word.startswith("--python="):
+            continue
+        message = f"script accepts only --python before `--`, not {word!r}"
+        raise GateError(message)
+
+
 USAGE = """\
 usage: uv_gate.py prepare [UV_SYNC_ARGS...]
        uv_gate.py run [UV_RUN_ARGS...] -- COMMAND [ARGS...]
        uv_gate.py tool [--from SPEC] [UV_TOOL_RUN_ARGS...] -- EXECUTABLE [ARGS...]
+       uv_gate.py script [--python VERSION] -- SCRIPT.py [ARGS...]
 
 prepare  uv sync --locked --offline; one online `uv sync --locked` only when
          uv proves a file is missing from the cache.
 run      uv run --frozen --offline; never online, never retried.
 tool     Resolve the pinned tool, warming online once on a proven cache miss.
          Run the command exactly once offline.
+script   Prepare a PEP 723 script's environment, online once on a proven cache
+         miss, then run it once offline. Needs SCRIPT.py.lock or exact pins.
 
 Set UV_GATE_ALLOW_ONLINE=0 to forbid the online step entirely.
 """
@@ -1127,7 +1313,7 @@ def main(
         sys.stderr.write(USAGE)
         return REFUSAL_STATUS if not args else 0
     subcommand, rest = args[0], args[1:]
-    if subcommand not in {"prepare", "run", "tool"}:
+    if subcommand not in {"prepare", "run", "tool", "script"}:
         say(f"unknown subcommand {subcommand!r}")
         sys.stderr.write(USAGE)
         return REFUSAL_STATUS
@@ -1143,28 +1329,45 @@ def validate_request(subcommand: str, rest: cabc.Sequence[str]) -> None:
     Parameters
     ----------
     subcommand:
-        One of ``prepare``, ``run`` or ``tool``.
+        One of ``prepare``, ``run``, ``tool`` or ``script``.
     rest:
         The arguments after the subcommand.
 
     Raises
     ------
     GateError
-        For a forbidden flag, a missing command, or an unpinned tool.
+        For a forbidden flag, a missing command or script, or an unpinned tool.
     """
     before, after = (list(rest), []) if subcommand == "prepare" else _split(rest)
     _refuse_forbidden(before)
-    if subcommand == "run" and not after:
-        message = "run needs a command after `--`"
+    if subcommand in {"run", "script"} and not after:
+        message = f"{subcommand} needs a command after `--`"
         raise GateError(message)
+    if subcommand == "script":
+        _refuse_script_options(before)
     if subcommand == "tool":
-        spec = tool_spec(before, after)
-        if not is_pinned(spec):
-            message = (
-                f"tool spec for {describe_spec(spec)} is not pinned; use "
-                "name==VERSION, name@VERSION or git+URL@<full commit SHA>"
-            )
-            raise GateError(message)
+        _validate_tool(before, after)
+
+
+def _validate_tool(before: cabc.Sequence[str], after: cabc.Sequence[str]) -> None:
+    """Refuse a ``tool`` request that is unpinned or would read standard input."""
+    words = list(before)
+    if "--with-requirements=-" in words or any(
+        words[index : index + 2] == ["--with-requirements", "-"]
+        for index in range(len(words))
+    ):
+        message = (
+            "`--with-requirements -` is refused: the probe would consume "
+            "standard input; name a requirements file"
+        )
+        raise GateError(message)
+    spec = tool_spec(before, after)
+    if not is_pinned(spec):
+        message = (
+            f"tool spec for {describe_spec(spec)} is not pinned; use "
+            "name==VERSION, name@VERSION or git+URL@<full commit SHA>"
+        )
+        raise GateError(message)
 
 
 def _dispatch(
@@ -1176,12 +1379,17 @@ def _dispatch(
     context: Context | None = None
     try:
         validate_request(subcommand, rest)
+        if subcommand == "script":
+            # Refuse an unpinned script before anything touches the cache.
+            script_is_locked(Path(_split(rest)[1][0]))
         context = build_context(os.environ if environ is None else environ, Path.cwd())
         if subcommand == "prepare":
             return prepare(context, rest), False
         before, after = _split(rest)
         if subcommand == "run":
             return run_gate(context, before, after), False
+        if subcommand == "script":
+            return run_script(context, before, after), False
         return tool(context, before, after), False
     except GateError as exc:
         say(str(exc))

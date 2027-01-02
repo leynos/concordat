@@ -73,7 +73,9 @@ parameters:
     # (the colourless cache query, the plural offline resolve, the CI cache and
     # the query-string pin), 0.2.5 from pull request 928 (tools run once, a
     # literal separator before the command, more refused flags, Git
-    # configuration isolated while fetching). Add a key for each later release;
+    # configuration isolated while fetching), 0.2.6 from pull request 935 (the
+    # script command for PEP 723 scripts), 0.2.7 from pull request 940 (a
+    # missing managed Python recognised for scripts). Add a key for each later release;
     # keep the older ones while consumers still vendor them.
     gate_digests:
       "0.1.0": cc8dc5dfba51efcca4e3c117e55e2fcbb463455929f5988efbf9c4532988f163
@@ -82,6 +84,8 @@ parameters:
       "0.2.3": a95b20948a540d22fd685a22bc1fe6939e55fdee6285c9e154e9823373db9150
       "0.2.4": 246400103b23feb727b7164604689ff52eb9b811aeab83813f6b19ea0411aaf0
       "0.2.5": 1dc5f7895965939e5bd5cc69b94b15bd3a912a3f1f60291049b2cca38b4fedd9
+      "0.2.6": 32e97b4e6da3dee64cd7096cdad37f52aa813ca69648d34dab10f8d2920bc9f5
+      "0.2.7": 60679ca1322121c7fad962bdcb88e159b60c972b6b4d54690a210583590d6025
     forbidden_variables:
       - UV_CACHE_DIR
       - UV_TOOL_DIR
