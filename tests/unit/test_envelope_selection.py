@@ -18,6 +18,9 @@ import pytest
 from concordat import cli
 from concordat.errors import OperationalRuleError
 from concordat.rules import packages, rule_package, runner
+from concordat.rules.ci_gate_integrity_envelope import (
+    ENVELOPE_KIND as CI_GATE_INTEGRITY_ENVELOPE_KIND,
+)
 from concordat.rules.codescene_coverage_envelope import (
     ENVELOPE_KIND as COVERAGE_ENVELOPE_KIND,
 )
@@ -199,6 +202,11 @@ class TestRegisteredPackages:
                 "main-owned-codescene-coverage",
                 COVERAGE_ENVELOPE_KIND,
                 id="codescene-coverage",
+            ),
+            pytest.param(
+                "ci-gate-integrity",
+                CI_GATE_INTEGRITY_ENVELOPE_KIND,
+                id="ci-gate-integrity",
             ),
             pytest.param(
                 "pr-run-cancellation",
