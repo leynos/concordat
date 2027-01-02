@@ -266,6 +266,43 @@ def test_only_a_check_that_fails_on_a_match_is_a_guard(
     assert runs[0]["guarded"] is expected
 
 
+_NEGATED_PIPELINE = (
+    "interrogate -f 100 pkg\n"
+    "\t@{negate}interrogate -vv pkg | grep '| *MISSED *|' >/dev/null "
+    "|| {{ echo gap >&2; exit {code}; }}\n"
+)
+_SAVED_STATUS = (
+    '@report="$$(interrogate -vv -f 100 pkg)"; \\\n'
+    "\t  found=0; \\\n"
+    "\t  printf '%s' \"$$report\" | grep '| *MISSED *|' >/dev/null "
+    "|| found=$$?; \\\n"
+    '\t  if test "$$found" {test} 1; then \\\n'
+    "\t    echo gap >&2; \\\n"
+    "\t    exit {code}; \\\n"
+    "\t  fi\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("recipe", "expected"),
+    [
+        (_NEGATED_PIPELINE.format(negate="! ", code=1), True),
+        (_NEGATED_PIPELINE.format(negate="! ", code=0), False),
+        (_NEGATED_PIPELINE.format(negate="", code=1), False),
+        (_SAVED_STATUS.format(test="-ne", code=1), True),
+        (_SAVED_STATUS.format(test="-ne", code=0), False),
+        (_SAVED_STATUS.format(test="-eq", code=1), False),
+    ],
+)
+def test_guards_that_read_the_pipeline_status(
+    tmp_path: pathlib.Path, recipe: str, *, expected: bool
+) -> None:
+    """A negated pipeline or a saved grep status guards only when it fails."""
+    runs = _runs(tmp_path, f"lint:\n\t{recipe}")
+
+    assert runs[0]["guarded"] is expected
+
+
 def test_a_redirection_destination_is_not_a_scanned_path(
     tmp_path: pathlib.Path,
 ) -> None:
@@ -798,3 +835,33 @@ def test_plain_python_helper_records_the_complete_interrogate_run(
             "guarded": False,
         }
     ]
+
+
+@pytest.mark.parametrize("lookup", ["$(shell find-uv)", "$(UNKNOWN)"])
+def test_unknown_uv_launcher_is_indeterminate(
+    tmp_path: pathlib.Path, lookup: str
+) -> None:
+    """A tool hidden behind an unresolved command word is not absent."""
+    runs = _runs(
+        tmp_path,
+        f"UV ?= {lookup}\nINTERROGATE = $(UV) tool run interrogate\n"
+        "lint:\n\t$(INTERROGATE) -f 100 pkg\n",
+    )
+    assert [run["resolved"] for run in runs] == [False]
+
+
+@pytest.mark.parametrize(
+    "lookup",
+    [
+        "$(shell command -v uv 2>/dev/null || printf '%s/.local/bin/uv' \"$$HOME\")",
+        "$(or $(shell command -v uv 2>/dev/null),$(HOME)/.local/bin/uv)",
+        "$(if $(wildcard $(HOME)/.local/bin/uv),$(HOME)/.local/bin/uv,uv)",
+    ],
+)
+def test_a_uv_search_is_read_as_uv(tmp_path: pathlib.Path, lookup: str) -> None:
+    """Whichever file the search finds, the recipe runs uv."""
+    runs = _runs(
+        tmp_path,
+        f"UV ?= {lookup}\nlint:\n\t$(UV) run interrogate --fail-under 100 pkg\n",
+    )
+    assert [run["resolved"] for run in runs] == [True]

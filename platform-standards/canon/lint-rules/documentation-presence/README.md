@@ -67,8 +67,12 @@ interrogate:
   accepts a check that turns a match into a failing status: a negated pipeline
   (`! ... | grep -q MISSED`),
   `if ... grep ... MISSED ...; then ...; exit 1; fi`, or
-  `grep ... MISSED ... && exit 1`, in the same target's recipe. A `grep` whose
-  result is ignored (`|| true`, or a bare `grep`) is not a guard.
+  `grep ... MISSED ... && exit 1`, a negated pipeline followed by
+  `|| { ...; exit 1; }`, or a saved status
+  (`found=0; … | grep … MISSED … || found=$?; if test "$found" -ne 1;
+  then exit 1; fi`),
+  in the same target's recipe. A `grep` whose result is ignored (`|| true`, or
+  a bare `grep`) is not a guard.
 - **EN-001** (error, indeterminate): the envelope is not a
   `policy-input/documentation-presence` document at schema version 1.
 

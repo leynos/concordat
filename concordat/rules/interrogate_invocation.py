@@ -102,14 +102,22 @@ _REDIRECT_OPERATOR: typ.Final = re.compile(r"\d*(?:>>?|<)")
 _REDIRECT_ATTACHED: typ.Final = re.compile(r"\d*[<>]")
 _QUOTED: typ.Final = re.compile(r"'[^']*'|\"[^\"]*\"")
 _STATEMENT: typ.Final = r"[^;&|\n]*"
-# A check that turns a MISSED row into a failing exit status, in the three
-# shapes a recipe uses: a negated pipeline, `if ...; then ...; exit N`, and
-# `... && exit N`. A grep whose result is ignored (`|| true`, a bare grep) is
-# none of them, so it does not count as a guard.
+_FAILS: typ.Final = r"\bexit\s+[1-9]"
+# A check that turns a MISSED row into a failing exit status, in the shapes a
+# recipe uses: a negated `grep`, `if ...; then ...; exit N`, `... && exit N`, a
+# negated pipeline whose `||` block exits, and a saved status that fails unless
+# it is grep's "no match". A grep whose result is ignored (`|| true`, a bare
+# grep) is none of them, so it does not count as a guard.
 _GUARD: typ.Final = re.compile(
     rf"!{_STATEMENT}\bgrep\b{_STATEMENT}MISSED"
     rf"|\bgrep\b{_STATEMENT}MISSED{_STATEMENT};\s*then\b(?:(?!\bfi\b).)*?\bexit\s+[1-9]"
-    rf"|\bgrep\b{_STATEMENT}MISSED{_STATEMENT}&&\s*exit\s+[1-9]",
+    rf"|\bgrep\b{_STATEMENT}MISSED{_STATEMENT}&&\s*exit\s+[1-9]"
+    rf"|(?<![\w=])!\s{_STATEMENT}\|\s*grep\b{_STATEMENT}MISSED{_STATEMENT}"
+    rf"\|\|\s*\{{[^{{}}]*?{_FAILS}"
+    rf"|\b(?P<status>[A-Za-z_]\w*)=0\s*;(?:(?!\bfi\b).)*?"
+    rf"\bgrep\b{_STATEMENT}MISSED{_STATEMENT}\|\|\s*(?P=status)=\W\?\s*;\s*"
+    rf'if\s+test\s+"?\W(?P=status)"?\s+-ne\s+1\s*;\s*then\b'
+    rf"(?:(?!\bfi\b).)*?{_FAILS}",
     re.DOTALL,
 )
 
@@ -152,7 +160,8 @@ def has_missed_guard(text: str) -> bool:
     bool
         Whether the recipe text turns a `MISSED` row into a failing status.
     """
-    neutral = _QUOTED.sub(lambda m: re.sub(r"[;&|]", "_", m.group(0)), text)
+    joined = text.replace("\\\n", " ")
+    neutral = _QUOTED.sub(lambda m: re.sub(r"[;&|]", "_", m.group(0)), joined)
     return _GUARD.search(neutral) is not None
 
 
@@ -508,6 +517,8 @@ def _unresolved_direct_launcher(raw_words: list[str]) -> bool:
     words = command_words(raw_words)
     if not words:
         return False
+    if UNRESOLVED_MARK in words[0]:
+        return True
     routes = _DIRECT_LAUNCHER_ROUTES.get(pathlib.PurePosixPath(words[0]).name, ())
     arguments = tuple(words[1:])
     if not any(arguments[: len(route)] == route for route in routes):

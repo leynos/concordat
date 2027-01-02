@@ -2126,6 +2126,11 @@ every Python definition documented:
 concordat artefact rule run documentation-presence --repo /path/to/checkout
 ```
 
+A Make command whose unresolved launcher precedes `interrogate` yields an
+indeterminate result. The reader cannot prove that the gate is absent. A
+variable that only searches for its own tool, such as
+`UV ?= $(shell command -v uv 2>/dev/null)`, is read as that tool.
+
 It applies when the checkout owns Python files (outside `fixtures`, vendored
 and cached trees) and reports:
 
