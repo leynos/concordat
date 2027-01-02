@@ -664,8 +664,8 @@ cover workflows that test the CodeScene actions themselves. An exemption
 suppresses only "pull-request workflow invokes CodeScene" and "CodeScene
 publication is not restricted to a main-only workflow"; token placement, the
 installer digest and every other clause stay audited, and an exempt workflow
-must not receive the real `CS_ACCESS_TOKEN` on pull requests. Two workflows of
-`leynos/shared-actions` are exempt today.
+must not receive the real `CS_ACCESS_TOKEN` on pull requests. None is named
+today.
 
 The publisher and the cancellation rule do not compete for the same document.
 `pr-run-cancellation` audits workflows with a pull-request trigger, and this
@@ -1228,6 +1228,15 @@ A spawn the reader cannot see (`sh -c`, a spawn a macro generates, a helper
 that returns a `Command` whose call site is in another file) is indeterminate,
 never guessed; a helper that runs cargo itself is an undeclared builder. The
 rule ships at `warning` severity; `severity: error` promotes it.
+
+### Checking the Ubicloud runner toggle
+
+Run `concordat artefact rule run ubicloud-runner-toggle --repo .` to find
+Ubicloud labels that cannot switch to GitHub-hosted runners. UR-001 reads
+`runs-on`, referenced matrix choices and reusable workflow runner inputs. The
+toggle may stand anywhere among the guard's `||` alternatives, and findings are
+warnings. See the
+[rule example](../platform-standards/canon/lint-rules/ubicloud-runner-toggle/README.md).
 
 ### Auditing pull-request run cancellation
 
@@ -1852,6 +1861,10 @@ it, a `uv.lock`, or the helper) and reports:
   directly with `uvx`, because the spelling baseline requires that form and the
   helper refuses a Git spec that is not a commit.
 - **UV-007**: Git dependencies in `pyproject.toml` are pinned to a full commit.
+- **UV-008**: check a committed `uv.lock` on pull requests. Run
+  `uv lock --check`, use `--locked` on `uv sync` or `uv run`, or run
+  `python3 scripts/uv_gate.py prepare` directly or through a Make target. A
+  frozen install alone does not verify freshness.
 
 An `include`, a recovered Makefile parse, an unresolvable variable, or a file
 that cannot be decoded makes the affected check indeterminate rather than
@@ -2070,6 +2083,21 @@ concordat artefact rule run gate-lint-coverage --repo /path/to/checkout
 A tool the gate does not run on a surface is not required. The rule ships at
 `warning` severity. See the
 [rule reference](../platform-standards/canon/lint-rules/gate-lint-coverage/README.md).
+
+### Gates that cannot fail
+
+The `ci-gate-integrity` package reports four ways a gate reads green without
+checking anything: a test, lint or typecheck step that cannot fail the run
+(GI-001), a `uses:` of another repository that is not a full commit SHA
+(GI-002), library doctests that nothing runs (GI-003), and a gate recipe that
+discards an exit status (GI-004). It ships at `warning`.
+
+```bash
+concordat artefact rule run ci-gate-integrity --repo /path/to/checkout
+```
+
+The readers are narrow: what they cannot settle is not a finding. See the
+[rule reference](../platform-standards/canon/lint-rules/ci-gate-integrity/README.md).
 
 ### Auditing mutation-testing coverage
 
@@ -2395,6 +2423,22 @@ repository's latest record. It reports both occurrence counts and, per rule,
 the number of distinct repositories with noncompliant evidence, the number with
 indeterminate-only evidence, and how many would fail if the package's findings
 were promoted to error severity.
+
+Two sweep commands using the same ledger run one at a time. The later command
+re-reads the ledger after the first finishes, so it skips repositories that
+were already audited. Commands using different ledger paths remain independent.
+The lock file lives beside the resolved ledger. For a shared ledger, ensure its
+users can access the lock file as well as the ledger; POSIX locks require read
+access on local file systems, whereas Windows requires write access. Do not
+remove the lock file while sweeps may be running.
+
+Commands run by the sweep and its rule runners retain at most 1 MiB from each
+output stream. If stdout exceeds the cap, the operation fails rather than
+parsing incomplete machine-readable output. Oversized stderr keeps its useful
+prefix and ends with a truncation marker. On timeout, cleanup targets the child
+process group; descendants that intentionally detach from that group are
+outside the containment guarantee. A detached descendant holding an output pipe
+open does not prevent the caller from receiving the timeout.
 
 ## Previewing and applying estate changes
 

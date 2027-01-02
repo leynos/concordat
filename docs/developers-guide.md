@@ -27,6 +27,11 @@ pytest-timeout, betamax, hypothesis, textual, and the pinned
 `Makefile`'s `build` target runs `uv sync --group dev` as part of setting up
 the virtual environment.
 
+`make lint` first runs `make yamllint`, which lints every tracked YAML file
+strictly, and `make actionlint`; `.yamllint.yml` extends the estate base and
+skips the rule fixtures. CI installs both tools with the shared
+`install-yaml-lint` action.
+
 `make lint` runs the source and snapshot checks sequentially. Ruff provides the
 fast source-wide style and correctness pass, including preview, asynchronous,
 and NumPy-docstring rules. A pinned Pylint then runs the selected Lading policy
@@ -44,9 +49,9 @@ production `concordat` and `scripts` packages and excludes `tests`, so
 test-only references do not keep production symbols live. It runs through the
 installed `df12-skylos` command from df12-python-lints, provisioned by
 `make skylos` at the commit in `DF12_SKYLOS_SHA` (its `skylos` extra carries
-the one Skylos pin); CI runs the same check through the shared-actions
-`df12-skylos` action. The separate df12 process prevents its CPython dependency
-from changing the PyPy Pylint baseline.
+the one Skylos pin); CI runs the same check through `make lint`. The separate
+df12 process prevents its CPython dependency from changing the PyPy Pylint
+baseline.
 
 Treat each Skylos report as a dead-code candidate. Remove confirmed dead code.
 For a verified dynamic runtime entry point, add a precise rule in
@@ -1914,14 +1919,25 @@ compare against. `--force` bypasses the commit-based skip (but not the
 exclusion skip, which unconditionally prevents duplicate exclusion records for
 the same repository and package).
 
+The sweep holds an operating-system file lock keyed by the resolved ledger path
+from before loading the index until the invocation finishes. A second process
+using the same ledger waits, then reads the first process's appended records
+before deciding which repositories to audit. Sweeps with different ledger paths
+remain independent.
+
 ### Report rendering and package filtering
 
 `scripts/parabellum_report.py` renders the Markdown report. `render_report`
 takes a `package` argument defaulting to `RULE_PACKAGE` and filters the ledger
-by `rule_package` **before** `_latest_records` selects one record per
-repository. That order matters: choosing the latest record first would let a
-later survey record hide the baseline's earlier verdict for the same
-repository, silently dropping a repository the baseline audited.
+by `rule_package` **before** using the index's latest record per repository.
+That order matters: choosing the latest record first would let a later survey
+record hide the baseline's earlier verdict for the same repository, silently
+dropping a repository the baseline audited.
+
+The sweep index keeps each package's latest repository record and the
+package/version/commit keys needed for idempotency. Report loading selects only
+its package and does not build the commit-history index, so its memory use is
+proportional to current report rows rather than the full campaign history.
 
 The report has three sections:
 
@@ -1945,11 +1961,20 @@ findings it has for the rule.
 
 ### The git boundary
 
-All git operations funnel through the module-private `_git` helper, which
-shells out to the `git` binary (`subprocess.run`, fixed argv, no shell) with a
-300-second timeout (`GIT_TIMEOUT`). Every call site supplies an `operation` and
+All git operations funnel through the module-private `_git` helper, which calls
+`git` through `concordat.bounded_subprocess.run_bounded` with fixed argv and
+`shell=False`. The shared adapter drains stdout and stderr concurrently,
+retains at most 1 MiB from each stream, and gives the command a 300-second
+timeout (`GIT_TIMEOUT`). It rejects stdout overflow because Git output is
+machine-readable, and marks truncated stderr while preserving its diagnostic
+prefix. A timeout stops the child process group, including descendants that
+could otherwise keep the pipes open. An intentionally detached descendant is
+outside the containment guarantee, but cannot prolong the caller's cleanup by
+keeping a reader blocked. Every call site supplies an `operation` and
 `resource` for the resulting `OperationalRuleError` if the command is missing,
-times out, or exits non-zero. Two call sites build on `_git`:
+times out, exceeds the output cap, or exits non-zero. Conftest and makeutil use
+the same adapter with their own timeout and error context. Two call sites build
+on `_git`:
 
 - `resolve_head(owner, name)` runs `git ls-remote <url> HEAD` to obtain the
   default-branch head SHA **without cloning** — used to decide, cheaply,
@@ -2099,8 +2124,10 @@ calls another concordat function that does.
 `tests/conftest.py` defines a small, purpose-built `CmdMox` harness (not the
 similarly-named third-party `cmdmox` library) and exposes it as the `cmd_mox`
 pytest fixture. It monkeypatches `subprocess.run` globally for the duration of
-a test (`CmdMox.replay`), so it intercepts *any* subprocess invocation —
-`makeutil`, `conftest`, `git` — regardless of which module issued it.
+a test (`CmdMox.replay`), so it intercepts subprocess calls that use that API.
+The bounded adapter uses `Popen`, so tests for Git, Conftest, and makeutil
+wrapper translations patch `bounded_subprocess.run_bounded`; direct adapter
+tests use real child processes to exercise pipe draining and timeouts.
 Expectations are queued with a fluent builder:
 
 ```python
@@ -2136,6 +2163,6 @@ module:
   call with a fixed SHA or a function that raises `OperationalRuleError`,
   without needing `cmd_mox` at all.
 
-The rule of thumb: if the code shells out via `subprocess.run`, reach for
-`cmd_mox`; if it calls a sibling concordat function, monkeypatch that function
-on the module that does the calling.
+The rule of thumb: use `cmd_mox` for code that calls `subprocess.run`; patch
+`bounded_subprocess.run_bounded` to test its callers' error translation, and
+use a real child process to test the adapter itself.

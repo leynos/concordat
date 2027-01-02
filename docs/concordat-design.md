@@ -349,6 +349,26 @@ exercise `plan`, `plan --keep-workdir`, and `apply --auto-approve` end to end
 using a fake `tofu` shim. This ensures workspace hygiene and option handling
 remain stable as the estate evolves.
 
+#### Resource bounds for Parabellum audits
+
+Parabellum subprocesses use one argv-only adapter that drains both output
+streams concurrently. It retains at most 1 MiB per stream, rejects stdout
+overflow so machine-readable output is never parsed partially, and marks
+truncated stderr while preserving its diagnostic prefix. Timeouts stop the
+process group, including descendants that remain in that group; intentionally
+detached descendants are outside the containment guarantee. Readers own their
+pipes after startup, so cleanup does not synchronously close a pipe still held
+open by a detached descendant. The caller returns after the bounded cleanup
+window; a reader still waiting for data closes its pipe when the writer exits.
+The append-only ledger remains the source of truth; sweeps index
+package/version/commit keys for idempotency, while reports load only the
+selected package's latest records and omit the commit-history index they do not
+use. A sweep holds an operating-system lock in the resolved ledger's parent
+directory from before loading its index until it finishes, so concurrent
+invocations cannot both audit the same unseen entry. The stable lock file is
+independent of temporary directory settings and must remain in place so
+concurrent holders use the same inode.
+
 ### 2.7 Rollout strategy
 
 The rollout mirrors other Concordat standards:
@@ -1869,6 +1889,10 @@ the dependency-pin actionability checks.
 | FP-003       | A `Makefile` must exist and contain canonical targets (`lint`, `test`, `build`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | File, and Content Presence      | Python/Content Check                                                | error                | 2                        |
 | FP-004       | For Python projects, a `ruff.toml` file must exist.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | File, and Content Presence      | OPA/Conftest                                                        | error                | 1                        |
 | QG-001       | The `Makefile` lint gate must be binding: no ignore-errors or soft-skip lint recipes, and gate delegation provable over the full static closure of prerequisites and literal `$(MAKE) target` recursion. Soft skips are read as the shell runs them (v0.3.2): a hard-failing `command -v` probe, `which` outside command position, and an assignment-only Make variable prefix are not findings. The gate variable's `?=` assignment (`WHITAKER ?= whitaker`) is the sanctioned estate pattern and is not a finding. Unprovable constructs (includes, recovered parses, ambiguous `lint` definitions) fail closed as indeterminate. | Quality-Gate Integrity          | makeutil + OPA/Conftest (`rust-makefile-baseline`)                  | error                | 2                        |
+| GI-001       | A test, lint or typecheck step does not tolerate its own failure.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Quality-Gate Integrity          | Conftest (`ci-gate-integrity`)                                      | warning              | 2                        |
+| GI-002       | Every `uses:` of another repository names a full commit SHA.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Quality-Gate Integrity          | Conftest (`ci-gate-integrity`)                                      | warning              | 2                        |
+| GI-003       | A library's doctests are run by some gate command.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Quality-Gate Integrity          | Conftest (`ci-gate-integrity`)                                      | warning              | 2                        |
+| GI-004       | A gate recipe does not discard a gate tool's exit status.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Quality-Gate Integrity          | Conftest (`ci-gate-integrity`)                                      | warning              | 2                        |
 | PD-001       | Retired: Vale is no longer a standard documentation gate. Stilyagi adoption is pending; formatting, Markdown linting, spelling, and manual prose review remain required.                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Prose and Documentation Quality | None (retired)                                                      | —                    | Retired                  |
 | PD-002       | A recipe reachable from `check-fmt` runs `mdtablefix --check` with the select and rule flags (`--git --include-untracked --wrap --renumber --breaks --ellipsis --fences`) directly and bindingly.                                                                                                                                                                                                                                                                                                                                                                                                                                   | Prose and Documentation Quality | Conftest (`markdown-formatting-baseline`)                           | error                | 2                        |
 | PD-003       | A recipe reachable from `fmt` runs `mdtablefix --in-place` with the same flags directly rather than via the `mdformat-all` wrapper.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Prose and Documentation Quality | Conftest (`markdown-formatting-baseline`)                           | error                | 2                        |
@@ -3557,6 +3581,13 @@ path dependencies), and split into governed, fixture and unknown: fixture and
 vendored crates need no entry, and an unknown name is stale. The findings group
 by exclusion key, so thirty test crates under one key are one decision to
 review. The rule ships at `warning` severity as a survey.
+
+##### Ubicloud runner toggle
+
+UR-001 reuses the decoded workflow envelope of CV-005. It checks literal runner
+choices in jobs and reusable calls regardless of trigger or repository
+visibility. Choosing which jobs use Ubicloud remains a separate placement
+decision. The reader needs neither network access nor variable values.
 
 ##### Test parallelism
 

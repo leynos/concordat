@@ -287,7 +287,7 @@ artifacts:
     path: platform-standards/canon/lint-rules/nested-cargo-ci-wiring/rule.yaml
     description: >-
       Rule package manifest for the nested cargo CI wiring audit.
-    sha256: 311b0035ffbb8cb574f977d490b1294678338de61bd8f65133b718d39e598d0a
+    sha256: aeafac8476169b46397efcfc2358eb55eb70c44b4dd587884be8b231569b522b
   - id: lint-rule-rust-consumer-compatibility
     type: opa-policy
     path: platform-standards/canon/lint-rules/rust-consumer-compatibility/policy/rust_consumer_compatibility.rego
@@ -451,7 +451,34 @@ artifacts:
     path: platform-standards/canon/lint-rules/main-owned-codescene-coverage/rule.yaml
     description: >
       Rule package manifest for the main-owned CodeScene coverage policy.
-    sha256: d975cb3d835e0961052433e09c4319812f581ccbc43f5ab07d9e336797f14370
+    sha256: c571cb9b19fd0c6492ee61c01fd6ba447e18f671c6f33fd04f8f4b2da2357f54
+  - id: lint-rule-ubicloud-runner-toggle
+    type: opa-policy
+    path: >-
+      platform-standards/canon/lint-rules/ubicloud-runner-toggle/policy/ubicloud_runner_toggle.rego
+    description: >
+      Check the hosted fallback for each Ubicloud runner label.
+    sha256: 44ed5788e87b39e48a30d4095f4a72c564d2dbf0515249bee868806ca1d9be03
+  - id: lint-rule-ubicloud-runner-toggle-manifest
+    type: lint-config
+    path: platform-standards/canon/lint-rules/ubicloud-runner-toggle/rule.yaml
+    description: >
+      Rule manifest for the Ubicloud runner toggle check.
+    sha256: 094850ce83cfd912d534318155787395487069a7a4936c6dac0e1ed3f41eb799
+  - id: lint-rule-ci-gate-integrity
+    type: opa-policy
+    path: >-
+      platform-standards/canon/lint-rules/ci-gate-integrity/policy/ci_gate_integrity.rego
+    description: >-
+      Sensor reporting gates that cannot fail: tolerated gate steps, unpinned
+      actions, doctests nothing runs and recipes that discard a status.
+    sha256: 82ac39961626f98e8e690e2f77dabee76a9a03da9331a6f4082a02ae4db71e3d
+  - id: lint-rule-ci-gate-integrity-manifest
+    type: lint-config
+    path: platform-standards/canon/lint-rules/ci-gate-integrity/rule.yaml
+    description: >-
+      Rule package manifest for the CI gate integrity audit.
+    sha256: 055783899956d54a36d0972698437f98c7bd21617889a7d2313aea4dc41c7ad9
   - id: lint-rule-pr-run-cancellation
     type: opa-policy
     path: >-
@@ -465,7 +492,7 @@ artifacts:
     path: platform-standards/canon/lint-rules/pr-run-cancellation/rule.yaml
     description: >-
       Rule package manifest for the pull-request run cancellation audit.
-    sha256: 35b08ac71017d3151617e6008e64b8b2166da08ba25f543e88cb046a47f95f35
+    sha256: 7e5a5ecd2514e4a4c63979143149421d840a982323c8761c5f38d9e83cbf7f77
   - id: lint-rule-tool-acquisition
     type: opa-policy
     path: >-
@@ -523,19 +550,20 @@ artifacts:
       Audit-only PD-007 to PD-014 policy holding the spelling gate to one
       pinned typos-config-builder gate with no legacy machinery, and
       AGENTS.md to the builder's published spelling block.
-    sha256: bacbc17b067010d580af9582cb14cec244cff9c883e19f75c1c376be5754251b
+    sha256: a64f12b23f80cd6a633036fdfba4b61bc323be46f89c97196a6ad6b83afdff81
   - id: lint-rule-spelling-config-baseline-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/spelling-config-baseline/rule.yaml
     description: >
       Rule package manifest for the spelling configuration baseline policy.
-    sha256: 8d1720e35230e863390f37c10b27fada8076dbe5ce975d9db29a86b5423b74db
+    sha256: e743c4d852ba8ec1478ed61576c215101bf6fc08b4f9eb4ba8c8d94f25d6ff59
   - id: lint-rule-mutation-testing-baseline
     type: opa-policy
     path: >-
       platform-standards/canon/lint-rules/mutation-testing-baseline/policy/mutation_testing_baseline.rego
     description: >
-      Audit-only MT-001 policy holding repositories with tested Rust or Python source to scheduled mutation testing through the pinned shared workflows.
+      Audit-only MT-001 policy holding repositories with tested Rust or Python source to scheduled mutation testing
+      through the pinned shared workflows.
     sha256: cba6ba9b8bc763a30d6f177fc6e01643940e91a415de5f090363e3ac81246196
   - id: lint-rule-mutation-testing-baseline-manifest
     type: lint-config
@@ -543,13 +571,14 @@ artifacts:
       platform-standards/canon/lint-rules/mutation-testing-baseline/rule.yaml
     description: >
       Rule package manifest for the mutation-testing baseline policy.
-    sha256: 9a4e93b5a5524d1ea4378d633c593a1217145437a8eb00e8b965ad8dfd9cf74d
+    sha256: 1c6507878d68b5f8b98001a66c72d98c816e06c8c5af450c33daea2b9bda4921
   - id: lint-rule-yaml-lint-baseline
     type: opa-policy
     path: >-
       platform-standards/canon/lint-rules/yaml-lint-baseline/policy/yaml_lint_baseline.rego
     description: >
-      Audit-only YL-001 to YL-005 policy holding the lint gate to strict yamllint over tracked YAML and actionlint, the estate base and thin local yamllint configuration, the actionlint runner labels, and the pinned CI installer.
+      Audit-only YL-001 to YL-005 policy holding the lint gate to strict yamllint over tracked YAML and actionlint, the
+      estate base and thin local yamllint configuration, the actionlint runner labels, and the pinned CI installer.
     sha256: 2d9e216c0662261cec27dd20c184867ac6fcc72d35cf66f66d0f2afe9da46774
   - id: lint-rule-yaml-lint-baseline-manifest
     type: lint-config
@@ -577,23 +606,24 @@ artifacts:
     path: >-
       platform-standards/canon/lint/yaml/actionlint.yaml
     description: >
-      Canonical actionlint configuration declaring the estate's self-hosted runner labels, copied to .github/actionlint.yaml.
+      Canonical actionlint configuration declaring the estate's self-hosted runner labels, copied to
+      .github/actionlint.yaml.
     sha256: 5ae6fd1d7dbf58bb2dd5f779fbb6fa0dff37cb5b21e69bef8255a29696793765
   - id: lint-rule-uv-gate-baseline
     type: opa-policy
     path: >-
       platform-standards/canon/lint-rules/uv-gate-baseline/policy/uv_gate_baseline.rego
     description: >
-      Audit-only UV-001 to UV-007 policy holding a checkout to reaching uv
+      Audit-only UV-001 to UV-008 policy holding a checkout to reaching uv
       through the vendored uv_gate helper, with no cache override, bypassing
-      recipe, unpinned tool, or unpinned Git dependency.
-    sha256: 999e7310cbc80603c5183211be6f3572bc420f071f3505bd9d137eba4df6bfbd
+      recipe, unpinned tool, unpinned Git dependency, or unchecked lock.
+    sha256: b3daea109ab9c9b1a77f715a48ff7543278fa198db9200d3db81a4356663065d
   - id: lint-rule-uv-gate-baseline-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/uv-gate-baseline/rule.yaml
     description: >
       Rule package manifest for the uv gate baseline policy.
-    sha256: 34d438a82cf018c3b6ea994e3f55106f4bd172eba114000de47894a6464b323e
+    sha256: 44b61000e27faf0145ba6d0eaac5d624ac5d98326a4718052d876e32764ad9cf
   - id: lint-rule-documentation-presence
     type: opa-policy
     path: >-
@@ -636,7 +666,8 @@ artifacts:
     path: >-
       platform-standards/canon/lint-rules/dependency-family-contracts/policy/dependency_family_contracts.rego
     description: >
-      Report-only DF-001 to DF-003 and DF-006 policy checking recorded dependency relationships against Dependabot grouping.
+      Report-only DF-001 to DF-003 and DF-006 policy checking recorded dependency relationships against Dependabot
+      grouping.
     sha256: c104b3242b9f289be52ff8d300193b806a52f9c61fe2a45951aae3e16e2390db
   - id: lint-rule-dependency-family-contracts-manifest
     type: lint-config
@@ -650,5 +681,6 @@ artifacts:
     path: >-
       platform-standards/canon/data/dependency-families.yaml
     description: >
-      Versioned relationships between dependencies, with owner and provenance, read by the dependency-family contracts rule.
-    sha256: 78eda80370f0a3ba41b1bd915769b11d9ae476abab459a9f67bc2349134e3a3a
+      Versioned relationships between dependencies, with owner and provenance, read by the dependency-family contracts
+      rule.
+    sha256: 51b4dcdc17c5a848064386262d6955d9bd6bcd248230f004f943e5ec62e51689
