@@ -2166,3 +2166,10 @@ module:
 The rule of thumb: use `cmd_mox` for code that calls `subprocess.run`; patch
 `bounded_subprocess.run_bounded` to test its callers' error translation, and
 use a real child process to test the adapter itself.
+
+## Mutation testing
+
+`.github/workflows/mutation-testing.yml` runs mutmut daily over what changed,
+and over everything when started by hand, through the shared `shared-actions`
+workflow. It is informational: a surviving mutant points at a test gap and
+blocks nothing.

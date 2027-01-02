@@ -5,13 +5,28 @@ from __future__ import annotations
 import collections
 import collections.abc as cabc
 import dataclasses
+import os
 import pathlib
 import subprocess
 
 import pygit2
 import pytest
+from hypothesis import HealthCheck, settings
 
 from tests.helpers.github_api import FakeGithubApi, serve
+
+# mutmut runs the suite more than once in one process, so a property written as a
+# method meets a second instance and fails ``differing_executors``. Only under
+# mutmut, which sets ``MUTANT_UNDER_TEST``, is that check suppressed.
+if "MUTANT_UNDER_TEST" in os.environ:
+    settings.register_profile(
+        "mutmut",
+        suppress_health_check=(
+            *settings().suppress_health_check,
+            HealthCheck.differing_executors,
+        ),
+    )
+    settings.load_profile("mutmut")
 
 
 @dataclasses.dataclass
