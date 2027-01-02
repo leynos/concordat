@@ -21,6 +21,12 @@ import typing as typ
 
 from concordat.errors import OperationalRuleError
 
+from .ci_gate_integrity_envelope import (
+    ENVELOPE_KIND as CI_GATE_INTEGRITY_ENVELOPE_KIND,
+)
+from .ci_gate_integrity_envelope import (
+    build_ci_gate_integrity_envelope,
+)
 from .codescene_coverage_envelope import (
     ENVELOPE_KIND as COVERAGE_ENVELOPE_KIND,
 )
@@ -158,6 +164,7 @@ if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
     from .action_pins import PinResolver
+    from .ci_gate_integrity_envelope import CiGateIntegrityEnvelope
     from .gate_scope_envelope import GateScopeEnvelope
     from .pr_run_cancellation_envelope import PrRunCancellationEnvelope
 
@@ -186,6 +193,7 @@ type RuleEnvelope = (
     | WhitakerExclusionsEnvelope
     | ParallelismEnvelope
     | MutationTestingEnvelope
+    | CiGateIntegrityEnvelope
 )
 type EnvelopeResolver = cabc.Callable[[str, pathlib.Path], RuleEnvelope]
 
@@ -439,6 +447,7 @@ _gate_scope_envelope = _observed(build_gate_scope_envelope)
 _lint_tables_envelope = _observed(build_lint_tables_envelope)
 _lint_coverage_envelope = _observed(build_lint_coverage_envelope)
 _test_parallelism_envelope = _observed(build_test_parallelism_envelope)
+_ci_gate_integrity_envelope = _observed(build_ci_gate_integrity_envelope)
 
 
 # The mapping is the complete list rather than the exceptions to a default: a
@@ -474,6 +483,7 @@ PACKAGE_ENVELOPE_BUILDERS: typ.Final = types.MappingProxyType({
     "test-parallelism": _test_parallelism_envelope,
     "rust-consumer-compatibility": _consumer_envelope,
     "mutation-testing-baseline": build_mutation_testing_envelope,
+    "ci-gate-integrity": _ci_gate_integrity_envelope,
 })
 
 # The same builders by the envelope kind they produce, so a package whose input
@@ -487,6 +497,7 @@ INPUT_KIND_ENVELOPE_BUILDERS: typ.Final = types.MappingProxyType({
     MARKDOWN_ENVELOPE_KIND: _markdown_envelope,
     COVERAGE_ENVELOPE_KIND: coverage_envelope,
     PR_RUN_CANCELLATION_ENVELOPE_KIND: _pr_run_cancellation_envelope,
+    CI_GATE_INTEGRITY_ENVELOPE_KIND: _ci_gate_integrity_envelope,
     DEPENDABOT_ENVELOPE_KIND: dependabot_envelope,
     FAMILY_ENVELOPE_KIND: dependency_family_envelope,
     TOOLCHAIN_POLICY_ENVELOPE_KIND: _toolchain_policy_envelope,
