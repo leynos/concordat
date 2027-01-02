@@ -614,16 +614,16 @@ artifacts:
     path: >-
       platform-standards/canon/lint-rules/uv-gate-baseline/policy/uv_gate_baseline.rego
     description: >
-      Audit-only UV-001 to UV-007 policy holding a checkout to reaching uv
+      Audit-only UV-001 to UV-008 policy holding a checkout to reaching uv
       through the vendored uv_gate helper, with no cache override, bypassing
-      recipe, unpinned tool, or unpinned Git dependency.
-    sha256: 3a2131b919d1247d95be77f26f238e6e0e86ac9a602804fd1ba1b500e86aba68
+      recipe, unpinned tool, unpinned Git dependency, or unchecked lock.
+    sha256: b3daea109ab9c9b1a77f715a48ff7543278fa198db9200d3db81a4356663065d
   - id: lint-rule-uv-gate-baseline-manifest
     type: lint-config
     path: platform-standards/canon/lint-rules/uv-gate-baseline/rule.yaml
     description: >
       Rule package manifest for the uv gate baseline policy.
-    sha256: 5d72b09500398d1ea6d79c67e95f6fbd2d2d7deb3db1473174590ac711d127ca
+    sha256: 44b61000e27faf0145ba6d0eaac5d624ac5d98326a4718052d876e32764ad9cf
   - id: lint-rule-documentation-presence
     type: opa-policy
     path: >-

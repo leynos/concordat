@@ -132,7 +132,7 @@ test_gate_only_drifted if reported(data.fixtures.gate_only_drifted) == {"UV-001/
 
 test_gate_variable_other if reported(data.fixtures.gate_variable_other) == {"UV-003/noncompliant"}
 
-test_lock_only if reported(data.fixtures.lock_only) == {"UV-001/noncompliant"}
+test_lock_only if reported(data.fixtures.lock_only) == {"UV-001/noncompliant", "UV-008/noncompliant"}
 
 test_makefile_recovered if reported(data.fixtures.makefile_recovered) == {"UV-003/indeterminate"}
 
@@ -332,3 +332,5 @@ test_a_foreign_kind_is_indeterminate if {
 	foreign := object.union(data.fixtures.compliant, {"kind": "policy-input/other"})
 	reported(foreign) == {"EN-001/indeterminate"}
 }
+
+test_unchecked_lock if reported(data.fixtures.unchecked_lock) == {"UV-008/noncompliant"}

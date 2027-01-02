@@ -1,4 +1,4 @@
-# uv-gate-baseline: UV-001 to UV-007.
+# uv-gate-baseline: UV-001 to UV-008.
 #
 # Input is a policy-input/uv-gate-baseline envelope. Makefile facts come from
 # the pinned `makeutil parse` report, workflows and composite actions from a YAML
@@ -398,6 +398,227 @@ deny contains f if {
 	)
 }
 
+# -- UV-008: check the committed lock on pull requests ----------------------------
+
+pr_event(events) if events == "pull_request"
+
+pr_event(events) if {
+	is_array(events)
+	"pull_request" in events
+}
+
+pr_event(events) if "pull_request" in object.keys(as_object(events))
+
+# Keep options before the program in uv run. A flag passed to pytest has no
+# effect on uv's lock handling. Ignore output examples and masked failures.
+checks_lock(command) if regex.match(`^uv\s+lock\s+--check$`, command)
+
+checks_lock(command) if regex.match(`^uv\s+(sync|run)\s+(?:(?:--(?:group|python|extra)\s+\S+|--[\w-]+)\s+)*--locked(\s|$)`, command)
+
+checks_lock(command) if regex.match(`^python3?\s+(?:\./)?scripts/uv_gate\.py\s+prepare(\s|$)`, command)
+
+# The recipe's `@` and `+` and any environment assignments before the program
+# do not change what it checks. `-` is left, as it masks a failure.
+command_prefix := `^(?:[@+]+\s*)?(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|[^\s"']*)\s+)*`
+
+plain_command(text) := command if {
+	not contains(text, "UV_FROZEN=")
+	command := regex.replace(trim_space(text), command_prefix, "")
+	not regex.match(`[;&|#]`, command)
+	not regex.match(`\s--(no-project|project|directory|script|frozen)(=|\s|$)`, command)
+}
+
+# Only follow literal target names and unconditional prerequisites.
+prerequisites := {target: children |
+	some rule in input.makefile.rules
+	some target in rule.targets
+	children := {child |
+		some entry in input.makefile.rules
+		target in entry.targets
+		count(entry.conditions) == 0
+		some child in entry.prerequisites
+	}
+}
+
+# Goals, then any variables given on the command line other than uv's own.
+checks_via_make(command) if {
+	regex.match(`^make(\s+[a-zA-Z0-9_.-]+)+(\s+[A-Za-z_][A-Za-z0-9_]*=[a-zA-Z0-9_./-]*)*$`, command)
+	not regex.match(`\sUV[A-Z_]*=`, command)
+	names := regex.split(`\s+`, command)
+	targets := {name | some i, name in names; i > 0; not contains(name, "=")}
+	reached := graph.reachable(prerequisites, targets)
+	some rule in input.makefile.rules
+	count(rule.conditions) == 0
+	some name in rule.targets
+	name in reached
+	some recipe in rule.recipes
+	not recipe.ignore_errors
+	not ignored_by_make(reached)
+	checks_lock(plain_command(expanded(recipe.text)))
+}
+
+# `.IGNORE` masks failures that a recipe's own `-` prefix does not show: every
+# recipe's when it has no prerequisites, else those of the targets it names. A
+# prerequisite that still names a variable cannot be compared, so it counts.
+ignore_rules := {rule |
+	some rule in input.makefile.rules
+	".IGNORE" in rule.targets
+}
+
+ignored_by_make(_) if {
+	some rule in ignore_rules
+	count(rule.prerequisites) == 0
+}
+
+ignored_by_make(reached) if {
+	some rule in ignore_rules
+	some target in rule.prerequisites
+	target in reached
+}
+
+ignored_by_make(_) if {
+	some rule in ignore_rules
+	some target in rule.prerequisites
+	contains(target, "$")
+}
+
+freshness_command(command) if checks_lock(command)
+
+freshness_command(command) if checks_via_make(command)
+
+# -- which steps a pull request runs -----------------------------------------------
+
+# One leg per matrix combination that can be read: a lone `include` list or a
+# lone axis. Anything else is one empty leg, on which no `matrix.` term is known.
+default legs(_) := [{}]
+
+legs(job) := job.strategy.matrix.include if {
+	object.keys(job.strategy.matrix) == {"include"}
+	is_array(job.strategy.matrix.include)
+}
+
+legs(job) := [{axis: value} | some value in job.strategy.matrix[axis]] if {
+	count(job.strategy.matrix) == 1
+	some axis, values in job.strategy.matrix
+	axis != "include"
+	is_array(values)
+}
+
+# A term of an `if:` is "true", "false" or "unknown" for one leg of a pull request.
+default term(_, _) := "unknown"
+
+term("true", _) := "true"
+
+term("false", _) := "false"
+
+term(text, _) := sprintf("%v", [(parts[2] == "pull_request") == (parts[1] == "==")]) if {
+	parts := regex.find_all_string_submatch_n(`^github\.event_name\s*(==|!=)\s*'([^']*)'$`, text, 1)[0]
+}
+
+# Values of different types are left unknown: GitHub converts them, and the
+# string "false" is not the Boolean false.
+term(text, leg) := sprintf("%v", [(leg[parts[1]] == literal(parts[3])) == (parts[2] == "==")]) if {
+	parts := regex.find_all_string_submatch_n(`^matrix\.([A-Za-z0-9_-]+)\s*(==|!=)\s*(true|false|'[^']*')$`, text, 1)[0]
+	type_name(leg[parts[1]]) == type_name(literal(parts[3]))
+}
+
+literal("true") := true
+
+literal("false") := false
+
+literal(text) := trim(text, "'") if startswith(text, "'")
+
+term(text, leg) := sprintf("%v", [leg[parts[2]] == (parts[1] == "")]) if {
+	parts := regex.find_all_string_submatch_n(`^(!?)\s*matrix\.([A-Za-z0-9_-]+)$`, text, 1)[0]
+	is_boolean(leg[parts[2]])
+}
+
+expression(condition) := trim_space(trim_suffix(trim_prefix(trim_space(sprintf("%v", [condition])), "${{"), "}}"))
+
+# A conjunction is false when one term is, and true when all are.
+conjunction(terms) := "false" if "false" in terms
+
+conjunction(terms) := "true" if terms == {"true"}
+
+conjunction(terms) := "unknown" if {
+	not "false" in terms
+	terms != {"true"}
+}
+
+leg_state(conditions, leg) := conjunction({term(trim_space(part), leg) |
+	some condition in conditions
+	some part in conjuncts(expression(condition))
+})
+
+# `||` binds more loosely than `&&`, so an expression holding one is not split.
+conjuncts(text) := split(text, "&&") if not contains(text, "||")
+
+conjuncts(text) := [text] if contains(text, "||")
+
+step_state(job, step) := state if {
+	conditions := [object.get(job, "if", true), object.get(step, "if", true)]
+	states := {leg_state(conditions, leg) | some leg in legs(job)}
+	state := any_leg(states)
+}
+
+# A step runs when some leg certainly runs it.
+any_leg(states) := "true" if "true" in states
+
+any_leg(states) := "false" if states == {"false"}
+
+any_leg(states) := "unknown" if {
+	not "true" in states
+	states != {"false"}
+}
+
+# GitHub takes the step's directory, else the job's default, else the workflow's.
+effective_directory(workflow, job, step) := object.get(
+	step, "working-directory",
+	object.get(
+		job, ["defaults", "run", "working-directory"],
+		object.get(workflow, ["defaults", "run", "working-directory"], "."),
+	),
+)
+
+# Whether each pull-request step that would check the lock runs.
+freshness_states contains step_state(job, step) if {
+	some file in input.workflows
+	file.error == null
+	pr_event(file.parsed.on)
+	some _, job in file.parsed.jobs
+	object.get(job, "continue-on-error", false) == false
+	some step in job.steps
+	object.get(step, "continue-on-error", false) == false
+	effective_directory(file.parsed, job, step) in {".", "./"}
+	freshness_command(plain_command(step.run))
+}
+
+inspected_workflows := concat(", ", sort([file.path | some file in input.workflows])) if count(input.workflows) > 0
+
+default inspected_workflows := "no workflow files"
+
+deny contains f if {
+	applicable
+	input.applicability.uv_lock
+	not "true" in freshness_states
+	not "unknown" in freshness_states
+	f := finding(
+		"UV-008", "noncompliant", "uv.lock", 0,
+		sprintf("no pull-request lock freshness check found in %s; run uv lock --check, uv sync --locked, uv run --locked or uv_gate.py prepare", [inspected_workflows]),
+	)
+}
+
+deny contains f if {
+	applicable
+	input.applicability.uv_lock
+	not "true" in freshness_states
+	"unknown" in freshness_states
+	f := finding(
+		"UV-008", "indeterminate", "uv.lock", 0,
+		sprintf("a lock freshness check in %s is behind an `if:` that cannot be decided for a pull request", [inspected_workflows]),
+	)
+}
+
 # -- UV-005: no refresh, upgrade, purge, lock or retry in the gates --------------
 
 maintenance_line(line) if {
@@ -437,6 +658,7 @@ deny contains f if {
 	not maintenance_line(line)
 	some name, check in unsafe_checks
 	check.exempt == true
+	not regex.match(`^[@+]*\s*uv\s+lock\s+--check$`, trim_space(line.text))
 	regex.match(check.pattern, line.text)
 	f := finding(
 		"UV-005", "noncompliant", makefile_path, line.line,

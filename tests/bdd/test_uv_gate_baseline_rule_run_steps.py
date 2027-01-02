@@ -77,6 +77,13 @@ def _write_checkout(
     shutil.copyfile(gate, checkout / "scripts" / "uv_gate.py")
     (checkout / "pyproject.toml").write_text(_PYPROJECT, encoding="utf-8")
     if lock:
+        workflows = checkout / ".github" / "workflows"
+        workflows.mkdir(parents=True)
+        (workflows / "lock.yml").write_text(
+            "on: pull_request\njobs:\n  lock:\n    runs-on: ubuntu-latest\n"
+            "    steps:\n      - run: uv lock --check\n",
+            encoding="utf-8",
+        )
         (checkout / "uv.lock").write_text("version = 1\n", encoding="utf-8")
 
 

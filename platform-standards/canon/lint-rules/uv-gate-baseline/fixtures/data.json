@@ -235,6 +235,289 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        }
+      ],
+      "actions": [],
+      "gate": {
+        "path": "scripts/uv_gate.py",
+        "sha256": "217e22401cefed105cadeb0a51f6f152500b5a5812d7a5f4443e3c694c3a9358",
+        "error": null
+      },
+      "pyproject": {
+        "path": "pyproject.toml",
+        "parsed": {
+          "project": {
+            "name": "demo",
+            "version": "0.1.0"
+          },
+          "dependency-groups": {
+            "dev": [
+              "pytest>=8"
+            ]
+          }
+        },
+        "error": null
+      },
+      "requirements": [
+        {
+          "origin": "dependency-groups.dev",
+          "spec": "pytest>=8"
+        }
+      ],
+      "git_sources": []
+    },
+    "unchecked_lock": {
+      "schema_version": 1,
+      "kind": "policy-input/uv-gate-baseline",
+      "repository": {
+        "path": ".",
+        "name": null
+      },
+      "applicability": {
+        "root_makefile": true,
+        "pyproject": true,
+        "uv_lock": true,
+        "gate_file": true
+      },
+      "makefile": {
+        "schema_version": 1,
+        "tool": {
+          "name": "makeutil",
+          "version": "0.1.2",
+          "parser": "makefile-lossless",
+          "parser_version": "0.3.40"
+        },
+        "source": {
+          "path": "Makefile",
+          "sha256": "2d99b42843cd2bc8062266a11b24685615ce8caad1b5dab9bd20f21b23eb7b73",
+          "byte_length": 343
+        },
+        "parse": {
+          "status": "complete",
+          "diagnostics": []
+        },
+        "rules": [
+          {
+            "ordinal": 1,
+            "targets": [
+              ".PHONY"
+            ],
+            "prerequisites": [
+              "prepare",
+              "lint",
+              "test",
+              "spelling"
+            ],
+            "double_colon": false,
+            "conditions": [],
+            "recipes": [],
+            "location": {
+              "start_byte": 39,
+              "end_byte": 74,
+              "start_line": 3,
+              "start_column": 1,
+              "end_line": 4,
+              "end_column": 1
+            }
+          },
+          {
+            "ordinal": 2,
+            "targets": [
+              "prepare"
+            ],
+            "prerequisites": [],
+            "double_colon": false,
+            "conditions": [],
+            "recipes": [
+              {
+                "ordinal": 0,
+                "text": "$(UV_GATE) prepare --group dev",
+                "silent": false,
+                "ignore_errors": false,
+                "always_execute": false,
+                "location": {
+                  "start_byte": 83,
+                  "end_byte": 115,
+                  "start_line": 5,
+                  "start_column": 1,
+                  "end_line": 6,
+                  "end_column": 1
+                }
+              }
+            ],
+            "location": {
+              "start_byte": 74,
+              "end_byte": 116,
+              "start_line": 4,
+              "start_column": 1,
+              "end_line": 7,
+              "end_column": 1
+            }
+          },
+          {
+            "ordinal": 3,
+            "targets": [
+              "lint"
+            ],
+            "prerequisites": [
+              "prepare"
+            ],
+            "double_colon": false,
+            "conditions": [],
+            "recipes": [
+              {
+                "ordinal": 0,
+                "text": "$(UV_GATE) run --group dev -- ruff check .",
+                "silent": false,
+                "ignore_errors": false,
+                "always_execute": false,
+                "location": {
+                  "start_byte": 130,
+                  "end_byte": 174,
+                  "start_line": 8,
+                  "start_column": 1,
+                  "end_line": 9,
+                  "end_column": 1
+                }
+              }
+            ],
+            "location": {
+              "start_byte": 116,
+              "end_byte": 175,
+              "start_line": 7,
+              "start_column": 1,
+              "end_line": 10,
+              "end_column": 1
+            }
+          },
+          {
+            "ordinal": 4,
+            "targets": [
+              "test"
+            ],
+            "prerequisites": [
+              "prepare"
+            ],
+            "double_colon": false,
+            "conditions": [],
+            "recipes": [
+              {
+                "ordinal": 0,
+                "text": "$(UV_GATE) run --group dev -- pytest -q",
+                "silent": false,
+                "ignore_errors": false,
+                "always_execute": false,
+                "location": {
+                  "start_byte": 189,
+                  "end_byte": 230,
+                  "start_line": 11,
+                  "start_column": 1,
+                  "end_line": 12,
+                  "end_column": 1
+                }
+              }
+            ],
+            "location": {
+              "start_byte": 175,
+              "end_byte": 231,
+              "start_line": 10,
+              "start_column": 1,
+              "end_line": 13,
+              "end_column": 1
+            }
+          },
+          {
+            "ordinal": 5,
+            "targets": [
+              "spelling"
+            ],
+            "prerequisites": [],
+            "double_colon": false,
+            "conditions": [],
+            "recipes": [
+              {
+                "ordinal": 0,
+                "text": "uvx --from \"git+https://github.com/leynos/typos-config-builder.git@v0.1.3\" typos-config-builder gate",
+                "silent": false,
+                "ignore_errors": false,
+                "always_execute": false,
+                "location": {
+                  "start_byte": 241,
+                  "end_byte": 343,
+                  "start_line": 14,
+                  "start_column": 1,
+                  "end_line": 15,
+                  "end_column": 1
+                }
+              }
+            ],
+            "location": {
+              "start_byte": 231,
+              "end_byte": 343,
+              "start_line": 13,
+              "start_column": 1,
+              "end_line": 15,
+              "end_column": 1
+            }
+          }
+        ],
+        "variables": [
+          {
+            "ordinal": 0,
+            "name": "UV_GATE",
+            "operator": "?=",
+            "raw_value": "python3 scripts/uv_gate.py",
+            "exported": false,
+            "overridden": false,
+            "define_block": false,
+            "conditions": [],
+            "location": {
+              "start_byte": 0,
+              "end_byte": 38,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 2,
+              "end_column": 1
+            }
+          }
+        ],
+        "includes": []
+      },
+      "workflows": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "parsed": {
+            "name": "ci",
+            "on": "push",
+            "jobs": {
+              "gate": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -986,6 +1269,23 @@
           "path": ".github/workflows/ci.yml",
           "parsed": null,
           "error": "invalid YAML: while parsing a flow sequence\n  in \"<unicode string>\", line 1, column 7:\n    jobs: [unterminated\n          ^ (line: 1)\nexpected ',' or ']', but got '<stream end>'\n  in \"<unicode string>\", line 2, column 1:\n    \n    ^ (line: 2)"
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -1298,6 +1598,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -1493,6 +1810,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -1765,6 +2099,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -1896,6 +2247,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -2202,6 +2570,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -2333,6 +2718,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -2476,6 +2878,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -2607,6 +3026,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -2750,6 +3186,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -2881,6 +3334,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -3163,6 +3633,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -3525,6 +4012,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -3785,6 +4289,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -4077,6 +4598,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -4348,6 +4886,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -4604,6 +5159,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -4876,6 +5448,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -5071,6 +5660,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -5226,6 +5832,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -5357,6 +5980,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -5632,6 +6272,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -5892,6 +6549,23 @@
                 "steps": [
                   {
                     "run": "echo \"UV_CACHE_DIR=$PWD/.uv-cache\" >> \"$GITHUB_ENV\""
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -6164,6 +6838,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [
@@ -6321,6 +7012,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -6452,6 +7160,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -6595,6 +7320,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -6726,6 +7468,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -6899,6 +7658,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -7100,6 +7876,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -7366,6 +8159,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -7656,6 +8466,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -7932,6 +8759,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -8423,6 +9267,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -8554,6 +9415,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -8697,6 +9575,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -8828,6 +9723,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -8971,6 +9883,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -9108,6 +10037,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -9239,6 +10185,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -9545,6 +10508,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -9676,6 +10656,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -9819,6 +10816,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -9950,6 +10964,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -10093,6 +11124,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -10224,6 +11272,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -10367,6 +11432,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -10498,6 +11580,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -10659,6 +11758,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -10808,6 +11924,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -10969,6 +12102,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -11100,6 +12250,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -11243,6 +12410,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -11374,6 +12558,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -11517,6 +12718,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -11648,6 +12866,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -11791,6 +13026,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -11922,6 +13174,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -12065,6 +13334,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -12196,6 +13482,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -12339,6 +13642,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -12470,6 +13790,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -12613,6 +13950,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -12750,6 +14104,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -12881,6 +14252,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -13153,6 +14541,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -13284,6 +14689,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -13427,6 +14849,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -13558,6 +14997,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -13701,6 +15157,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -13832,6 +15305,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -13975,6 +15465,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -14106,6 +15613,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -14249,6 +15773,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -14380,6 +15921,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -14523,6 +16081,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -14654,6 +16229,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -14797,6 +16389,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -14928,6 +16537,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -15083,6 +16709,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -15256,6 +16899,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -15463,6 +17123,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -15612,6 +17289,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -15884,6 +17578,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -16015,6 +17726,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -16290,6 +18018,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -16553,6 +18298,23 @@
                 "steps": [
                   {
                     "run": "uvx --from \"${SPEC}\" x"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -16831,6 +18593,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -17097,6 +18876,23 @@
                     "env": {
                       "SPEC": "git+https://github.com/example/tool.git@0123456789abcdef0123456789abcdef01234567"
                     }
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -17375,6 +19171,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -17638,6 +19451,23 @@
                 "steps": [
                   {
                     "run": "uvx --from $SPEC x"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -17913,6 +19743,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -18176,6 +20023,23 @@
                 "steps": [
                   {
                     "run": "uvx --from $SPEC_OTHER x"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -18451,6 +20315,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -18711,6 +20592,23 @@
                 "steps": [
                   {
                     "run": "uvx --from \"${SPEC}\" x"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -18980,6 +20878,23 @@
                 "steps": [
                   {
                     "run": "uvx --from $SPEC x"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -19256,6 +21171,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -19520,6 +21452,23 @@
                 "steps": [
                   {
                     "run": "uvx --from \"${SPEC}\" x"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -19795,6 +21744,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -20055,6 +22021,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -20347,6 +22330,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [
@@ -20633,6 +22633,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -20898,6 +22915,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -21175,6 +23209,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -21440,6 +23491,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
@@ -21730,6 +23798,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -22014,6 +24099,23 @@
             }
           },
           "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
         }
       ],
       "actions": [],
@@ -22292,6 +24394,23 @@
                 "steps": [
                   {
                     "run": "make lint test"
+                  }
+                ]
+              }
+            }
+          },
+          "error": null
+        },
+        {
+          "path": ".github/workflows/lock.yml",
+          "parsed": {
+            "on": "pull_request",
+            "jobs": {
+              "lock": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                  {
+                    "run": "uv lock --check"
                   }
                 ]
               }
